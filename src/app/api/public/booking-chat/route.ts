@@ -1,5 +1,5 @@
 import { meter } from "@/features/stars/lib/metering";
-import { google } from "@ai-sdk/google";
+import { resolvePlatformLanguageModel } from "@/features/ia/lib/router/pick-platform-model";
 import { convertToModelMessages, stepCountIs, streamText } from "ai";
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
@@ -173,8 +173,14 @@ export async function POST(request: NextRequest) {
   // ─────────────────────────────────────────────
   const modelMessages = await convertToModelMessages(messages);
 
+  // IA da plataforma na ordem do Admin (spec 0154); antes era sempre o Gemini.
+  const platformModel = await resolvePlatformLanguageModel({ provider: "google", modelId: "gemini-2.5-flash", requires: { tools: true } }).catch(() => null);
+  if (!platformModel) {
+    return NextResponse.json({ error: "Assistente indisponível no momento." }, { status: 503 });
+  }
+
   const result = streamText({
-    model: google("gemini-2.5-flash"),
+    model: platformModel.model,
     system: buildSystemPrompt(agenda.name, agenda.organization.name),
     messages: modelMessages,
     stopWhen: stepCountIs(10), // limita chamadas recursivas de tools

@@ -21,7 +21,7 @@ import { resolvePreferredModelOverride } from "@/features/astro/lib/resolve-pref
 import { computeChosenModelStars } from "@/features/ai-credits/lib/model-pricing-settings";
 import { generateAutoTitle } from "@/features/astro/lib/auto-title";
 import {
-  ORBITA_PLATFORM_MODEL,
+  resolveOrbitaPlatformModel,
   resolveAstroAiMode,
   type AstroAiMode,
 } from "@/features/astro/lib/resolve-astro-ai-mode";
@@ -576,6 +576,7 @@ export async function POST(req: Request) {
   // organização antes de deixar o modelo enxergar o id.
   const attachments = await resolveMessageAttachments(uiMessages, organizationId);
 
+  const orbitaPlatformModel = await resolveOrbitaPlatformModel();
   const preferredModelOverride = isTrafegoScope
     ? null
     : await resolvePreferredModelOverride(organizationId, parsed.preferredModelId);
@@ -597,9 +598,9 @@ export async function POST(req: Request) {
       toolScope: isTrafegoScope ? "trafego" : undefined,
       modelOverride:
         preferredModelOverride ??
-        // Modelo ÓRBITA só força a OpenAI quando ela é a principal; com outra IA principal, vale a ordem do usuário.
-        (astroAiMode === "PLATFORM" && !isTrafegoScope && (!parsed.providerOrder?.length || parsed.providerOrder[0] === "openai")
-          ? ORBITA_PLATFORM_MODEL
+        // Modelo ÓRBITA só é forçado quando a IA dele é a principal do usuário; senão vale a ordem do usuário.
+        (astroAiMode === "PLATFORM" && !isTrafegoScope && (!parsed.providerOrder?.length || parsed.providerOrder[0] === orbitaPlatformModel.provider)
+          ? orbitaPlatformModel
           : undefined),
       providerOrder: isTrafegoScope ? undefined : parsed.providerOrder,
       disabledModelIds: isTrafegoScope ? undefined : parsed.disabledModelIds,

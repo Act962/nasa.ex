@@ -9259,6 +9259,12 @@ model RouterPaymentSettings {
   astroModelMarkupPercent Int      @default(50) @map("astro_model_markup_percent")
   /// Modelos que o usuario pode escolher na chave da plataforma; vazio = todos do catalogo.
   astroPlatformModelIds   String[] @default([]) @map("astro_platform_model_ids")
+  /// IAs ligadas na chave da plataforma, em ordem de prioridade; vazio = ordem do catalogo (spec 0154).
+  aiProviderOrder         String[] @default([]) @map("ai_provider_order")
+  /// Chaves da plataforma cifradas com AI_SECRETS_KEY; nulo = vale a variavel de ambiente (spec 0154, D-2).
+  openaiApiKeyCipher      String?  @map("openai_api_key_cipher")
+  anthropicApiKeyCipher   String?  @map("anthropic_api_key_cipher")
+  googleApiKeyCipher      String?  @map("google_api_key_cipher")
   updatedAt               DateTime @updatedAt @map("updated_at")
   updatedById             String?  @map("updated_by_id")
 

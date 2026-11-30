@@ -1,6 +1,6 @@
 import { recordTrafegoAiUsage } from "@/features/trafego/server/lib/record-trafego-ai-usage";
 import "server-only";
-import { openai } from "@ai-sdk/openai";
+import { resolvePlatformLanguageModel } from "@/features/ia/lib/router/pick-platform-model";
 import { generateObject } from "ai";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
@@ -118,10 +118,11 @@ export async function buildTrafegoRecommendations(
     steps.push("Clique em Ativar campanha para enviar à nossa equipe");
 
   let narrative: z.infer<typeof narrativeSchema> | null = null;
-  if (process.env.OPENAI_API_KEY) {
+  const platformModel = await resolvePlatformLanguageModel({ provider: "openai", modelId: "gpt-4o-mini", requires: { json: true } }).catch(() => null);
+  if (platformModel) {
     try {
       const { object, usage } = await generateObject({
-        model: openai("gpt-4o-mini"),
+        model: platformModel.model,
         schema: narrativeSchema,
         system: [
           "Você orienta donos de negócio pequeno que não entendem de tráfego pago.",
@@ -146,7 +147,7 @@ export async function buildTrafegoRecommendations(
         }),
         maxRetries: 1,
       });
-      await recordTrafegoAiUsage({ feature: "trafego.recommendations", provider: "openai", modelId: "gpt-4o-mini", usage });
+      await recordTrafegoAiUsage({ feature: "trafego.recommendations", provider: platformModel.provider, modelId: platformModel.modelId, usage });
       narrative = object;
     } catch (error) {
       console.warn(

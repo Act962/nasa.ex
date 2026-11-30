@@ -45,7 +45,7 @@ async function pickQuestionsWithAi(params: { topics: TopicFacts[]; organizationI
       feature: "astro.attendance.script_read",
       organizationId: params.organizationId,
       userId: params.userId,
-      provider: "openai",
+      provider: resolvedAi.provider,
       modelId: resolvedAi.modelId,
       keySource: resolvedAi.keySource,
       usage: result.usage,

@@ -1,13 +1,16 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { z } from "zod";
-import { envKeyFor } from "@/features/ia/lib/router/providers";
+import type { AiProviderId } from "@/features/ia/lib/router/providers";
+import { getPlatformAiSettings } from "@/features/ia/lib/router/platform-ai-settings";
 import {
-  ORBITA_PLATFORM_MODEL,
   hasOwnAiKey,
   resolveAstroAiMode,
+  resolveOrbitaPlatformModel,
   saveAstroAiMode,
 } from "@/features/astro/lib/resolve-astro-ai-mode";
+
+const PLATFORM_AI_INTEGRATION_NAME: Record<AiProviderId, string> = { openai: "OPENAI", google: "GEMINI", anthropic: "ANTHROPIC" };
 
 /** IA do ASTRO na organização ativa (spec 0053): o que está valendo e a troca para o modelo ÓRBITA. */
 
@@ -21,12 +24,15 @@ export const getAstroAiMode = base
       resolveAstroAiMode(organizationId),
       hasOwnAiKey(organizationId),
     ]);
-    // IA que a equipe ÓRBITA mantém ativa para todos: aparece sempre em órbita do ASTRO.
-    const platformAiPlatforms = envKeyFor("google") ? ["GEMINI"] : [];
+    // IAs que a equipe ÓRBITA mantém ativas para todos (ordem do Admin, spec 0154): aparecem em órbita do ASTRO.
+    const [platformSettings, orbitaPlatformModel] = await Promise.all([getPlatformAiSettings(), resolveOrbitaPlatformModel()]);
+    const platformAiPlatforms = platformSettings.providerOrder
+      .filter((provider) => platformSettings.keys[provider])
+      .map((provider) => PLATFORM_AI_INTEGRATION_NAME[provider]);
     return {
       mode,
       isOwnKeyConnected,
-      platformModelId: ORBITA_PLATFORM_MODEL.modelId,
+      platformModelId: orbitaPlatformModel.modelId,
       platformAiPlatforms,
     };
   });

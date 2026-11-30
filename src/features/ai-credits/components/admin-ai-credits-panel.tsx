@@ -26,6 +26,7 @@ import {
 } from "@/features/ai-credits/lib/format-ai-credits";
 import { AiCreditEntryDialog } from "./ai-credit-entry-dialog";
 import { ModelPricingSettingsCard } from "./model-pricing-settings-card";
+import { PlatformAiPriorityCard } from "./platform-ai-priority-card";
 
 /** Painel "Créditos de IA" do Admin: saldo estimado, ritmo e quem consome (spec 0055, RF-4). */
 
@@ -127,6 +128,8 @@ export function AdminAiCreditsPanel() {
           <ProviderCreditCard key={summary.provider} summary={summary} onInform={() => setDialogProvider(summary.provider)} />
         ))}
       </div>
+
+      <PlatformAiPriorityCard />
 
       <ModelPricingSettingsCard />
 

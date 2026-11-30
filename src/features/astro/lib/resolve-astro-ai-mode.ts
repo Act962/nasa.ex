@@ -1,7 +1,8 @@
 import "server-only";
 
 import prisma from "@/lib/prisma";
-import { loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { loadOrganizationKeys, type AiProviderId } from "@/features/ia/lib/router/providers";
+import { pickPlatformModel } from "@/features/ia/lib/router/pick-platform-model";
 
 /** IA efetiva do ASTRO (spec 0053, RF-1): chave da org vence; senão a escolha salva; senão ainda não escolheu. */
 
@@ -9,6 +10,12 @@ export type AstroAiMode = "PLATFORM" | "OWN";
 
 /** Modelo ÓRBITA: o que o ASTRO usa com a chave da plataforma quando o cliente não traz a IA dele (D-2). */
 export const ORBITA_PLATFORM_MODEL = { provider: "openai", modelId: "gpt-4o-mini" } as const;
+
+/** Modelo ÓRBITA de verdade: o de cima quando a OpenAI é a primeira IA do Admin, senão o equivalente da primeira (spec 0154). */
+export async function resolveOrbitaPlatformModel(): Promise<{ provider: AiProviderId; modelId: string }> {
+  const choice = await pickPlatformModel(ORBITA_PLATFORM_MODEL);
+  return choice ? { provider: choice.provider, modelId: choice.modelId } : ORBITA_PLATFORM_MODEL;
+}
 
 export async function hasOwnAiKey(organizationId: string): Promise<boolean> {
   const organizationKeys = await loadOrganizationKeys(organizationId);

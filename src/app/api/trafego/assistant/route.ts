@@ -13,7 +13,7 @@
 
 import { recordTrafegoAiUsage } from "@/features/trafego/server/lib/record-trafego-ai-usage";
 import { NextRequest, NextResponse } from "next/server";
-import { openai } from "@ai-sdk/openai";
+import { resolvePlatformLanguageModel } from "@/features/ia/lib/router/pick-platform-model";
 import { convertToModelMessages, stepCountIs, streamText } from "ai";
 import { z } from "zod";
 import { clientIpFromHeaders, takeRateLimit } from "@/lib/rate-limit";
@@ -43,7 +43,8 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  if (!process.env.OPENAI_API_KEY) {
+  const platformModel = await resolvePlatformLanguageModel({ provider: "openai", modelId: "gpt-4o-mini", requires: { tools: true } }).catch(() => null);
+  if (!platformModel) {
     return NextResponse.json(
       { error: "Assistente indisponível no momento." },
       { status: 503 },
@@ -70,7 +71,7 @@ export async function POST(request: NextRequest) {
   const supportWhatsapp = settings?.supportWhatsapp ?? null;
 
   const result = streamText({
-    model: openai("gpt-4o-mini"),
+    model: platformModel.model,
     system: buildAssistantPrompt({ ...parsed.data.context, supportWhatsapp }),
     messages: await convertToModelMessages(parsed.data.messages),
     tools: buildAssistantTools(supportWhatsapp),
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest) {
     maxOutputTokens: 900,
     temperature: 0.3,
     experimental_telemetry: { isEnabled: true, functionId: "trafego-assistant" },
-    onFinish: ({ totalUsage }) => recordTrafegoAiUsage({ feature: "trafego.assistant", provider: "openai", modelId: "gpt-4o-mini", usage: totalUsage }),
+    onFinish: ({ totalUsage }) => recordTrafegoAiUsage({ feature: "trafego.assistant", provider: platformModel.provider, modelId: platformModel.modelId, usage: totalUsage }),
   });
 
   return result.toUIMessageStreamResponse();

@@ -48,7 +48,7 @@ export class StarsAiReplyGenerator implements AiReplyGenerator {
       await recordAiUsage({
         resourceId: "comments.reply",
         organizationId: request.organizationId,
-        provider: "openai",
+        provider: resolvedAi.provider,
         modelId: resolvedAi.modelId,
         keySource: resolvedAi.keySource,
         usage: result.usage,

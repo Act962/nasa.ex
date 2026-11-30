@@ -167,7 +167,7 @@ export const createLeadWithAi = base
       const result = streamText({
         model: resolvedAi.model,
         onFinish: ({ totalUsage }) =>
-          recordAiUsage({ resourceId: "tracking.assistant", organizationId: orgId, userId, provider: "openai", modelId: resolvedAi.modelId, keySource: resolvedAi.keySource, usage: totalUsage, trackingId }),
+          recordAiUsage({ resourceId: "tracking.assistant", organizationId: orgId, userId, provider: resolvedAi.provider, modelId: resolvedAi.modelId, keySource: resolvedAi.keySource, usage: totalUsage, trackingId }),
         messages: [
           { role: "system", content: systemPrompt },
           ...(await convertToModelMessages(messages)),

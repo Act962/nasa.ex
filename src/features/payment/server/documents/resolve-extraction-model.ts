@@ -1,18 +1,17 @@
 import "server-only";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { createOpenAI } from "@ai-sdk/openai";
 import type { LanguageModel } from "ai";
 import prisma from "@/lib/prisma";
 import { readIntegrationApiKey } from "@/features/integrations/lib/integration-api-key";
+import { buildLanguageModel } from "@/features/ia/lib/router/providers";
+import { getPlatformAiSettings, isPlatformProviderUnavailable } from "@/features/ia/lib/router/platform-ai-settings";
 
 /**
  * Escolhe o modelo que lê boleto e nota fiscal (spec 0014, D-5).
  *
  * A chave vem do que a organização cadastrou em /integrations (cards OpenAI,
- * Gemini e Anthropic) e, se não houver, da variável de ambiente. A ordem de
- * preferência é por custo: para extrair doze campos de um documento
+ * Gemini e Anthropic) e, se não houver, da chave da plataforma (painel do Admin
+ * ou variável de ambiente, spec 0154). Sem ordem salva no Admin, a preferência é por custo: para extrair doze campos de um documento
  * padronizado, o tier barato resolve, e o resultado é conferível — a linha
  * digitável recalcula valor e vencimento, e o dígito verificador do CNPJ
  * denuncia leitura errada. É isso que torna seguro usar modelo barato aqui.
@@ -45,41 +44,12 @@ const INTEGRATION_PLATFORM_BY_PROVIDER = {
   anthropic: "ANTHROPIC",
 } as const;
 
-const ENV_KEY_BY_PROVIDER: Record<ExtractionProvider, string[]> = {
-  openai: ["OPENAI_API_KEY"],
-  google: ["GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY"],
-  anthropic: ["ANTHROPIC_API_KEY"],
-};
-
 export interface ResolvedExtractionModel {
   model: LanguageModel;
   provider: ExtractionProvider;
   modelId: string;
   /** De onde veio a chave — aparece no aviso quando nada está configurado. */
   keySource: "integration" | "env";
-}
-
-function envKeyFor(provider: ExtractionProvider): string | null {
-  for (const name of ENV_KEY_BY_PROVIDER[provider]) {
-    const value = process.env[name];
-    if (value) return value;
-  }
-  return null;
-}
-
-function buildModel(
-  provider: ExtractionProvider,
-  apiKey: string,
-  modelId: string,
-): LanguageModel {
-  switch (provider) {
-    case "openai":
-      return createOpenAI({ apiKey })(modelId);
-    case "google":
-      return createGoogleGenerativeAI({ apiKey })(modelId);
-    case "anthropic":
-      return createAnthropic({ apiKey })(modelId);
-  }
 }
 
 function parseProviderOverride(): ExtractionProvider | null {
@@ -124,18 +94,20 @@ export async function resolveExtractionModels(
   organizationId: string,
   modelIdByProvider: Partial<Record<ExtractionProvider, string>> = {},
 ): Promise<ResolvedExtractionModel[]> {
-  const organizationKeys = await loadOrganizationKeys(organizationId);
+  const [organizationKeys, platformSettings] = await Promise.all([loadOrganizationKeys(organizationId), getPlatformAiSettings()]);
   const override = parseProviderOverride();
   const modelOverride = process.env.ASTRO_FINANCE_EXTRACT_MODEL?.trim() || null;
 
-  const order = override
-    ? [override, ...PROVIDER_PREFERENCE.filter((provider) => provider !== override)]
+  const baseOrder = platformSettings.isOrderConfigured
+    ? [...platformSettings.providerOrder, ...PROVIDER_PREFERENCE.filter((provider) => !platformSettings.providerOrder.includes(provider))]
     : PROVIDER_PREFERENCE;
+  const order = override ? [override, ...baseOrder.filter((provider) => provider !== override)] : baseOrder;
 
   const resolved: ResolvedExtractionModel[] = [];
   for (const provider of order) {
     const integrationKey = organizationKeys[provider];
-    const apiKey = integrationKey ?? envKeyFor(provider);
+    const canUsePlatformKey = platformSettings.providerOrder.includes(provider) && !isPlatformProviderUnavailable(provider);
+    const apiKey = integrationKey ?? (canUsePlatformKey ? platformSettings.keys[provider]?.apiKey : undefined);
     if (!apiKey) continue;
 
     // O override de modelo vale só para o provedor principal: um id da OpenAI
@@ -145,7 +117,7 @@ export async function resolveExtractionModels(
       modelOverride && isPrimary ? modelOverride : (modelIdByProvider[provider] ?? DEFAULT_MODEL_BY_PROVIDER[provider]);
 
     resolved.push({
-      model: buildModel(provider, apiKey, modelId),
+      model: buildLanguageModel(provider, apiKey, modelId, { organizationId: integrationKey ? organizationId : null }),
       provider,
       modelId,
       keySource: integrationKey ? "integration" : "env",

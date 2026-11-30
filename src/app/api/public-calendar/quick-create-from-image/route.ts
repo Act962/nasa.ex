@@ -16,7 +16,7 @@ import { NextResponse } from "next/server";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { v4 as uuidv4 } from "uuid";
 import { S3 } from "@/lib/s3-client";
-import { resolveAnthropicApiKey } from "@/lib/anthropic-key";
+import { NO_TASK_MODEL_MESSAGE, resolveTaskModel } from "@/features/ia/server/resolve-task-model";
 import { extractEventFromImage } from "@/features/public-calendar/utils/extract-event-from-image";
 import { createEventFromParsed } from "@/features/public-calendar/utils/create-event-from-parsed";
 
@@ -50,16 +50,10 @@ export async function POST(req: Request) {
     );
   }
 
-  // Resolve a chave da Anthropic (env > integration > planner).
-  const apiKey = await resolveAnthropicApiKey(orgId);
-  if (!apiKey) {
-    return NextResponse.json(
-      {
-        error:
-          "Chave da API Anthropic não configurada. Acesse um Planner → aba IA pra adicionar.",
-      },
-      { status: 500 },
-    );
+  // IA da plataforma na ordem do Admin; sem ela, a Anthropic da organização (Integrações ou Planner).
+  const taskModel = await resolveTaskModel({ organizationId: orgId, requires: { vision: true } });
+  if (!taskModel) {
+    return NextResponse.json({ error: NO_TASK_MODEL_MESSAGE }, { status: 500 });
   }
 
   let file: File;
@@ -97,7 +91,7 @@ export async function POST(req: Request) {
     const imageBytes = new Uint8Array(arrayBuffer);
 
     // ── 1. Extrai metadados via Claude Vision ────────────────────
-    const parsed = await extractEventFromImage(imageBytes, file.type, apiKey, { organizationId: orgId, userId: session.user.id });
+    const parsed = await extractEventFromImage(imageBytes, file.type, taskModel, { organizationId: orgId, userId: session.user.id });
     if (!parsed || !parsed.title) {
       return NextResponse.json(
         {

@@ -208,7 +208,7 @@ export async function runAstroChatAgent({ step, event }: { step: Step; event: As
     nowLabel: new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }),
   });
 
-  const resolvedModel = resolveModel(null);
+  const resolvedModel = await resolveModel(null);
   const agentResult = await step.run("run-public-agent", async () => {
     const result = await generateText({
       model: resolvedModel.model,

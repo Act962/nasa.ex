@@ -9,6 +9,7 @@ import { z } from "zod";
 import { S3 } from "@/lib/s3-client";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import OpenAI from "openai";
+import { platformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import { toFile } from "openai";
 import { StarTransactionType } from "@/generated/prisma/enums";
 
@@ -24,10 +25,10 @@ export const transcribeVideo = base
     if (!post) throw new ORPCError("NOT_FOUND", { message: "Post não encontrado" });
     if (!post.videoKey) throw new ORPCError("BAD_REQUEST", { message: "Post não possui vídeo anexado" });
 
-    const openaiKey = process.env.OPENAI_API_KEY;
+    const openaiKey = await platformKeyFor("openai");
     if (!openaiKey) {
       throw new ORPCError("PRECONDITION_FAILED", {
-        message: "Configure OPENAI_API_KEY para usar transcrição.",
+        message: "Transcrição precisa da chave OpenAI da plataforma (Admin → IA da plataforma).",
       });
     }
 

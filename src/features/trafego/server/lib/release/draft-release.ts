@@ -1,6 +1,6 @@
 import { recordTrafegoAiUsage } from "@/features/trafego/server/lib/record-trafego-ai-usage";
 import "server-only";
-import { openai } from "@ai-sdk/openai";
+import { resolvePlatformLanguageModel } from "@/features/ia/lib/router/pick-platform-model";
 import { generateObject } from "ai";
 import { z } from "zod";
 
@@ -35,13 +35,14 @@ export async function draftRelease(params: {
   businessNiche?: string | null;
   sources: ReleaseSourceText[];
 }): Promise<TrafegoRelease | null> {
-  if (!process.env.OPENAI_API_KEY) return null;
+  const platformModel = await resolvePlatformLanguageModel({ provider: "openai", modelId: "gpt-4o-mini", requires: { json: true } }).catch(() => null);
+  if (!platformModel) return null;
   const usable = params.sources.filter((source) => source.text.trim().length > 80);
   if (usable.length === 0) return null;
 
   try {
     const { object, usage } = await generateObject({
-      model: openai("gpt-4o-mini"),
+      model: platformModel.model,
       schema: releaseSchema,
       system: [
         "Você redige o material de referência de uma empresa para uma equipe de tráfego pago.",
@@ -64,7 +65,7 @@ export async function draftRelease(params: {
         .join("\n"),
       maxRetries: 1,
     });
-    await recordTrafegoAiUsage({ feature: "trafego.release", provider: "openai", modelId: "gpt-4o-mini", usage });
+    await recordTrafegoAiUsage({ feature: "trafego.release", provider: platformModel.provider, modelId: platformModel.modelId, usage });
     return object;
   } catch (error) {
     console.warn("[trafego/release] redação falhou:", error);

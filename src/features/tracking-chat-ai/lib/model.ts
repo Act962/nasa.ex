@@ -1,7 +1,9 @@
 import "server-only";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { openai, createOpenAI } from "@ai-sdk/openai";
+import { createOpenAI } from "@ai-sdk/openai";
+import { buildLanguageModel, type AiProviderId } from "@/features/ia/lib/router/providers";
+import { pickPlatformModel } from "@/features/ia/lib/router/pick-platform-model";
 import type { AiProvider } from "@/generated/prisma/client";
 import type { LanguageModel } from "ai";
 
@@ -15,32 +17,33 @@ const DEFAULT_OPENAI_MODEL = "gpt-4.1-mini";
 const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5";
 const DEFAULT_GOOGLE_MODEL = "gemini-2.5-flash";
 
-export function defaultModel(): LanguageModel {
-  if (!process.env.OPENAI_API_KEY) {
-    throw new Error(
-      "OPENAI_API_KEY ausente — necessária para o agente do WhatsApp.",
-    );
-  }
-  const id = process.env.ASTRO_DEFAULT_MODEL ?? DEFAULT_OPENAI_MODEL;
-  return openai(id);
-}
-
-// Resolve qual modelo usar. Se `cfg` não tem provider+key, cai pro defaultModel
-// (chave da NASA). Caso contrário, instancia o provider escolhido com a key do cliente.
-export function resolveModel(cfg: AiModelConfig | null): {
+/**
+ * Modelo do atendimento. Com chave própria no tracking (`cfg`), usa a IA escolhida pelo cliente;
+ * sem ela, usa a IA da plataforma na ordem do Admin (spec 0154), no nível do modelo padrão.
+ */
+export async function resolveModel(cfg: AiModelConfig | null): Promise<{
   model: LanguageModel;
   usingCustom: boolean;
   provider: AiProvider | "NASA_DEFAULT";
   modelId: string;
-} {
+  /** IA que respondeu na chave da plataforma; nulo com chave própria. */
+  platformProvider: AiProviderId | null;
+}> {
   if (!cfg?.provider || !cfg.apiKey) {
-    const modelId =
-      process.env.ASTRO_DEFAULT_MODEL ?? DEFAULT_OPENAI_MODEL;
+    const platformChoice = await pickPlatformModel({
+      provider: "openai",
+      modelId: process.env.ASTRO_DEFAULT_MODEL ?? DEFAULT_OPENAI_MODEL,
+      requires: { tools: true },
+    });
+    if (!platformChoice) {
+      throw new Error("Nenhuma IA da plataforma com chave — configure em Admin → IA da plataforma.");
+    }
     return {
-      model: defaultModel(),
+      model: buildLanguageModel(platformChoice.provider, platformChoice.apiKey, platformChoice.modelId),
       usingCustom: false,
       provider: "NASA_DEFAULT",
-      modelId,
+      modelId: platformChoice.modelId,
+      platformProvider: platformChoice.provider,
     };
   }
 
@@ -52,6 +55,7 @@ export function resolveModel(cfg: AiModelConfig | null): {
         usingCustom: true,
         provider: "OPENAI",
         modelId,
+        platformProvider: null,
       };
     }
     case "ANTHROPIC": {
@@ -61,6 +65,7 @@ export function resolveModel(cfg: AiModelConfig | null): {
         usingCustom: true,
         provider: "ANTHROPIC",
         modelId,
+        platformProvider: null,
       };
     }
     case "GOOGLE": {
@@ -70,6 +75,7 @@ export function resolveModel(cfg: AiModelConfig | null): {
         usingCustom: true,
         provider: "GOOGLE",
         modelId,
+        platformProvider: null,
       };
     }
   }

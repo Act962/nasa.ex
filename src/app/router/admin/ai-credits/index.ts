@@ -4,6 +4,13 @@ import { z } from "zod";
 import { computeAiCreditsOverview, computePlatformUsageBreakdown } from "@/features/ai-credits/lib/compute-ai-credits";
 import { createAiCreditEntry, deleteAiCreditEntry } from "@/features/ai-credits/lib/ai-credit-entries";
 import { aiCreditEntryInputSchema } from "@/features/ai-credits/lib/ai-credit-entry-schema";
+import { AI_PROVIDER_IDS } from "@/features/ia/lib/router/providers";
+import {
+  PlatformAiSettingsError,
+  getPlatformAiAdminView,
+  resetPlatformCircuit,
+  savePlatformAiSettings,
+} from "@/features/ia/server/platform-ai-admin";
 
 /** Créditos de IA da plataforma no Admin (spec 0055, RF-4 e RF-6). */
 
@@ -44,9 +51,55 @@ const removeAiCreditEntry = base
   .input(z.object({ id: z.string() }))
   .handler(async ({ input }) => deleteAiCreditEntry({ organizationId: null, entryId: input.id }));
 
+const aiProviderIdSchema = z.enum(AI_PROVIDER_IDS as unknown as ["openai", "google", "anthropic"]);
+
+/** IA da plataforma: ordem, chaves e circuit breaker (spec 0154). A chave nunca volta inteira. */
+const getPlatformAi = base
+  .use(requireAdminMiddleware)
+  .route({ method: "GET", summary: "Admin — platform AI priority and keys", tags: ["Admin"] })
+  .handler(async () => getPlatformAiAdminView());
+
+const savePlatformAi = base
+  .use(requireAdminMiddleware)
+  .route({ method: "POST", summary: "Admin — save platform AI priority and keys", tags: ["Admin"] })
+  .input(
+    z.object({
+      providerOrder: z.array(aiProviderIdSchema).max(AI_PROVIDER_IDS.length),
+      keyUpdates: z
+        .array(
+          z.discriminatedUnion("action", [
+            z.object({ provider: aiProviderIdSchema, action: z.literal("set"), apiKey: z.string().min(1).max(500) }),
+            z.object({ provider: aiProviderIdSchema, action: z.literal("clear") }),
+          ]),
+        )
+        .max(AI_PROVIDER_IDS.length * 2),
+    }),
+  )
+  .handler(async ({ input, context, errors }) => {
+    try {
+      await savePlatformAiSettings({ ...input, updatedById: context.adminUser.id });
+    } catch (saveError) {
+      if (saveError instanceof PlatformAiSettingsError) throw errors.BAD_REQUEST({ message: saveError.message });
+      throw saveError;
+    }
+    return getPlatformAiAdminView();
+  });
+
+const resetPlatformAiCircuit = base
+  .use(requireAdminMiddleware)
+  .route({ method: "POST", summary: "Admin — close platform AI circuit breaker", tags: ["Admin"] })
+  .input(z.object({ provider: aiProviderIdSchema }))
+  .handler(async ({ input }) => {
+    resetPlatformCircuit(input.provider);
+    return getPlatformAiAdminView();
+  });
+
 export const adminAiCreditsRouter = {
   overview: getAiCreditsOverview,
   alertLevel: getAiCreditsAlertLevel,
   addEntry: addAiCreditEntry,
   removeEntry: removeAiCreditEntry,
+  platformAi: getPlatformAi,
+  savePlatformAi,
+  resetPlatformAiCircuit,
 };

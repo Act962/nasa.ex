@@ -1,6 +1,6 @@
 import "server-only";
 import { generateObject } from "ai";
-import { openai } from "@ai-sdk/openai";
+import { resolvePlatformLanguageModel } from "@/features/ia/lib/router/pick-platform-model";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { recordUsageEvent } from "@/features/stars/lib/metering";
@@ -47,8 +47,9 @@ export async function applyInterestTagsFromCall(params: {
   // Só as falas do cliente servem de prova: a assistente lista serviços, e isso não é interesse dele.
   const clientLines = clientSpeech.slice(0, MAX_TRANSCRIPT_CHARS);
 
+  const platformModel = await resolvePlatformLanguageModel({ provider: "openai", modelId: TAGGING_MODEL_ID, requires: { json: true } });
   const result = await generateObject({
-    model: openai(TAGGING_MODEL_ID),
+    model: platformModel.model,
     schema: z.object({ tagIds: z.array(z.string()).max(5) }),
     system: [
       "Você marca o interesse de um cliente depois de uma ligação de atendimento.",
@@ -73,8 +74,8 @@ export async function applyInterestTagsFromCall(params: {
     action: "astro_whatsapp_call_tagging",
     appSlug: "astro",
     feature: "astro.whatsapp.call.tagging",
-    provider: "openai",
-    modelId: TAGGING_MODEL_ID,
+    provider: platformModel.provider,
+    modelId: platformModel.modelId,
     tokens: {
       inputTokens: result.usage?.inputTokens,
       outputTokens: result.usage?.outputTokens,

@@ -1,7 +1,6 @@
 import "server-only";
 import { generateObject } from "ai";
-import { google } from "@ai-sdk/google";
-import { openai } from "@ai-sdk/openai";
+import { resolvePlatformLanguageModel } from "@/features/ia/lib/router/pick-platform-model";
 import type { z } from "zod";
 import {
   GENERAL_FACTS_SYSTEM_PROMPT,
@@ -18,14 +17,13 @@ import {
 // Modelo pequeno: organizar um roteiro é copiar e separar, não raciocinar. Com o grande, cada
 // montagem custava perto de US$ 0,45 (o roteiro inteiro vai em cada passada).
 const EXTRACTION_MODEL_ID = "gpt-4.1-mini";
-const FALLBACK_MODEL_ID = "gemini-2.5-flash";
 const MAX_OUTPUT_TOKENS = 12_000;
 
 type Usage =
   | { inputTokens?: number; outputTokens?: number; totalTokens?: number }
   | undefined;
 
-/** Tenta o modelo principal e, se ele falhar (sem crédito, fora do ar), o reserva de outro provedor. */
+/** Tenta a primeira IA da plataforma e, se ela falhar (sem crédito, fora do ar), a próxima da ordem do Admin. */
 async function organize<Schema extends z.ZodTypeAny>(params: {
   schema: Schema;
   system: string;
@@ -38,16 +36,17 @@ async function organize<Schema extends z.ZodTypeAny>(params: {
     temperature: 0.1,
     maxOutputTokens: MAX_OUTPUT_TOKENS,
   };
+  const primaryModel = await resolvePlatformLanguageModel({ provider: "openai", modelId: EXTRACTION_MODEL_ID, requires: { json: true } });
   try {
     const result = await generateObject({
       ...request,
-      model: openai(EXTRACTION_MODEL_ID),
+      model: primaryModel.model,
       maxRetries: 1,
     });
     return {
       object: result.object as z.infer<Schema>,
       usage: result.usage,
-      modelId: EXTRACTION_MODEL_ID,
+      modelId: primaryModel.modelId,
     };
   } catch (primaryError) {
     console.warn(
@@ -56,14 +55,21 @@ async function organize<Schema extends z.ZodTypeAny>(params: {
         ? primaryError.message.slice(0, 120)
         : "erro",
     );
+    const reserveModel = await resolvePlatformLanguageModel({
+      provider: "openai",
+      modelId: EXTRACTION_MODEL_ID,
+      requires: { json: true },
+      excludeProviders: [primaryModel.provider],
+    }).catch(() => null);
+    if (!reserveModel) throw primaryError;
     const result = await generateObject({
       ...request,
-      model: google(FALLBACK_MODEL_ID),
+      model: reserveModel.model,
     });
     return {
       object: result.object as z.infer<Schema>,
       usage: result.usage,
-      modelId: FALLBACK_MODEL_ID,
+      modelId: reserveModel.modelId,
     };
   }
 }

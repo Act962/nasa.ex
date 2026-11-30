@@ -29,7 +29,7 @@ export const generateTileNarrative = base
     const resolvedAi = await resolveAiFor({ resourceId: "insights.narrative", organizationId: context.org.id, provider: "anthropic", modelId: "claude-haiku-4-5-20251001" }).catch(() => null);
     if (!resolvedAi) {
       throw new ORPCError("INTERNAL_SERVER_ERROR", {
-        message: "ANTHROPIC_API_KEY não configurada",
+        message: "Nenhuma IA da plataforma configurada (Admin → IA da plataforma).",
       });
     }
 
@@ -83,7 +83,7 @@ Sem títulos, sem markdown. Direto, profissional e específico.`;
       temperature: 0.4,
     });
 
-    await recordAiUsage({ resourceId: "insights.narrative", organizationId: context.org.id, userId: context.user.id, provider: "anthropic", modelId: "claude-haiku-4-5", keySource: resolvedAi.keySource, usage });
+    await recordAiUsage({ resourceId: "insights.narrative", organizationId: context.org.id, userId: context.user.id, provider: resolvedAi.provider, modelId: resolvedAi.modelId, keySource: resolvedAi.keySource, usage });
 
     return { narrative: text.trim() };
   });

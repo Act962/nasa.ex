@@ -9,16 +9,16 @@
  *                        Lê `data.imagePath` no contexto e devolve `extracted`.
  *  - READ_PDF          — extrai texto de PDF e devolve interpretação.
  *
- * Reaproveita `generateText` do `ai` SDK + `openai` (mesma chave que orchestrator
- * e tracking-chat-ai usam). Cobrança em Stars via chargeStarsByAction com as
+ * Reaproveita `generateText` do `ai` SDK; a IA sai da ordem do Admin (spec 0154) ou
+ * da chave da empresa. Cobrança em Stars via chargeStarsByAction com as
  * actions definidas em `agent-stars-actions.ts`.
  */
 import type { LanguageModel } from "ai";
 import { resolveAiFor } from "@/features/ia/server/resolve-ai-for";
 import "server-only";
 import { generateText } from "ai";
-import { openai } from "@ai-sdk/openai";
-import { google } from "@ai-sdk/google";
+import { pickPlatformModel } from "@/features/ia/lib/router/pick-platform-model";
+import { buildLanguageModel, type AiProviderId } from "@/features/ia/lib/router/providers";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { AGENT_STARS_ACTIONS } from "../agent-stars-actions";
 import { getByPath, interpolate } from "../workflow-context";
@@ -38,51 +38,46 @@ import {
   shouldUseFallback,
 } from "./fallback-ai";
 
-/** Nome do modelo default — mesma fonte que `defaultModel()` usa. */
+/** Modelo de referência dos passos: define o nível; a IA sai da ordem do Admin (spec 0154, RF-6). */
 const DEFAULT_MODEL_ID = process.env.AGENT_DEFAULT_MODEL ?? "gpt-4o-mini";
 const VISION_MODEL_ID = "gpt-4o-mini";
-
-/**
- * Modelo default — `gpt-4o-mini` é barato e suficiente pra decisão/texto.
- * Override por env `AGENT_DEFAULT_MODEL=gpt-4o` se quiser escalar.
- */
-function defaultModel() {
-  if (!process.env.OPENAI_API_KEY) {
-    throw new Error(
-      "OPENAI_API_KEY ausente — necessária pros nós de IA do Modo Agente IA.",
-    );
-  }
-  return openai(process.env.AGENT_DEFAULT_MODEL ?? "gpt-4o-mini");
-}
-
-/** Modelo com Vision (analisa imagem). */
-function visionModel() {
-  return openai("gpt-4o-mini");
-}
 
 interface StepModel {
   model: LanguageModel;
   modelId: string;
+  provider: AiProviderId;
   /** Chave da própria empresa, ligada em Satélites para os passos de IA (spec 0093, etapa 2). */
   usingCompanyKey: boolean;
 }
 
-/**
- * Modelo de um passo de IA. Vale o de sempre (chave da plataforma), a não ser que a empresa tenha
- * ligado a própria chave para os Gatilhos. Qualquer falha na escolha volta ao de sempre: um fluxo
- * em produção não para por causa de preferência de IA.
- */
+/** Modelo de um passo de IA: chave da empresa se ela ligou para os Gatilhos, senão a da plataforma. */
 async function pickStepModel(organizationId: string, kind: "default" | "vision"): Promise<StepModel> {
-  const platformModelId = kind === "vision" ? VISION_MODEL_ID : DEFAULT_MODEL_ID;
-  const platformModel = (): StepModel => ({ model: kind === "vision" ? visionModel() : defaultModel(), modelId: platformModelId, usingCompanyKey: false });
-  if (!organizationId) return platformModel();
-  try {
-    const resolvedAi = await resolveAiFor({ resourceId: "workflows.ai-steps", organizationId, provider: "openai", modelId: platformModelId });
-    if (resolvedAi.keySource !== "organization") return platformModel();
-    return { model: resolvedAi.model, modelId: resolvedAi.modelId, usingCompanyKey: true };
-  } catch {
-    return platformModel();
-  }
+  const resolvedAi = await resolveAiFor({
+    resourceId: "workflows.ai-steps",
+    organizationId,
+    provider: "openai",
+    modelId: kind === "vision" ? VISION_MODEL_ID : DEFAULT_MODEL_ID,
+    requires: kind === "vision" ? { vision: true } : undefined,
+  });
+  return { model: resolvedAi.model, modelId: resolvedAi.modelId, provider: resolvedAi.provider, usingCompanyKey: resolvedAi.keySource === "organization" };
+}
+
+/** Outra IA da plataforma para tentar quando a do passo caiu (antes era sempre o Gemini). */
+async function pickReserveModel(failedStepModel: StepModel | null, kind: "default" | "vision"): Promise<StepModel | null> {
+  const reserve = await pickPlatformModel({
+    provider: "openai",
+    modelId: kind === "vision" ? VISION_MODEL_ID : DEFAULT_MODEL_ID,
+    requires: kind === "vision" ? { vision: true } : undefined,
+    excludeProviders: failedStepModel && !failedStepModel.usingCompanyKey ? [failedStepModel.provider] : [],
+  });
+  if (!reserve) return null;
+  return { model: buildLanguageModel(reserve.provider, reserve.apiKey, reserve.modelId), modelId: reserve.modelId, provider: reserve.provider, usingCompanyKey: false };
+}
+
+const PERSISTED_PROVIDER = { openai: "OPENAI", anthropic: "ANTHROPIC", google: "GOOGLE" } as const;
+
+function toPersistedProvider(stepModel: StepModel | null) {
+  return stepModel ? PERSISTED_PROVIDER[stepModel.provider] : null;
 }
 
 // ─── AI_DECISION ───────────────────────────────────
@@ -191,21 +186,21 @@ export const aiDecisionExecutor: NodeExecutor = async ({
     // match + keyword + tag bias. Funciona muito bem pra menu de botões
     // (lead clicou "Consultoria" → match direto com branch consultoria).
     if (shouldUseFallback(parsed.code)) {
-      // ── Tier 1: Gemini como LLM fallback ─────────────────────────
-      // Tenta gpt-4o-mini → Gemini antes de cair pro heurístico
-      // Jaccard. Gemini vê o systemPrompt + userPrompt COMPLETOS
-      // (incluindo vars.lastVisionResult, lastPdfSummary, etc),
-      // enquanto o heurístico só olha texto do lead — perde toda
-      // a inteligência quando AI_VISION/READ_PDF extraíram dados.
-      if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+      // ── Tier 1: outra IA da plataforma antes do heurístico ──────────
+      // A reserva vê o systemPrompt + userPrompt COMPLETOS (incluindo
+      // vars.lastVisionResult, lastPdfSummary, etc), enquanto o heurístico
+      // só olha texto do lead — perde toda a inteligência quando
+      // AI_VISION/READ_PDF extraíram dados.
+      const reserveModel = await pickReserveModel(stepModel, "default").catch(() => null);
+      if (reserveModel) {
         try {
-          const geminiResult = await generateText({
-            model: google("gemini-2.5-flash"),
+          const reserveResult = await generateText({
+            model: reserveModel.model,
             system: systemPrompt,
             prompt: userPrompt,
             temperature: 0,
           });
-          const text = geminiResult.text.trim().toLowerCase();
+          const text = reserveResult.text.trim().toLowerCase();
           // Match exato com algum branch.id
           const matched = branches.find((b) =>
             text.includes(b.id.toLowerCase()),
@@ -216,7 +211,7 @@ export const aiDecisionExecutor: NodeExecutor = async ({
                 orgId,
                 AGENT_STARS_ACTIONS.AI_DECISION,
                 {
-                  description: `Decisão Gemini fallback — ${matched.id}`,
+                  description: `Decisão IA reserva — ${matched.id}`,
                   appSlug: "agent",
                 },
               ).catch(() => {});
@@ -224,9 +219,9 @@ export const aiDecisionExecutor: NodeExecutor = async ({
             return {
               output: {
                 chosenBranch: matched.id,
-                reasoning: `Gemini fallback — escolheu "${matched.id}"`,
+                reasoning: `IA reserva (${reserveModel.provider}) — escolheu "${matched.id}"`,
                 usedFallback: true,
-                fallbackMethod: "gemini",
+                fallbackMethod: "reserve-ai",
                 fallbackConfidence: 0.9,
                 originalError: parsed.code,
               },
@@ -235,13 +230,13 @@ export const aiDecisionExecutor: NodeExecutor = async ({
             };
           }
           console.warn(
-            "[ai-decision] Gemini retornou texto sem branch reconhecida — cai pra heurístico",
+            "[ai-decision] IA reserva retornou texto sem branch reconhecida — cai pra heurístico",
             text.slice(0, 100),
           );
-        } catch (geminiErr) {
+        } catch (reserveError) {
           console.warn(
-            "[ai-decision] Gemini fallback falhou — cai pra heurístico",
-            geminiErr,
+            "[ai-decision] IA reserva falhou — cai pra heurístico",
+            reserveError,
           );
         }
       }
@@ -335,7 +330,7 @@ export const aiDecisionExecutor: NodeExecutor = async ({
   await persistAiChatRunFromUsage({
     ...ctxFields,
     modelId: stepModel?.modelId ?? DEFAULT_MODEL_ID,
-    provider: stepModel?.usingCompanyKey ? "OPENAI" : null,
+    provider: stepModel?.usingCompanyKey ? toPersistedProvider(stepModel) : null,
     usingCustom: stepModel?.usingCompanyKey ?? false,
     usage: result.usage,
   });
@@ -483,7 +478,7 @@ export const aiGenerateTextExecutor: NodeExecutor = async ({
   await persistAiChatRunFromUsage({
     ...ctxFields,
     modelId: lastStepModel?.modelId ?? DEFAULT_MODEL_ID,
-    provider: lastStepModel?.usingCompanyKey ? "OPENAI" : null,
+    provider: lastStepModel?.usingCompanyKey ? toPersistedProvider(lastStepModel) : null,
     usingCustom: lastStepModel?.usingCompanyKey ?? false,
     usage: {
       inputTokens: accumInput,
@@ -557,13 +552,13 @@ export const aiVisionExecutor: NodeExecutor = async ({
       void reportAiQuotaExhausted({ organizationId: orgId, usingCustomKey: stepModel?.usingCompanyKey ?? false, source: "workflows.ai" });
     }
     if (shouldUseFallback(parsed.code)) {
-      // Tier 1: tenta Gemini Vision (free tier robusto). Só cai pro
-      // template "(LLM offline)" se Gemini também falhar — útil quando
-      // OpenAI estourou quota mas o user tem GOOGLE_GENERATIVE_AI_API_KEY.
-      if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+      // Tier 1: outra IA da plataforma com visão. Só cai pro template
+      // "(LLM offline)" se a reserva também falhar.
+      const reserveModel = await pickReserveModel(stepModel, "vision").catch(() => null);
+      if (reserveModel) {
         try {
-          const geminiResult = await generateText({
-            model: google("gemini-2.5-flash"),
+          const reserveResult = await generateText({
+            model: reserveModel.model,
             system:
               "Você analisa imagens enviadas por leads (comprovantes, documentos, fotos). Extraia informações solicitadas em formato estruturado. Seja preciso e conciso.",
             messages: [
@@ -579,25 +574,25 @@ export const aiVisionExecutor: NodeExecutor = async ({
           });
           if (orgId) {
             await chargeStarsByAction(orgId, AGENT_STARS_ACTIONS.AI_VISION, {
-              description: "Análise de imagem por IA (Gemini fallback)",
+              description: "Análise de imagem por IA (IA reserva)",
               appSlug: "agent",
             }).catch((e) => console.warn("[ai-vision charge gemini]", e));
           }
           return {
             output: {
-              extracted: geminiResult.text,
+              extracted: reserveResult.text,
               usedFallback: true,
-              fallbackMethod: "gemini",
+              fallbackMethod: "reserve-ai",
               originalError: parsed.code,
-              vars: { lastVisionResult: geminiResult.text },
+              vars: { lastVisionResult: reserveResult.text },
             },
             status: "SUCCESS",
             starsSpent: 3,
           };
-        } catch (geminiErr) {
+        } catch (reserveError) {
           console.warn(
-            "[ai-vision] Gemini fallback também falhou — cai pra template",
-            geminiErr,
+            "[ai-vision] IA reserva também falhou — cai pra template",
+            reserveError,
           );
         }
       }
@@ -639,7 +634,7 @@ export const aiVisionExecutor: NodeExecutor = async ({
   await persistAiChatRunFromUsage({
     ...ctxFields,
     modelId: stepModel?.modelId ?? VISION_MODEL_ID,
-    provider: stepModel?.usingCompanyKey ? "OPENAI" : null,
+    provider: stepModel?.usingCompanyKey ? toPersistedProvider(stepModel) : null,
     usingCustom: stepModel?.usingCompanyKey ?? false,
     usage: result.usage,
   });
@@ -796,7 +791,7 @@ export const readPdfExecutor: NodeExecutor = async ({
   await persistAiChatRunFromUsage({
     ...ctxFields,
     modelId: stepModel?.modelId ?? DEFAULT_MODEL_ID,
-    provider: stepModel?.usingCompanyKey ? "OPENAI" : null,
+    provider: stepModel?.usingCompanyKey ? toPersistedProvider(stepModel) : null,
     usingCustom: stepModel?.usingCompanyKey ?? false,
     usage: result.usage,
   });

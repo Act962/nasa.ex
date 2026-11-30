@@ -2,11 +2,12 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
-import { envKeyFor, loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { loadOrganizationKeys } from "@/features/ia/lib/router/providers";
 import { resolvePrimaryModel } from "@/features/ia/lib/router/resolve-model";
 import { MODEL_CATALOG } from "@/features/ia/lib/router/model-catalog";
 import { getPricing } from "@/features/ia/lib/token-pricing";
-import { ORBITA_PLATFORM_MODEL, resolveAstroAiMode } from "@/features/astro/lib/resolve-astro-ai-mode";
+import { resolveAstroAiMode, resolveOrbitaPlatformModel } from "@/features/astro/lib/resolve-astro-ai-mode";
+import { getPlatformAiSettings, isPlatformProviderUnavailable } from "@/features/ia/lib/router/platform-ai-settings";
 import { REALTIME_VOICE_MODEL_IDS, resolveVoiceModel } from "@/features/astro/server/voice/build-voice-session-config";
 import { computeAiCreditsOverview, computeOrganizationModelUsage } from "@/features/ai-credits/lib/compute-ai-credits";
 import { getMonetarySettings } from "@/features/stars/lib/metering";
@@ -81,6 +82,7 @@ export const getAstroUsageSummary = base
       getMonetarySettings(),
     ]);
 
+    const [orbitaPlatformModel, platformSettings] = await Promise.all([resolveOrbitaPlatformModel(), getPlatformAiSettings()]);
     let activeModelId: string | null = null;
     let activeProvider: string | null = null;
     try {
@@ -88,10 +90,10 @@ export const getAstroUsageSummary = base
         organizationId,
         tier: "SMART",
         requires: { tools: true },
-        forceModelId: aiMode === "PLATFORM" ? ORBITA_PLATFORM_MODEL.modelId : process.env.ASTRO_DEFAULT_MODEL,
+        forceModelId: aiMode === "PLATFORM" ? orbitaPlatformModel.modelId : process.env.ASTRO_DEFAULT_MODEL,
         preferProvider:
-          aiMode === "PLATFORM" && (!input?.providerOrder?.length || input.providerOrder[0] === "openai")
-            ? ORBITA_PLATFORM_MODEL.provider
+          aiMode === "PLATFORM" && (!input?.providerOrder?.length || input.providerOrder[0] === orbitaPlatformModel.provider)
+            ? orbitaPlatformModel.provider
             : undefined,
         providerOrder: input?.providerOrder,
         disabledModelIds: input?.disabledModelIds,
@@ -103,7 +105,7 @@ export const getAstroUsageSummary = base
     }
 
     const providers = AI_CREDIT_PROVIDERS.map((provider) => {
-      const source: ProviderSource = organizationKeys[provider] ? "own" : envKeyFor(provider) ? "platform" : "none";
+      const source: ProviderSource = organizationKeys[provider] ? "own" : platformSettings.providerOrder.includes(provider) && platformSettings.keys[provider] ? "platform" : "none";
       const credit = organizationCredits.providers.find((summary) => summary.provider === provider) ?? null;
       return {
         provider,
@@ -111,7 +113,7 @@ export const getAstroUsageSummary = base
         isExhausted:
           source === "own"
             ? isProviderExhausted({ organizationId, provider })
-            : source === "platform" && isProviderExhausted({ organizationId: null, provider }),
+            : source === "platform" && isPlatformProviderUnavailable(provider),
         models: source === "none" ? [] : listProviderModels(provider),
         ownCredit: source === "own" ? credit : null,
       };
