@@ -531,7 +531,7 @@ export const AI_RESOURCES: AiResource[] = [
     description: "Sugerir perguntas e textos ao montar um formulário.",
     kind: "text",
     keyRule: "platform-only",
-    model: { kind: "fixed", provider: "google", modelId: "gemini-2.0-flash-exp" },
+    model: { kind: "fixed", provider: "google", modelId: "gemini-2.5-flash" },
     usageFeatures: ["forms.assistant"],
     usageActions: ["forms_assistant"],
     settingsPlace: "none",
