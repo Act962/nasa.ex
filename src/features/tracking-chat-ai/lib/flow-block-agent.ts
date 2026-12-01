@@ -203,7 +203,7 @@ export async function runAiFlowBlockTurn(params: {
   };
   const messages: ModelMessage[] = ctx.history.length > 0 ? ctx.history : [{ role: "user", content: "(o cliente acabou de chegar nesta etapa)" }];
 
-  const resolved = resolveModel(ctx.modelConfig);
+  const resolved = await resolveModel(ctx.modelConfig);
   const result = await generateText({
     model: resolved.model,
     system,
@@ -216,7 +216,7 @@ export async function runAiFlowBlockTurn(params: {
       usingCustomKey: resolved.usingCustom,
       source: "tracking-chat-ai",
       error,
-      provider: resolved.usingCustom ? undefined : "openai",
+      provider: resolved.platformProvider ?? undefined,
     });
     return null;
   });

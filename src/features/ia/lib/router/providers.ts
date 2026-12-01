@@ -3,10 +3,11 @@ import "server-only";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import type { LanguageModel } from "ai";
+import { wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from "ai";
 
 import prisma from "@/lib/prisma";
 import { readIntegrationApiKey } from "@/features/integrations/lib/integration-api-key";
+import { recordAiFailure, recordAiSuccess, type BreakerScope } from "./circuit-breaker";
 
 /**
  * Registro de provedores de IA.
@@ -61,11 +62,7 @@ export function envKeyFor(provider: AiProviderId): string | null {
   return null;
 }
 
-export function buildLanguageModel(
-  provider: AiProviderId,
-  apiKey: string,
-  modelId: string,
-): LanguageModel {
+function buildRawLanguageModel(provider: AiProviderId, apiKey: string, modelId: string) {
   switch (provider) {
     case "openai":
       return createOpenAI({ apiKey })(modelId);
@@ -74,6 +71,54 @@ export function buildLanguageModel(
     case "anthropic":
       return createAnthropic({ apiKey })(modelId);
   }
+}
+
+/** Sucesso e falha de toda chamada alimentam o circuit breaker, sem código em cada função (spec 0154, D-5). */
+function circuitBreakerMiddleware(scope: BreakerScope): LanguageModelMiddleware {
+  return {
+    specificationVersion: "v3",
+    wrapGenerate: async ({ doGenerate }) => {
+      try {
+        const result = await doGenerate();
+        recordAiSuccess(scope);
+        return result;
+      } catch (generateError) {
+        recordAiFailure(scope, generateError);
+        throw generateError;
+      }
+    },
+    wrapStream: async ({ doStream }) => {
+      let streamResult: Awaited<ReturnType<typeof doStream>>;
+      try {
+        streamResult = await doStream();
+      } catch (streamError) {
+        recordAiFailure(scope, streamError);
+        throw streamError;
+      }
+      const observedStream = streamResult.stream.pipeThrough(
+        new TransformStream({
+          transform(chunk, controller) {
+            if (chunk.type === "error") recordAiFailure(scope, chunk.error);
+            if (chunk.type === "finish") recordAiSuccess(scope);
+            controller.enqueue(chunk);
+          },
+        }),
+      );
+      return { ...streamResult, stream: observedStream };
+    },
+  };
+}
+
+export function buildLanguageModel(
+  provider: AiProviderId,
+  apiKey: string,
+  modelId: string,
+  breakerScope: { organizationId: string | null } = { organizationId: null },
+): LanguageModel {
+  return wrapLanguageModel({
+    model: buildRawLanguageModel(provider, apiKey, modelId),
+    middleware: circuitBreakerMiddleware({ organizationId: breakerScope.organizationId, provider }),
+  });
 }
 
 /**

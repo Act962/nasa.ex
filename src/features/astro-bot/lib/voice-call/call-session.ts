@@ -3,7 +3,8 @@ import type WebSocket from "ws";
 import type { OrganizationBotConfig, UserWhatsappBinding } from "@/generated/prisma/client";
 import type { BotCommandResult } from "../types";
 import prisma from "@/lib/prisma";
-import { envKeyFor, loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { platformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import { meter, recordUsageEvent } from "@/features/stars/lib/metering";
 import { hasStarsCredit } from "@/features/stars/lib/stars-credit";
 import { ASTRO_VOICE_TOOL_NAME } from "@/features/astro/server/voice/build-voice-session-config";
@@ -659,7 +660,7 @@ export async function answerCall(params: {
   };
 
   const organizationKey = (await loadOrganizationKeys(organizationId)).openai?.apiKey ?? null;
-  const apiKey = organizationKey ?? envKeyFor("openai") ?? null;
+  const apiKey = organizationKey ?? (await platformKeyFor("openai")) ?? null;
   if (!apiKey) return rejectCall("no_openai_key");
 
   // Sem crédito não há chamada (spec 0087, RF-28). Quem usa chave própria paga a voz direto ao provedor.

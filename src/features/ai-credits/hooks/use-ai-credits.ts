@@ -31,6 +31,29 @@ export function useRemoveAdminAiCreditEntry() {
   );
 }
 
+/** IA da plataforma (spec 0154): ordem, chaves e circuit breaker. */
+export function usePlatformAiSettings() {
+  return useQuery({ ...orpc.admin.aiCredits.platformAi.queryOptions(), refetchInterval: 30_000 });
+}
+
+export function useSavePlatformAiSettings() {
+  const queryClient = useQueryClient();
+  return useMutation(
+    orpc.admin.aiCredits.savePlatformAi.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.admin.aiCredits.key() }),
+    }),
+  );
+}
+
+export function useResetPlatformAiCircuit() {
+  const queryClient = useQueryClient();
+  return useMutation(
+    orpc.admin.aiCredits.resetPlatformAiCircuit.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.admin.aiCredits.key() }),
+    }),
+  );
+}
+
 export function useOrganizationAiCredits(options: { enabled?: boolean } = {}) {
   return useQuery({ ...orpc.platformIntegrations.aiCredits.overview.queryOptions(), enabled: options.enabled ?? true });
 }

@@ -1,7 +1,8 @@
 import "server-only";
 
 import { MODEL_CATALOG } from "@/features/ia/lib/router/model-catalog";
-import { envKeyFor, loadOrganizationKeys, type AiProviderId } from "@/features/ia/lib/router/providers";
+import { loadOrganizationKeys, type AiProviderId } from "@/features/ia/lib/router/providers";
+import { enabledPlatformKeyFor, isPlatformProviderUnavailable } from "@/features/ia/lib/router/platform-ai-settings";
 import { isProviderExhausted } from "@/features/ai-credits/lib/provider-exhaustion";
 import { getAstroModelPricingSettings } from "@/features/ai-credits/lib/model-pricing-settings";
 
@@ -24,7 +25,7 @@ export async function resolvePreferredModelOverride(
   if (isOwnKeyUsable) return { provider: catalogModel.provider, modelId: catalogModel.id, isPlatformKey: false };
 
   const isPlatformKeyUsable =
-    Boolean(envKeyFor(catalogModel.provider)) && !isProviderExhausted({ organizationId: null, provider: catalogModel.provider });
+    Boolean(await enabledPlatformKeyFor(catalogModel.provider)) && !isPlatformProviderUnavailable(catalogModel.provider);
   if (!isPlatformKeyUsable) return null;
   const { platformModelIds } = await getAstroModelPricingSettings();
   if (!platformModelIds.includes(catalogModel.id)) return null;

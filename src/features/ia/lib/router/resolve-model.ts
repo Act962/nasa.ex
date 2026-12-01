@@ -12,12 +12,13 @@ import {
 } from "./model-catalog";
 import {
   buildLanguageModel,
-  envKeyFor,
   loadOrganizationKeys,
   type AiProviderId,
   type KeySource,
 } from "./providers";
 import { isProviderExhausted } from "@/features/ai-credits/lib/provider-exhaustion";
+import { isCircuitOpen } from "./circuit-breaker";
+import { getPlatformAiSettings, isPlatformProviderUnavailable, type PlatformAiSettings } from "./platform-ai-settings";
 
 export interface ResolvedModel {
   model: LanguageModel;
@@ -71,11 +72,14 @@ export class NoAiProviderError extends Error {
 export async function resolveModels(
   options: ResolveModelOptions,
 ): Promise<ResolvedModel[]> {
-  const organizationKeys = await loadOrganizationKeys(options.organizationId);
-  const withExhaustionSkipped = buildCandidateModels(options, organizationKeys, true);
+  const [organizationKeys, platformSettings] = await Promise.all([
+    loadOrganizationKeys(options.organizationId),
+    getPlatformAiSettings(),
+  ]);
+  const withExhaustionSkipped = buildCandidateModels(options, organizationKeys, platformSettings, true);
   if (withExhaustionSkipped.length > 0) return withExhaustionSkipped;
-  // Todos os provedores marcados sem crédito: melhor tentar de novo do que não responder (spec 0055, CB-4).
-  const withExhausted = buildCandidateModels(options, organizationKeys, false);
+  // Todos os provedores sem crédito ou com breaker aberto: melhor tentar de novo do que não responder (spec 0055 CB-4, spec 0154 CB-3).
+  const withExhausted = buildCandidateModels(options, organizationKeys, platformSettings, false);
   if (withExhausted.length > 0) return withExhausted;
   const hasUserChoices = Boolean(options.providerOrder?.length || options.disabledModelIds?.length);
   if (!hasUserChoices) return [];
@@ -83,10 +87,11 @@ export async function resolveModels(
   const platformOnly = buildCandidateModels(
     { ...options, providerOrder: undefined, disabledModelIds: undefined, preferProvider: undefined, forceModelId: undefined },
     {},
+    platformSettings,
     false,
   );
   if (platformOnly.length > 0) return platformOnly;
-  return buildCandidateModels({ ...options, providerOrder: undefined, disabledModelIds: undefined }, organizationKeys, false);
+  return buildCandidateModels({ ...options, providerOrder: undefined, disabledModelIds: undefined }, organizationKeys, platformSettings, false);
 }
 
 function forcedModelFitsProvider(forcedModelId: string, provider: AiProviderId): boolean {
@@ -113,16 +118,31 @@ function findEnabledSubstitute(
 function buildCandidateModels(
   options: ResolveModelOptions,
   organizationKeys: Awaited<ReturnType<typeof loadOrganizationKeys>>,
+  platformSettings: PlatformAiSettings,
   shouldSkipExhausted: boolean,
 ): ResolvedModel[] {
   // A ordem base é a declarada no catálogo, que é a preferência deliberada.
   // `preferProvider` apenas puxa um provedor para a frente sem reordenar o
   // resto — é o único critério que altera a ordem.
-  const providerOrder = options.providerOrder?.length ? options.providerOrder : null;
-  const providerRank = (provider: AiProviderId) => (providerOrder ? providerOrder.indexOf(provider) : 0);
+  // Ordem da empresa (spec 0055, RF-15) manda; sem ela vale a ordem do Admin, se configurada (spec 0154, RF-5).
+  const providerOrder = options.providerOrder?.length
+    ? options.providerOrder
+    : platformSettings.isOrderConfigured
+      ? platformSettings.providerOrder
+      : null;
+  const platformEnabledProviders = new Set(platformSettings.providerOrder);
+  const providerRank = (provider: AiProviderId) => {
+    if (!providerOrder) return 0;
+    const rank = providerOrder.indexOf(provider);
+    return rank === -1 ? providerOrder.length : rank;
+  };
   const candidates = modelsForTier(options.tier)
     .filter((model) => satisfies(model, options.requires))
-    .filter((model) => !providerOrder || providerOrder.includes(model.provider))
+    .filter((model) => {
+      if (!providerOrder || providerOrder.includes(model.provider)) return true;
+      // Fora da ordem do Admin a IA só entra com a chave própria da empresa.
+      return !options.providerOrder?.length && Boolean(organizationKeys[model.provider]);
+    })
     .sort((left, right) => providerRank(left.provider) - providerRank(right.provider))
     .sort((left, right) => {
       if (!options.preferProvider) return 0;
@@ -146,12 +166,14 @@ function buildCandidateModels(
     if (seenProviders.has(candidate.provider)) continue;
 
     // Provedor que recusou por crédito há pouco é pulado: chave própria esgotada cai na da plataforma (spec 0055, RF-7).
+    const organizationScope = { organizationId: options.organizationId, provider: candidate.provider };
     const isOrganizationKeyExhausted =
-      shouldSkipExhausted && isProviderExhausted({ organizationId: options.organizationId, provider: candidate.provider });
-    const isPlatformKeyExhausted =
-      shouldSkipExhausted && isProviderExhausted({ organizationId: null, provider: candidate.provider });
+      shouldSkipExhausted && (isProviderExhausted(organizationScope) || isCircuitOpen(organizationScope));
+    const isPlatformKeyExhausted = shouldSkipExhausted && isPlatformProviderUnavailable(candidate.provider);
+    // IA desligada no Admin não usa a chave da plataforma; a chave própria da empresa continua valendo.
+    const isPlatformProviderEnabled = platformEnabledProviders.has(candidate.provider);
     const organizationKey = isOrganizationKeyExhausted ? undefined : organizationKeys[candidate.provider];
-    const platformKey = isPlatformKeyExhausted ? null : envKeyFor(candidate.provider);
+    const platformKey = isPlatformKeyExhausted || !isPlatformProviderEnabled ? null : platformSettings.keys[candidate.provider]?.apiKey ?? null;
     const apiKey = organizationKey?.apiKey ?? platformKey;
     if (!apiKey) continue;
 
@@ -165,7 +187,7 @@ function buildCandidateModels(
     const modelId = shouldForceModel ? options.forceModelId! : candidate.id;
 
     resolved.push({
-      model: buildLanguageModel(candidate.provider, apiKey, modelId),
+      model: buildLanguageModel(candidate.provider, apiKey, modelId, { organizationId: organizationKey ? options.organizationId : null }),
       provider: candidate.provider,
       modelId,
       tier: options.tier,

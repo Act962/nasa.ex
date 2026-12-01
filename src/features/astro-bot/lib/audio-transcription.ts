@@ -1,5 +1,6 @@
 import "server-only";
 import OpenAI, { toFile } from "openai";
+import { platformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import type { UserWhatsappBinding } from "@/generated/prisma/client";
 import { meter } from "@/features/stars/lib/metering/meter";
 import type { BotInboundMedia } from "./types";
@@ -30,7 +31,8 @@ function fileNameFor(media: BotInboundMedia): string {
 
 /** Transcreve o áudio de um buffer — separado do download para poder ser testado. */
 export async function transcribeAudioBuffer(buffer: Buffer, fileName: string, mimetype?: string) {
-  const apiKey = process.env.OPENAI_API_KEY;
+  // Transcrição só existe na OpenAI: chave OpenAI da plataforma, qualquer que seja a IA da frente (spec 0154).
+  const apiKey = await platformKeyFor("openai");
   if (!apiKey) return null;
   const openai = new OpenAI({ apiKey });
   const result = await openai.audio.transcriptions.create({

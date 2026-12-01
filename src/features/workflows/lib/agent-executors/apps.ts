@@ -18,6 +18,7 @@ import { GROUP_MESSAGE_TYPE } from "../group-message";
 import { runGroupMessageStep } from "./group-message";
 import "server-only";
 import OpenAI from "openai";
+import { platformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import { NonRetriableError } from "inngest";
 import prisma from "@/lib/prisma";
 import { sendMedia } from "@/http/uazapi/send-media";
@@ -202,9 +203,11 @@ export const sendVoiceExecutor: NodeExecutor = async ({
     };
   }
 
-  if (!process.env.OPENAI_API_KEY) {
+  // Voz só existe na OpenAI: usa a chave OpenAI da plataforma mesmo com outra IA na frente (spec 0154).
+  const openAiApiKey = await platformKeyFor("openai");
+  if (!openAiApiKey) {
     return {
-      output: { error: "OPENAI_API_KEY ausente" },
+      output: { error: "Chave OpenAI da plataforma ausente" },
       status: "FAILED",
       errorMessage: "openai_key_missing",
     };
@@ -216,7 +219,7 @@ export const sendVoiceExecutor: NodeExecutor = async ({
   );
 
   // 1. Gera áudio via OpenAI Audio API
-  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const openai = new OpenAI({ apiKey: openAiApiKey });
   const speech = await openai.audio.speech.create({
     model: "tts-1",
     voice: voice as "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer",

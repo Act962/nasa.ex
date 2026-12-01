@@ -6,8 +6,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { S3 } from "@/lib/s3-client";
-import { anthropicKeySourceOf, resolveAnthropicApiKey } from "@/lib/anthropic-key";
-import { createAnthropic } from "@ai-sdk/anthropic";
+import { NO_TASK_MODEL_MESSAGE, resolveTaskModel } from "@/features/ia/server/resolve-task-model";
 import { generateObject } from "ai";
 import { z } from "zod";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
@@ -110,12 +109,9 @@ export const extractBudget = base
       });
     }
 
-    const apiKey = await resolveAnthropicApiKey(context.org.id);
-    if (!apiKey) {
-      throw errors.FORBIDDEN({
-        message:
-          "IA não configurada — peça pro admin configurar a chave Anthropic em Configurações da Organização.",
-      });
+    const taskModel = await resolveTaskModel({ organizationId: context.org.id, requires: { vision: true } });
+    if (!taskModel) {
+      throw errors.FORBIDDEN({ message: NO_TASK_MODEL_MESSAGE });
     }
 
     // 1) Baixar o arquivo do S3/R2.
@@ -160,15 +156,13 @@ export const extractBudget = base
       });
     }
 
-    // 2) Chamar Claude Vision via AI SDK. PDF e imagem são suportados
-    //    nativamente pelo Claude — `type: "file"` pra PDF, `type: "image"`
-    //    pra imagens.
-    const anthropic = createAnthropic({ apiKey });
+    // 2) Chamar a IA com visão via AI SDK — `type: "file"` pra PDF,
+    //    `type: "image"` pra imagens (Claude, GPT-4o e Gemini aceitam os dois).
     const isPdf = mediaType.includes("pdf");
 
     try {
       const { object, usage } = await generateObject({
-        model: anthropic("claude-haiku-4-5-20251001"),
+        model: taskModel.model,
         schema: budgetSchema,
         experimental_telemetry: {
           isEnabled: true,
@@ -211,9 +205,9 @@ export const extractBudget = base
         resourceId: "finance.budget",
         organizationId: context.org.id,
         userId: context.user.id,
-        provider: "anthropic",
-        modelId: "claude-haiku-4-5",
-        keySource: anthropicKeySourceOf(apiKey),
+        provider: taskModel.provider,
+        modelId: taskModel.modelId,
+        keySource: taskModel.keySource,
         usage,
         starsCharged: charge.cost,
       });

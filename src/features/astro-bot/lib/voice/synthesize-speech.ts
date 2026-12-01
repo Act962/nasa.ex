@@ -1,5 +1,6 @@
 import "server-only";
-import { envKeyFor, loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { platformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import { findBotVoice } from "./voices";
 
 /**
@@ -31,7 +32,7 @@ export async function synthesizeSpeech(params: {
   const format = params.format ?? "opus";
   const voice = findBotVoice(params.voiceName);
   const organizationKey = (await loadOrganizationKeys(params.organizationId)).openai?.apiKey;
-  const apiKey = organizationKey ?? envKeyFor("openai");
+  const apiKey = organizationKey ?? (await platformKeyFor("openai"));
   if (!apiKey) return null;
 
   try {
