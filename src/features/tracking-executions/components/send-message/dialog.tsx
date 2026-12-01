@@ -100,6 +100,22 @@ const imagePayloadSchema = z.object({
   caption: z.string().optional(),
 });
 
+/** Vídeo do bloco Enviar mensagem do FlowAstro (spec 0141); a tela antiga não oferece. */
+const videoPayloadSchema = z.object({
+  type: z.literal("VIDEO"),
+  videoUrl: z.string("URL inválida").min(1, "URL inválida"),
+  caption: z.string().optional(),
+});
+
+/** Botão de link do bloco Enviar mensagem do FlowAstro (spec 0143); a tela antiga não oferece. */
+const linkButtonPayloadSchema = z.object({
+  type: z.literal("CTA_URL"),
+  message: z.string().min(1, "Mensagem obrigatória"),
+  ctaText: z.string().min(1, "Texto do botão obrigatório").max(20),
+  ctaUrl: z.string().url("Endereço inválido"),
+  footerText: z.string().max(60).optional(),
+});
+
 /** Áudio do bloco Enviar mensagem do FlowAstro (spec 0141); a tela antiga não oferece. */
 const audioPayloadSchema = z.object({
   type: z.literal("AUDIO"),
@@ -189,6 +205,8 @@ const payloadSchema = z.discriminatedUnion("type", [
   imagePayloadSchema,
   documentPayloadSchema,
   audioPayloadSchema,
+  videoPayloadSchema,
+  linkButtonPayloadSchema,
   buttonsPayloadSchema,
   templatePayloadSchema,
 ]);

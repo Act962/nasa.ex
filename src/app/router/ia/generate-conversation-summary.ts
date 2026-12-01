@@ -172,7 +172,7 @@ export const generateConversationSummary = base
       temperature: 0.2,
       experimental_telemetry: { isEnabled: true, functionId: "generate-conversation-summary" },
       onFinish: ({ usage }) =>
-        recordAiUsage({ resourceId: "chat.assist", feature: "chat.summary", organizationId: context.org.id, userId: context.user.id, provider: "google", modelId: resolvedAi.modelId, keySource: resolvedAi.keySource, usage, starsCharged: charge.cost }),
+        recordAiUsage({ resourceId: "chat.assist", feature: "chat.summary", organizationId: context.org.id, userId: context.user.id, provider: resolvedAi.provider, modelId: resolvedAi.modelId, keySource: resolvedAi.keySource, usage, starsCharged: charge.cost }),
     });
 
     return streamToEventIterator(result.toUIMessageStream());

@@ -1,6 +1,7 @@
 // Blocos do editor do FlowAstro (spec 0139). Cada bloco é um NodeType com dados iniciais; alguns reaproveitam tipos
 // das automações (Enviar Mensagem, Esperar, Etiqueta, Conectar fluxo) com o mesmo formato de dados, para o motor ser um só.
 import { buttonOutputId, NO_CLICK_OUTPUT } from "@/features/workflows/lib/button-reply-flow";
+import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
 import { CONDITION_OUTPUTS, conditionOutputLabels, parseCondition } from "./conditions";
 import { attendanceNodeOutputs, NO_REPLY_OUTPUT, resolveReplyDeadline } from "./nodes";
 
@@ -12,6 +13,7 @@ export type BlockKey =
   | "randomizer"
   | "delay"
   | "callFlow"
+  | "runAutomation"
   | "aiAgent"
   | "distribute"
   | "tag"
@@ -65,6 +67,8 @@ export const BLOCKS: BlockDefinition[] = [
   },
   { key: "delay", nodeType: "WAIT", label: "Atraso", description: "Espera um tempo antes do próximo bloco", category: "Lógica", tone: "amber", defaultData: { action: { type: "minutes", minutes: 5 } } },
   { key: "callFlow", nodeType: "CALL_WORKFLOW", label: "Conexão de fluxo", description: "Continua em outro fluxo", category: "Lógica", tone: "slate", defaultData: { workflowId: "" } },
+  // Mesmo nó da Conexão de fluxo, em modo passagem para uma automação dos Gatilhos Automáticos (spec 0154, RF-5).
+  { key: "runAutomation", nodeType: "CALL_WORKFLOW", label: "Acionar automação", description: "Dispara uma automação para o lead e segue", category: "Lógica", tone: "slate", defaultData: { workflowId: "", mode: HANDOFF_MODE } },
   { key: "aiAgent", nodeType: "AI_AGENT", label: "Agente de IA", description: "A IA conversa nesta etapa e devolve o lead por uma saída", category: "IA", tone: "violet", defaultData: { instructions: "", goal: "", maxReplies: 20, intents: [], fields: [] } },
   { key: "distribute", nodeType: "DISTRIBUTE", label: "Distribuição", description: "Escolhe o atendente pelo rodízio", category: "Atendimento", tone: "blue", defaultData: {} },
   { key: "finish", nodeType: "FINISH_ATTENDANCE", label: "Finalizar", description: "Encerra o fluxo do lead", category: "Atendimento", tone: "rose", defaultData: { endFlow: true, columns: {} } },
@@ -87,6 +91,9 @@ export function blockOf(nodeType: string, data: unknown): BlockDefinition | null
   if (nodeType === "SEND_MESSAGE") {
     const payload = asFields(asFields(asFields(data).action).payload);
     return BLOCKS.find((block) => block.key === "message") ?? null;
+  }
+  if (nodeType === "CALL_WORKFLOW") {
+    return BLOCKS.find((block) => block.key === (asFields(data).mode === HANDOFF_MODE ? "runAutomation" : "callFlow")) ?? null;
   }
   if (nodeType === "FINISH_ATTENDANCE") {
     return BLOCKS.find((block) => block.key === (asFields(data).endFlow === false ? "moveColumn" : "finish")) ?? null;

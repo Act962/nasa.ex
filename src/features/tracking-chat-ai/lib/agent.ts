@@ -455,7 +455,7 @@ export async function runWhatsappAgent({ step, data }: RunArgs) {
         ? `${baseWithOrder}\n\n# Momento do atendimento\n\n${attendanceInstruction}\n\n${ATTENDANCE_TONE}`
         : baseWithOrder;
 
-  const resolved = resolveModel(ctx.modelConfig);
+  const resolved = await resolveModel(ctx.modelConfig);
   console.log(
     `[tracking-chat-ai] tracking=${ctx.trackingId} provider=${resolved.provider} model=${resolved.modelId} custom=${resolved.usingCustom}`,
   );
@@ -502,8 +502,8 @@ export async function runWhatsappAgent({ step, data }: RunArgs) {
         usingCustomKey: resolved.usingCustom,
         source: "tracking-chat-ai",
         error,
-        // Chave própria daqui é a do AiSettings do tracking, não a de Satélites; a padrão é a OpenAI da plataforma.
-        provider: resolved.usingCustom ? undefined : "openai",
+        // Chave própria daqui é a do AiSettings do tracking, não a de Satélites; a padrão é a IA da plataforma.
+        provider: resolved.platformProvider ?? undefined,
       });
       throw error;
     });

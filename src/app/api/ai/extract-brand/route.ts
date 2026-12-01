@@ -1,34 +1,9 @@
-import { anthropicKeySourceOf } from "@/lib/anthropic-key";
+import { NO_TASK_MODEL_MESSAGE, resolveTaskModel } from "@/features/ia/server/resolve-task-model";
 import { recordAiUsage } from "@/features/ia/server/record-ai-usage";
 import { auth } from "@/lib/auth";
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { generateText } from "ai";
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { readIntegrationApiKey } from "@/features/integrations/lib/integration-api-key";
-
-async function resolveApiKey(orgId: string): Promise<string | null> {
-  // 1. Env var (configurado no servidor)
-  if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY;
-
-  // 2. Chave configurada em Integrações (PlatformIntegration)
-  const integration = await prisma.platformIntegration.findFirst({
-    where: { organizationId: orgId, platform: "ANTHROPIC", isActive: true },
-    select: { config: true },
-  });
-  const integrationKey = readIntegrationApiKey(integration?.config as Record<string, unknown> | null);
-  if (integrationKey) return integrationKey;
-
-  // 3. Chave configurada em qualquer Planner da organização
-  const planner = await prisma.nasaPlanner.findFirst({
-    where: { organizationId: orgId, anthropicApiKey: { not: null } },
-    select: { anthropicApiKey: true },
-    orderBy: { updatedAt: "desc" },
-  });
-
-  return planner?.anthropicApiKey ?? null;
-}
 
 export async function POST(request: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -41,15 +16,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Informe um Instagram ou URL do site" }, { status: 400 });
   }
 
-  const apiKey = await resolveApiKey(session.session.activeOrganizationId);
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: "Chave da API Anthropic não configurada. Acesse um Planner → aba IA e insira sua chave." },
-      { status: 500 }
-    );
+  const taskModel = await resolveTaskModel({ organizationId: session.session.activeOrganizationId });
+  if (!taskModel) {
+    return NextResponse.json({ error: NO_TASK_MODEL_MESSAGE }, { status: 500 });
   }
-
-  const anthropic = createAnthropic({ apiKey });
 
   const prompt = `Você é um especialista em branding e marketing. A partir da fonte abaixo (pode ser um perfil de Instagram, URL de site ou nome de marca), extraia e deduza as informações de marca estruturadas.
 
@@ -79,7 +49,7 @@ Responda APENAS com um JSON válido no seguinte formato (sem markdown, sem expli
 
   try {
     const { text, usage } = await generateText({
-      model: anthropic("claude-haiku-4-5-20251001"),
+      model: taskModel.model,
       prompt,
       maxOutputTokens: 1500,
       experimental_telemetry: {
@@ -93,9 +63,9 @@ Responda APENAS com um JSON válido no seguinte formato (sem markdown, sem expli
       resourceId: "brand.extract",
       organizationId: session.session.activeOrganizationId,
       userId: session.user.id,
-      provider: "anthropic",
-      modelId: "claude-haiku-4-5",
-      keySource: anthropicKeySourceOf(apiKey),
+      provider: taskModel.provider,
+      modelId: taskModel.modelId,
+      keySource: taskModel.keySource,
       usage,
     });
 

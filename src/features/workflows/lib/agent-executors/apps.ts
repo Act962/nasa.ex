@@ -18,6 +18,7 @@ import { GROUP_MESSAGE_TYPE } from "../group-message";
 import { runGroupMessageStep } from "./group-message";
 import "server-only";
 import OpenAI from "openai";
+import { platformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import { NonRetriableError } from "inngest";
 import prisma from "@/lib/prisma";
 import { sendMedia } from "@/http/uazapi/send-media";
@@ -40,6 +41,12 @@ import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { AGENT_STARS_ACTIONS } from "../agent-stars-actions";
 import { getByPath, interpolate, isAttendanceFlowContext } from "../workflow-context";
 import { resolveReplyDeadline } from "@/features/attendance-flows/lib/nodes";
+import {
+  LINK_BUTTON_TYPE,
+  fillLinkButtonUrl,
+  linkButtonUrlProblem,
+  parseMessageHeader,
+} from "@/features/attendance-flows/lib/interactive-message";
 import { sendLinkToLead } from "@/features/tracking-executions/lib/send-link-to-lead";
 import { sendMessageExecutor as classicSendMessageExecutor } from "@/features/tracking-executions/components/send-message/executor";
 import { sendProposalExecutor as classicSendProposalExecutor } from "@/features/tracking-executions/components/send-proposal/executor";
@@ -196,9 +203,11 @@ export const sendVoiceExecutor: NodeExecutor = async ({
     };
   }
 
-  if (!process.env.OPENAI_API_KEY) {
+  // Voz só existe na OpenAI: usa a chave OpenAI da plataforma mesmo com outra IA na frente (spec 0154).
+  const openAiApiKey = await platformKeyFor("openai");
+  if (!openAiApiKey) {
     return {
-      output: { error: "OPENAI_API_KEY ausente" },
+      output: { error: "Chave OpenAI da plataforma ausente" },
       status: "FAILED",
       errorMessage: "openai_key_missing",
     };
@@ -210,7 +219,7 @@ export const sendVoiceExecutor: NodeExecutor = async ({
   );
 
   // 1. Gera áudio via OpenAI Audio API
-  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const openai = new OpenAI({ apiKey: openAiApiKey });
   const speech = await openai.audio.speech.create({
     model: "tts-1",
     voice: voice as "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer",
@@ -485,7 +494,7 @@ export const sendMessageExecutor: NodeExecutor = async ({
 
   // Imagem, documento e envio para outro número (spec 0112): o mesmo envio do modo normal.
   const target = action.target as { sendMode?: unknown } | undefined;
-  if (payloadType === "IMAGE" || payloadType === "DOCUMENT" || payloadType === "AUDIO" || target?.sendMode === "CUSTOM") {
+  if (payloadType === "IMAGE" || payloadType === "DOCUMENT" || payloadType === "AUDIO" || payloadType === "VIDEO" || target?.sendMode === "CUSTOM") {
     if (dryRun) return { output: { dryRun: true, type: payloadType } };
     return runClassicNodeInAgentMode(classicSendMessageExecutor as ClassicNodeExecutor)({
       nodeId,
@@ -501,12 +510,68 @@ export const sendMessageExecutor: NodeExecutor = async ({
     return { output: { error: "lead_not_found" }, status: "FAILED", errorMessage: "Lead not found" };
   }
 
+  // Fora da janela de 24h vai o template reserva, ou o passo para (o mesmo do modo normal).
+  const closedWindowResult = async () => {
+    const fallbackTemplate = toTemplateContent(action.fallbackTemplate, fillText);
+    try {
+      if (await isFreeFormWindowClosedForLead({ leadId, trackingId })) {
+        if (fallbackTemplate) return sendTemplateStep({ leadId, trackingId, template: fallbackTemplate, origin });
+        return { output: { error: WINDOW_CLOSED_MESSAGE }, status: "FAILED" as const, errorMessage: WINDOW_CLOSED_MESSAGE };
+      }
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "send_failed";
+      return { output: { error: errorMessage }, status: "FAILED" as const, errorMessage };
+    }
+    return null;
+  };
+  const headerOf = (value: unknown) => {
+    const header = parseMessageHeader(value);
+    return header?.type === "text" ? { ...header, text: fillText(header.text ?? "").trim() } : header;
+  };
+
+  // Botão de link (spec 0143): texto com um botão que abre um site. A Meta não avisa o clique, então segue direto.
+  if (payloadType === LINK_BUTTON_TYPE) {
+    const bodyText = fillText(String(payload.message ?? "")).trim();
+    const linkText = String(payload.ctaText ?? "").trim();
+    const rawUrl = String(payload.ctaUrl ?? "");
+    const footerText = payload.footerText ? fillText(String(payload.footerText)).trim() || undefined : undefined;
+    const header = headerOf(payload.header);
+    const problem = !bodyText ? "Texto da mensagem vazio" : !linkText ? "Texto do botão de link vazio" : linkButtonUrlProblem(rawUrl);
+    if (problem) return { output: { error: problem }, status: "FAILED", errorMessage: problem };
+    if (dryRun) return { output: { dryRun: true, type: LINK_BUTTON_TYPE, preview: bodyText.slice(0, 200), link: rawUrl } };
+
+    const closedWindow = await closedWindowResult();
+    if (closedWindow) return closedWindow;
+    if (hasPlaceholderText({ bodyText, footerText, linkText, header })) {
+      return { output: { error: "placeholder_text" }, status: "FAILED", errorMessage: PLACEHOLDER_NOT_SENT_MESSAGE };
+    }
+    try {
+      const { sendButtonsToLead } = await import("@/features/tracking-executions/lib/send-buttons-to-lead");
+      const result = await sendButtonsToLead({
+        leadId,
+        trackingId,
+        bodyText,
+        footerText,
+        buttons: [],
+        header,
+        cta: { text: linkText, url: fillLinkButtonUrl(rawUrl, fillText) },
+        chargeStars: true,
+        origin,
+        forceOfficialInteractive: isAttendanceFlowContext(context),
+      });
+      return { output: { sent: true, type: LINK_BUTTON_TYPE, messageId: result.messageId, viaInChat: result.viaInChat } };
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "send_link_button_failed";
+      return { output: { error: errorMessage }, status: "FAILED", errorMessage };
+    }
+  }
+
   if (payloadType === "BUTTONS") {
     const { sendButtonsToLead } =
       await import("@/features/tracking-executions/lib/send-buttons-to-lead");
     let bodyText = "";
     let footerText: string | undefined;
-    let buttons: Array<{ text: string; id: string; tagId?: string }> = [];
+    let buttons: Array<{ text: string; id: string; tagId?: string; description?: string }> = [];
     let menuFormat: "BUTTON" | "LIST" = "BUTTON";
     let listButton: string | undefined;
 
@@ -564,6 +629,7 @@ export const sendMessageExecutor: NodeExecutor = async ({
               text: typeof b.text === "string" ? b.text : "",
               id: typeof b.id === "string" ? b.id : "",
               tagId: typeof b.tagId === "string" ? b.tagId : undefined,
+              description: typeof b.description === "string" ? b.description : undefined,
             }))
             .filter((b) => b.text && b.id)
         : [];
@@ -571,6 +637,7 @@ export const sendMessageExecutor: NodeExecutor = async ({
 
     bodyText = fillText(bodyText).trim();
     if (footerText) footerText = fillText(footerText);
+    const header = payload.mode === "preset" ? undefined : headerOf(payload.header);
 
     if (!bodyText) {
       return {
@@ -598,18 +665,9 @@ export const sendMessageExecutor: NodeExecutor = async ({
       };
     }
 
-    // Como no modo normal: fora da janela de 24h vai o template reserva, ou o passo para.
-    const fallbackTemplate = toTemplateContent(action.fallbackTemplate, fillText);
-    try {
-      if (await isFreeFormWindowClosedForLead({ leadId, trackingId })) {
-        if (fallbackTemplate) return sendTemplateStep({ leadId, trackingId, template: fallbackTemplate, origin });
-        return { output: { error: WINDOW_CLOSED_MESSAGE }, status: "FAILED", errorMessage: WINDOW_CLOSED_MESSAGE };
-      }
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "send_failed";
-      return { output: { error: errorMessage }, status: "FAILED", errorMessage };
-    }
-    if (hasPlaceholderText({ bodyText, footerText, buttons })) {
+    const closedWindow = await closedWindowResult();
+    if (closedWindow) return closedWindow;
+    if (hasPlaceholderText({ bodyText, footerText, buttons, header })) {
       return { output: { error: "placeholder_text" }, status: "FAILED", errorMessage: PLACEHOLDER_NOT_SENT_MESSAGE };
     }
 
@@ -622,6 +680,7 @@ export const sendMessageExecutor: NodeExecutor = async ({
         buttons,
         menuFormat,
         listButton,
+        header,
         chargeStars: true,
         origin,
         forceOfficialInteractive: isAttendanceFlowContext(context),
@@ -916,7 +975,7 @@ export const tagExecutor: NodeExecutor = async ({ data, context, dryRun }) => {
           metadata: {
             tagId,
             source: "agent_workflow",
-            workflowId: String(context.trigger?.workflowId ?? ""),
+            workflowId: context.workflowId ?? "",
           },
         });
       }
@@ -954,12 +1013,25 @@ export const tagExecutor: NodeExecutor = async ({ data, context, dryRun }) => {
       }
     }
 
+    // Etiqueta posta pelo fluxo dispara "Lead com Tag" como a posta à mão (spec 0154, RF-7). Só a que entrou agora,
+    // e nunca o próprio fluxo: é o que segura a repetição (CB-7).
+    const startedWorkflowIds =
+      type === "ADD" && changedTagIds.length > 0
+        ? await dispatchLeadTaggedFromFlow({ leadId, tagIds: changedTagIds, currentWorkflowId: context.workflowId ?? "" }).catch(
+            (error: unknown) => {
+              console.warn("[tag-executor] dispatch lead-tagged failed", error);
+              return [] as string[];
+            },
+          )
+        : [];
+
     return {
       output: {
         applied: true,
         action: type,
         tagsIds,
         journeyTracked: changedTagIds.length,
+        ...(startedWorkflowIds.length > 0 && { startedWorkflowIds }),
         // Reporta placeholders skipados pro timeline aparecer aviso
         // (UI já trata `output.skippedPlaceholders` em outros nós).
         ...(skippedPlaceholders.length > 0 && {
@@ -976,6 +1048,23 @@ export const tagExecutor: NodeExecutor = async ({ data, context, dryRun }) => {
     };
   }
 };
+
+async function dispatchLeadTaggedFromFlow(params: { leadId: string; tagIds: string[]; currentWorkflowId: string }): Promise<string[]> {
+  const lead = await prisma.lead.findUnique({ where: { id: params.leadId } });
+  if (!lead) return [];
+  const { findLeadTaggedMatchingWorkflows } = await import("@/features/triggers/components/lead-tagged/find-matching-workflows");
+  const workflows = (await findLeadTaggedMatchingWorkflows({ trackingId: lead.trackingId, tagIds: params.tagIds })).filter(
+    (workflow) => workflow.id !== params.currentWorkflowId,
+  );
+  if (workflows.length === 0) return [];
+  const [{ dispatchLeadTagged }, { getLastLeadMessage }] = await Promise.all([
+    import("@/inngest/utils"),
+    import("@/features/tracking-executions/lib/lead-message"),
+  ]);
+  const leadMessage = await getLastLeadMessage(lead.id);
+  await Promise.all(workflows.map((workflow) => dispatchLeadTagged({ workflowId: workflow.id, lead, tagIds: params.tagIds, leadMessage })));
+  return workflows.map((workflow) => workflow.id);
+}
 
 // ─── SEND_PROPOSAL / SEND_CONTRACT / MOVE_LEAD ─────────────────────
 // Mesmo executor do modo normal (spec 0112), com o `data` da janela do editor valendo sobre o

@@ -1,6 +1,6 @@
 import { recordTrafegoAiUsage } from "@/features/trafego/server/lib/record-trafego-ai-usage";
 import "server-only";
-import { openai } from "@ai-sdk/openai";
+import { resolvePlatformLanguageModel } from "@/features/ia/lib/router/pick-platform-model";
 import { generateObject } from "ai";
 import { z } from "zod";
 import type { TrafegoPlatform } from "@/generated/prisma/enums";
@@ -35,11 +35,12 @@ export async function suggestTrafegoCopies(params: {
   businessName?: string | null;
   audience?: string | null;
 }): Promise<SuggestedCopy[]> {
-  if (!process.env.OPENAI_API_KEY) return [];
+  const platformModel = await resolvePlatformLanguageModel({ provider: "openai", modelId: "gpt-4o-mini", requires: { json: true } }).catch(() => null);
+  if (!platformModel) return [];
 
   try {
     const { object, usage } = await generateObject({
-      model: openai("gpt-4o-mini"),
+      model: platformModel.model,
       schema: suggestionsSchema,
       system: [
         "Você escreve anúncios para pequenos negócios brasileiros.",
@@ -73,7 +74,7 @@ export async function suggestTrafegoCopies(params: {
         .join("\n"),
       maxRetries: 1,
     });
-    await recordTrafegoAiUsage({ feature: "trafego.copies", provider: "openai", modelId: "gpt-4o-mini", usage });
+    await recordTrafegoAiUsage({ feature: "trafego.copies", provider: platformModel.provider, modelId: platformModel.modelId, usage });
     return object.copies;
   } catch (error) {
     console.warn("[trafego/copies] sugestão falhou:", error);

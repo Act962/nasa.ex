@@ -15,10 +15,16 @@ export const getManyResponses = base
       id: z.string(),
     }),
   )
-  .handler(async ({ input }) => {
-    const form = await prisma.form.findUnique({
+  .handler(async ({ input, context, errors }) => {
+    const organizationId = context.session.activeOrganizationId;
+    if (!organizationId) {
+      throw errors.BAD_REQUEST({ message: "Organization not found" });
+    }
+
+    const form = await prisma.form.findFirst({
       where: {
         id: input.id,
+        organizationId,
       },
       include: {
         formSubmissions: {
@@ -47,6 +53,10 @@ export const getManyResponses = base
         },
       },
     });
+
+    if (!form) {
+      throw errors.NOT_FOUND({ message: "Form not found" });
+    }
 
     return {
       message: "Form responses fetched successfully",

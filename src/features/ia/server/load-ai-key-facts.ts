@@ -2,7 +2,8 @@ import "server-only";
 import prisma from "@/lib/prisma";
 import { last4 } from "@/lib/crypto";
 import { resolveVoiceModel } from "@/features/astro/server/voice/build-voice-session-config";
-import { envKeyFor, loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { enabledPlatformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import type { AiProviderName } from "@/features/ia/lib/ai-resources";
 import type { AiKeyFacts, FunnelAiFacts } from "@/features/ia/lib/describe-ai-resource";
 
@@ -33,7 +34,11 @@ export async function loadAiKeyFacts(organizationId: string): Promise<{ facts: A
   return {
     facts: {
       companyKeys,
-      platformKeys: { openai: Boolean(envKeyFor("openai")), google: Boolean(envKeyFor("google")), anthropic: Boolean(envKeyFor("anthropic")) },
+      platformKeys: {
+        openai: Boolean(await enabledPlatformKeyFor("openai")),
+        google: Boolean(await enabledPlatformKeyFor("google")),
+        anthropic: Boolean(await enabledPlatformKeyFor("anthropic")),
+      },
       hasPlannerAnthropicKey: Boolean(plannerWithKey),
       defaultFunnelModelId: process.env.ASTRO_DEFAULT_MODEL ?? DEFAULT_FUNNEL_MODEL_ID,
       realtimeVoiceModelId: resolveVoiceModel(null),

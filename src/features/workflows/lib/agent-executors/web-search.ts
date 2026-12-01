@@ -5,9 +5,8 @@
  *   1. Gemini Grounding (Google)    — default, free tier generoso
  *   2. OpenAI gpt-4o-mini-search    — fallback se Gemini indisponível
  *
- * Não usamos Claude `web_search` por padrão porque exige ANTHROPIC_API_KEY
- * (não configurada no projeto). Se você adicionar a chave, dá pra trocar
- * a ordem dos providers ou adicionar Claude como 2º fallback.
+ * As chaves vêm do painel "IA da plataforma" do Admin ou das variáveis de ambiente
+ * (spec 0154). A busca do Claude ainda não entra na cascata.
  *
  * Output:
  *   {
@@ -22,8 +21,9 @@
 import { recordAiUsage, type AiTokenUsage } from "@/features/ia/server/record-ai-usage";
 import "server-only";
 import { generateText, type ToolSet } from "ai";
-import { google } from "@ai-sdk/google";
-import { openai } from "@ai-sdk/openai";
+import { createGoogleGenerativeAI, google } from "@ai-sdk/google";
+import { createOpenAI, openai } from "@ai-sdk/openai";
+import { enabledPlatformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { AGENT_STARS_ACTIONS } from "../agent-stars-actions";
 import { interpolate } from "../workflow-context";
@@ -53,13 +53,15 @@ const GEMINI_MODELS = [
 ];
 
 async function searchWithGemini(query: string): Promise<SearchResult | null> {
-  if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) return null;
+  const googleApiKey = await enabledPlatformKeyFor("google");
+  if (!googleApiKey) return null;
+  const googleProvider = createGoogleGenerativeAI({ apiKey: googleApiKey });
 
   let lastError: unknown = null;
   for (const modelId of GEMINI_MODELS) {
     try {
       const result = await generateText({
-        model: google(modelId),
+        model: googleProvider(modelId),
         tools: {
           google_search: google.tools.googleSearch({}),
         } as ToolSet,
@@ -118,12 +120,13 @@ async function searchWithGemini(query: string): Promise<SearchResult | null> {
 }
 
 async function searchWithOpenAI(query: string): Promise<SearchResult | null> {
-  if (!process.env.OPENAI_API_KEY) return null;
+  const openAiApiKey = await enabledPlatformKeyFor("openai");
+  if (!openAiApiKey) return null;
   try {
     // OpenAI web search nativo é entregue via Responses API + tool
     // `webSearchPreview`. Funciona com gpt-4o e gpt-4o-mini.
     const result = await generateText({
-      model: openai.responses("gpt-4o-mini"),
+      model: createOpenAI({ apiKey: openAiApiKey }).responses("gpt-4o-mini"),
       tools: {
         web_search_preview: openai.tools.webSearchPreview({}),
       } as ToolSet,
@@ -218,7 +221,7 @@ export const webSearchExecutor: NodeExecutor = async ({ data, context, dryRun })
     return {
       output: {
         error:
-          "Web search indisponível — configure GOOGLE_GENERATIVE_AI_API_KEY ou OPENAI_API_KEY no .env.local",
+          "Busca na web indisponível — ligue a OpenAI ou o Google com chave em Admin → IA da plataforma.",
       },
       status: "FAILED",
       errorMessage: "no_provider_available",

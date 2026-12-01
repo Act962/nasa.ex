@@ -123,7 +123,7 @@ export const createActionWithAi = base
       const result = streamText({
         model: resolvedAi.model,
         onFinish: ({ totalUsage }) =>
-          recordAiUsage({ resourceId: "workspace.assistant", organizationId: orgId, userId, provider: "openai", modelId: resolvedAi.modelId, keySource: resolvedAi.keySource, usage: totalUsage }),
+          recordAiUsage({ resourceId: "workspace.assistant", organizationId: orgId, userId, provider: resolvedAi.provider, modelId: resolvedAi.modelId, keySource: resolvedAi.keySource, usage: totalUsage }),
         messages: [
           {
             role: "system",

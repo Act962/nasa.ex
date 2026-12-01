@@ -1,3 +1,4 @@
+import type { AiProviderId } from "@/features/ia/lib/router/providers";
 import "server-only";
 import { recordAiUsage, type AiTokenUsage } from "@/features/ia/server/record-ai-usage";
 import { loadTrafegoSettings } from "./trafego-settings";
@@ -18,7 +19,7 @@ export type TrafegoAiFeature =
 
 export async function recordTrafegoAiUsage(input: {
   feature: TrafegoAiFeature;
-  provider: "openai" | "anthropic";
+  provider: AiProviderId;
   modelId: string;
   usage?: AiTokenUsage | null;
   /** A conferência de anúncio pode rodar na chave que a agência cadastrou em Satélites. */

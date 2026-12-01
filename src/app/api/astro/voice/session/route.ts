@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { hasAppPermission } from "@/features/permissions/server/app-permission";
-import { envKeyFor, loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { platformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import { resolveAstroAiMode } from "@/features/astro/lib/resolve-astro-ai-mode";
 import { buildVoiceSessionConfig, resolveVoiceModel } from "@/features/astro/server/voice/build-voice-session-config";
 import { signVoiceCallToken, VOICE_CALL_MAX_MS } from "@/features/astro/server/voice/voice-call-token";
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
       return errorResponse("CHOOSE_AI", "Escolha a IA do Astro antes de conversar por voz.", 409);
     }
   }
-  const apiKey = organizationOpenAiKey ?? envKeyFor("openai");
+  const apiKey = organizationOpenAiKey ?? (await platformKeyFor("openai"));
   if (!apiKey) {
     return errorResponse("NO_VOICE_KEY", "Voz indisponível: nenhuma chave da OpenAI configurada.", 503);
   }

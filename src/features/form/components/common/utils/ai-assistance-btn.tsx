@@ -1,5 +1,4 @@
 "use client";
-import { FormBlockInstance } from "@/features/form/types";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -9,9 +8,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useBuilderStore } from "@/features/form/context/builder-form-provider";
 import { toast } from "sonner";
-import { AIChatSession } from "@/features/form/lib/google-ai";
-import { v4 as uuidv4 } from "uuid";
-import { generateFormQuestionPrompt } from "@/features/form/lib/prompts";
+import { useGenerateFormWithAi } from "@/features/form/hooks/use-form-ai-assist";
 import { AstroSymbolIcon } from "@/components/astro-symbol-icon";
 import { OrbitaSpinner } from "@/components/orbita-spinner";
 import { useState } from "react";
@@ -26,66 +23,31 @@ const PROMPT_SUGGESTIONS = [
 export function AiAssistanceBtn() {
   const { formData, blockLayouts, setBlockLayouts } = useBuilderStore();
   const [userRequest, setUserRequest] = useState("");
-  const [loading, setLoading] = useState(false);
+  const generateWithAi = useGenerateFormWithAi();
+  const loading = generateWithAi.isPending;
   const [isOpen, setIsOpen] = useState(false);
 
   const isPublished = formData?.published;
 
-  const GenerateFormQuestionsWithAI = async () => {
-    if (!userRequest) {
+  const generateFormQuestions = () => {
+    if (!formData?.id || !userRequest.trim()) {
       toast.error("Conte ao Astro o que você quer criar.");
       return;
     }
-    try {
-      setLoading(true);
-      const formName = formData?.name || "";
-      const formDescription = formData?.description || "";
-
-      const PROMPT = generateFormQuestionPrompt(
-        userRequest,
-        formName,
-        formDescription,
-        blockLayouts,
-      );
-
-      const result = await AIChatSession.sendMessage(PROMPT);
-      const responseText = await result.response.text();
-      const parsedResponse = JSON?.parse(responseText);
-      const actionType = parsedResponse.actionType;
-      const generatedBlocks = parsedResponse.blocks;
-      const addUniqueIdToGeneratedBlocks = addUniqueIds(generatedBlocks);
-
-      setBlockLayouts((prevBlocks) => {
-        if (actionType === "addQuestions") {
-          // Append the new blocks to the existing ones
-          return [...prevBlocks, ...addUniqueIdToGeneratedBlocks];
-        } else if (actionType === "createForm") {
-          // Remove all existing blocks
-          return [...addUniqueIdToGeneratedBlocks];
-        } else {
-          console.warn(`Unhandled actionType: ${actionType}`);
-          return prevBlocks;
-        }
-      });
-      setIsOpen(false);
-      setUserRequest("");
-    } catch (error) {
-      console.log(error, "error");
-      toast.error("O Astro não conseguiu gerar agora. Tente de novo.");
-    } finally {
-      setLoading(false);
-    }
+    generateWithAi.mutate(
+      { formId: formData.id, userRequest, currentBlocks: blockLayouts },
+      {
+        onSuccess: ({ actionType, blocks }) => {
+          setBlockLayouts((previousBlocks) => (actionType === "addQuestions" ? [...previousBlocks, ...blocks] : blocks));
+          setIsOpen(false);
+          setUserRequest("");
+        },
+        onError: (error) => {
+          toast.error(error.message || "O Astro não conseguiu gerar agora. Tente de novo.");
+        },
+      },
+    );
   };
-
-  function addUniqueIds(blocks: FormBlockInstance[]) {
-    blocks.forEach((block) => {
-      block.id = uuidv4();
-      block?.childblocks?.forEach((child) => {
-        child.id = uuidv4();
-      });
-    });
-    return blocks;
-  }
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -144,7 +106,7 @@ export function AiAssistanceBtn() {
             type="button"
             className="w-full bg-info! text-white hover:bg-info/90!"
             disabled={loading || isPublished || !userRequest.trim()}
-            onClick={GenerateFormQuestionsWithAI}
+            onClick={generateFormQuestions}
           >
             {loading ? <OrbitaSpinner className="size-4" isOnBrandColor /> : <AstroSymbolIcon className="size-4" />}
             {loading ? "O Astro está montando…" : "Gerar com o Astro"}

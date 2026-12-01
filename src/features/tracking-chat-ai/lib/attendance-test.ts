@@ -191,7 +191,7 @@ export async function runAttendanceTest(params: {
     { role: "user", content: params.text.slice(0, MAX_TURN_CHARS) },
   ];
 
-  const resolved = resolveModel(toModelConfig(settings));
+  const resolved = await resolveModel(toModelConfig(settings));
   const result = await generateText({
     model: resolved.model,
     system,

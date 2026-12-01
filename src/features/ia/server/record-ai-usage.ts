@@ -42,6 +42,8 @@ export interface RecordAiUsageInput {
   quantityUnit?: string;
   /** Um dos `usageFeatures` do recurso, quando ele tem mais de um. */
   feature?: string;
+  /** Um dos `usageActions` do recurso, quando ele tem mais de um. */
+  action?: string;
   /** Stars que o próprio ponto de chamada já cobrou por este uso. */
   starsCharged?: number;
   trackingId?: string | null;
@@ -64,7 +66,7 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<void> {
     organizationId: input.organizationId,
     userId: input.userId ?? undefined,
     kind: KIND_BY_RESOURCE_KIND[resource.kind],
-    action: resource.usageActions[0],
+    action: input.action ?? resource.usageActions[0],
     appSlug: resource.id.split(".")[0],
     feature: input.feature ?? resource.usageFeatures[0],
     provider: input.provider,

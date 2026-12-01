@@ -111,7 +111,7 @@ export const generateCompose = base
       ],
       experimental_telemetry: { isEnabled: true, functionId: "generate-compose" },
       onFinish: ({ usage }) =>
-        recordAiUsage({ resourceId: "chat.assist", feature: "chat.compose", organizationId: context.org.id, userId: context.user.id, provider: "google", modelId: resolvedAi.modelId, keySource: resolvedAi.keySource, usage, starsCharged: charge.cost }),
+        recordAiUsage({ resourceId: "chat.assist", feature: "chat.compose", organizationId: context.org.id, userId: context.user.id, provider: resolvedAi.provider, modelId: resolvedAi.modelId, keySource: resolvedAi.keySource, usage, starsCharged: charge.cost }),
     });
 
     return streamToEventIterator(result.toUIMessageStream());

@@ -1,5 +1,8 @@
 // O que cada bloco mostra no cartão do editor do FlowAstro (spec 0139): o conteúdo, não um resumo técnico.
-import { ATTENDANCE_ENTRY_LABELS, parseAttendanceEntry } from "./entry-rules";
+import { ATTENDANCE_ENTRY_LABELS, parseAttendanceEntry, type FlowAudience } from "./entry-rules";
+import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
+import { LINK_BUTTON_TYPE, linkButtonUrlProblem, parseMessageHeader } from "./interactive-message";
+import { findTemplateProblems } from "@/features/workflows/lib/validate-node";
 import { ANSWER_TYPE_LABELS, parseAiAgent, parseAskQuestion, parseColumnMove, parsePromoLookup, parsePromoReceipt, parseRandomizerPaths } from "./nodes";
 
 export interface PreviewLine {
@@ -17,7 +20,52 @@ function line(text: string, emptyText: string): PreviewLine {
   return text.trim() ? { text: text.trim() } : { text: emptyText, isEmpty: true };
 }
 
+const HEADER_MEDIA_LABELS = { image: "Imagem", video: "Vídeo", document: "Documento" } as const;
+
+/** Template do bloco (envio fixo ou reserva, spec 0144): o nome, ou o que falta. */
+function templateLine(template: Fields, prefix: string, label: string): PreviewLine {
+  const problem = findTemplateProblems(template, label)[0];
+  return problem ? { text: problem, isEmpty: true } : { text: `${prefix}${String(template.templateName)}` };
+}
+
+function headerLines(payload: Fields): PreviewLine[] {
+  const header = parseMessageHeader(payload.header);
+  if (!header) return [];
+  return [{ text: header.type === "text" ? (header.text ?? "") : `${HEADER_MEDIA_LABELS[header.type]} no cabeçalho` }];
+}
+
 const WAIT_UNIT_LABELS: Record<string, string> = { minutes: "minuto(s)", hours: "hora(s)", days: "dia(s)" };
+
+function messageLines(payload: Fields): PreviewLine[] {
+  if (payload.type === "BUTTONS") return [...headerLines(payload), line(String(payload.message ?? payload.bodyText ?? ""), "Insira o seu texto")];
+  if (payload.type === LINK_BUTTON_TYPE) {
+    const linkText = String(payload.ctaText ?? "").trim();
+    const problem = linkButtonUrlProblem(String(payload.ctaUrl ?? ""));
+    return [
+      ...headerLines(payload),
+      line(String(payload.message ?? ""), "Insira o seu texto"),
+      !linkText ? { text: "Escreva o texto do botão de link", isEmpty: true } : problem ? { text: problem, isEmpty: true } : { text: `🔗 ${linkText}` },
+    ];
+  }
+  if (payload.type === "IMAGE") return [line(String(payload.caption ?? "") || (payload.imageUrl ? "Imagem" : ""), "Escolha a imagem")];
+  if (payload.type === "VIDEO") return [line(String(payload.caption ?? "") || (payload.videoUrl ? "Vídeo" : ""), "Escolha o vídeo")];
+  if (payload.type === "AUDIO") return [line(payload.audioUrl ? `Áudio: ${String(payload.fileName ?? "") || "arquivo"}` : "", "Escolha o áudio")];
+  if (payload.type === "DOCUMENT") return [line(String(payload.fileName ?? "") || (payload.documentUrl ? "Arquivo" : ""), "Escolha o arquivo")];
+  return [line(String(payload.message ?? ""), "Insira o seu texto")];
+}
+
+/** Público restrito do fluxo (spec 0154): vazio fica marcado como incompleto. */
+function audienceLines(audience: FlowAudience): PreviewLine[] {
+  if (audience.kind === "TAGS") {
+    const count = audience.tagIds.length;
+    return [line(count > 0 ? `Só leads com ${count === 1 ? "1 etiqueta" : `${count} etiquetas`}` : "", "Escolha as etiquetas do público")];
+  }
+  if (audience.kind === "MEMBERS") {
+    const count = audience.userIds.length;
+    return [line(count > 0 ? `Só ${count === 1 ? "1 membro" : `${count} membros`} da equipe` : "", "Escolha os membros do público")];
+  }
+  return [];
+}
 
 export function blockPreview(nodeType: string, data: unknown): PreviewLine[] {
   const fields = asFields(data);
@@ -25,15 +73,15 @@ export function blockPreview(nodeType: string, data: unknown): PreviewLine[] {
     case "ATTENDANCE_START": {
       const entry = parseAttendanceEntry(data);
       const keywords = entry.mode === "KEYWORD" && entry.keywords.length > 0 ? `\n${entry.keywords.join(", ")}` : "";
-      return [{ text: `${ATTENDANCE_ENTRY_LABELS[entry.mode]}${keywords}` }];
+      return [{ text: `${ATTENDANCE_ENTRY_LABELS[entry.mode]}${keywords}` }, ...audienceLines(entry.audience)];
     }
     case "SEND_MESSAGE": {
-      const payload = asFields(asFields(fields.action).payload);
-      if (payload.type === "BUTTONS") return [line(String(payload.message ?? payload.bodyText ?? ""), "Insira o seu texto")];
-      if (payload.type === "IMAGE") return [line(String(payload.caption ?? "") || (payload.imageUrl ? "Imagem" : ""), "Escolha a imagem")];
-      if (payload.type === "AUDIO") return [line(payload.audioUrl ? `Áudio: ${String(payload.fileName ?? "") || "arquivo"}` : "", "Escolha o áudio")];
-      if (payload.type === "DOCUMENT") return [line(String(payload.fileName ?? "") || (payload.documentUrl ? "Arquivo" : ""), "Escolha o arquivo")];
-      return [line(String(payload.message ?? ""), "Insira o seu texto")];
+      const action = asFields(fields.action);
+      const payload = asFields(action.payload);
+      if (payload.type === "TEMPLATE") return [templateLine(payload, "Template: ", "template")];
+      const fallbackTemplate = action.fallbackTemplate && typeof action.fallbackTemplate === "object" ? asFields(action.fallbackTemplate) : null;
+      const lines = messageLines(payload);
+      return fallbackTemplate ? [...lines, templateLine(fallbackTemplate, "Fora da janela: ", "template reserva")] : lines;
     }
     case "ASK_QUESTION": {
       const config = parseAskQuestion(data);
@@ -47,6 +95,7 @@ export function blockPreview(nodeType: string, data: unknown): PreviewLine[] {
       return [{ text: `Esperar ${Number(action[unit] ?? 0)} ${WAIT_UNIT_LABELS[unit] ?? unit}` }];
     }
     case "CALL_WORKFLOW":
+      if (fields.mode === HANDOFF_MODE) return [line(String(fields.workflowName ?? ""), "Selecione a automação")];
       return [line(String(fields.workflowName ?? ""), "Selecione o fluxo")];
     case "AI_AGENT": {
       const config = parseAiAgent(data);

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
-import { envKeyFor, loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { loadOrganizationKeys } from "@/features/ia/lib/router/providers";
+import { platformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import { recordUsageEvent } from "@/features/stars/lib/metering";
 
 /** Voz econômica do ASTRO: lê a resposta em texto com a voz da OpenAI, sem conversa em tempo real (spec 0054/0055). */
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
   if (!payload.success) return NextResponse.json({ error: "Texto inválido" }, { status: 400 });
 
   const organizationOpenAiKey = (await loadOrganizationKeys(organizationId)).openai?.apiKey;
-  const apiKey = organizationOpenAiKey ?? envKeyFor("openai");
+  const apiKey = organizationOpenAiKey ?? (await platformKeyFor("openai"));
   if (!apiKey) return NextResponse.json({ error: "Voz indisponível" }, { status: 503 });
 
   const response = await fetch("https://api.openai.com/v1/audio/speech", {

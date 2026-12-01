@@ -51,3 +51,20 @@ export interface AiCreditsOverview {
 export const AI_CREDIT_WARNING_PERCENT = 30;
 export const AI_CREDIT_CRITICAL_PERCENT = 10;
 export const AI_CREDIT_CRITICAL_DAYS = 7;
+
+function inferProviderFromModel(modelId: string | null): AiCreditProvider | null {
+  if (!modelId) return null;
+  if (modelId.startsWith("gpt") || modelId.startsWith("o1") || modelId.startsWith("o3") || modelId.startsWith("o4") || modelId.startsWith("whisper") || modelId.startsWith("tts")) return "openai";
+  if (modelId.startsWith("gemini")) return "google";
+  if (modelId.startsWith("claude")) return "anthropic";
+  return null;
+}
+
+/** Provedor conhecido a partir do gravado no uso; registros antigos sem provedor (ou "nasa_default") saem do modelo. */
+export function toKnownAiProvider(provider: string | null, modelId: string | null): AiCreditProvider | null {
+  const normalizedProvider = provider === "gemini" ? "google" : provider;
+  if (normalizedProvider && (AI_CREDIT_PROVIDERS as readonly string[]).includes(normalizedProvider)) {
+    return normalizedProvider as AiCreditProvider;
+  }
+  return inferProviderFromModel(modelId);
+}

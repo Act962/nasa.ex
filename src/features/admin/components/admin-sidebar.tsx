@@ -36,7 +36,7 @@ const NAV = [
   { href: "/admin/roles", icon: UserCog, label: "Funções" },
   { href: "/admin/permissions", icon: Lock, label: "Permissões" },
   { href: "/admin/stars", icon: Star, label: "Stars" },
-  { href: "/admin/ai-credits", icon: BrainCircuit, label: "Créditos de IA" },
+  { href: "/admin/ai-credits", icon: BrainCircuit, label: "Uso e créditos de IA" },
   { href: "/admin/plans", icon: CreditCard, label: "Planos" },
   { href: "/admin/instances", icon: Wifi, label: "Instâncias" },
   { href: "/admin/apps", icon: Puzzle, label: "Apps" },

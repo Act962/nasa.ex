@@ -23,6 +23,7 @@ import { updateClientSignatures } from "./update-client-signatures";
 import { recordFormOpening } from "./record-form-opening";
 import { listRecentResponses } from "./list-recent-responses";
 import { checkExistingLead } from "./check-existing-lead";
+import { generateFormWithAi } from "./generate-with-ai";
 
 export const formRouter = {
   get: fetchFormById,
@@ -47,6 +48,7 @@ export const formRouter = {
   validateLeadPhone,
   validateCep,
   checkExistingLead,
+  generateWithAi: generateFormWithAi,
   PublishForm,
   togglePublicOnSpace,
   insightForm,

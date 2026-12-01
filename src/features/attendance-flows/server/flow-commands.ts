@@ -4,6 +4,10 @@ import type { NodeType } from "@/generated/prisma/enums";
 import { PLACEHOLDER_PROBLEM, hasPlaceholderText } from "@/features/workflows/lib/placeholder-text";
 import prisma from "@/lib/prisma";
 import { buildFlowTemplate, type FlowTemplateKey } from "../lib/flow-templates";
+import { LINK_BUTTON_TYPE, linkButtonUrlProblem } from "../lib/interactive-message";
+import { findTemplateProblems } from "@/features/workflows/lib/validate-node";
+import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
+import { audienceProblem, parseAttendanceEntry } from "../lib/entry-rules";
 import { findAttendanceEntryConflict } from "./entry-guard";
 import { endAllRunsOfFlow } from "./lock";
 
@@ -12,6 +16,40 @@ import { endAllRunsOfFlow } from "./lock";
 function isSavedMenuStep(nodeData: unknown): boolean {
   const payload = (nodeData as { action?: { payload?: { mode?: unknown } } } | null)?.action?.payload;
   return payload?.mode === "preset";
+}
+
+/** Template incompleto, como envio fixo ou como reserva fora da janela de 24h (spec 0144, RF-6). */
+function templateProblemOf(nodeData: unknown): string | null {
+  const action = (nodeData as { action?: { payload?: Record<string, unknown>; fallbackTemplate?: unknown } } | null)?.action;
+  if (action?.payload?.type === "TEMPLATE") return findTemplateProblems(action.payload, "template")[0] ?? null;
+  const fallback = action?.fallbackTemplate;
+  if (fallback && typeof fallback === "object") return findTemplateProblems(fallback as Record<string, unknown>, "template reserva")[0] ?? null;
+  return null;
+}
+
+/** Botão de link com endereço inválido ou com variável no domínio (spec 0143, CA-6 e D-3). */
+function linkButtonProblemOf(nodeData: unknown): string | null {
+  const payload = (nodeData as { action?: { payload?: { type?: unknown; ctaUrl?: unknown; ctaText?: unknown } } } | null)?.action?.payload;
+  if (payload?.type !== LINK_BUTTON_TYPE) return null;
+  if (typeof payload.ctaText !== "string" || !payload.ctaText.trim()) return "Escreva o texto do botão de link.";
+  return linkButtonUrlProblem(typeof payload.ctaUrl === "string" ? payload.ctaUrl : "");
+}
+
+/** Bloco "Acionar automação" sem automação, ou com uma desligada ou de outra empresa (spec 0154, CB-5). */
+async function automationProblemOf(params: { organizationId: string | null; nodes: { type: string; data: unknown }[] }): Promise<string | null> {
+  const automationIds = params.nodes
+    .filter((node) => node.type === "CALL_WORKFLOW" && (node.data as { mode?: unknown } | null)?.mode === HANDOFF_MODE)
+    .map((node) => String((node.data as { workflowId?: unknown }).workflowId ?? ""));
+  if (automationIds.length === 0) return null;
+  if (automationIds.some((automationId) => !automationId)) return "Escolha a automação do bloco Acionar automação.";
+  if (!params.organizationId) return "A automação de um bloco Acionar automação não existe mais.";
+  const automations = await prisma.workflow.findMany({
+    where: { id: { in: automationIds }, kind: { not: "ATTENDANCE" }, tracking: { organizationId: params.organizationId } },
+    select: { id: true, name: true, isActive: true },
+  });
+  if (automations.length !== new Set(automationIds).size) return "A automação de um bloco Acionar automação não existe mais.";
+  const inactive = automations.find((automation) => !automation.isActive);
+  return inactive ? `A automação "${inactive.name}" está desligada. Ligue-a nos Gatilhos Automáticos ou troque o bloco.` : null;
 }
 
 export class FlowCommandError extends Error {
@@ -91,17 +129,26 @@ export async function setAttendanceFlowNumbers(params: { workflowId: string; org
 export async function setAttendanceFlowActive(params: { workflowId: string; isActive: boolean }) {
   const flow = await prisma.workflow.findFirst({
     where: { id: params.workflowId, kind: "ATTENDANCE" },
-    select: { id: true, isActive: true, nodes: { select: { data: true } } },
+    select: { id: true, isActive: true, organizationId: true, tracking: { select: { organizationId: true } }, nodes: { select: { type: true, data: true } } },
   });
   if (!flow) throw new FlowCommandError("Fluxo não encontrado", "not_found");
   if (params.isActive) {
     const conflict = await findAttendanceEntryConflict({ workflowId: flow.id });
     if (conflict) throw new FlowCommandError(conflict);
+    const startNode = flow.nodes.find((node) => node.type === "ATTENDANCE_START");
+    const emptyAudience = startNode ? audienceProblem(parseAttendanceEntry(startNode.data).audience) : null;
+    if (emptyAudience) throw new FlowCommandError(emptyAudience);
     if (flow.nodes.some((node) => hasPlaceholderText(node.data))) throw new FlowCommandError(`${PLACEHOLDER_PROBLEM.title}: ${PLACEHOLDER_PROBLEM.message}`);
     // O FlowAstro monta os botões no próprio bloco; menu salvo do funil não é conferido nem ligado por aqui.
     if (flow.nodes.some((node) => isSavedMenuStep(node.data))) {
       throw new FlowCommandError("Um bloco de mensagem usa menu salvo do funil. No FlowAstro, monte os botões no próprio bloco.");
     }
+    const linkProblem = flow.nodes.map((node) => linkButtonProblemOf(node.data)).find(Boolean);
+    if (linkProblem) throw new FlowCommandError(`Botão de link: ${linkProblem}`);
+    const templateProblem = flow.nodes.map((node) => templateProblemOf(node.data)).find(Boolean);
+    if (templateProblem) throw new FlowCommandError(`Bloco de mensagem: ${templateProblem}.`);
+    const automationProblem = await automationProblemOf({ organizationId: flow.organizationId ?? flow.tracking?.organizationId ?? null, nodes: flow.nodes });
+    if (automationProblem) throw new FlowCommandError(automationProblem);
   }
   await prisma.workflow.update({ where: { id: flow.id }, data: { isActive: params.isActive } });
   if (!params.isActive) await endAllRunsOfFlow(flow.id);

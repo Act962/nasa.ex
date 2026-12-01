@@ -21,6 +21,7 @@ import {
   TrophyIcon,
   UsersIcon,
   type LucideIcon,
+  ZapIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { blockOf, blockOutputs, type BlockKey, type BlockTone } from "../../lib/block-catalog";
@@ -81,6 +82,7 @@ export const BLOCK_ICONS: Record<BlockKey, LucideIcon> = {
   randomizer: ShuffleIcon,
   delay: TimerIcon,
   callFlow: GitForkIcon,
+  runAutomation: ZapIcon,
   aiAgent: BotIcon,
   distribute: UsersIcon,
   tag: TagIcon,

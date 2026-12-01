@@ -98,7 +98,7 @@ export async function planFlowEdit(params: {
     resourceId: "astro.build-flow",
     organizationId: params.organizationId,
     userId: params.userId,
-    provider: "openai",
+    provider: resolvedAi.provider,
     modelId: resolvedAi.modelId,
     keySource: resolvedAi.keySource,
     usage: result.usage,

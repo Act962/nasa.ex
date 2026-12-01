@@ -84,7 +84,7 @@ export const quickDraftWorkflow = base
       resourceId: "workflows.quick-builder",
       organizationId: context.org.id,
       userId: context.user.id,
-      provider: "openai",
+      provider: resolvedAi.provider,
       modelId: resolvedAi.modelId,
       keySource: resolvedAi.keySource,
       usage: result.usage,

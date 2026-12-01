@@ -6,8 +6,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { S3 } from "@/lib/s3-client";
-import { anthropicKeySourceOf, resolveAnthropicApiKey } from "@/lib/anthropic-key";
-import { createAnthropic } from "@ai-sdk/anthropic";
+import { NO_TASK_MODEL_MESSAGE, resolveTaskModel } from "@/features/ia/server/resolve-task-model";
 import { generateObject } from "ai";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
@@ -140,13 +139,10 @@ export const extractFromLogo = base
       });
     }
 
-    // ── 2. Verifica chave Anthropic da org ────────────────────────────────
-    const apiKey = await resolveAnthropicApiKey(context.org.id);
-    if (!apiKey) {
-      throw errors.FORBIDDEN({
-        message:
-          "IA não configurada — peça pro admin configurar a chave Anthropic em Configurações da Organização.",
-      });
+    // ── 2. IA disponível: plataforma na ordem do Admin ou Anthropic da org ──
+    const taskModel = await resolveTaskModel({ organizationId: context.org.id, requires: { vision: true } });
+    if (!taskModel) {
+      throw errors.FORBIDDEN({ message: NO_TASK_MODEL_MESSAGE });
     }
 
     // ── 3. Baixa o logo do S3/R2 ──────────────────────────────────────────
@@ -190,12 +186,11 @@ export const extractFromLogo = base
       });
     }
 
-    // ── 4. Chama Claude Vision com schema estruturado ─────────────────────
-    const anthropic = createAnthropic({ apiKey });
+    // ── 4. Chama a IA com visão e schema estruturado ──────────────────────
     let result: ExtractedBrand;
     try {
       const { object, usage } = await generateObject({
-        model: anthropic("claude-haiku-4-5-20251001"),
+        model: taskModel.model,
         schema: brandExtractionSchema,
         messages: [
           {
@@ -231,9 +226,9 @@ export const extractFromLogo = base
         resourceId: "brand.extract",
         organizationId: context.org.id,
         userId: context.user.id,
-        provider: "anthropic",
-        modelId: "claude-haiku-4-5",
-        keySource: anthropicKeySourceOf(apiKey),
+        provider: taskModel.provider,
+        modelId: taskModel.modelId,
+        keySource: taskModel.keySource,
         usage,
         starsCharged: charge.cost,
       });

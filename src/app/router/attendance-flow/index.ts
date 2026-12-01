@@ -6,6 +6,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { parseAttendanceEntry } from "@/features/attendance-flows/lib/entry-rules";
 import { trackingIdsOfFlow } from "@/features/attendance-flows/server/flow-scope";
+import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";
 import { endAttendanceFlowForLead } from "@/features/attendance-flows/server/lock";
 import {
   AUTOMATION_DENIAL,
@@ -84,10 +85,65 @@ const numberOptions = orgProcedure.handler(async ({ context, errors }) => {
   assertAccess(await checkOrganizationAttendanceAccess(context.org.id, context.user.id, "canView"), "canView", errors);
   const trackings = await prisma.tracking.findMany({
     where: { organizationId: context.org.id },
-    select: { id: true, name: true, status: { select: { id: true, name: true }, orderBy: { order: "asc" } } },
+    select: {
+      id: true,
+      name: true,
+      status: { select: { id: true, name: true }, orderBy: { order: "asc" } },
+      whatsappInstance: { select: { provider: true, metaBusinessAccountId: true } },
+    },
     orderBy: { name: "asc" },
   });
-  return { numbers: trackings.map((tracking) => ({ trackingId: tracking.id, name: tracking.name, columns: tracking.status })) };
+  return {
+    numbers: trackings.map((tracking) => ({
+      trackingId: tracking.id,
+      name: tracking.name,
+      columns: tracking.status,
+      // Template fora da janela de 24h só existe na API oficial, e é da conta da Meta (spec 0144, D-2).
+      isOfficial: tracking.whatsappInstance?.provider === "META_CLOUD",
+      wabaId: tracking.whatsappInstance?.provider === "META_CLOUD" ? (tracking.whatsappInstance.metaBusinessAccountId ?? null) : null,
+    })),
+  };
+});
+
+const MAX_AUTOMATIONS_LISTED = 500;
+
+/** Membros da empresa para o público "Só membros da equipe" (spec 0154, RF-2): quem não tem telefone não é reconhecido. */
+const memberOptions = orgProcedure.handler(async ({ context, errors }) => {
+  assertAccess(await checkOrganizationAttendanceAccess(context.org.id, context.user.id, "canView"), "canView", errors);
+  const [members, phonesByUser, astroUsers] = await Promise.all([
+    prisma.member.findMany({ where: { organizationId: context.org.id }, select: { userId: true, user: { select: { name: true } } }, orderBy: { user: { name: "asc" } } }),
+    loadMemberPhones({ organizationId: context.org.id }),
+    prisma.userWhatsappBinding.findMany({ where: { organizationId: context.org.id, isActive: true, botConfig: { isActive: true } }, select: { userId: true } }),
+  ]);
+  const astroUserIds = new Set(astroUsers.map((binding) => binding.userId));
+  return {
+    members: members.map((member) => ({
+      userId: member.userId,
+      name: member.user.name,
+      hasPhone: (phonesByUser.get(member.userId)?.length ?? 0) > 0,
+      usesAstro: astroUserIds.has(member.userId),
+    })),
+  };
+});
+
+/** Automações dos Gatilhos Automáticos da empresa, para o bloco Acionar automação (spec 0154, RF-5). */
+const automationOptions = orgProcedure.handler(async ({ context, errors }) => {
+  assertAccess(await checkOrganizationAttendanceAccess(context.org.id, context.user.id, "canView"), "canView", errors);
+  const automations = await prisma.workflow.findMany({
+    where: { kind: "AUTOMATION", tracking: { organizationId: context.org.id } },
+    select: { id: true, name: true, isActive: true, trackingId: true, tracking: { select: { name: true } } },
+    orderBy: [{ tracking: { name: "asc" } }, { name: "asc" }],
+    take: MAX_AUTOMATIONS_LISTED,
+  });
+  return {
+    automations: automations.map((automation) => ({
+      id: automation.id,
+      name: automation.name,
+      isActive: automation.isActive,
+      trackingId: automation.trackingId,
+      trackingName: automation.tracking?.name ?? "",
+    })),
+  };
 });
 
 /** Agendas, formulários, Workspaces e documentos da empresa que o bloco Agente de IA pode liberar (spec 0139, D-14). */
@@ -269,4 +325,4 @@ const removeLead = orgProcedure.input(z.object({ leadId: z.string() })).handler(
   return { removed: await endAttendanceFlowForLead(input.leadId, "removed_by_user") };
 });
 
-export const attendanceFlowRoutes = { list, numberOptions, aiOptions, importFunnelAi, campaignStatus, get, create, setNumbers, duplicate, leadsByNode, leadsInNode, leadStatus, removeLead };
+export const attendanceFlowRoutes = { list, numberOptions, memberOptions, automationOptions, aiOptions, importFunnelAi, campaignStatus, get, create, setNumbers, duplicate, leadsByNode, leadsInNode, leadStatus, removeLead };
