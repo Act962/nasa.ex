@@ -2,6 +2,8 @@ import "server-only";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { logActivity } from "@/features/admin/lib/activity-logger";
+import { recordAiUsage } from "@/features/ia/server/record-ai-usage";
+import { toKnownAiProvider } from "@/features/ai-credits/lib/ai-credit-types";
 import { ASTRO_WRITE_DENIAL } from "@/features/astro/lib/permission-denial";
 import { applyScriptDraft } from "@/features/tracking-chat-ai/lib/attendance-setup/apply-script-draft";
 import { extractScriptDraft } from "@/features/tracking-chat-ai/lib/attendance-setup/extract-script-draft";
@@ -166,7 +168,21 @@ export const setupAttendanceFromScriptAction: AstroAction<typeof inputSchema> = 
         return failure("Limite de hoje atingido", `A empresa já organizou ${MAX_SETUPS_PER_DAY} roteiros nas últimas 24 horas. Tente de novo amanhã.`);
       }
       try {
-        draft = (await extractScriptDraft(input.scriptText)).draft;
+        const extraction = await extractScriptDraft(input.scriptText);
+        draft = extraction.draft;
+        // Só registra o consumo para o dashboard de uso de IA (spec 0155): esta leitura não cobra Stars.
+        void recordAiUsage({
+          resourceId: "astro.build-attendance",
+          feature: SETUP_FEATURE_KEY,
+          action: "astro_attendance_setup_from_script",
+          organizationId: ctx.organizationId,
+          userId: ctx.userId,
+          provider: toKnownAiProvider(null, extraction.modelId) ?? undefined,
+          modelId: extraction.modelId,
+          keySource: "platform",
+          usage: extraction.tokens,
+          trackingId: tracking.id,
+        });
       } catch (extractionError) {
         console.warn("[attendance-script] organização do roteiro falhou", extractionError instanceof Error ? extractionError.message : "erro");
         return failure("Não consegui organizar o roteiro", "Tente de novo. Se o roteiro for muito longo, envie um assunto por vez.");

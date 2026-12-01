@@ -1,7 +1,7 @@
 import { requireAdminSession } from "@/features/admin/lib/admin-utils";
-import { AdminAiCreditsPanel } from "@/features/ai-credits/components/admin-ai-credits-panel";
+import { AdminAiPage } from "@/features/ai-credits/components/admin-ai-page";
 
 export default async function AiCreditsPage() {
   await requireAdminSession();
-  return <AdminAiCreditsPanel />;
+  return <AdminAiPage />;
 }

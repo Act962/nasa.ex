@@ -2,6 +2,7 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { synthesizeSpeech } from "@/features/astro-bot/lib/voice/synthesize-speech";
+import { recordAiUsage } from "@/features/ia/server/record-ai-usage";
 import { BOT_VOICES, VOICE_SAMPLE_TEXT } from "@/features/astro-bot/lib/voice/voices";
 import { z } from "zod";
 import { assertOrgAdmin } from "../_require-admin";
@@ -23,5 +24,17 @@ export const getBotVoiceSample = base
       format: "mp3",
     });
     if (!speech) throw errors.BAD_REQUEST({ message: "Não consegui gerar a amostra agora. Tente de novo." });
+    // Só registra o consumo para o dashboard de uso de IA (spec 0155): a amostra não cobra Stars.
+    void recordAiUsage({
+      resourceId: "attendance.speech",
+      feature: "astro.whatsapp.speech",
+      organizationId: context.org.id,
+      userId: context.user.id,
+      provider: speech.provider,
+      modelId: speech.modelId,
+      keySource: speech.usingCustomKey ? "organization" : "platform",
+      quantity: 1,
+      quantityUnit: "sample",
+    });
     return { audioDataUrl: `data:${speech.mimetype};base64,${speech.audio.toString("base64")}` };
   });

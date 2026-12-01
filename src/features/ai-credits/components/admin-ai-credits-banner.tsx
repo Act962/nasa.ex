@@ -17,7 +17,7 @@ export function AdminAiCreditsBanner() {
     .join(" · ");
   return (
     <Link
-      href="/admin/ai-credits"
+      href="/admin/ai-credits?tab=creditos"
       className={cn(
         "flex items-center gap-2 px-4 py-2 text-xs font-medium md:px-6",
         isCritical ? "bg-destructive/15 text-destructive" : "bg-warning/15 text-warning",

@@ -62,10 +62,12 @@ import { getRouterPaymentSettings } from "./get-router-payment-settings";
 import { updateRouterPaymentSettings } from "./update-router-payment-settings";
 import { nerpLoginAs } from "./nerp-login-as";
 import { adminAiCreditsRouter } from "./ai-credits";
+import { adminAiUsageRouter } from "./ai-usage";
 import { adminAstroCorrectionsRouter } from "./astro-corrections";
 
 export const adminRouter = {
   aiCredits: adminAiCreditsRouter,
+  aiUsage: adminAiUsageRouter,
   astroCorrections: adminAstroCorrectionsRouter,
   getDashboard,
   listOrganizations,

@@ -37,11 +37,11 @@ export function periodStart(period: AiUsagePeriod, now: Date = new Date()): Date
  * nesses casos (quem paga o provedor é a empresa), então o valor sai dos tokens e da tabela de preços.
  * `null` = modelo sem preço na tabela (voz por minuto, por exemplo).
  */
-export function estimateOwnKeyCostBrl(modelId: string | null, inputTokens: number, outputTokens: number): number | null {
+export function estimateOwnKeyCostBrl(modelId: string | null, inputTokens: number, outputTokens: number, usdToBrlRate: number = FALLBACK_USD_TO_BRL): number | null {
   if (!modelId) return null;
   const pricing = getPricing(modelId);
   if (!pricing || inputTokens + outputTokens === 0) return null;
-  return ((inputTokens / 1000) * pricing.inputPer1k + (outputTokens / 1000) * pricing.outputPer1k) * FALLBACK_USD_TO_BRL;
+  return ((inputTokens / 1000) * pricing.inputPer1k + (outputTokens / 1000) * pricing.outputPer1k) * usdToBrlRate;
 }
 
 /**
