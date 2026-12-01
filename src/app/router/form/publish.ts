@@ -1,6 +1,7 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { setFormPublished } from "@/features/form/server/form-commands";
+import prisma from "@/lib/prisma";
 import z from "zod";
 
 export const PublishForm = base
