@@ -27,7 +27,8 @@ export const fetchFormById = base
 
       const form = await prisma.form.findFirst({
         where: {
-          id: id,
+          id,
+          organizationId,
         },
         include: {
           settings: true,

@@ -168,7 +168,7 @@ tenant. O isolamento é 100% aplicação, sem rede.
 
 | Arquivo | Efeito |
 | --- | --- |
-| `router/form/delete.ts` | **Apaga formulário de qualquer organização** por ID |
+| `router/form/delete.ts` | **Apaga formulário de qualquer organização** por ID — ✅ corrigido em 2026-11-30 (lote abaixo) |
 | `router/conversation/get.ts` | Lê conversa + lead completo (PII) de qualquer org. `context` é recebido e **nunca usado** |
 | `router/status/create.ts` | **Escreve** status em qualquer tracking |
 | `router/status/list-status-simple.ts` | Lê status de qualquer tracking |
@@ -186,6 +186,7 @@ O time já suspeitava: existem `scripts/diag-cross-org.ts` e `scripts/seed-cross
 | 2026-11-13 | `router/workspace-workflow/get.ts`, `update.ts` (nome e nós), `update-is-active.ts`, `delete.ts`, `execute.ts` (helper `findWorkspaceWorkflowInOrg`) | Ler, editar, ligar/desligar, apagar ou executar automação do workspace de outra org por id. Agora `requireOrgMiddleware` + workflow buscado pelo `workspace.organizationId` → `NOT_FOUND` | `feature/workspace-fix-escopo-automacoes-20261113` |
 | 2026-11-13 | `features/payment/server/entries/create-entry.ts` (`dropForeignReferences`), `router/payment/categories.ts` (`createPaymentCategory`) | Lançamento aceitava `categoryId`, `accountId` e `costCenterId` de outra org (tela e Astro); categoria nova aceitava `parentId` de outra org. Agora os ids do lançamento são ignorados com aviso no log e o `parentId` alheio → `NOT_FOUND` | `feature/payment-fix-log-e-escopo-20261113` |
 | 2026-11-16 | `router/leads/get-many.ts` (`listLeadsByStatus`), `update-new-order.ts`, `update.ts`, `add-tags.ts`, `router/trackings/add-participant.ts` (helpers em `features/leads/lib/tracking-participant-guard.ts`) | Ler o kanban, arrastar, editar ou etiquetar lead de qualquer funil por id; mover lead para coluna/funil de outra org e ligar tag alheia; **se adicionar como participante ao funil de outra org** (o que furava toda checagem por participante). Agora só participante do funil do lead; coluna do mesmo funil, funil e tags da mesma org → `NOT_FOUND` | `feature/tracking-fix-escopo-leads-20261116` |
+| 2026-11-30 | `router/form/get-many-responses.ts` (`listResponse`), `get.ts`, `publish.ts`, `delete.ts` | Listar todas as respostas de um formulário de outra org (CPF, telefone, e-mail, assinatura, arquivos), ler, publicar/despublicar (cobrando Stars da vítima) ou apagar formulário alheio por id. Agora exige org ativa e busca o form com `organizationId` → `NOT_FOUND`. Varredura do resto de `form/` e `form-records/`: as rotas de resposta (`get-response`, `update-response`, `update-response-label`, `cancel-response`, `create-response-for-lead`, `record-form-opening`, `check-existing-lead`) e `update.ts` já conferiam que o usuário é membro da org dona do form (e participante do funil onde a regra existe); `form-records/*` já usa `requireOrgMiddleware` + `organizationId`; `public/*`, `get-response-by-token` e `update-client-signatures` são públicas de propósito (token do lead); `status.ts` (`insightForm`) agrega por `userId`, sem id no input | `feature/form-fix-escopo-empresa-20261130` |
 
 **Pendentes de `leads/`, `trackings/`, `status/` e `tags/`** (varredura de 2026-11-16, ainda ⬜). Recebem id e não conferem acesso:
 

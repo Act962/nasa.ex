@@ -18,8 +18,20 @@ export const PublishForm = base
       published: z.boolean(),
     }),
   )
-  .handler(async ({ input, context }) => {
+  .handler(async ({ input, context, errors }) => {
     const { id, published } = input;
+    const organizationId = context.session.activeOrganizationId;
+    if (!organizationId) {
+      throw errors.BAD_REQUEST({ message: "Organization not found" });
+    }
+
+    const existingForm = await prisma.form.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!existingForm) {
+      throw errors.NOT_FOUND({ message: "Form not found" });
+    }
 
     const form = await prisma.form.update({
       where: { id },
