@@ -17,7 +17,7 @@ import "server-only";
 import prisma from "@/lib/prisma";
 import { runWorkflow, type NodeExecutor } from "../run-workflow";
 import { interpolate, isAttendanceFlowContext, type WorkflowContext } from "../workflow-context";
-import { HANDOFF_MODE, MAX_HANDOFF_DEPTH } from "../flow-links";
+import { HANDOFF_MODE, MAX_HANDOFF_DEPTH, STARTED_BY_ATTENDANCE_FLOW } from "../flow-links";
 
 const MAX_SUBWORKFLOW_DEPTH = 5;
 
@@ -219,7 +219,12 @@ export const callWorkflowExecutor: NodeExecutor = async ({
       workflowId,
       triggerType: entryNode.type as Parameters<typeof sendWorkflowExecution>[0]["triggerType"],
       leadId: typeof context.lead?.id === "string" ? (context.lead.id as string) : null,
-      initialData: { __handoffDepth: handoffDepth + 1, handedOffFromWorkflow: true },
+      initialData: {
+        __handoffDepth: handoffDepth + 1,
+        handedOffFromWorkflow: true,
+        // Automação clássica chamada pelo FlowAstro: o motor dela monta o lead e pula o gatilho (spec 0154, CB-6).
+        ...(isAutomationFromAttendanceFlow ? { [STARTED_BY_ATTENDANCE_FLOW]: true } : {}),
+      },
     });
     return { output: { handedOff: true, subWorkflowId: workflowId }, chosenOutput: "main" };
   }

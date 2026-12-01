@@ -94,9 +94,13 @@ export function blockPreview(nodeType: string, data: unknown): PreviewLine[] {
       const unit = String(action.type ?? "minutes").toLowerCase();
       return [{ text: `Esperar ${Number(action[unit] ?? 0)} ${WAIT_UNIT_LABELS[unit] ?? unit}` }];
     }
-    case "CALL_WORKFLOW":
-      if (fields.mode === HANDOFF_MODE) return [line(String(fields.workflowName ?? ""), "Selecione a automação")];
-      return [line(String(fields.workflowName ?? ""), "Selecione o fluxo")];
+    case "CALL_WORKFLOW": {
+      // O que vale é o id; o nome é só para o cartão e pode faltar (bloco montado pelo MCP antes de ganhar o nome).
+      const isAutomation = fields.mode === HANDOFF_MODE;
+      const hasTarget = typeof fields.workflowId === "string" && fields.workflowId.length > 0;
+      const name = String(fields.workflowName ?? "") || (hasTarget ? (isAutomation ? "Automação escolhida" : "Fluxo escolhido") : "");
+      return [line(name, isAutomation ? "Selecione a automação" : "Selecione o fluxo")];
+    }
     case "AI_AGENT": {
       const config = parseAiAgent(data);
       return [line(config.goal || config.instructions, "Defina o objetivo da IA")];
