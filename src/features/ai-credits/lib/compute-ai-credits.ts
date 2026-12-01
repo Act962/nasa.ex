@@ -12,6 +12,7 @@ import {
   type AiCreditProvider,
   type AiCreditProviderSummary,
   type AiCreditsOverview,
+  toKnownAiProvider,
 } from "./ai-credit-types";
 
 /** Saldo estimado, ritmo e nível de cada provedor, por escopo (spec 0055, RF-2 a RF-5). */
@@ -45,22 +46,6 @@ interface StoredCreditEntry {
   amountUsd: unknown;
   effectiveAt: Date;
   note: string | null;
-}
-
-function inferProviderFromModel(modelId: string | null): AiCreditProvider | null {
-  if (!modelId) return null;
-  if (modelId.startsWith("gpt") || modelId.startsWith("o1") || modelId.startsWith("o3") || modelId.startsWith("o4")) return "openai";
-  if (modelId.startsWith("gemini")) return "google";
-  if (modelId.startsWith("claude")) return "anthropic";
-  return null;
-}
-
-function toKnownProvider(provider: string | null, modelId: string | null): AiCreditProvider | null {
-  const normalizedProvider = provider === "gemini" ? "google" : provider;
-  if (normalizedProvider && (AI_CREDIT_PROVIDERS as readonly string[]).includes(normalizedProvider)) {
-    return normalizedProvider as AiCreditProvider;
-  }
-  return inferProviderFromModel(modelId);
 }
 
 /** O balde do SQL é o dia de São Paulo gravado como meia-noite UTC; aqui vira o instante real em que o dia começa. */
@@ -228,7 +213,7 @@ export async function computeAiCreditsOverview(scope: AiCreditScope, now = new D
   const usageRows = await loadDailyUsage(scope, lookbackStart);
   const costByProvider = new Map<AiCreditProvider, Map<number, { day: Date; costUsd: number; tokens: number }>>();
   for (const row of usageRows) {
-    const provider = toKnownProvider(row.provider, row.model_id);
+    const provider = toKnownAiProvider(row.provider, row.model_id);
     if (!provider) continue;
     const providerDays = costByProvider.get(provider) ?? new Map();
     const dayKey = new Date(row.day).getTime();
@@ -299,7 +284,7 @@ export async function computePlatformUsageBreakdown(limit = 40): Promise<AiUsage
     group by organization_id, app_slug, provider, model_id`;
 
   const pricedRows = rows.flatMap((row) => {
-    const provider = toKnownProvider(row.provider, row.model_id);
+    const provider = toKnownAiProvider(row.provider, row.model_id);
     if (!provider) return [];
     return [{
       organizationId: row.organization_id,
@@ -363,7 +348,7 @@ export async function computeOrganizationModelUsage(
 
   const statsByModel = new Map<string, ModelUsageStats>();
   for (const row of rows) {
-    const provider = toKnownProvider(row.provider, row.model_id);
+    const provider = toKnownAiProvider(row.provider, row.model_id);
     if (!provider || !row.model_id) continue;
     const modelKey = `${provider}:${row.model_id}`;
     const stats = statsByModel.get(modelKey) ?? {
