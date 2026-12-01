@@ -8,8 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTags } from "@/features/tags/hooks/use-tags";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
+import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
+import { useAttendanceAutomationOptions } from "../../hooks/use-attendance-flows";
 import { OFFICIAL_MENU_LIMITS } from "@/features/workflows/lib/button-reply-flow";
 import { cn } from "@/lib/utils";
 import { blockOf } from "../../lib/block-catalog";
@@ -468,6 +471,71 @@ function CallFlowForm({ data, onChange, flows }: FormProps & { flows: { id: stri
   );
 }
 
+// ─── Acionar automação ───────────────────────────────────────
+
+function RunAutomationForm({ data, onChange, numbers }: FormProps & { numbers: FlowNumber[] }) {
+  const { data: automationData, isLoading } = useAttendanceAutomationOptions();
+  const numberIds = new Set(numbers.map((number) => number.trackingId));
+  const automations = (automationData?.automations ?? []).filter((automation) => automation.trackingId && numberIds.has(automation.trackingId));
+  const funnels = [...new Map(automations.map((automation) => [automation.trackingId, automation.trackingName])).entries()];
+  const selectedId = String(data.workflowId || "");
+  // Funil da automação escolhida saiu dos números do fluxo: ela segue gravada, então aparece à parte, com o aviso.
+  const selectedOutsideNumbers = selectedId && !automations.some((automation) => automation.id === selectedId) ? { id: selectedId, name: String(data.workflowName || "Automação escolhida") } : null;
+  return (
+    <div className="space-y-4" data-guide={GUIDE_ANCHORS.flowAstroRunAutomation.id}>
+      <Field label="Automação" hint="Dispara a automação dos Gatilhos Automáticos para o lead deste fluxo, e o fluxo segue sem esperar ela terminar.">
+        <Select
+          value={selectedId || NO_VALUE}
+          onValueChange={(workflowId) =>
+            onChange({
+              ...data,
+              mode: HANDOFF_MODE,
+              workflowId: workflowId === NO_VALUE ? "" : workflowId,
+              workflowName: automations.find((automation) => automation.id === workflowId)?.name ?? "",
+            })
+          }
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue placeholder="Selecione a automação" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_VALUE}>Selecione a automação</SelectItem>
+            {selectedOutsideNumbers && (
+              <SelectItem value={selectedOutsideNumbers.id}>
+                {selectedOutsideNumbers.name} (funil fora dos números do fluxo)
+              </SelectItem>
+            )}
+            {funnels.map(([trackingId, trackingName]) => (
+              <SelectGroup key={trackingId}>
+                <SelectLabel>{trackingName}</SelectLabel>
+                {automations
+                  .filter((automation) => automation.trackingId === trackingId)
+                  .map((automation) => (
+                    <SelectItem key={automation.id} value={automation.id} disabled={!automation.isActive && automation.id !== selectedId}>
+                      {automation.name}
+                      {!automation.isActive && " (desligada)"}
+                    </SelectItem>
+                  ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {selectedOutsideNumbers && (
+        <p className="text-xs text-destructive">O funil desta automação não está entre os números do fluxo: nenhum lead vai rodá-la. Troque a automação ou adicione o número.</p>
+      )}
+      {numbers.length === 0 && <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">Escolha os números do fluxo no topo para ver as automações dos funis deles.</p>}
+      {numbers.length > 0 && !isLoading && automations.length === 0 && (
+        <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">Os funis dos números deste fluxo não têm automação. Crie uma em Gatilhos Automáticos.</p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        A automação só roda para lead do mesmo funil dela; lead de outro funil pula este bloco. Para avisar alguém da equipe, use na automação o
+        &quot;Enviar mensagem&quot; para um número personalizado.
+      </p>
+    </div>
+  );
+}
+
 // ─── Etiqueta ────────────────────────────────────────────────
 
 function TagForm({ data, onChange }: FormProps) {
@@ -590,6 +658,8 @@ export function BlockPanel({
         return <ConditionPanel data={data} onChange={onChange} variableNames={variableNames} />;
       case "callFlow":
         return <CallFlowForm data={data} onChange={onChange} flows={flows} />;
+      case "runAutomation":
+        return <RunAutomationForm data={data} onChange={onChange} numbers={numbers} />;
       case "tag":
         return <TagForm data={data} onChange={onChange} />;
       case "promoEnroll":

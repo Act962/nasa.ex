@@ -6,6 +6,7 @@ import { parseAttendanceEntry } from "@/features/attendance-flows/lib/entry-rule
 import { FLOW_TEMPLATES } from "@/features/attendance-flows/lib/flow-templates";
 import { buildBlockCatalog, fromMcpBlocks, toMcpBlocks, warningsOfStoredFlow, type McpBlock } from "@/features/attendance-flows/lib/mcp-format";
 import { trackingIdsOfFlow } from "@/features/attendance-flows/server/flow-scope";
+import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";
 import { createAttendanceFlow, setAttendanceFlowActive, setAttendanceFlowNumbers } from "@/features/attendance-flows/server/flow-commands";
 import { saveWorkflowGraph } from "@/features/workflows/server/save-workflow-graph";
 import { checkOrganizationAttendanceAccess, type AutomationAction } from "@/features/workflows/server/workflow-access";
@@ -115,7 +116,8 @@ export function registerFlowAstroMcpTools(server: McpServer, caller: ExternalAiC
   server.registerTool(
     "flowastro_list_numbers",
     {
-      description: "Empresas e números de WhatsApp em que você pode montar fluxo, com as colunas de cada número e as etiquetas da empresa. Comece por aqui.",
+      description:
+        "Empresas e números de WhatsApp em que você pode montar fluxo, com as colunas de cada número, as etiquetas e os membros da equipe (para o público do bloco inicial; quem não tem telefone não é reconhecido). Comece por aqui.",
       inputSchema: {},
     },
     () =>
@@ -149,6 +151,17 @@ export function registerFlowAstroMcpTools(server: McpServer, caller: ExternalAiC
             ),
           ),
         );
+        const membersByOrganization = new Map(
+          await Promise.all(
+            organizationIds.map(async (organizationId) => {
+              const [members, phonesByUser] = await Promise.all([
+                prisma.member.findMany({ where: { organizationId }, select: { userId: true, user: { select: { name: true } } }, orderBy: { user: { name: "asc" } } }),
+                loadMemberPhones({ organizationId }),
+              ]);
+              return [organizationId, members.map((member) => ({ userId: member.userId, name: member.user.name, hasPhone: (phonesByUser.get(member.userId)?.length ?? 0) > 0 }))] as const;
+            }),
+          ),
+        );
         return organizations.map((organization) => ({
           organizationId: organization.id,
           name: organization.name,
@@ -160,6 +173,7 @@ export function registerFlowAstroMcpTools(server: McpServer, caller: ExternalAiC
             isOfficial: tracking.whatsappInstance?.provider === "META_CLOUD",
           })),
           tags: tagsByOrganization.get(organization.id) ?? [],
+          members: membersByOrganization.get(organization.id) ?? [],
         }));
       }),
   );
@@ -186,6 +200,27 @@ export function registerFlowAstroMcpTools(server: McpServer, caller: ExternalAiC
           if (error instanceof TemplateListError) throw new Error(error.message);
           throw error;
         }
+      }),
+  );
+
+  server.registerTool(
+    "flowastro_list_automations",
+    {
+      description:
+        "Automações dos Gatilhos Automáticos do funil de um número (trackingId de flowastro_list_numbers), para o bloco runAutomation. Só as ligadas (isActive true) podem ser usadas.",
+      inputSchema: { trackingId: z.string() },
+    },
+    ({ trackingId }) =>
+      runFlowTool(caller, async () => {
+        const tracking = await prisma.tracking.findUnique({ where: { id: trackingId }, select: { organizationId: true } });
+        if (!tracking) throw new Error("Número não encontrado.");
+        await assertOrganization(caller, tracking.organizationId, "canView");
+        return prisma.workflow.findMany({
+          where: { trackingId, kind: "AUTOMATION" },
+          select: { id: true, name: true, isActive: true },
+          orderBy: { name: "asc" },
+          take: FLOWS_LISTED,
+        });
       }),
   );
 

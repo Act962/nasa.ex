@@ -26,6 +26,16 @@ export function useAttendanceNumberOptions() {
   return useQuery(orpc.attendanceFlow.numberOptions.queryOptions());
 }
 
+/** Membros da empresa para o público do bloco inicial (spec 0154). */
+export function useAttendanceMemberOptions(enabled = true) {
+  return useQuery({ ...orpc.attendanceFlow.memberOptions.queryOptions(), enabled });
+}
+
+/** Automações dos Gatilhos Automáticos para o bloco Acionar automação (spec 0154). */
+export function useAttendanceAutomationOptions(enabled = true) {
+  return useQuery({ ...orpc.attendanceFlow.automationOptions.queryOptions(), enabled });
+}
+
 /** O que o bloco Agente de IA pode liberar: agendas, formulários, Workspaces e documentos da empresa. */
 export function useAttendanceAiOptions() {
   return useQuery(orpc.attendanceFlow.aiOptions.queryOptions());
