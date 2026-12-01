@@ -4,6 +4,8 @@ import prisma from "@/lib/prisma";
 import { topologicalSort } from "./utils";
 import { NodeType } from "@/generated/prisma/enums";
 import { getExecutor } from "@/features/tracking-executions/lib/executor-registry";
+import { STARTED_BY_ATTENDANCE_FLOW } from "@/features/workflows/lib/flow-links";
+import { isTriggerNode } from "@/features/workflows/lib/validate-node";
 import { httpRequestChannel } from "./channels/http-request";
 import { manualTriggerChannel } from "./channels/manual-trigger";
 import { moveLeadChannel } from "./channels/move-lead";
@@ -322,7 +324,23 @@ export const executeWorkflow = inngest.createFunction(
     // `workflowId` no contexto: a mensagem enviada pelo passo guarda de onde veio (spec 0113, RF-20).
     let context = { ...(event.data.initialData || {}), workflowId };
 
+    // Chamada pelo bloco "Acionar automação" do FlowAstro (spec 0154): o evento traz só o id do lead e a automação roda
+    // agora, sem conferir a condição do gatilho, como no modo agente.
+    const isStartedByAttendanceFlow = (event.data.initialData as Record<string, unknown> | undefined)?.[STARTED_BY_ATTENDANCE_FLOW] === true;
+    if (isStartedByAttendanceFlow) {
+      const leadContext = await step.run("load-lead-from-attendance-flow", async () => {
+        if (!eventLeadId) throw new NonRetriableError("Automação acionada pelo FlowAstro sem lead");
+        const lead = await prisma.lead.findUnique({ where: { id: eventLeadId } });
+        if (!lead) throw new NonRetriableError("Lead não encontrado");
+        const { getLastLeadMessage } = await import("@/features/tracking-executions/lib/lead-message");
+        const leadMessage = await getLastLeadMessage(lead.id);
+        return { lead, previousLead: lead, ...(leadMessage ? { leadMessage } : {}) };
+      });
+      context = { ...context, ...leadContext };
+    }
+
     for (const node of sortedNodes) {
+      if (isStartedByAttendanceFlow && isTriggerNode(String(node.type))) continue;
       const executor = getExecutor(node.type as NodeType);
       context = await executor({
         data: node.data as Record<string, unknown>,
