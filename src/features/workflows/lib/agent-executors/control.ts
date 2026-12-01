@@ -120,6 +120,7 @@ export const callWorkflowExecutor: NodeExecutor = async ({
       isActive: true,
       kind: true,
       organizationId: true,
+      trackingId: true,
       tracking: { select: { organizationId: true } },
       nodes: { select: { id: true, type: true } },
       connections: { select: { toNodeId: true } },
@@ -146,7 +147,10 @@ export const callWorkflowExecutor: NodeExecutor = async ({
       };
     }
   }
-  if (!subWorkflow.agentMode) {
+  // Bloco "Acionar automação" do FlowAstro (spec 0154, RF-5): dispara a automação como execução própria, então a
+  // automação clássica também serve. Nas demais chamadas, a de dentro roda aqui e precisa do modo agente.
+  const isAutomationFromAttendanceFlow = isAttendanceFlowContext(context) && subWorkflow.kind !== "ATTENDANCE" && data.mode === HANDOFF_MODE;
+  if (!subWorkflow.agentMode && !isAutomationFromAttendanceFlow) {
     return {
       output: { error: "Sub-workflow precisa estar em Modo Agente IA" },
       status: "FAILED",
@@ -178,6 +182,13 @@ export const callWorkflowExecutor: NodeExecutor = async ({
   // fluxo de destino como uma execução própria. Assim as esperas dele funcionam, o que não acontece
   // na chamada embutida abaixo. Só para quadros marcados com `mode: "handoff"`; os demais não mudam.
   if (data.mode === HANDOFF_MODE) {
+    // A automação é de um funil e o FlowAstro atende vários: lead de outro funil pula o bloco e o fluxo segue (RF-6).
+    if (isAutomationFromAttendanceFlow && subWorkflow.trackingId && leadTrackingId && subWorkflow.trackingId !== leadTrackingId) {
+      return {
+        output: { skipped: true, reason: `A automação "${subWorkflow.name}" é de outro funil.`, subWorkflowId: workflowId },
+        chosenOutput: "main",
+      };
+    }
     const handoffDepth = Number((context.trigger as { __handoffDepth?: unknown } | undefined)?.__handoffDepth ?? 0);
     if (handoffDepth >= MAX_HANDOFF_DEPTH) {
       return {

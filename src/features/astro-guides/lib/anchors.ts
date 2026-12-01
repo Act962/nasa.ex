@@ -91,6 +91,14 @@ export const GUIDE_ANCHORS = {
     id: "workflows.attendance-template",
     description: "Botão \"Criar modelo de atendimento\" na página de fluxos de um funil, que cria um exemplo de atendimento por menu, desligado",
   },
+  flowAstroAudience: {
+    id: "flowastro.audience",
+    description: "Campo \"Quem entra neste fluxo\" no bloco Início do editor do FlowAstro: todos, só leads com etiqueta ou só membros da equipe",
+  },
+  flowAstroRunAutomation: {
+    id: "flowastro.run-automation",
+    description: "Escolha da automação no bloco \"Acionar automação\" do editor do FlowAstro, que dispara uma automação dos Gatilhos Automáticos para o lead",
+  },
   workflowMenuOptionOutputs: {
     id: "workflows.menu-option-outputs",
     description: "Lista de opções do menu salvo dentro do quadro Enviar Mensagem, no editor de um fluxo: cada pergunta tem um ponto de saída à direita para ligar um passo",

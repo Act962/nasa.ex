@@ -5,6 +5,7 @@ import { parseAttendanceEntry, pickEntryFlow, type ActiveEntryOfFlow } from "../
 import { flowLog, flowLogError, previewText } from "../lib/flow-log";
 import { attendanceFlowsOfTrackingWhere } from "./flow-scope";
 import { isCampaignReceiptOutsideFlow } from "./campaign-passthrough";
+import { loadEntryContact } from "./entry-contact";
 import { addToInbox } from "./inbox";
 import { claimAttendanceRun, endAttendanceRun, findAttendanceLock, RELEASED_LOCK_FIELDS } from "./lock";
 
@@ -20,6 +21,8 @@ async function loadActiveEntries(trackingId: string): Promise<ActiveEntryOfFlow[
   const startNodes = await prisma.node.findMany({
     where: { type: "ATTENDANCE_START", workflow: attendanceFlowsOfTrackingWhere(trackingId) },
     select: { workflowId: true, data: true, workflow: { select: { name: true } } },
+    // Dois públicos restritos que pegam o mesmo contato por etiquetas diferentes: vence o fluxo mais antigo (spec 0154).
+    orderBy: { workflow: { createdAt: "asc" } },
   });
   return startNodes
     .map((node) => ({ workflowId: node.workflowId, workflowName: node.workflow.name, entry: parseAttendanceEntry(node.data) }))
@@ -84,7 +87,8 @@ export async function routeInboundToAttendanceFlow(params: {
   }
   const hasWelcome = flows.some((flow) => flow.entry.mode === "WELCOME");
   const isFirstInbound = hasWelcome ? await isFirstInboundOfConversation(params.conversationId) : false;
-  const chosen = pickEntryFlow({ flows, messageText: params.messageText, isFirstInbound });
+  const contact = await loadEntryContact({ leadId: params.leadId, trackingId: params.trackingId, flows });
+  const chosen = pickEntryFlow({ flows, messageText: params.messageText, isFirstInbound, contact });
   if (!chosen) {
     flowLog("inbound.no_entry_match", { ...logFields, flows: flows.map((flow) => `${flow.workflowName}:${flow.entry.mode}`).join(","), firstInbound: isFirstInbound });
     return NOT_HANDLED;

@@ -4,6 +4,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { INTERACTIVE_TEXT_LIMITS, LINK_BUTTON_TYPE } from "./interactive-message";
 import { autoLayoutWorkflow } from "@/features/editor/lib/auto-layout";
 import { OFFICIAL_MENU_LIMITS } from "@/features/workflows/lib/button-reply-flow";
+import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
 import { BLOCKS, blockOf, blockOutputs, type BlockKey } from "./block-catalog";
 import { blockPreview } from "./block-preview";
 import { ANSWER_TYPES, LEAD_FIELD_OPTIONS } from "./nodes";
@@ -51,7 +52,7 @@ function asFields(value: unknown): Fields {
 /** O `data` de cada bloco, em palavras (D-2: é o mesmo formato do editor). */
 const DATA_GUIDE: Record<BlockKey, string> = {
   start:
-    'mode: "WELCOME" (primeira mensagem do contato no número), "KEYWORD" (a mensagem tem uma das keywords), "DEFAULT" (nenhuma outra regra pegou) ou "BROADCAST" (só por disparo). keywords: lista de palavras, só no KEYWORD. matchMode: "CONTAINS" (padrão) ou "EXACT". Um fluxo tem um bloco inicial só.',
+    'audience (opcional): {kind: "ALL" (padrão), "TAGS" (tagIds: só leads com alguma dessas etiquetas) ou "MEMBERS" (userIds: só membros da equipe, reconhecidos pelo telefone; flowastro_list_numbers traz os membros)}. Quem está num público restrito só é atendido pelos fluxos desse público e nunca cai nos fluxos de todos. mode: "WELCOME" (primeira mensagem do contato no número), "KEYWORD" (a mensagem tem uma das keywords), "DEFAULT" (nenhuma outra regra pegou) ou "BROADCAST" (só por disparo). keywords: lista de palavras, só no KEYWORD. matchMode: "CONTAINS" (padrão) ou "EXACT". Um fluxo tem um bloco inicial só.',
   message: `action.payload.type: "TEXT" (message), "BUTTONS" (message + buttons [{id, text}], menuFormat "BUTTON" até ${OFFICIAL_MENU_LIMITS.maxButtons} botões de ${OFFICIAL_MENU_LIMITS.buttonTitleChars} letras, ou "LIST" até ${OFFICIAL_MENU_LIMITS.maxListRows} itens de ${OFFICIAL_MENU_LIMITS.listRowTitleChars} letras com listButton), "IMAGE" (imageUrl, caption), "VIDEO" (videoUrl, caption; MP4 até 16 MB), "DOCUMENT" (documentUrl, fileName, caption) ou "AUDIO" (audioUrl, fileName; OGG sai como mensagem de voz), ou "CTA_URL" (message + ctaText até ${INTERACTIVE_TEXT_LIMITS.linkButtonText} letras + ctaUrl https; botão que abre um site, sem saída por clique; variável {{...}} só depois do domínio). Com BUTTONS ou CTA_URL: header opcional {type: "text", text até ${INTERACTIVE_TEXT_LIMITS.headerText}} ou {type: "image" | "video" | "document", mediaUrl, fileName?} (lista só aceita "text"), footerText opcional até ${INTERACTIVE_TEXT_LIMITS.footer} letras, e na lista cada item aceita description até ${INTERACTIVE_TEXT_LIMITS.rowDescription}. Mídia: link https público. replyTimeoutMinutes (opcional, só com botões) cria a saída no_reply. O id de cada botão vira a saída btn:<id>; use ids curtos sem espaço. Janela de 24h (só número oficial, isOfficial em flowastro_list_numbers): fora dela a Meta só entrega template aprovado, e sem template o passo falha e o fluxo para para aquele cliente. Use action.fallbackTemplate {templateName, languageCode, headerText, bodyText, headerParameters: [], bodyParameters: []} para mandar um template no lugar quando a janela estiver fechada, ou action.payload.type "TEMPLATE" com os mesmos campos para mandar sempre o template (saída main). Pegue nome, idioma, textos e a quantidade de variáveis em flowastro_list_templates; cada parâmetro aceita texto fixo ou variável ({{nome}}). Bloco de mensagem depois de um atraso de 24h ou mais quase sempre precisa de fallbackTemplate.`,
   question: `question: o texto da pergunta. answerType: ${ANSWER_TYPES.join(", ")} (FILE = foto ou arquivo). variableName: nome da variável do fluxo que guarda a resposta ({{vars.nome}}). saveToField (opcional): ${LEAD_FIELD_OPTIONS.map((option) => option.key).join(", ")}. maxAttempts 1 a 5. invalidMessage: o que mandar quando a resposta não vale. replyTimeoutMinutes (opcional) cria a saída no_reply.`,
   condition:
@@ -60,6 +61,8 @@ const DATA_GUIDE: Record<BlockKey, string> = {
   delay: 'action: {type: "minutes" | "hours" | "days", <type>: número}. Ex.: {type: "hours", hours: 2}. Mensagens do cliente durante o atraso não respondem nada.',
   callFlow:
     "workflowId: id de outro fluxo do FlowAstro da mesma empresa (flowastro_list_flows). O outro fluxo precisa estar ligado: o cliente sai deste e começa pelo bloco inicial dele, com as perguntas e os botões esperando a resposta normalmente.",
+  runAutomation:
+    'workflowId: id de uma automação ligada dos Gatilhos Automáticos (flowastro_list_automations). mode: "handoff" (fixo). Dispara a automação para o lead e o fluxo segue sem esperar. A automação só roda para lead do mesmo funil dela; lead de outro funil pula o bloco. Para avisar alguém da equipe por WhatsApp, a automação usa "Enviar mensagem" para um número personalizado.',
   aiAgent:
     "instructions: o que a IA faz nesta etapa. goal: quando a etapa está cumprida (sai por objective_done). maxReplies: limite de mensagens da IA (padrão 20). intents: [{id, label, description}] até 5, cada uma vira a saída intent:<id>. fields: [{variableName, leadField?, description}] o que a IA deve coletar. Sem `assistant`, usa a IA configurada no funil do número; o assistente próprio do bloco é configurado no editor.",
   distribute: "Sem campos: escolhe o atendente pelo rodízio do número. Saídas main (atendente escolhido) e no_attendant.",
@@ -80,6 +83,7 @@ const OUTPUT_GUIDE: Record<BlockKey, string> = {
   randomizer: "path:<id> de cada caminho.",
   delay: "main",
   callFlow: "Nenhuma: o lead segue no outro fluxo.",
+  runAutomation: "main",
   aiAgent: "intent:<id> de cada intenção, objective_done, wants_human, max_replies, error e no_reply com prazo.",
   distribute: "main e no_attendant.",
   tag: "main",
@@ -193,6 +197,7 @@ function dataForBlock(key: BlockKey, rawData: Fields | undefined, defaultData: F
   if (key === "message") return normalizeMessageData(data);
   if (key === "finish") return { ...data, endFlow: true };
   if (key === "moveColumn") return { ...data, endFlow: false };
+  if (key === "runAutomation") return { ...data, mode: HANDOFF_MODE };
   return data;
 }
 

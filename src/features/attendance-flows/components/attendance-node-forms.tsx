@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AiAgentAssistantSection, AiAgentCapabilitiesSection } from "./editor/ai-agent-assistant";
 import { VariableTextarea } from "./editor/variable-textarea";
+import { AudienceField } from "./editor/audience-field";
 import { ATTENDANCE_ENTRY_LABELS, ATTENDANCE_ENTRY_MODES, parseAttendanceEntry, type AttendanceEntryMode } from "../lib/entry-rules";
 import {
   ANSWER_TYPES,
@@ -127,6 +128,7 @@ function StartForm({ data, onChange }: FormProps) {
           </Field>
         </>
       )}
+      <AudienceField value={data.audience} onChange={(audience) => onChange({ ...data, audience })} />
       {entry.mode === "BROADCAST" && (
         <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">O disparo para uma lista de leads chega na próxima fase. Por enquanto, este fluxo só roda se for chamado por outro fluxo.</p>
       )}

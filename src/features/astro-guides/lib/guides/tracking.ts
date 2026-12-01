@@ -26,6 +26,36 @@ export const TRACKING_FLOW_MESSAGE_GUIDES: GuideDef[] = [
       message: "Para mandar todo dia, comece o fluxo com o gatilho Agendado e escolha o horário e os dias. Todos no grupo veem a mensagem.",
     },
   },
+  // Fluxo do FlowAstro só para a equipe ou para leads marcados, e o aviso por automação (spec 0154).
+  {
+    key: "flowastro.isolated-flow",
+    app: "tracking",
+    title: "Fluxo só para a equipe ou para leads marcados",
+    summary: "No FlowAstro, o bloco Início escolhe quem entra no fluxo. Quem está nesse público nunca cai no fluxo padrão. O bloco Acionar automação avisa alguém por uma automação.",
+    topicPattern: /\bfluxos?\b.*\b(so|apenas|isolad\w*|separad\w*|exclusiv\w*)\b.*\b(equipe|membros?|usuarios?|atendentes?|etiquetas?|leads? especific\w*)\b|\b(isol\w*|separ\w*)\b.*\bfluxos?\b|\bavis\w*\b.*\b(equipe|atendente|usuario)\b.*\b(esperando|aguardando|em atendimento)\b/,
+    steps: [
+      {
+        anchor: "flowAstroAudience",
+        title: "Escolha quem entra",
+        message: "Em \"Quem entra neste fluxo\", escolha \"Só membros da equipe\" ou \"Só leads com etiqueta\" e marque quem. O membro é reconhecido pelo telefone do cadastro.",
+        position: "left",
+        advanceOn: "next",
+        missingMessage: "Abra um fluxo no FlowAstro e toque no bloco Início.",
+      },
+      {
+        anchor: "flowAstroRunAutomation",
+        title: "Avise alguém por uma automação",
+        message: "Escolha a automação. Nela, use \"Enviar mensagem\" para um número personalizado, como \"{{lead.name}} está esperando\".",
+        position: "left",
+        advanceOn: "next",
+        missingMessage: "No fluxo do cliente, adicione o bloco \"Acionar automação\" pelo + e abra a configuração dele.",
+      },
+    ],
+    finish: {
+      title: "Fluxo isolado configurado ✨",
+      message: "Ligue o fluxo. A pessoa do público passa a ser atendida só por ele, e o fluxo do cliente avisa pela automação.",
+    },
+  },
 ];
 
 export const TRACKING_GUIDES: GuideDef[] = [

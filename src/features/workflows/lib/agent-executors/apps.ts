@@ -972,7 +972,7 @@ export const tagExecutor: NodeExecutor = async ({ data, context, dryRun }) => {
           metadata: {
             tagId,
             source: "agent_workflow",
-            workflowId: String(context.trigger?.workflowId ?? ""),
+            workflowId: context.workflowId ?? "",
           },
         });
       }
@@ -1010,12 +1010,25 @@ export const tagExecutor: NodeExecutor = async ({ data, context, dryRun }) => {
       }
     }
 
+    // Etiqueta posta pelo fluxo dispara "Lead com Tag" como a posta à mão (spec 0154, RF-7). Só a que entrou agora,
+    // e nunca o próprio fluxo: é o que segura a repetição (CB-7).
+    const startedWorkflowIds =
+      type === "ADD" && changedTagIds.length > 0
+        ? await dispatchLeadTaggedFromFlow({ leadId, tagIds: changedTagIds, currentWorkflowId: context.workflowId ?? "" }).catch(
+            (error: unknown) => {
+              console.warn("[tag-executor] dispatch lead-tagged failed", error);
+              return [] as string[];
+            },
+          )
+        : [];
+
     return {
       output: {
         applied: true,
         action: type,
         tagsIds,
         journeyTracked: changedTagIds.length,
+        ...(startedWorkflowIds.length > 0 && { startedWorkflowIds }),
         // Reporta placeholders skipados pro timeline aparecer aviso
         // (UI já trata `output.skippedPlaceholders` em outros nós).
         ...(skippedPlaceholders.length > 0 && {
@@ -1032,6 +1045,23 @@ export const tagExecutor: NodeExecutor = async ({ data, context, dryRun }) => {
     };
   }
 };
+
+async function dispatchLeadTaggedFromFlow(params: { leadId: string; tagIds: string[]; currentWorkflowId: string }): Promise<string[]> {
+  const lead = await prisma.lead.findUnique({ where: { id: params.leadId } });
+  if (!lead) return [];
+  const { findLeadTaggedMatchingWorkflows } = await import("@/features/triggers/components/lead-tagged/find-matching-workflows");
+  const workflows = (await findLeadTaggedMatchingWorkflows({ trackingId: lead.trackingId, tagIds: params.tagIds })).filter(
+    (workflow) => workflow.id !== params.currentWorkflowId,
+  );
+  if (workflows.length === 0) return [];
+  const [{ dispatchLeadTagged }, { getLastLeadMessage }] = await Promise.all([
+    import("@/inngest/utils"),
+    import("@/features/tracking-executions/lib/lead-message"),
+  ]);
+  const leadMessage = await getLastLeadMessage(lead.id);
+  await Promise.all(workflows.map((workflow) => dispatchLeadTagged({ workflowId: workflow.id, lead, tagIds: params.tagIds, leadMessage })));
+  return workflows.map((workflow) => workflow.id);
+}
 
 // ─── SEND_PROPOSAL / SEND_CONTRACT / MOVE_LEAD ─────────────────────
 // Mesmo executor do modo normal (spec 0112), com o `data` da janela do editor valendo sobre o
