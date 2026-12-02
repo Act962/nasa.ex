@@ -34,6 +34,11 @@ export function ProfilePhoneInput({
   onCountryChange,
   onPhoneChange,
 }: ProfilePhoneInputProps) {
+  const handleCountryChange = (country: PhoneCountry) => {
+    onCountryChange(country);
+    onPhoneChange(maskLocalPhone(phone, country));
+  };
+
   return (
     <>
       <Label htmlFor="phone" className="sr-only">
@@ -57,7 +62,7 @@ export function ProfilePhoneInput({
             <DropdownMenuContent align="end" className="max-h-60 overflow-y-auto">
               <DropdownMenuGroup>
                 {countries.map((country) => (
-                  <DropdownMenuItem key={country.code} onClick={() => onCountryChange(country)}>
+                  <DropdownMenuItem key={country.code} onClick={() => handleCountryChange(country)}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={country.flag}

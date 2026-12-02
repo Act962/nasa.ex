@@ -2,7 +2,8 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
-import { profilePhoneSchema } from "@/features/settings/schemas/profile-phone";
+import { ORPCError } from "@orpc/server";
+import { describeProfilePhoneProblem, profilePhoneSchema } from "@/features/settings/schemas/profile-phone";
 
 // ── Update profile — name, image (base64) and phone ──────────────────────────
 export const updateProfile = base
@@ -29,7 +30,11 @@ export const updateProfile = base
     const data: { name?: string; image?: string | null; phone?: string | null } = {};
     if (input.name !== undefined) data.name = input.name;
     if (input.image !== undefined) data.image = input.image === "" ? null : input.image;
-    if (input.phone !== undefined) data.phone = input.phone === "" ? null : input.phone;
+    if (input.phone !== undefined) {
+      const phoneProblem = describeProfilePhoneProblem(input.phone);
+      if (phoneProblem) throw new ORPCError("BAD_REQUEST", { message: phoneProblem });
+      data.phone = input.phone === "" ? null : input.phone;
+    }
 
     if (Object.keys(data).length === 0) return { success: true };
 

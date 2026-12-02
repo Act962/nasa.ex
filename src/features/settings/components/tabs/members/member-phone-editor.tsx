@@ -12,9 +12,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { describeWhatsappPhoneProblem, maskLocalPhone, normalizePhone } from "@/utils/format-phone";
+import {
+  describeWhatsappPhoneProblem,
+  maskLocalPhone,
+  normalizePhone,
+  splitPhoneCountry,
+  type PhoneCountry,
+} from "@/utils/format-phone";
 import { useUpdateMemberPhone } from "../../../hooks/use-org-members";
-import { parsePhone, type PhoneCountry } from "../../../utils/profile-utils";
 import { ProfilePhoneInput } from "../../profile/profile-phone-input";
 
 const BRAZIL_DDI = "+55";
@@ -33,7 +38,7 @@ function toProfilePhone(country: PhoneCountry, maskedPhone: string): string {
 /** Telefone (WhatsApp) do membro, editável por Master/Admin (spec 0157). */
 export function MemberPhoneEditor({ memberId, memberName, phone }: MemberPhoneEditorProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [selectedCountry, setSelectedCountry] = useState<PhoneCountry>(() => parsePhone(phone).country);
+  const [selectedCountry, setSelectedCountry] = useState<PhoneCountry>(() => splitPhoneCountry(phone).country);
   const [maskedPhone, setMaskedPhone] = useState("");
   const updateMemberPhone = useUpdateMemberPhone();
 
@@ -41,9 +46,9 @@ export function MemberPhoneEditor({ memberId, memberName, phone }: MemberPhoneEd
   const formatProblem = selectedCountry.ddi === BRAZIL_DDI ? describeWhatsappPhoneProblem(nextPhone) : null;
 
   const openEditor = () => {
-    const parsedPhone = parsePhone(phone);
-    setSelectedCountry(parsedPhone.country);
-    setMaskedPhone(maskLocalPhone(parsedPhone.number, parsedPhone.country));
+    const savedPhone = splitPhoneCountry(phone);
+    setSelectedCountry(savedPhone.country);
+    setMaskedPhone(maskLocalPhone(savedPhone.local, savedPhone.country));
     setIsOpen(true);
   };
 

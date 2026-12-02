@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +18,6 @@ import {
 import { OrbitaSpinner } from "@/components/orbita-spinner";
 import { useMemberModal } from "@/hooks/use-member";
 import { useOrgRole } from "@/hooks/use-org-role";
-import { orpc } from "@/lib/orpc";
 import { authClient } from "@/lib/auth-client";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { useOrgMembersDetailed } from "../../hooks/use-org-members";
@@ -54,7 +53,6 @@ interface MemberTabsProps {
 export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
   const { onOpen } = useMemberModal();
   const { canManage } = useOrgRole();
-  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
 
   const { data: detailed, isLoading } = useOrgMembersDetailed();
@@ -109,11 +107,6 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
         member.user.email?.toLowerCase().includes(normalizedTerm),
     );
   }, [members, searchTerm]);
-
-  const invalidateMemberQueries = () => {
-    queryClient.invalidateQueries({ queryKey: orpc.orgs.listMembersDetailed.key() });
-    queryClient.invalidateQueries({ queryKey: orpc.spaceHelp.getSetupProgress.key() });
-  };
 
   return (
     <div className="space-y-6">
@@ -181,7 +174,6 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
               cargo={member.cargo}
               canManage={canManage}
               isSelf={member.userId === currentUserId}
-              onUpdated={invalidateMemberQueries}
               triggerClassName="w-full"
             />
             {canEditPhones && (
@@ -237,7 +229,6 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
                     cargo={member.cargo}
                     canManage={canManage}
                     isSelf={member.userId === currentUserId}
-                    onUpdated={invalidateMemberQueries}
                   />
                 </TableCell>
                 {canEditPhones && (

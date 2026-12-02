@@ -49,6 +49,7 @@ direto em Configurações → Membros.
 | --- | --- |
 | RNF-1 | O telefone dos colegas só sai do servidor para Master/Admin da empresa (`listMembersDetailed`). |
 | RNF-2 | A procedure só altera membro da empresa ativa de quem chama; outro `memberId` devolve 404. |
+| RNF-3 | Cada troca fica no log de atividade (`org.member_phone.updated`): quem trocou, de quem, e os 4 últimos dígitos antes e depois. |
 
 ## 4. Critérios de aceite
 
@@ -57,6 +58,8 @@ direto em Configurações → Membros.
 - [x] **CA-3** — Dado um Master da empresa A, quando passa o `memberId` de um membro da empresa B, então recebe 404.
 - [x] **CA-4** — Dado `+55 86899538570` (celular sem o 9), então a procedure recusa com a mensagem do `describeWhatsappPhoneProblem`.
 - [x] **CA-5** — Dado um membro comum, a lista de membros não traz o telefone dos colegas.
+- [x] **CA-6** — Dado um membro que é Master de outra empresa, quando um Master/Admin desta empresa tenta trocar o telefone dele, então recebe 403 com a orientação de pedir para a pessoa trocar no próprio perfil.
+- [x] **CA-7** — Dado `+55 86899538570` no próprio perfil, então `user.updateProfile` recusa com a mesma frase, e a tela mostra o motivo em vez de salvar.
 
 ## 5. Casos de borda
 
@@ -64,7 +67,9 @@ direto em Configurações → Membros.
 | --- | --- | --- |
 | CB-1 | Membro está em outras empresas | O número muda para todas (é do usuário). A tela avisa antes de salvar. |
 | CB-2 | Admin edita o telefone do Master | Permitido: Admin e Master gerenciam a equipe juntos; o telefone não dá acesso a nada (login é por e-mail). |
-| CB-3 | Telefone antigo salvo sem `+DDI` | O campo abre como Brasil com os dígitos, igual ao perfil (`parsePhone`). |
+| CB-3 | Telefone salvo sem `+` ("5586999538570") | O campo separa o código do país com `splitPhoneCountry` e abre "(86) 99953-8570". Até 11 dígitos é número nacional (Brasil). |
+| CB-5 | Alvo é Master de outra empresa | Recusado (403): o número também vale lá, e ninguém de fora deve trocá-lo. Editar o próprio telefone continua permitido. |
+| CB-6 | Troca o país com número já digitado | O campo remascara o número para o país novo. |
 | CB-4 | Número de outro país | Aceito no formato `+DDI número`; a checagem de formato brasileiro só roda para `+55`. |
 
 ## 6. Decisões de design
@@ -74,7 +79,8 @@ direto em Configurações → Membros.
 `User.phone` já é o que o FlowAstro, os avisos e o perfil usam. Criar telefone por empresa (coluna em `Member`) exigiria
 mudar todos esses leitores e decidir qual vale quando os dois existem, para resolver um caso que ninguém pediu. O custo
 aceito: um Master ou Admin de uma empresa muda o número que outra empresa da mesma pessoa vê. Por isso a tela avisa
-(RF-5). Se isso virar problema real (pessoa em várias empresas com números diferentes), o caminho é `Member.phone`
+(RF-5), cada troca fica no log (RNF-3) e quem é Master de outra empresa não pode ter o número trocado por aqui (CB-5),
+porque os avisos da empresa dele passariam a ir para um número escolhido por outra empresa. Se isso virar problema real (pessoa em várias empresas com números diferentes), o caminho é `Member.phone`
 sobrepondo `User.phone` só na leitura do FlowAstro.
 
 ### D-2 — Mesmo formato do perfil
@@ -92,3 +98,5 @@ Ao testar, o campo do perfil (`ProfilePhoneInput`, reaproveitado aqui) cortava o
 ## 9. Changelog
 
 - 2026-12-02 — criada e implementada; incluída a D-3 (máscara do campo de telefone).
+- 2026-12-02 — revisão: bloqueio para Master de outra empresa (CB-5), log da troca (RNF-3), leitura do número salvo
+  sem `+` (CB-3), remáscara ao trocar país (CB-6) e mesma checagem no perfil (CA-7).

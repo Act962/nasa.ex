@@ -9,6 +9,17 @@ export function useOrgMembersDetailed() {
   return useQuery({ ...orpc.orgs.listMembersDetailed.queryOptions(), staleTime: MEMBERS_STALE_TIME_MS });
 }
 
+export function useUpdateMemberCargo() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...orpc.orgs.updateMemberCargo.mutationOptions(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: orpc.orgs.listMembersDetailed.key() });
+      queryClient.invalidateQueries({ queryKey: orpc.spaceHelp.getSetupProgress.key() });
+    },
+  });
+}
+
 export function useUpdateMemberPhone() {
   const queryClient = useQueryClient();
   return useMutation({
