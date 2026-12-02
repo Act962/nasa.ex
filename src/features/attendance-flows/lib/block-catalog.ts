@@ -16,6 +16,7 @@ export type BlockKey =
   | "runAutomation"
   | "aiAgent"
   | "distribute"
+  | "notifyTeam"
   | "tag"
   | "moveColumn"
   | "finish"
@@ -71,6 +72,16 @@ export const BLOCKS: BlockDefinition[] = [
   { key: "runAutomation", nodeType: "CALL_WORKFLOW", label: "Acionar automação", description: "Dispara uma automação para o lead e segue", category: "Lógica", tone: "slate", defaultData: { workflowId: "", mode: HANDOFF_MODE } },
   { key: "aiAgent", nodeType: "AI_AGENT", label: "Agente de IA", description: "A IA conversa nesta etapa e devolve o lead por uma saída", category: "IA", tone: "violet", defaultData: { instructions: "", goal: "", maxReplies: 20, intents: [], fields: [] } },
   { key: "distribute", nodeType: "DISTRIBUTE", label: "Distribuição", description: "Escolhe o atendente pelo rodízio", category: "Atendimento", tone: "blue", defaultData: {} },
+  // O "Lembrar a equipe" das automações, com membros e números, WhatsApp pelo número do fluxo e resumo da IA (spec 0156).
+  {
+    key: "notifyTeam",
+    nodeType: "NOTIFY_TEAM",
+    label: "Avisar a equipe",
+    description: "Avisa a equipe ou um número sobre este cliente e segue",
+    category: "Atendimento",
+    tone: "blue",
+    defaultData: { recipients: { responsible: true, userIds: [], phones: [] }, message: "{{nome}} precisa de atendimento.", sendWhatsApp: true, includeAiSummary: false },
+  },
   { key: "finish", nodeType: "FINISH_ATTENDANCE", label: "Finalizar", description: "Encerra o fluxo do lead", category: "Atendimento", tone: "rose", defaultData: { endFlow: true, columns: {} } },
   { key: "tag", nodeType: "TAG", label: "Etiqueta", description: "Adiciona ou tira etiquetas do lead", category: "Dados", tone: "orange", defaultData: { action: { type: "ADD", tagsIds: [] } } },
   { key: "moveColumn", nodeType: "FINISH_ATTENDANCE", label: "Mover coluna", description: "Move o lead de coluna e segue o fluxo", category: "Dados", tone: "orange", defaultData: { endFlow: false, columns: {} } },

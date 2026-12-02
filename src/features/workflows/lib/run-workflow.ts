@@ -19,7 +19,7 @@
  * de cada node-execution (enviar msg, chamar Stripe, etc) são delegados ao
  * `executor-registry.ts` existente (Fase 2 estende com os novos NodeTypes).
  */
-import { RESUME_BY_BUTTON_REPLY, chooseButtonReplyOutput } from "./button-reply-flow";
+import { RESUME_BY_BUTTON_REPLY, chooseButtonReplyOutput, savedButtonReply } from "./button-reply-flow";
 import prisma from "@/lib/prisma";
 import {
   createInitialContext,
@@ -446,6 +446,15 @@ export async function runWorkflow(
         clickedButtonId: (vars.lastEvent as { interactiveReplyId?: unknown } | undefined)?.interactiveReplyId,
       });
       log.push({ nodeId: node.id, type: node.type, chosenOutput: replyOutput, output: { resumedBy: replyOutput }, status: "SUCCESS" });
+      // "Guardar a resposta em" (spec 0156): o título do botão tocado ou o texto digitado vira variável do fluxo.
+      const savedReply = savedButtonReply({
+        data: node.data,
+        replyOutput,
+        hasTimedOut,
+        typedText: (vars.lastEvent as { messageText?: unknown } | undefined)?.messageText,
+        clickedButtonId: (vars.lastEvent as { interactiveReplyId?: unknown } | undefined)?.interactiveReplyId,
+      });
+      if (savedReply) ctx = { ...ctx, vars: { ...ctx.vars, [savedReply.name]: savedReply.value } };
       logStep("node.button_reply", {
         node: nodeNameById.get(node.id),
         clicked: String((vars.lastEvent as { interactiveReplyId?: unknown } | undefined)?.interactiveReplyId ?? ""),

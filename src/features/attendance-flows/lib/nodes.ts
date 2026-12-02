@@ -47,6 +47,15 @@ export function toVariableName(value: unknown): string {
     .slice(0, 40);
 }
 
+/** Variáveis internas do motor (`lastEvent`, `__handoffDepth`...): um bloco não pode gravar com esses nomes. */
+export const ENGINE_VARIABLE = /^(last[A-Z]|__)|^generatedTextHistory$/;
+
+/** Nome que o bloco grava, já normalizado; vazio quando não há nome ou é de variável interna (spec 0156, CB-8). */
+export function toWritableVariableName(value: unknown): string {
+  const name = toVariableName(value);
+  return name && !ENGINE_VARIABLE.test(name) ? name : "";
+}
+
 // ─── Pergunta ────────────────────────────────────────────────
 
 export const ANSWER_TYPES = ["TEXT", "NUMBER", "EMAIL", "PHONE", "DATE", "DOCUMENT", "FILE"] as const;

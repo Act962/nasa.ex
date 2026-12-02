@@ -13,7 +13,7 @@ import { useTags } from "@/features/tags/hooks/use-tags";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
 import { useAttendanceAutomationOptions } from "../../hooks/use-attendance-flows";
-import { OFFICIAL_MENU_LIMITS } from "@/features/workflows/lib/button-reply-flow";
+import { OFFICIAL_MENU_LIMITS, savedReplyVariableOf } from "@/features/workflows/lib/button-reply-flow";
 import { cn } from "@/lib/utils";
 import { blockOf } from "../../lib/block-catalog";
 import {
@@ -27,6 +27,7 @@ import { parseColumnMove } from "../../lib/nodes";
 import { AttendanceNodeForm, ReplyDeadlineField } from "../attendance-node-forms";
 import { FlowVariablesContext, VariableTextarea } from "./variable-textarea";
 import { PromoEnrollForm, PromoLookupForm, PromoReceiptForm } from "./promo-forms";
+import { NotifyTeamForm } from "./notify-team-form";
 import { ConditionPanel } from "./condition-panel";
 import { BLOCK_ICONS, TONE_CLASSES } from "./flow-block-node";
 import { TagChips } from "./tag-chips";
@@ -189,6 +190,7 @@ function MessageForm({ data, onChange, numbers }: FormProps & { numbers: FlowNum
   const linkProblem = linkUrl.trim() ? linkButtonUrlProblem(linkUrl) : null;
   const maxOptions = isList ? OFFICIAL_MENU_LIMITS.maxListRows : OFFICIAL_MENU_LIMITS.maxButtons;
   const titleLimit = isList ? OFFICIAL_MENU_LIMITS.listRowTitleChars : OFFICIAL_MENU_LIMITS.buttonTitleChars;
+  const savedReplyName = savedReplyVariableOf(data);
 
   const writeText = (nextText: string, nextButtons: MenuButton[], changes: NodeData = {}) => {
     const nextPayload: NodeData =
@@ -357,7 +359,21 @@ function MessageForm({ data, onChange, numbers }: FormProps & { numbers: FlowNum
       )}
 
       {kind === "TEXT" && buttons.length > 0 && (
-        <ReplyDeadlineField value={payload.replyTimeoutMinutes} onChange={(replyTimeoutMinutes) => setMedia({ replyTimeoutMinutes })} />
+        <>
+          <div data-guide={GUIDE_ANCHORS.flowAstroSaveReply.id}>
+            <Field
+              label="Guardar a resposta em (opcional)"
+              hint={
+                savedReplyName
+                  ? `O botão tocado fica em {{vars.${savedReplyName}}}. Se o cliente escrever em vez de tocar, fica o que ele escreveu.`
+                  : "Nome de uma variável, como ramo. Use nos próximos blocos, como no Avisar a equipe."
+              }
+            >
+              <Input value={String(payload.saveReplyAs ?? "")} maxLength={40} onChange={(event) => setMedia({ saveReplyAs: event.target.value })} placeholder="ramo" />
+            </Field>
+          </div>
+          <ReplyDeadlineField value={payload.replyTimeoutMinutes} onChange={(replyTimeoutMinutes) => setMedia({ replyTimeoutMinutes })} />
+        </>
       )}
 
       {kind === "IMAGE" && (
@@ -529,8 +545,8 @@ function RunAutomationForm({ data, onChange, numbers }: FormProps & { numbers: F
         <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">Os funis dos números deste fluxo não têm automação. Crie uma em Gatilhos Automáticos.</p>
       )}
       <p className="text-xs text-muted-foreground">
-        A automação só roda para lead do mesmo funil dela; lead de outro funil pula este bloco. Para avisar alguém da equipe, use na automação o
-        &quot;Enviar mensagem&quot; para um número personalizado.
+        A automação só roda para lead do mesmo funil dela; lead de outro funil pula este bloco. Para só avisar alguém da equipe, use o bloco
+        &quot;Avisar a equipe&quot;.
       </p>
     </div>
   );
@@ -662,6 +678,14 @@ export function BlockPanel({
         return <RunAutomationForm data={data} onChange={onChange} numbers={numbers} />;
       case "tag":
         return <TagForm data={data} onChange={onChange} />;
+      case "notifyTeam":
+        return (
+          <NotifyTeamForm
+            data={data}
+            onChange={onChange}
+            officialNumbers={numbers.filter((number) => number.isOfficial).map((number) => ({ trackingId: number.trackingId, name: number.name, wabaId: number.wabaId ?? null }))}
+          />
+        );
       case "promoEnroll":
         return <PromoEnrollForm data={data} onChange={onChange} />;
       case "promoReceipt":
