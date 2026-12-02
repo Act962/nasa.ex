@@ -4,7 +4,7 @@ export interface OrgMemberRow {
   cargo: string | null;
   createdAt: Date | string;
   userId: string;
-  user: { id: string; name: string; email: string; image: string | null };
+  user: { id: string; name: string; email: string; image: string | null; phone: string | null };
 }
 
 export function formatJoinedAt(createdAt: Date | string): string {

@@ -21,7 +21,9 @@ import { useOrgRole } from "@/hooks/use-org-role";
 import { orpc } from "@/lib/orpc";
 import { authClient } from "@/lib/auth-client";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
+import { useOrgMembersDetailed } from "../../hooks/use-org-members";
 import { MemberCargoSelect } from "./members/member-cargo-select";
+import { MemberPhoneEditor } from "./members/member-phone-editor";
 import { TeamHierarchy } from "./members/team-hierarchy";
 import {
   formatJoinedAt,
@@ -55,10 +57,8 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
 
-  const { data: detailed, isLoading } = useQuery({
-    ...orpc.orgs.listMembersDetailed.queryOptions(),
-    staleTime: 30_000,
-  });
+  const { data: detailed, isLoading } = useOrgMembersDetailed();
+  const canEditPhones = detailed?.canEditPhones ?? false;
 
   const { data: session } = useQuery({
     queryKey: ["auth-session"],
@@ -80,6 +80,7 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
           name: member.user.name,
           email: member.user.email,
           image: member.user.image ?? null,
+          phone: member.user.phone ?? null,
         },
       }));
     }
@@ -94,6 +95,7 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
         name: member.user.name,
         email: member.user.email,
         image: member.user.image ?? null,
+        phone: null,
       },
     }));
   }, [detailed, ssrMembers]);
@@ -182,6 +184,9 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
               onUpdated={invalidateMemberQueries}
               triggerClassName="w-full"
             />
+            {canEditPhones && (
+              <MemberPhoneEditor memberId={member.id} memberName={member.user.name} phone={member.user.phone} />
+            )}
           </div>
         ))}
         {filteredMembers.length === 0 && (
@@ -200,6 +205,7 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
               <TableHead className="text-left">E-mail</TableHead>
               <TableHead className="text-left">Permissão</TableHead>
               <TableHead className="text-left">Cargo</TableHead>
+              {canEditPhones && <TableHead className="text-left">WhatsApp</TableHead>}
               <TableHead className="text-left">Entrou em</TableHead>
             </TableRow>
           </TableHeader>
@@ -234,6 +240,15 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
                     onUpdated={invalidateMemberQueries}
                   />
                 </TableCell>
+                {canEditPhones && (
+                  <TableCell className="text-left">
+                    <MemberPhoneEditor
+                      memberId={member.id}
+                      memberName={member.user.name}
+                      phone={member.user.phone}
+                    />
+                  </TableCell>
+                )}
                 <TableCell className="text-left text-xs text-muted-foreground">
                   {formatJoinedAt(member.createdAt)}
                 </TableCell>

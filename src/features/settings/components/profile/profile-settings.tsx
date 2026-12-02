@@ -8,7 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import { authClient } from "@/lib/auth-client";
 import { orpc } from "@/lib/orpc";
 import { countries } from "@/types/some";
-import { normalizePhone, phoneMask } from "@/utils/format-phone";
+import { maskLocalPhone, normalizePhone } from "@/utils/format-phone";
 import { useDebouncedValue } from "@/hooks/use-debounced";
 import { parsePhone } from "../../utils/profile-utils";
 import { SettingsRow } from "../settings-row";
@@ -39,7 +39,7 @@ export function ProfileSettings() {
     setImage(session.user.image ?? null);
     const parsedPhone = parsePhone(sessionPhone);
     setSelectedCountry(parsedPhone.country);
-    setPhone(phoneMask(parsedPhone.number));
+    setPhone(maskLocalPhone(parsedPhone.number, parsedPhone.country));
     // Depende do id para rodar uma vez por usuário; usar `session.user` (referência)
     // fazia o effect re-disparar a cada refetch pós-mutate e sobrescrever a digitação.
     // eslint-disable-next-line react-hooks/exhaustive-deps

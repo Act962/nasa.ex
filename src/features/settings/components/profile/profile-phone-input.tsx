@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { countries } from "@/types/some";
-import { phoneMask } from "@/utils/format-phone";
+import { maskLocalPhone } from "@/utils/format-phone";
 import type { PhoneCountry } from "../../utils/profile-utils";
 
 interface ProfilePhoneInputProps {
@@ -76,8 +76,8 @@ export function ProfilePhoneInput({
           id="phone"
           inputMode="tel"
           value={phone}
-          onChange={(event) => onPhoneChange(phoneMask(event.target.value))}
-          placeholder="(00) 0000-0000"
+          onChange={(event) => onPhoneChange(maskLocalPhone(event.target.value, selectedCountry))}
+          placeholder="(00) 00000-0000"
           className="pl-0"
           disabled={isDisabled}
         />

@@ -2,6 +2,7 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
+import { profilePhoneSchema } from "@/features/settings/schemas/profile-phone";
 
 // ── Update profile — name, image (base64) and phone ──────────────────────────
 export const updateProfile = base
@@ -18,13 +19,7 @@ export const updateProfile = base
           "Imagem deve estar em base64 (data URL)",
         )
         .optional(),
-      phone: z
-        .string()
-        .trim()
-        .max(32)
-        .regex(/^\+\d{1,4}\s?\d{6,15}$/, "Use o formato DDI + Telefone, ex: +55 11999999999")
-        .optional()
-        .or(z.literal("")),
+      phone: profilePhoneSchema.optional(),
     }),
   )
   .output(z.object({ success: z.boolean() }))
