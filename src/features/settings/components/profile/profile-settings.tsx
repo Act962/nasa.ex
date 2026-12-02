@@ -8,9 +8,13 @@ import { Separator } from "@/components/ui/separator";
 import { authClient } from "@/lib/auth-client";
 import { orpc } from "@/lib/orpc";
 import { countries } from "@/types/some";
-import { normalizePhone, phoneMask } from "@/utils/format-phone";
+import {
+  describeWhatsappPhoneProblem,
+  maskLocalPhone,
+  normalizePhone,
+  splitPhoneCountry,
+} from "@/utils/format-phone";
 import { useDebouncedValue } from "@/hooks/use-debounced";
-import { parsePhone } from "../../utils/profile-utils";
 import { SettingsRow } from "../settings-row";
 import { CopyValueField } from "./copy-value-field";
 import { ProfileAvatarPicker } from "./profile-avatar-picker";
@@ -19,6 +23,7 @@ import { ThemeSelector } from "./theme-selector";
 
 const NAME_AUTOSAVE_DELAY_MS = 5000;
 const PHONE_AUTOSAVE_DELAY_MS = 500;
+const BRAZIL_DDI = "+55";
 
 /** Perfil do usuário — tudo salva sozinho, sem botão de salvar. */
 export function ProfileSettings() {
@@ -37,9 +42,9 @@ export function ProfileSettings() {
     if (!session?.user) return;
     setName(session.user.name ?? "");
     setImage(session.user.image ?? null);
-    const parsedPhone = parsePhone(sessionPhone);
-    setSelectedCountry(parsedPhone.country);
-    setPhone(phoneMask(parsedPhone.number));
+    const savedPhone = splitPhoneCountry(sessionPhone);
+    setSelectedCountry(savedPhone.country);
+    setPhone(maskLocalPhone(savedPhone.local, savedPhone.country));
     // Depende do id para rodar uma vez por usuário; usar `session.user` (referência)
     // fazia o effect re-disparar a cada refetch pós-mutate e sobrescrever a digitação.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,6 +69,8 @@ export function ProfileSettings() {
   const phoneDigits = normalizePhone(phone);
   const debouncedPhoneDigits = useDebouncedValue(phoneDigits, PHONE_AUTOSAVE_DELAY_MS);
   const debouncedDdi = useDebouncedValue(selectedCountry.ddi, PHONE_AUTOSAVE_DELAY_MS);
+  const phoneProblem =
+    selectedCountry.ddi === BRAZIL_DDI ? describeWhatsappPhoneProblem(`${selectedCountry.ddi}${phoneDigits}`) : null;
 
   useEffect(() => {
     if (!session?.user) return;
@@ -78,6 +85,7 @@ export function ProfileSettings() {
     if (!session?.user) return;
     const nextPhone = debouncedPhoneDigits ? `${debouncedDdi} ${debouncedPhoneDigits}` : "";
     if (nextPhone === (sessionPhone ?? "")) return;
+    if (debouncedDdi === BRAZIL_DDI && describeWhatsappPhoneProblem(nextPhone)) return;
     updateProfileMutation.mutate({ phone: nextPhone });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedPhoneDigits, debouncedDdi, session?.user, sessionPhone]);
@@ -125,6 +133,7 @@ export function ProfileSettings() {
           onCountryChange={setSelectedCountry}
           onPhoneChange={setPhone}
         />
+        {phoneProblem && <p className="mt-1 text-xs text-destructive">{phoneProblem}</p>}
       </SettingsRow>
 
       <Separator />

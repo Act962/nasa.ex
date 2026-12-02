@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { countries } from "@/types/some";
-import { phoneMask } from "@/utils/format-phone";
+import { maskLocalPhone } from "@/utils/format-phone";
 import type { PhoneCountry } from "../../utils/profile-utils";
 
 interface ProfilePhoneInputProps {
@@ -34,6 +34,11 @@ export function ProfilePhoneInput({
   onCountryChange,
   onPhoneChange,
 }: ProfilePhoneInputProps) {
+  const handleCountryChange = (country: PhoneCountry) => {
+    onCountryChange(country);
+    onPhoneChange(maskLocalPhone(phone, country));
+  };
+
   return (
     <>
       <Label htmlFor="phone" className="sr-only">
@@ -57,7 +62,7 @@ export function ProfilePhoneInput({
             <DropdownMenuContent align="end" className="max-h-60 overflow-y-auto">
               <DropdownMenuGroup>
                 {countries.map((country) => (
-                  <DropdownMenuItem key={country.code} onClick={() => onCountryChange(country)}>
+                  <DropdownMenuItem key={country.code} onClick={() => handleCountryChange(country)}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={country.flag}
@@ -76,8 +81,8 @@ export function ProfilePhoneInput({
           id="phone"
           inputMode="tel"
           value={phone}
-          onChange={(event) => onPhoneChange(phoneMask(event.target.value))}
-          placeholder="(00) 0000-0000"
+          onChange={(event) => onPhoneChange(maskLocalPhone(event.target.value, selectedCountry))}
+          placeholder="(00) 00000-0000"
           className="pl-0"
           disabled={isDisabled}
         />

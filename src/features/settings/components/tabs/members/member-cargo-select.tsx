@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { toast } from "sonner";
 import {
   Select,
@@ -9,13 +8,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { client as orpcClient } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 import {
   POSITIONS,
   POSITION_GROUP_LABELS,
   getPositionLabel,
 } from "@/features/company/constants";
+import { useUpdateMemberCargo } from "../../../hooks/use-org-members";
 
 const CLEAR_CARGO_VALUE = "__clear__";
 const POSITION_GROUP_ORDER = ["n1", "n2", "n3", "gestao", "operacional", "entrada"] as const;
@@ -25,7 +24,6 @@ interface MemberCargoSelectProps {
   cargo: string | null;
   canManage: boolean;
   isSelf: boolean;
-  onUpdated: () => void;
   triggerClassName?: string;
 }
 
@@ -35,11 +33,10 @@ export function MemberCargoSelect({
   cargo,
   canManage,
   isSelf,
-  onUpdated,
   triggerClassName,
 }: MemberCargoSelectProps) {
   const canEdit = canManage || isSelf;
-  const [isSaving, setIsSaving] = useState(false);
+  const updateMemberCargo = useUpdateMemberCargo();
   const label = getPositionLabel(cargo);
 
   if (!canEdit) {
@@ -50,22 +47,19 @@ export function MemberCargoSelect({
     );
   }
 
-  const handleChange = async (value: string) => {
+  const handleChange = (value: string) => {
     const nextCargo = value === CLEAR_CARGO_VALUE ? null : value;
-    setIsSaving(true);
-    try {
-      await orpcClient.orgs.updateMemberCargo({ memberId, cargo: nextCargo });
-      onUpdated();
-      toast.success("Cargo atualizado");
-    } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "Falha ao atualizar cargo");
-    } finally {
-      setIsSaving(false);
-    }
+    updateMemberCargo.mutate(
+      { memberId, cargo: nextCargo },
+      {
+        onSuccess: () => toast.success("Cargo atualizado"),
+        onError: (error) => toast.error(error.message || "Falha ao atualizar cargo"),
+      },
+    );
   };
 
   return (
-    <Select value={cargo ?? ""} onValueChange={handleChange} disabled={isSaving}>
+    <Select value={cargo ?? ""} onValueChange={handleChange} disabled={updateMemberCargo.isPending}>
       <SelectTrigger className={cn("h-9 text-xs md:w-[200px]", triggerClassName)}>
         <SelectValue placeholder="Definir cargo…" />
       </SelectTrigger>

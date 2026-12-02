@@ -6,6 +6,7 @@ import { updateOrgBrand } from "./update-brand";
 import { getCompanyProfile } from "./get-company-profile";
 import { updateCompanyProfile } from "./update-company-profile";
 import { updateMemberCargo } from "./update-member-cargo";
+import { updateMemberPhone } from "./update-member-phone";
 import { updateCompanyDetails } from "./update-company-details";
 import { enableCalendarShare } from "./enable-calendar-share";
 import { disableCalendarShare } from "./disable-calendar-share";
@@ -22,6 +23,7 @@ export const orgRoutes = {
   getCompanyProfile,
   updateCompanyProfile,
   updateMemberCargo,
+  updateMemberPhone,
   updateCompanyDetails,
   // Slug público da organização (1× setup pra orgs antigas)
   setSlug: setOrgSlug,
