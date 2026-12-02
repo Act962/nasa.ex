@@ -8,6 +8,7 @@ import { buildBlockCatalog, fromMcpBlocks, toMcpBlocks, warningsOfStoredFlow, ty
 import { trackingIdsOfFlow } from "@/features/attendance-flows/server/flow-scope";
 import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";
 import { createAttendanceFlow, setAttendanceFlowActive, setAttendanceFlowNumbers } from "@/features/attendance-flows/server/flow-commands";
+import { deleteWorkflowWithEffects } from "@/features/workflows/server/delete-workflow";
 import { saveWorkflowGraph } from "@/features/workflows/server/save-workflow-graph";
 import { checkOrganizationAttendanceAccess, type AutomationAction } from "@/features/workflows/server/workflow-access";
 import prisma from "@/lib/prisma";
@@ -422,6 +423,25 @@ export function registerFlowAstroMcpTools(server: McpServer, caller: ExternalAiC
           });
         }
         return { flowId: flow.id, isActive: result.isActive };
+      }),
+  );
+
+  server.registerTool(
+    "flowastro_delete_flow",
+    {
+      description:
+        "Apaga o fluxo de vez, sem volta. Antes, mostre ao usuário o nome e a empresa do fluxo e espere ele confirmar nesta conversa. Só apaga fluxo desligado e sem clientes dentro: desligue antes com flowastro_set_active.",
+      inputSchema: { flowId: z.string() },
+    },
+    ({ flowId }) =>
+      runFlowTool(caller, async () => {
+        const flow = await loadFlow(caller, flowId, "canDelete");
+        if (flow.isActive) throw new Error("O fluxo está ligado. Desligue com flowastro_set_active antes de apagar.");
+        const leadsInside = await prisma.workflowRun.count({ where: { workflowId: flow.id, attendanceLeadId: { not: null } } });
+        if (leadsInside > 0) throw new Error(`Há ${leadsInside} cliente(s) dentro do fluxo. Espere terminarem ou tire-os pela tela do FlowAstro antes de apagar.`);
+        await deleteWorkflowWithEffects({ id: flow.id, kind: "ATTENDANCE", trackingId: flow.trackingId });
+        await logFlowActivity(caller, { organizationId: flow.organizationId, action: "attendance_flow.deleted", label: "Apagou o fluxo de atendimento", flowId: flow.id, flowName: flow.name });
+        return { flowId: flow.id, name: flow.name, deleted: true };
       }),
   );
 }
