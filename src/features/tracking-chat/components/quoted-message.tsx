@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useConstructUrl } from "@/hooks/use-construct-url";
 import { Camera, FileIcon, Mic, PlayCircle } from "lucide-react";
 import { toast } from "sonner";
+import { parseInteractiveMessage } from "../utils/interactive-message";
 
 interface QuotedMessageProps {
   message: Message;
@@ -88,7 +89,7 @@ export function QuotedMessage({ message }: QuotedMessageProps) {
           )}
           {isText && (
             <span className="truncate text-foreground/70">
-              {quotedMessage.body}
+              {parseInteractiveMessage(quotedMessage.body)?.text ?? quotedMessage.body}
             </span>
           )}
         </div>
