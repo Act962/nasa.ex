@@ -4,8 +4,9 @@
  * (spec 0077).
  */
 import "server-only";
-import prisma from "@/lib/prisma";
-import { getCustomerWindow } from "../customer-window";
+import { normalizeWhatsappPhoneBr } from "@/utils/format-phone";
+import { getCustomerWindow, getCustomerWindowForPhone } from "../customer-window";
+import { waIdLookupVariants } from "./adapters/meta-cloud/normalize-phone";
 import type { ResolvedOutboundProvider } from "./resolve-outbound-provider";
 import type { SendResult } from "./types";
 
@@ -28,29 +29,24 @@ export async function isFreeFormWindowOpen(
   return withinWindow;
 }
 
-const PHONE_MATCH_SUFFIX_LENGTH = 8;
-
 /**
  * Janela de 24h para um telefone avulso (número customizado, destino digitado
- * no Astro): só está aberta se o número for de um lead do tracking que
- * escreveu nas últimas 24h. Uazapi: sempre aberta.
+ * no Astro, membro avisado pelo FlowAstro): aberta se esse telefone escreveu
+ * para o número do tracking nas últimas 24h, em qualquer conversa dele.
+ * Compara o telefone inteiro, com e sem o 9º dígito. Uazapi: sempre aberta.
  */
 export async function isFreeFormWindowOpenForPhone(
   resolved: ResolvedOutboundProvider,
   destination: { trackingId: string; phone: string },
 ): Promise<boolean> {
   if (resolved.providerId !== "meta-cloud") return true;
-  const phoneDigits = toPhoneDigits(destination.phone);
-  if (phoneDigits.length < PHONE_MATCH_SUFFIX_LENGTH) return false;
-
-  const conversation = await prisma.conversation.findFirst({
-    where: {
-      trackingId: destination.trackingId,
-      lead: { phone: { endsWith: phoneDigits.slice(-PHONE_MATCH_SUFFIX_LENGTH) } },
-    },
-    select: { id: true },
+  const normalizedPhone = normalizeWhatsappPhoneBr(toPhoneDigits(destination.phone));
+  if (!normalizedPhone) return false;
+  const { withinWindow } = await getCustomerWindowForPhone({
+    trackingId: destination.trackingId,
+    phoneVariants: waIdLookupVariants(normalizedPhone),
   });
-  return isFreeFormWindowOpen(resolved, conversation?.id);
+  return withinWindow;
 }
 
 export const WINDOW_CLOSED_FOR_PHONE_MESSAGE =

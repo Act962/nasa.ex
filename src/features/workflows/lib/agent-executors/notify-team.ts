@@ -113,19 +113,19 @@ async function sendNoticeWhatsApp(params: {
   phone: string;
   text: string;
   fallbackTemplate: WorkflowTemplateContent | null;
-}): Promise<WhatsAppOutcome> {
+}): Promise<{ outcome: WhatsAppOutcome; messageId?: string }> {
   try {
     const isWindowOpen = await isPhoneWindowOpen(params.resolved, { trackingId: params.trackingId, phone: params.phone });
     const template = isWindowOpen ? null : params.fallbackTemplate;
-    if (!isWindowOpen && !template) return "window_closed";
+    if (!isWindowOpen && !template) return { outcome: "window_closed" };
     if (template) assertTemplateSendable(params.resolved, template);
     const charge = await chargeStarsByAction(params.organizationId, "message_send", {
       appSlug: "message_send",
       description: "FlowAstro — Avisar a equipe",
     });
-    if (!charge.success) return "no_stars";
+    if (!charge.success) return { outcome: "no_stars" };
     if (template) {
-      await params.resolved.provider.sendTemplate({
+      const sent = await params.resolved.provider.sendTemplate({
         kind: "template",
         to: params.phone,
         templateName: template.templateName,
@@ -136,13 +136,13 @@ async function sendNoticeWhatsApp(params: {
           ? [{ index: template.urlButtonSuffix.index, subType: "url" as const, value: template.urlButtonSuffix.value }]
           : undefined,
       });
-      return "template";
+      return { outcome: "template", messageId: sent.externalMessageId };
     }
-    await params.resolved.provider.sendText({ kind: "text", to: params.phone, body: params.text });
-    return "sent";
+    const sent = await params.resolved.provider.sendText({ kind: "text", to: params.phone, body: params.text });
+    return { outcome: "sent", messageId: sent.externalMessageId };
   } catch (error) {
     console.warn("[notify-team] aviso por WhatsApp falhou", error);
-    return "failed";
+    return { outcome: "failed" };
   }
 }
 
@@ -203,11 +203,15 @@ async function notifyChosenRecipients(params: {
   });
   const fallbackTemplate = toWorkflowTemplateContent(params.data.fallbackTemplate, fillText);
   const whatsAppSent: Record<string, WhatsAppOutcome> = {};
+  // O aviso não fica gravado em conversa (D-6): o wamid é o que liga a execução à recusa que a Meta manda depois.
+  const whatsAppMessageIds: Record<string, string> = {};
   const sendTo = async (phone: string, text: string) => {
     if (whatsAppSent[phone] || phone === leadPhone) return;
-    whatsAppSent[phone] = resolved
+    const result = resolved
       ? await sendNoticeWhatsApp({ resolved, trackingId: lead.trackingId, organizationId, phone, text, fallbackTemplate })
-      : "failed";
+      : { outcome: "failed" as const };
+    whatsAppSent[phone] = result.outcome;
+    if (result.messageId) whatsAppMessageIds[phone] = result.messageId;
   };
 
   const notifiedUserIds: string[] = [];
@@ -241,6 +245,7 @@ async function notifyChosenRecipients(params: {
     output: {
       notifiedUserIds,
       whatsAppSent,
+      ...(Object.keys(whatsAppMessageIds).length > 0 ? { whatsAppMessageIds } : {}),
       ...(invalidPhones.length > 0 ? { invalidPhones } : {}),
       ...(summaryOutcome ? { summary: summaryOutcome } : {}),
     },

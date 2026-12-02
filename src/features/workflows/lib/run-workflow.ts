@@ -277,6 +277,8 @@ export async function runWorkflow(
       where: { id: run.id },
       data: {
         status: "RUNNING",
+        // A nota "Aguardando eventos" é da espera que acabou; sem limpar, a execução termina SUCCESS com ela.
+        errorMessage: null,
         ...(isAttendanceFlow ? { currentNodeId: null, waitingFor: null, waitingUntil: new Date(Date.now() + RUNNING_LOCK_MS) } : {}),
       },
     });

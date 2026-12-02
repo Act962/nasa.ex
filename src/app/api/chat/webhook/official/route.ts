@@ -330,6 +330,17 @@ export async function POST(request: NextRequest) {
         error: error instanceof Error ? error.message : String(error),
       });
     });
+    // A Meta aceita o envio e só avisa a recusa aqui. Envios que não ficam gravados (aviso do FlowAstro à equipe) só
+    // deixam rastro neste log: o wamid casa com o `whatsAppMessageIds` da execução.
+    for (const update of normalized.statusUpdates) {
+      if (update.status !== "failed") continue;
+      console.warn("[webhook:official:POST] message_failed", {
+        phoneNumberId,
+        externalMessageId: update.externalMessageId,
+        recipientPhone: update.recipientPhone,
+        errorReason: update.errorReason,
+      });
+    }
   }
 
   if (!normalized || normalized.messages.length === 0) {
