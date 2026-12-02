@@ -2,8 +2,7 @@ import "server-only";
 import prisma from "@/lib/prisma";
 import { createNotification } from "@/features/admin/lib/notification-service";
 import { resolveOrgAdmins } from "@/features/alerts/lib/audience-resolver";
-import { resolveNoticeChannel } from "@/features/astro-bot/lib/member-notice-channel";
-import { resolveOutboundProvider } from "@/features/tracking-chat/lib/providers";
+import { sendMemberWhatsAppNotice } from "@/features/astro-bot/lib/member-notice-channel";
 
 // Aviso de cliente sem atendimento humano ao dono e aos números liberados (spec 0113, RF-12). Sino e push
 // sempre; WhatsApp só pelo número liberado do Astro e só fora da API oficial, onde mensagem para quem não
@@ -54,13 +53,11 @@ export async function notifyUnattendedLead(params: {
       select: { whatsApp: true },
     });
     if (preference && !preference.whatsApp) continue;
-    const channel = await resolveNoticeChannel({ userId, organizationId: params.organizationId }).catch(() => null);
-    if (!channel) continue;
-    const resolved = await resolveOutboundProvider(channel.trackingId).catch(() => null);
-    if (!resolved || resolved.providerId === "meta-cloud") continue;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-    await resolved.provider
-      .sendText({ kind: "text", to: channel.phone, body: `*Cliente esperando atendimento*\n\n${body}\n\nAbrir: ${appUrl}${actionUrl}` })
-      .catch((error: unknown) => console.warn("[attendance] aviso por WhatsApp falhou", error));
+    await sendMemberWhatsAppNotice({
+      userId,
+      organizationId: params.organizationId,
+      text: `*Cliente esperando atendimento*\n\n${body}\n\nAbrir: ${appUrl}${actionUrl}`,
+    }).catch((error: unknown) => console.warn("[attendance] aviso por WhatsApp falhou", error));
   }
 }
