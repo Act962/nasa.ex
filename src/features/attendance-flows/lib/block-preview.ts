@@ -1,6 +1,8 @@
 // O que cada bloco mostra no cartão do editor do FlowAstro (spec 0139): o conteúdo, não um resumo técnico.
 import { ATTENDANCE_ENTRY_LABELS, parseAttendanceEntry, type FlowAudience } from "./entry-rules";
 import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
+import { savedReplyVariableOf } from "@/features/workflows/lib/button-reply-flow";
+import { hasInvalidTypedPhone, parseNotifyRecipients, parseNotifyTeamOptions } from "@/features/workflows/lib/notify-team-recipients";
 import { LINK_BUTTON_TYPE, linkButtonUrlProblem, parseMessageHeader } from "./interactive-message";
 import { findTemplateProblems } from "@/features/workflows/lib/validate-node";
 import { ANSWER_TYPE_LABELS, parseAiAgent, parseAskQuestion, parseColumnMove, parsePromoLookup, parsePromoReceipt, parseRandomizerPaths } from "./nodes";
@@ -67,6 +69,25 @@ function audienceLines(audience: FlowAudience): PreviewLine[] {
   return [];
 }
 
+/** Avisar a equipe (spec 0156): quem recebe e o texto; sem ninguém ou sem texto fica marcado como incompleto (CB-1). */
+function notifyTeamLines(data: unknown): PreviewLine[] {
+  const recipients = parseNotifyRecipients(data);
+  const options = parseNotifyTeamOptions(data);
+  if (!recipients) return [line(options.message, "Escreva o aviso")];
+  const who = [
+    ...(recipients.responsible ? ["Responsável pelo lead"] : []),
+    ...(recipients.userIds.length > 0 ? [recipients.userIds.length === 1 ? "1 membro" : `${recipients.userIds.length} membros`] : []),
+    ...(recipients.phones.length > 0 ? [recipients.phones.length === 1 ? "1 número" : `${recipients.phones.length} números`] : []),
+  ].join(" + ");
+  const invalidPhone = recipients.phones.find(hasInvalidTypedPhone);
+  return [
+    line(who ? `Para: ${who}` : "", "Escolha para quem vai o aviso"),
+    ...(invalidPhone ? [{ text: `Número com formato errado: ${invalidPhone}`, isEmpty: true }] : []),
+    line(options.message, "Escreva o aviso"),
+    ...(options.includeAiSummary ? [{ text: "Com resumo da IA (2★)" }] : []),
+  ];
+}
+
 export function blockPreview(nodeType: string, data: unknown): PreviewLine[] {
   const fields = asFields(data);
   switch (nodeType) {
@@ -80,7 +101,8 @@ export function blockPreview(nodeType: string, data: unknown): PreviewLine[] {
       const payload = asFields(action.payload);
       if (payload.type === "TEMPLATE") return [templateLine(payload, "Template: ", "template")];
       const fallbackTemplate = action.fallbackTemplate && typeof action.fallbackTemplate === "object" ? asFields(action.fallbackTemplate) : null;
-      const lines = messageLines(payload);
+      const savedReplyName = savedReplyVariableOf(data);
+      const lines = [...messageLines(payload), ...(savedReplyName && payload.type === "BUTTONS" ? [{ text: `Guarda a resposta em {{vars.${savedReplyName}}}` }] : [])];
       return fallbackTemplate ? [...lines, templateLine(fallbackTemplate, "Fora da janela: ", "template reserva")] : lines;
     }
     case "ASK_QUESTION": {
@@ -107,6 +129,8 @@ export function blockPreview(nodeType: string, data: unknown): PreviewLine[] {
     }
     case "DISTRIBUTE":
       return [{ text: "Rodízio de atendentes do número" }];
+    case "NOTIFY_TEAM":
+      return notifyTeamLines(data);
     case "TAG": {
       const action = asFields(fields.action);
       const count = Array.isArray(action.tagsIds) ? action.tagsIds.length : 0;

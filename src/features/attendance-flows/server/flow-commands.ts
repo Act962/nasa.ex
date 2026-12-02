@@ -7,6 +7,7 @@ import { buildFlowTemplate, type FlowTemplateKey } from "../lib/flow-templates";
 import { LINK_BUTTON_TYPE, linkButtonUrlProblem } from "../lib/interactive-message";
 import { findTemplateProblems } from "@/features/workflows/lib/validate-node";
 import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
+import { hasInvalidTypedPhone, hasNotifyRecipient, parseNotifyRecipients, parseNotifyTeamOptions } from "@/features/workflows/lib/notify-team-recipients";
 import { audienceProblem, parseAttendanceEntry } from "../lib/entry-rules";
 import { findAttendanceEntryConflict } from "./entry-guard";
 import { endAllRunsOfFlow } from "./lock";
@@ -50,6 +51,29 @@ async function automationProblemOf(params: { organizationId: string | null; node
   if (automations.length !== new Set(automationIds).size) return "A automação de um bloco Acionar automação não existe mais.";
   const inactive = automations.find((automation) => !automation.isActive);
   return inactive ? `A automação "${inactive.name}" está desligada. Ligue-a nos Gatilhos Automáticos ou troque o bloco.` : null;
+}
+
+/** Bloco "Avisar a equipe" sem ninguém, sem texto ou com membro de outra empresa (spec 0156, CB-1 e CA-11). */
+async function notifyTeamProblemOf(params: { organizationId: string | null; nodes: { type: string; data: unknown }[] }): Promise<string | null> {
+  const notifyNodes = params.nodes.filter((node) => node.type === "NOTIFY_TEAM");
+  const chosenUserIds = new Set<string>();
+  for (const node of notifyNodes) {
+    const recipients = parseNotifyRecipients(node.data);
+    if (!recipients) continue;
+    if (!hasNotifyRecipient(recipients)) return "Escolha para quem vai o aviso no bloco Avisar a equipe.";
+    if (!parseNotifyTeamOptions(node.data).message.trim()) return "Escreva o aviso do bloco Avisar a equipe.";
+    const invalidPhone = recipients.phones.find(hasInvalidTypedPhone);
+    if (invalidPhone) return `Bloco Avisar a equipe: o número "${invalidPhone}" está com formato errado.`;
+    const fallbackTemplate = (node.data as { fallbackTemplate?: unknown } | null)?.fallbackTemplate;
+    const templateProblem = fallbackTemplate && typeof fallbackTemplate === "object" ? findTemplateProblems(fallbackTemplate as Record<string, unknown>, "template reserva")[0] : null;
+    if (templateProblem) return `Bloco Avisar a equipe: ${templateProblem}.`;
+    for (const userId of recipients.userIds) chosenUserIds.add(userId);
+  }
+  if (chosenUserIds.size === 0) return null;
+  const members = params.organizationId
+    ? await prisma.member.count({ where: { organizationId: params.organizationId, userId: { in: [...chosenUserIds] } } })
+    : 0;
+  return members === chosenUserIds.size ? null : "Um membro escolhido no bloco Avisar a equipe não faz mais parte da empresa. Tire-o do bloco.";
 }
 
 export class FlowCommandError extends Error {
@@ -147,8 +171,11 @@ export async function setAttendanceFlowActive(params: { workflowId: string; isAc
     if (linkProblem) throw new FlowCommandError(`Botão de link: ${linkProblem}`);
     const templateProblem = flow.nodes.map((node) => templateProblemOf(node.data)).find(Boolean);
     if (templateProblem) throw new FlowCommandError(`Bloco de mensagem: ${templateProblem}.`);
-    const automationProblem = await automationProblemOf({ organizationId: flow.organizationId ?? flow.tracking?.organizationId ?? null, nodes: flow.nodes });
+    const organizationId = flow.organizationId ?? flow.tracking?.organizationId ?? null;
+    const automationProblem = await automationProblemOf({ organizationId, nodes: flow.nodes });
     if (automationProblem) throw new FlowCommandError(automationProblem);
+    const notifyProblem = await notifyTeamProblemOf({ organizationId, nodes: flow.nodes });
+    if (notifyProblem) throw new FlowCommandError(notifyProblem);
   }
   await prisma.workflow.update({ where: { id: flow.id }, data: { isActive: params.isActive } });
   if (!params.isActive) await endAllRunsOfFlow(flow.id);

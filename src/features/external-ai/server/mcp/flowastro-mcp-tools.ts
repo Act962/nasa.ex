@@ -6,8 +6,7 @@ import { parseAttendanceEntry } from "@/features/attendance-flows/lib/entry-rule
 import { FLOW_TEMPLATES } from "@/features/attendance-flows/lib/flow-templates";
 import { buildBlockCatalog, fromMcpBlocks, toMcpBlocks, warningsOfStoredFlow, type McpBlock } from "@/features/attendance-flows/lib/mcp-format";
 import { trackingIdsOfFlow } from "@/features/attendance-flows/server/flow-scope";
-import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";
-import { createAttendanceFlow, setAttendanceFlowActive, setAttendanceFlowNumbers } from "@/features/attendance-flows/server/flow-commands";
+import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";import { createAttendanceFlow, setAttendanceFlowActive, setAttendanceFlowNumbers } from "@/features/attendance-flows/server/flow-commands";
 import { saveWorkflowGraph } from "@/features/workflows/server/save-workflow-graph";
 import { checkOrganizationAttendanceAccess, type AutomationAction } from "@/features/workflows/server/workflow-access";
 import prisma from "@/lib/prisma";

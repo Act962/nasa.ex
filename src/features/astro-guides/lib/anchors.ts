@@ -99,6 +99,14 @@ export const GUIDE_ANCHORS = {
     id: "flowastro.run-automation",
     description: "Escolha da automação no bloco \"Acionar automação\" do editor do FlowAstro, que dispara uma automação dos Gatilhos Automáticos para o lead",
   },
+  flowAstroSaveReply: {
+    id: "flowastro.save-reply",
+    description: "Campo \"Guardar a resposta em\" do bloco Enviar mensagem com botões no FlowAstro, que grava o botão tocado numa variável do fluxo",
+  },
+  flowAstroNotifyTeam: {
+    id: "flowastro.notify-team",
+    description: "Configuração do bloco \"Avisar a equipe\" no FlowAstro: para quem (responsável, membros ou número de WhatsApp), o texto do aviso com variáveis e o resumo da IA",
+  },
   workflowMenuOptionOutputs: {
     id: "workflows.menu-option-outputs",
     description: "Lista de opções do menu salvo dentro do quadro Enviar Mensagem, no editor de um fluxo: cada pergunta tem um ponto de saída à direita para ligar um passo",

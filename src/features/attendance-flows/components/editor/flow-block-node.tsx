@@ -4,6 +4,7 @@
 import { memo } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import {
+  BellRingIcon,
   BotIcon,
   ChevronRightIcon,
   CircleStopIcon,
@@ -85,6 +86,7 @@ export const BLOCK_ICONS: Record<BlockKey, LucideIcon> = {
   runAutomation: ZapIcon,
   aiAgent: BotIcon,
   distribute: UsersIcon,
+  notifyTeam: BellRingIcon,
   tag: TagIcon,
   moveColumn: ColumnsIcon,
   finish: CircleStopIcon,
