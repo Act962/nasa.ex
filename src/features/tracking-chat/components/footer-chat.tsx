@@ -485,7 +485,7 @@ export function Footer({
         // Input com fundo SÓLIDO: branco no tema Claro, cinza-escuro
         // (zinc-800) no Escuro. Sem transparência, sem blur — mantém
         // contraste constante sobre qualquer fundo customizado do chat.
-        className="py-3 px-4 flex flex-col items-center gap-2 w-full"
+        className="pb-3 px-4 flex flex-col items-center gap-2 w-full"
         onSubmit={handleSubmit}
       >
         {messageSelected && (

@@ -48,7 +48,8 @@ export function FlowOriginLink({
       prefetch={false}
       target="_blank"
       rel="noopener noreferrer"
-      className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+      className="mt-1 inline-flex items-center gap-1 px-1.5 text-[11px] opacity-70 transition-opacity hover:underline hover:opacity-100"
+      style={{ color: "var(--chat-own-muted, var(--chat-own-muted-default, rgba(63,63,70,0.7)))" }}
     >
       <PencilLineIcon className="size-3" />
       {editTarget.label}

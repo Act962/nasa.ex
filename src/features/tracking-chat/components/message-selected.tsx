@@ -3,6 +3,7 @@ import { Camera, FileIcon, Mic, PlayCircle, XIcon } from "lucide-react";
 import { MarkedMessage } from "../types";
 import Image from "next/image";
 import { useConstructUrl } from "@/hooks/use-construct-url";
+import { parseInteractiveMessage } from "../utils/interactive-message";
 import { INSTAGRAM_MEDIA_TYPE_LABEL, readInstagramMetadata, type InstagramMediaCard } from "../lib/instagram-message-metadata";
 
 interface MessageSelectedProps {
@@ -87,7 +88,7 @@ export function MessageSelected({
             )}
             {isText && (
               <span className="truncate text-foreground/80">
-                {messageSelected.body}
+                {parseInteractiveMessage(messageSelected.body)?.text ?? messageSelected.body}
               </span>
             )}
           </div>
