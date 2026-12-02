@@ -53,6 +53,9 @@ export async function getCustomerWindow(
   return windowFromLastInbound({ ...inboundThatOpensWindow({}), conversationId });
 }
 
+/** Um telefone tem uma ou poucas conversas por funil; o limite só protege de um caso anômalo. */
+const MAX_CONVERSATIONS_PER_PHONE = 20;
+
 /**
  * Janela de um telefone com o número do funil: a última mensagem que ele mandou em qualquer conversa do funil. A
  * janela é do telefone, não do lead: um mesmo número pode ter mais de um lead (ou o lead da conversa foi trocado).
@@ -62,8 +65,18 @@ export async function getCustomerWindowForPhone(params: {
   trackingId: string;
   phoneVariants: readonly string[];
 }): Promise<CustomerWindow> {
-  if (params.phoneVariants.length === 0) return { withinWindow: false, lastInboundAt: null, expiresAt: null };
-  return windowFromLastInbound(
-    inboundThatOpensWindow({ trackingId: params.trackingId, lead: { phone: { in: [...params.phoneVariants] } } }),
-  );
+  const noWindow: CustomerWindow = { withinWindow: false, lastInboundAt: null, expiresAt: null };
+  if (params.phoneVariants.length === 0) return noWindow;
+  // Primeiro as conversas do telefone, depois a mensagem: filtrar a mensagem pelo telefone do lead faria o banco
+  // varrer o índice de mensagens de todo o sistema até achar uma desse telefone.
+  const conversations = await prisma.conversation.findMany({
+    where: { trackingId: params.trackingId, channel: "WHATSAPP", lead: { phone: { in: [...params.phoneVariants] } } },
+    select: { id: true },
+    take: MAX_CONVERSATIONS_PER_PHONE,
+  });
+  if (conversations.length === 0) return noWindow;
+  return windowFromLastInbound({
+    ...inboundThatOpensWindow({}),
+    conversationId: { in: conversations.map((conversation) => conversation.id) },
+  });
 }

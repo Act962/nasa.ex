@@ -337,7 +337,7 @@ export async function POST(request: NextRequest) {
       console.warn("[webhook:official:POST] message_failed", {
         phoneNumberId,
         externalMessageId: update.externalMessageId,
-        recipientPhone: update.recipientPhone,
+        recipientPhoneEnd: update.recipientPhone?.slice(-4),
         errorReason: update.errorReason,
       });
     }
