@@ -2,11 +2,8 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
-import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
-import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
-import { eventBus } from "@/features/alerts/lib/event-bus";
-import { runProposalPaidEffects } from "@/features/forge/server/proposal-paid-effects";
+import { createForgeProposalRecord, updateForgeProposalRecord } from "@/features/forge/server/proposal-commands";
 
 const proposalProductShape = z.object({
   id: z.string(),
@@ -201,69 +198,7 @@ export const createForgeProposal = base
   )
   .handler(async ({ input, context, errors }) => {
     try {
-      // Helpers to clean blank form strings → null/undefined
-      const strOrNull = (v?: string | null) =>
-        v && v.trim() !== "" ? v : null;
-      const strOrUndef = (v?: string | null) =>
-        v && v.trim() !== "" ? v : undefined;
-
-      const proposal = await prisma.$transaction(async (tx) => {
-        const last = await tx.forgeProposal.findFirst({
-          where: { organizationId: context.org.id },
-          orderBy: { number: "desc" },
-          select: { number: true },
-        });
-        const number = (last?.number ?? 0) + 1;
-
-        return tx.forgeProposal.create({
-          data: {
-            organizationId: context.org.id,
-            title: input.title,
-            number,
-            clientId: strOrNull(input.clientId),
-            responsibleId: input.responsibleId,
-            participants: input.participants,
-            validUntil:
-              input.validUntil && input.validUntil.trim() !== ""
-                ? new Date(input.validUntil)
-                : null,
-            description: strOrNull(input.description),
-            discount: strOrNull(input.discount),
-            discountType: strOrUndef(input.discountType) as never,
-            paymentLink: strOrNull(input.paymentLink),
-            paymentGateway: strOrUndef(input.paymentGateway) as never,
-            headerConfig: (input.headerConfig ?? {}) as Prisma.InputJsonValue,
-            createdById: context.user.id,
-            products: {
-              create: input.products
-                .filter((pp) => pp.productId && pp.productId.trim() !== "")
-                .map((pp) => ({
-                  productId: pp.productId,
-                  quantity:
-                    pp.quantity && pp.quantity.trim() !== ""
-                      ? pp.quantity
-                      : "1",
-                  unitValue:
-                    pp.unitValue && pp.unitValue.trim() !== ""
-                      ? pp.unitValue
-                      : "0",
-                  discount: strOrNull(pp.discount),
-                  description: strOrNull(pp.description),
-                  order: pp.order,
-                })),
-            },
-          },
-          select: { id: true, number: true },
-        });
-      });
-
-      // Cobra Stars conforme regra global `forge_proposal_create`.
-      await chargeStarsByAction(context.org.id, "forge_proposal_create", {
-        userId: context.user.id,
-        description: `Criou proposta "${input.title}"`,
-        appSlug: "forge",
-      });
-
+      const proposal = await createForgeProposalRecord({ organizationId: context.org.id, userId: context.user.id, input });
       return { proposal };
     } catch (err) {
       console.error("[forge/proposals create]", err);
@@ -307,138 +242,7 @@ export const updateForgeProposal = base
   .output(z.object({ ok: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
     try {
-      const strOrNull = (v?: string | null) =>
-        v !== undefined ? (v && v.trim() !== "" ? v : null) : undefined;
-      const strOrUndef = (v?: string | null) =>
-        v && v.trim() !== "" ? v : undefined;
-
-      // Pega o status atual antes do update — usado pra disparar evento
-      // de mudança de status no alert engine.
-      const prevProposal = await prisma.forgeProposal.findUnique({
-        where: { id: input.id, organizationId: context.org.id },
-        select: {
-          status: true,
-          clientId: true,
-          responsibleId: true,
-          client: { select: { id: true } },
-        },
-      });
-
-      await prisma.$transaction(async (tx) => {
-        await tx.forgeProposal.update({
-          where: { id: input.id, organizationId: context.org.id },
-          data: {
-            title: input.title,
-            clientId:
-              input.clientId !== undefined
-                ? strOrNull(input.clientId)
-                : undefined,
-            responsibleId: input.responsibleId,
-            participants: input.participants,
-            validUntil:
-              input.validUntil !== undefined
-                ? input.validUntil && input.validUntil.trim() !== ""
-                  ? new Date(input.validUntil)
-                  : null
-                : undefined,
-            description:
-              input.description !== undefined
-                ? strOrNull(input.description)
-                : undefined,
-            discount:
-              input.discount !== undefined
-                ? strOrNull(input.discount)
-                : undefined,
-            discountType:
-              input.discountType !== undefined
-                ? (strOrUndef(input.discountType) as never)
-                : undefined,
-            paymentLink:
-              input.paymentLink !== undefined
-                ? strOrNull(input.paymentLink)
-                : undefined,
-            paymentGateway:
-              input.paymentGateway !== undefined
-                ? (strOrUndef(input.paymentGateway) as never)
-                : undefined,
-            headerConfig:
-              input.headerConfig !== undefined
-                ? (input.headerConfig as Prisma.InputJsonValue)
-                : undefined,
-            status: strOrUndef(input.status) as never,
-            // Data do recibo (spec 0148): só na primeira vez que vira PAGA.
-            paidAt: input.status === "PAGA" && prevProposal?.status !== "PAGA" ? new Date() : undefined,
-          },
-        });
-        if (input.products !== undefined) {
-          await tx.forgeProposalProduct.deleteMany({
-            where: { proposalId: input.id },
-          });
-          const validProducts = input.products.filter(
-            (pp) => pp.productId && pp.productId.trim() !== "",
-          );
-          if (validProducts.length > 0) {
-            await tx.forgeProposalProduct.createMany({
-              data: validProducts.map((pp) => ({
-                proposalId: input.id,
-                productId: pp.productId,
-                quantity:
-                  pp.quantity && pp.quantity.trim() !== "" ? pp.quantity : "1",
-                unitValue:
-                  pp.unitValue && pp.unitValue.trim() !== ""
-                    ? pp.unitValue
-                    : "0",
-                discount:
-                  pp.discount && pp.discount.trim() !== "" ? pp.discount : null,
-                description:
-                  pp.description && pp.description.trim() !== ""
-                    ? pp.description
-                    : null,
-                order: pp.order,
-              })),
-            });
-          }
-        }
-      });
-
-      // Cobra Stars quando a proposta é enviada ao cliente
-      // (regra global `forge_proposal_send`). Idempotência fica por conta
-      // do admin desligar a regra ou o user evitar reenviar.
-      if (input.status === "ENVIADA") {
-        await chargeStarsByAction(context.org.id, "forge_proposal_send", {
-          userId: context.user.id,
-          description: `Enviou proposta ao cliente`,
-          appSlug: "forge",
-        });
-      }
-
-      // Alert engine — só dispara se o status REALMENTE mudou.
-      // Captura todas as transições (RASCUNHO/ENVIADA/VISUALIZADA/ACEITA/PAGA/EXPIRADA/CANCELADA).
-      if (
-        input.status &&
-        prevProposal &&
-        prevProposal.status !== input.status
-      ) {
-        await eventBus.publish("forge.proposal_status_changed", {
-          proposalId: input.id,
-          fromStatus: prevProposal.status,
-          toStatus: input.status,
-          orgId: context.org.id,
-          leadId: prevProposal.client?.id ?? null,
-          responsibleId: prevProposal.responsibleId ?? null,
-          amount: null,
-        });
-      }
-
-      // Proposta paga: onboarding de agência + pontos, Star Friends e métricas do lead.
-      if (input.status === "PAGA") {
-        const updated = await prisma.forgeProposal.findUnique({
-          where: { id: input.id },
-          select: { id: true, organizationId: true, clientId: true, orgProjectId: true, responsibleId: true },
-        });
-        if (updated) await runProposalPaidEffects(updated, { withOnboarding: true });
-      }
-
+      await updateForgeProposalRecord({ organizationId: context.org.id, userId: context.user.id, input });
       return { ok: true };
     } catch (err) {
       console.error("[forge/proposals update]", err);

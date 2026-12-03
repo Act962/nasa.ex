@@ -27,6 +27,8 @@ export const AGENDA_SCOPE = "agenda";
 export const NBOX_SCOPE = "nbox";
 /** Formulários e respostas (spec 0154). Mesma regra: só chave criada depois dele. */
 export const FORMS_SCOPE = "formularios";
+/** Produtos, propostas e contratos do Forge (spec 0158). Mesma regra: só chave criada depois dele. */
+export const FORGE_SCOPE = "forge";
 
 /** Começo de toda chave do ÓRBITA; o que não começa assim é tratado como token OAuth (spec 0135, CB-11). */
 export const isAccessKeyToken = (token: string) => token.startsWith(TOKEN_PREFIX);
@@ -59,8 +61,8 @@ export async function createExternalAiToken(input: {
       tokenPrefix: token.slice(0, VISIBLE_PREFIX_LENGTH),
       organizationIds: input.organizationIds,
       scopes: input.includeTrafego
-        ? [PLANNER_SCOPE, FLOWASTRO_SCOPE, WORKSPACE_SCOPE, FINANCE_SCOPE, TRACKING_SCOPE, AGENDA_SCOPE, NBOX_SCOPE, FORMS_SCOPE, TRAFEGO_SCOPE]
-        : [PLANNER_SCOPE, FLOWASTRO_SCOPE, WORKSPACE_SCOPE, FINANCE_SCOPE, TRACKING_SCOPE, AGENDA_SCOPE, NBOX_SCOPE, FORMS_SCOPE],
+        ? [PLANNER_SCOPE, FLOWASTRO_SCOPE, WORKSPACE_SCOPE, FINANCE_SCOPE, TRACKING_SCOPE, AGENDA_SCOPE, NBOX_SCOPE, FORMS_SCOPE, FORGE_SCOPE, TRAFEGO_SCOPE]
+        : [PLANNER_SCOPE, FLOWASTRO_SCOPE, WORKSPACE_SCOPE, FINANCE_SCOPE, TRACKING_SCOPE, AGENDA_SCOPE, NBOX_SCOPE, FORMS_SCOPE, FORGE_SCOPE],
     },
     select: { id: true },
   });
