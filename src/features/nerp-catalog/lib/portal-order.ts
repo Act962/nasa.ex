@@ -13,7 +13,7 @@ export async function findOrderByPublicToken(publicToken: string) {
           firstResponseAt: true,
           lastInboundAt: true,
           conversation: { select: { id: true, trackingId: true } },
-          status: { select: { systemKey: true } },
+          status: { select: { id: true, systemKey: true } },
         },
       },
     },

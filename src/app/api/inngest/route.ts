@@ -71,6 +71,7 @@ import { snapshotMetaDailySpendCron } from "@/inngest/functions/campanhas/snapsh
 import { formSendWhatsappNotification } from "@/inngest/functions/form/send-whatsapp-notification";
 import { chatAiWhatsappAgent, chatAiWhatsappButtonClick } from "@/inngest/functions/chat-ai/whatsapp-agent";
 import { syncCatalogOrderToNerp } from "@/inngest/functions/nerp-catalog/sync-order-to-nerp";
+import { syncCatalogOrderStageToNerp } from "@/inngest/functions/nerp-catalog/sync-order-stage-to-nerp";
 import { importErpCarteira } from "@/inngest/functions/erp-carteira/import-erp-carteira";
 import { sendEmailCampaign } from "@/inngest/functions/campanhas/send-email-campaign";
 import { awaitReplyTagCheck } from "@/inngest/functions/org-defaults/await-reply-tag";
@@ -186,6 +187,7 @@ export const { GET, POST, PUT } = serve({
     // ── Catálogo online NERP → Órbita: pagamento e confirmação da venda ──
     watchCatalogOrderPayment,
     syncCatalogOrderToNerp,
+    syncCatalogOrderStageToNerp,
     importErpCarteira,
     sendEmailCampaign,
     awaitReplyTagCheck,
