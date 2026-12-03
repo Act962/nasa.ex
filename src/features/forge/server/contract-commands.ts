@@ -4,8 +4,19 @@ import { randomUUID } from "crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
+import { withSequentialNumber } from "./sequential-number";
 
 // Criar e editar contrato: usados pela tela (rotas oRPC) e pelo MCP (spec 0158, D-1).
+
+/** Proposta e modelo precisam ser da empresa: um id de fora é recusado. */
+async function assertContractReferences(organizationId: string, references: { proposalId?: string | null; templateId?: string | null }) {
+  const [proposal, template] = await Promise.all([
+    references.proposalId ? prisma.forgeProposal.findFirst({ where: { id: references.proposalId, organizationId }, select: { id: true } }) : null,
+    references.templateId ? prisma.forgeContractTemplate.findFirst({ where: { id: references.templateId, organizationId }, select: { id: true } }) : null,
+  ]);
+  if (references.proposalId && !proposal) throw new ORPCError("BAD_REQUEST", { message: "Proposta não encontrada nesta empresa." });
+  if (references.templateId && !template) throw new ORPCError("BAD_REQUEST", { message: "Modelo de contrato não encontrado nesta empresa." });
+}
 
 export interface ContractClientData {
   name?: string | null;
@@ -49,7 +60,8 @@ export async function createForgeContractRecord(params: {
   };
 }) {
   const { organizationId, userId, input } = params;
-  const contract = await prisma.$transaction(async (tx) => {
+  await assertContractReferences(organizationId, { proposalId: input.proposalId, templateId: input.templateId });
+  const contract = await withSequentialNumber((isolationLevel) => prisma.$transaction(async (tx) => {
     const last = await tx.forgeContract.findFirst({ where: { organizationId }, orderBy: { number: "desc" }, select: { number: true } });
     return tx.forgeContract.create({
       data: {
@@ -67,7 +79,7 @@ export async function createForgeContractRecord(params: {
       },
       select: { id: true, number: true },
     });
-  });
+  }, { isolationLevel }));
 
   await chargeStarsByAction(organizationId, "forge_contract_create", {
     userId,
@@ -109,13 +121,18 @@ export async function updateForgeContractRecord(params: {
   };
 }) {
   const { organizationId, input } = params;
+  await assertContractReferences(organizationId, { templateId: input.templateId });
   const existing = await prisma.forgeContract.findUnique({ where: { id: input.id, organizationId }, select: { signers: true, status: true } });
   if (!existing) throw new ORPCError("NOT_FOUND", { message: "Contrato não encontrado" });
 
   const existingSigners = readSigners(existing.signers);
   const anySigned = existingSigners.some((signer) => signer.signed_at);
   const allSigned = anySigned && existingSigners.every((signer) => signer.signed_at);
-  if (allSigned) throw new ORPCError("FORBIDDEN", { message: "Contrato finalizado não pode ser editado" });
+  // Assinado por todos: só a situação muda (encerrar ou cancelar um contrato ativo).
+  const changesOnlyStatus = Object.entries(input).every(([field, value]) => field === "id" || field === "status" || value === undefined);
+  if (allSigned && !changesOnlyStatus) {
+    throw new ORPCError("FORBIDDEN", { message: "Contrato finalizado não pode ser editado; só a situação pode mudar (ENCERRADO ou CANCELADO)." });
+  }
 
   const blockedFieldChanged = input.content !== undefined || input.signers !== undefined || input.value !== undefined || input.startDate !== undefined;
   if (anySigned && blockedFieldChanged) {

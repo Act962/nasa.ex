@@ -90,13 +90,11 @@ export const createForgeContract = base
       const contract = await createForgeContractRecord({ organizationId: context.org.id, userId: context.user.id, input });
       return { contract };
     } catch (err) {
+      if (err && typeof err === "object" && "code" in err) throw err;
       console.error("[forge/contracts create]", err);
       throw errors.INTERNAL_SERVER_ERROR;
     }
   });
-
-
-
 
 export const updateForgeContract = base
   .use(requiredAuthMiddleware)

@@ -1,9 +1,11 @@
 import "server-only";
+import { ORPCError } from "@orpc/server";
 import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import { eventBus } from "@/features/alerts/lib/event-bus";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { runProposalPaidEffects } from "./proposal-paid-effects";
+import { withSequentialNumber } from "./sequential-number";
 
 // Criar e editar proposta: usados pela tela (rotas oRPC) e pelo MCP (spec 0158, D-1).
 
@@ -47,10 +49,34 @@ function toLineData(line: ProposalLineInput) {
 
 const hasProduct = (line: ProposalLineInput) => Boolean(line.productId && line.productId.trim() !== "");
 
+/** Status em que a proposta já foi enviada ao cliente: voltar a ENVIADA não cobra o envio de novo. */
+const ALREADY_SENT_STATUSES = new Set(["ENVIADA", "VISUALIZADA", "PAGA"]);
+
+/** Cliente (lead), responsável, participantes e produtos precisam ser da empresa: um id de fora é recusado. */
+async function assertProposalReferences(
+  organizationId: string,
+  references: { clientId?: string | null; userIds: string[]; productIds: string[] },
+) {
+  const userIds = [...new Set(references.userIds.filter(Boolean))];
+  const productIds = [...new Set(references.productIds.filter(Boolean))];
+  const [lead, members, products] = await Promise.all([
+    references.clientId ? prisma.lead.findFirst({ where: { id: references.clientId, tracking: { organizationId } }, select: { id: true } }) : null,
+    userIds.length ? prisma.member.findMany({ where: { organizationId, userId: { in: userIds } }, select: { userId: true } }) : [],
+    productIds.length ? prisma.forgeProduct.findMany({ where: { organizationId, id: { in: productIds } }, select: { id: true } }) : [],
+  ]);
+  if (references.clientId && !lead) throw new ORPCError("BAD_REQUEST", { message: "Cliente (lead) não encontrado nesta empresa." });
+  if (members.length !== userIds.length) throw new ORPCError("BAD_REQUEST", { message: "Responsável ou participante não é membro desta empresa." });
+  if (products.length !== productIds.length) throw new ORPCError("BAD_REQUEST", { message: "Produto não encontrado nesta empresa." });
+}
+
 export async function createForgeProposalRecord(params: { organizationId: string; userId: string; input: CreateProposalInput }) {
   const { organizationId, userId, input } = params;
-  // Número sequencial por empresa, dentro da transação.
-  const proposal = await prisma.$transaction(async (tx) => {
+  await assertProposalReferences(organizationId, {
+    clientId: strOrNull(input.clientId),
+    userIds: [input.responsibleId, ...input.participants],
+    productIds: input.products.filter(hasProduct).map((line) => line.productId),
+  });
+  const proposal = await withSequentialNumber((isolationLevel) => prisma.$transaction(async (tx) => {
     const last = await tx.forgeProposal.findFirst({ where: { organizationId }, orderBy: { number: "desc" }, select: { number: true } });
     return tx.forgeProposal.create({
       data: {
@@ -72,7 +98,7 @@ export async function createForgeProposalRecord(params: { organizationId: string
       },
       select: { id: true, number: true },
     });
-  });
+  }, { isolationLevel }));
 
   await chargeStarsByAction(organizationId, "forge_proposal_create", {
     userId,
@@ -104,6 +130,11 @@ export interface UpdateProposalInput {
 export async function updateForgeProposalRecord(params: { organizationId: string; userId: string; input: UpdateProposalInput }) {
   const { organizationId, userId, input } = params;
   const optionalStr = (value?: string | null) => (value !== undefined ? strOrNull(value) : undefined);
+  await assertProposalReferences(organizationId, {
+    clientId: input.clientId !== undefined ? strOrNull(input.clientId) : undefined,
+    userIds: [...(input.responsibleId ? [input.responsibleId] : []), ...(input.participants ?? [])],
+    productIds: (input.products ?? []).filter(hasProduct).map((line) => line.productId),
+  });
 
   // Status anterior: o alerta de mudança de status só sai se ele mudou de fato.
   const previous = await prisma.forgeProposal.findUnique({
@@ -141,8 +172,8 @@ export async function updateForgeProposalRecord(params: { organizationId: string
     }
   });
 
-  // Enviar ao cliente cobra Stars (regra global `forge_proposal_send`).
-  if (input.status === "ENVIADA") {
+  // Enviar ao cliente cobra Stars (regra global `forge_proposal_send`), só no primeiro envio.
+  if (input.status === "ENVIADA" && !ALREADY_SENT_STATUSES.has(previous?.status ?? "")) {
     await chargeStarsByAction(organizationId, "forge_proposal_send", { userId, description: "Enviou proposta ao cliente", appSlug: "forge" });
   }
 

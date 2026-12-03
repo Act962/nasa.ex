@@ -201,6 +201,7 @@ export const createForgeProposal = base
       const proposal = await createForgeProposalRecord({ organizationId: context.org.id, userId: context.user.id, input });
       return { proposal };
     } catch (err) {
+      if (err && typeof err === "object" && "code" in err) throw err;
       console.error("[forge/proposals create]", err);
       throw errors.INTERNAL_SERVER_ERROR;
     }
@@ -245,6 +246,7 @@ export const updateForgeProposal = base
       await updateForgeProposalRecord({ organizationId: context.org.id, userId: context.user.id, input });
       return { ok: true };
     } catch (err) {
+      if (err && typeof err === "object" && "code" in err) throw err;
       console.error("[forge/proposals update]", err);
       throw errors.INTERNAL_SERVER_ERROR;
     }

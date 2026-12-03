@@ -85,12 +85,9 @@ async function logForgeActivity(caller: ExternalAiCaller, organizationId: string
 
 const publicProposalUrl = (token: string) => `${resolvePublicOrigin()}/proposta/${token}`;
 const signerUrl = (token: string) => `${resolvePublicOrigin()}/contrato/${token}`;
-const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const decimal = (value: Prisma.Decimal | null | undefined) => (value == null ? 0 : Number(value));
+const formatBrl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const toNumber = (value: Prisma.Decimal | null | undefined) => (value == null ? 0 : Number(value));
 
-function assertDecimal(value: string | undefined, field: string) {
-  if (value !== undefined && !/^\d+(\.\d{1,4})?$/.test(value)) throw new Error(`Valor inválido em ${field}: use ponto como decimal, ex.: 1500.50.`);
-}
 
 /** Dia sem hora vira meio-dia de Brasília: meia-noite UTC aparece como o dia anterior na tela. */
 function toNoonBrt<T extends string | null | undefined>(value: T): T {
@@ -98,7 +95,10 @@ function toNoonBrt<T extends string | null | undefined>(value: T): T {
 }
 
 function assertDay(value: string | null | undefined, field: string) {
-  if (value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(new Date(value).valueOf()))) throw new Error(`Data inválida em ${field}: use AAAA-MM-DD.`);
+  if (!value) return;
+  // `new Date("2026-02-31")` vira 3 de março: a data montada precisa ter o mesmo dia do texto.
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00Z`) : null;
+  if (!parsed || Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== value) throw new Error(`Data inválida em ${field}: use AAAA-MM-DD.`);
 }
 
 // ── Referências da mesma empresa (RF-6) ──────────────────────────────────────
@@ -153,8 +153,8 @@ type ProposalWithItems = Prisma.ForgeProposalGetPayload<{ include: typeof propos
 
 function describeProposal(proposal: ProposalWithItems, withItems: boolean) {
   const totals = summarizeProposalTotals(
-    proposal.products.map((line) => ({ quantity: decimal(line.quantity), unitValue: decimal(line.unitValue), discount: decimal(line.discount) })),
-    { value: decimal(proposal.discount), type: proposal.discountType },
+    proposal.products.map((line) => ({ quantity: toNumber(line.quantity), unitValue: toNumber(line.unitValue), discount: toNumber(line.discount) })),
+    { value: toNumber(proposal.discount), type: proposal.discountType },
   );
   return {
     proposalId: proposal.id,
@@ -164,8 +164,8 @@ function describeProposal(proposal: ProposalWithItems, withItems: boolean) {
     client: proposal.client,
     responsible: proposal.responsible,
     validUntil: proposal.validUntil,
-    totals: { ...totals, totalFormatted: money(totals.total) },
-    discount: proposal.discount ? { value: decimal(proposal.discount), type: proposal.discountType } : null,
+    totals: { ...totals, totalFormatted: formatBrl(totals.total) },
+    discount: proposal.discount ? { value: toNumber(proposal.discount), type: proposal.discountType } : null,
     publicUrl: publicProposalUrl(proposal.publicToken),
     contracts: proposal.contracts.map((contract) => ({ contractId: contract.id, number: contract.number, status: contract.status })),
     ...(withItems
@@ -177,9 +177,9 @@ function describeProposal(proposal: ProposalWithItems, withItems: boolean) {
             productId: line.productId,
             name: line.product.name,
             unit: line.product.unit,
-            quantity: decimal(line.quantity),
-            unitValue: decimal(line.unitValue),
-            discount: decimal(line.discount),
+            quantity: toNumber(line.quantity),
+            unitValue: toNumber(line.unitValue),
+            discount: toNumber(line.discount),
             description: line.description,
           })),
         }
@@ -211,7 +211,7 @@ function describeContract(contract: Awaited<ReturnType<typeof loadContract>>, wi
     contractId: contract.id,
     number: contract.number,
     status: contract.status,
-    value: decimal(contract.value),
+    value: toNumber(contract.value),
     startDate: contract.startDate,
     endDate: contract.endDate,
     proposal: contract.proposal,
@@ -232,6 +232,11 @@ const clientDataSchema = z
     contactName: z.string().max(200).optional(),
   })
   .optional();
+/** Desconto sem tipo seria lido como reais: "10 de desconto" viraria R$ 10 em vez de 10%. */
+function assertDiscountType(discount: number | null | undefined, discountType: string | null | undefined) {
+  if (discount != null && discount > 0 && !discountType) throw new Error("Diga se o desconto é PERCENTUAL (%) ou FIXO (reais) em discountType.");
+}
+
 const confirmInput = z.boolean().optional().describe("true só depois de o usuário confirmar; apagar não tem volta");
 
 export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCaller) {
@@ -262,7 +267,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
             name: product.name,
             sku: product.sku,
             unit: product.unit,
-            value: decimal(product.value),
+            value: toNumber(product.value),
             description: product.description,
           })),
         };
@@ -299,7 +304,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
           },
         });
         await logForgeActivity(caller, input.organizationId, { action: "forge.product.created", label: `Criou o produto "${product.name}"`, resource: product.name, resourceId: product.id });
-        return { productId: product.id, name: product.name, sku: product.sku, value: decimal(product.value) };
+        return { productId: product.id, name: product.name, sku: product.sku, value: toNumber(product.value) };
       }),
   );
 
@@ -336,7 +341,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
           },
         });
         await logForgeActivity(caller, product.organizationId, { action: "forge.product.updated", label: `Editou o produto "${updated.name}"`, resource: updated.name, resourceId: updated.id });
-        return { productId: updated.id, name: updated.name, sku: updated.sku, value: decimal(updated.value), unit: updated.unit };
+        return { productId: updated.id, name: updated.name, sku: updated.sku, value: toNumber(updated.value), unit: updated.unit };
       }),
   );
 
@@ -401,8 +406,8 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
     participants: z.array(z.string()).max(20).optional(),
     validUntil: z.string().optional().describe("AAAA-MM-DD"),
     description: z.string().max(10_000).optional(),
-    discount: z.number().min(0).optional().describe("Desconto da proposta"),
-    discountType: z.enum(["PERCENTUAL", "FIXO"]).optional().describe("PERCENTUAL (%) ou FIXO (reais)"),
+    discount: z.number().min(0).optional().describe("Desconto da proposta; mande junto o discountType"),
+    discountType: z.enum(["PERCENTUAL", "FIXO"]).optional().describe("Obrigatório com discount: PERCENTUAL (%) ou FIXO (reais)"),
   };
 
   server.registerTool(
@@ -415,6 +420,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
       runForgeTool(caller, async () => {
         await assertAllowed(caller, input.organizationId, PROPOSALS_APP, "create");
         assertDay(input.validUntil, "validUntil");
+        assertDiscountType(input.discount, input.discountType);
         await assertLead(input.organizationId, input.clientId);
         const responsibleId = input.responsibleId ?? caller.userId;
         await assertMembers(input.organizationId, [responsibleId, ...(input.participants ?? [])]);
@@ -452,6 +458,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
         validUntil: z.string().nullable().optional(),
         description: z.string().max(10_000).nullable().optional(),
         discount: z.number().min(0).nullable().optional(),
+        discountType: z.enum(["PERCENTUAL", "FIXO"]).nullable().optional(),
         items: z.array(itemSchema).max(100).optional(),
       },
     },
@@ -460,6 +467,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
         const proposal = await loadProposal(caller, proposalId, "edit");
         if (proposal.status === "PAGA") throw new Error("Proposta paga não se edita pela IA.");
         assertDay(input.validUntil, "validUntil");
+        assertDiscountType(input.discount, input.discountType === undefined ? proposal.discountType : input.discountType);
         await assertLead(proposal.organizationId, input.clientId);
         await assertMembers(proposal.organizationId, [...(input.responsibleId ? [input.responsibleId] : []), ...(input.participants ?? [])]);
         await updateForgeProposalRecord({
@@ -607,7 +615,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
     "forge_update_contract",
     {
       description:
-        "Muda o contrato. Sem assinatura: datas, valor, texto, modelo, assinantes e situação. Com alguma assinatura: só data de término e situação. Assinado por todos: não muda. Assinantes já assinados se mantêm.",
+        "Muda o contrato. Sem assinatura: datas, valor, texto, modelo, assinantes e situação. Com alguma assinatura: só data de término e situação. Assinado por todos: só a situação (ENCERRADO ou CANCELADO). Assinantes já assinados se mantêm.",
       inputSchema: {
         contractId: z.string(),
         startDate: z.string().optional(),
@@ -648,7 +656,9 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
     ({ contractId, confirm }) =>
       runForgeTool(caller, async () => {
         const contract = await loadContract(caller, contractId, "delete");
-        if (readSigners(contract.signers).some((signer) => signer.signed_at)) throw new Error("O contrato já tem assinatura: mude a situação para CANCELADO em vez de apagar.");
+        if (readSigners(contract.signers).some((signer) => signer.signed_at)) {
+          throw new Error("O contrato já tem assinatura: em vez de apagar, use forge_update_contract com status CANCELADO (ou ENCERRADO).");
+        }
         if (confirm !== true) throw new Error(CONFIRM_REQUIRED);
         await prisma.forgeContract.delete({ where: { id: contractId, organizationId: contract.organizationId } });
         await logForgeActivity(caller, contract.organizationId, { action: "forge.contract.deleted", label: `Apagou o contrato #${contract.number}`, resource: `Contrato #${contract.number}`, resourceId: contract.id });
