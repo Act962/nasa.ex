@@ -38,6 +38,8 @@ const proposalShape = z.object({
   paymentGateway: z.string().nullable(),
   publicToken: z.string(),
   headerConfig: z.any(),
+  contractTemplateId: z.string().nullable(),
+  contractMonths: z.number().nullable(),
   isTemplate: z.boolean(),
   templateMarkedByModerator: z.boolean(),
   createdById: z.string(),
@@ -179,6 +181,8 @@ export const createForgeProposal = base
       paymentLink: z.string().optional(),
       paymentGateway: z.string().optional(),
       headerConfig: z.record(z.string(), z.unknown()).optional(),
+      contractTemplateId: z.string().nullable().optional(),
+      contractMonths: z.number().int().min(1).max(120).nullable().optional(),
       products: z
         .array(
           z.object({
@@ -225,6 +229,8 @@ export const updateForgeProposal = base
       paymentLink: z.string().nullable().optional(),
       paymentGateway: z.string().nullable().optional(),
       headerConfig: z.record(z.string(), z.unknown()).optional(),
+      contractTemplateId: z.string().nullable().optional(),
+      contractMonths: z.number().int().min(1).max(120).nullable().optional(),
       status: z.string().optional(),
       products: z
         .array(

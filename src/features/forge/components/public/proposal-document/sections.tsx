@@ -10,6 +10,7 @@ import {
   type ProposalPaymentMethodId,
 } from "@/features/forge/lib/proposal-look";
 import { AcceptButton } from "../parts/accept-button";
+import { RejectButton } from "../parts/reject-button";
 import { companyWhatsappLink, formatDate, formatMoney, initialsOf } from "./format";
 import type { DocumentProduct, SectionProps } from "./types";
 
@@ -371,6 +372,7 @@ export function CtaSection({ proposal, state }: SectionProps) {
               accentClassName="min-h-12 py-3"
               accentStyle={{ background: "var(--accent)", color: "var(--accent-ink)" }}
             />
+            <RejectButton token={token} />
           </div>
         )}
         {whatsappLink ? (

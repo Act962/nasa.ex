@@ -454,13 +454,13 @@ export const agentModeNodes: NodeTypeOption[] = [
 ];
 
 export const executionNodes: NodeTypeOption[] = [
-  // {
-  //   type: NodeType.HTTP_REQUEST,
-  //   category: "execution",
-  //   label: "HTTP Request",
-  //   description: "Faz uma requisição HTTP",
-  //   icon: GlobeIcon,
-  // },
+  {
+    type: NodeType.HTTP_REQUEST,
+    category: "execution",
+    label: "Requisição HTTP",
+    description: "Chama outro sistema por um endereço (webhook), com os dados do lead",
+    icon: GlobeIcon,
+  },
   {
     type: NodeType.MOVE_LEAD,
     category: "execution",

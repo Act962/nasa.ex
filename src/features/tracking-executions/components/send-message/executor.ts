@@ -246,6 +246,7 @@ export const sendMessageExecutor: NodeExecutor<SendMessageNodeData> = async ({
           conversationId,
           toPhone: phone,
           template: templateToSend,
+          trackingId: lead.trackingId,
           origin: flowOrigin,
         });
       } else {

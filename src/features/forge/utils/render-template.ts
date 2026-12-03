@@ -27,6 +27,38 @@ const fmtMes = (d: Date): string =>
 const padNumber = (n: number | null | undefined): string =>
   n != null ? `#${String(n).padStart(4, "0")}` : "";
 
+const escapeHtml = (text: string): string =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export type RenderProposalItem = {
+  name: string;
+  quantity: string | number;
+  unitValue: string | number;
+  discount: string | number | null;
+};
+
+// Lista HTML dos itens (o conteúdo do contrato é HTML do editor): "2 × Produto — R$ 200,00".
+const formatProposalItems = (items: RenderProposalItem[] | undefined): string | null => {
+  if (!items?.length) return null;
+  const lines = items.map((item) => {
+    const quantity = Number(item.quantity);
+    const lineTotal = Number(item.unitValue) * quantity - Number(item.discount ?? 0);
+    const quantityLabel = quantity.toLocaleString(PT_BR, { maximumFractionDigits: 4 });
+    return `<li>${quantityLabel} × ${escapeHtml(item.name)} — ${fmtBRL(lineTotal)}</li>`;
+  });
+  return `<ul>${lines.join("")}</ul>`;
+};
+
+// Meses inteiros entre início e término, para `{{duracao_meses}}`.
+const monthsBetween = (start: Date | string | null | undefined, end: Date | string | null | undefined): string | null => {
+  if (!start || !end) return null;
+  const startDate = new Date(start);
+  const endDate = new Date(end);
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return null;
+  const months = (endDate.getFullYear() - startDate.getFullYear()) * 12 + (endDate.getMonth() - startDate.getMonth());
+  return months > 0 ? String(months) : null;
+};
+
 export type RenderContext = {
   organization: {
     name: string | null;
@@ -58,7 +90,9 @@ export type RenderContext = {
     number: number | null;
     title: string | null;
     validUntil: Date | string | null;
+    items?: RenderProposalItem[];
   } | null;
+  /** Data de `{{data}}`. No contrato é a data de criação, para não mudar a cada abertura (spec 0159, RF-6). */
   now?: Date;
 };
 
@@ -101,11 +135,13 @@ const RESOLVERS: Record<string, (ctx: RenderContext) => string | null> = {
   inicio: (c) => fmtDate(c.contract?.startDate ?? null),
   termino: (c) => fmtDate(c.contract?.endDate ?? null),
   contrato_numero: (c) => padNumber(c.contract?.number ?? null),
+  duracao_meses: (c) => monthsBetween(c.contract?.startDate, c.contract?.endDate),
 
   // Proposta
   proposta_numero: (c) => padNumber(c.proposal?.number ?? null),
   proposta_titulo: (c) => c.proposal?.title ?? null,
   proposta_validade: (c) => fmtDate(c.proposal?.validUntil ?? null),
+  proposta_itens: (c) => formatProposalItems(c.proposal?.items),
 
   // Data e tempo (sempre resolvido)
   data: (c) => fmtDate(c.now ?? new Date()),
@@ -141,9 +177,11 @@ const HUMAN_LABELS: Record<string, string> = {
   inicio: "Data de início",
   termino: "Data de término",
   contrato_numero: "Número do contrato",
+  duracao_meses: "Duração em meses",
   proposta_numero: "Número da proposta",
   proposta_titulo: "Título da proposta",
   proposta_validade: "Validade da proposta",
+  proposta_itens: "Itens da proposta",
 };
 
 const humanLabel = (key: string): string =>

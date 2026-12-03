@@ -11,7 +11,13 @@ import { loadMemberPhones } from "@/features/attendance-flows/server/entry-conta
 import { summarizeLeadConversation } from "@/features/ia/server/conversation-summary";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { resolveOutboundProvider, type ResolvedOutboundProvider } from "@/features/tracking-chat/lib/providers";
-import { assertTemplateSendable, toWorkflowTemplateContent, type WorkflowTemplateContent } from "@/features/tracking-executions/lib/send-template-to-lead";
+import {
+  assertTemplateSendable,
+  loadTemplateQuickReplies,
+  toTemplateButtonParameters,
+  toWorkflowTemplateContent,
+  type WorkflowTemplateContent,
+} from "@/features/tracking-executions/lib/send-template-to-lead";
 import { isPhoneWindowOpen } from "@/features/tracking-executions/lib/workflow-outbound";
 import { hasNotifyRecipient, parseNotifyRecipients, parseNotifyTeamOptions, toNotifyPhone, type NotifyRecipients } from "../notify-team-recipients";
 import type { NodeExecutionResult, NodeExecutor } from "../run-workflow";
@@ -125,6 +131,11 @@ async function sendNoticeWhatsApp(params: {
     });
     if (!charge.success) return { outcome: "no_stars" };
     if (template) {
+      const quickReplies = await loadTemplateQuickReplies({
+        trackingId: params.trackingId,
+        organizationId: params.organizationId,
+        template,
+      });
       const sent = await params.resolved.provider.sendTemplate({
         kind: "template",
         to: params.phone,
@@ -132,9 +143,7 @@ async function sendNoticeWhatsApp(params: {
         languageCode: template.languageCode,
         headerParameters: template.headerParameters.length ? template.headerParameters : undefined,
         bodyParameters: template.bodyParameters.length ? template.bodyParameters : undefined,
-        buttonParameters: template.urlButtonSuffix?.value
-          ? [{ index: template.urlButtonSuffix.index, subType: "url" as const, value: template.urlButtonSuffix.value }]
-          : undefined,
+        buttonParameters: toTemplateButtonParameters(template, quickReplies),
       });
       return { outcome: "template", messageId: sent.externalMessageId };
     }

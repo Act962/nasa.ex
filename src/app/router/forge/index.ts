@@ -25,11 +25,12 @@ import {
   updateForgeTemplate,
   deleteForgeTemplate,
 } from "./templates";
-import { getForgeSettings, updateForgeProposalLook, updateForgeSettings } from "./settings";
+import { getForgeSettings, updateForgeClosingSettings, updateForgeProposalLook, updateForgeSettings } from "./settings";
 import { lookupSaleClient, registerSale } from "./sales";
 import { listSaleReceipts } from "./sale-receipts";
 import { getForgeDashboard } from "./dashboard";
 import { acceptProposalAsContract } from "./accept-proposal";
+import { rejectPublicProposal } from "./reject-proposal";
 import {
   listForgePriceItems,
   createForgePriceItem,
@@ -63,6 +64,7 @@ export const forgeRouter = {
     getPublic: getForgeProposalPublic,
     trackProposalView: trackProposalView,
     acceptAsContract: acceptProposalAsContract,
+    reject: rejectPublicProposal,
   },
   sales: {
     lookupClient: lookupSaleClient,
@@ -85,6 +87,7 @@ export const forgeRouter = {
     get: getForgeSettings,
     update: updateForgeSettings,
     updateProposalLook: updateForgeProposalLook,
+    updateClosing: updateForgeClosingSettings,
   },
   dashboard: {
     get: getForgeDashboard,

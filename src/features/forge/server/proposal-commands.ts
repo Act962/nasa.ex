@@ -30,6 +30,9 @@ export interface CreateProposalInput {
   paymentLink?: string;
   paymentGateway?: string;
   headerConfig?: Record<string, unknown>;
+  /** Modelo do contrato do aceite e vigência em meses (spec 0159). */
+  contractTemplateId?: string | null;
+  contractMonths?: number | null;
   products: ProposalLineInput[];
 }
 
@@ -55,7 +58,7 @@ const ALREADY_SENT_STATUSES = new Set(["ENVIADA", "VISUALIZADA", "PAGA"]);
 /** Cliente (lead), responsável, participantes e produtos precisam ser da empresa: um id de fora é recusado. */
 async function assertProposalReferences(
   organizationId: string,
-  references: { clientId?: string | null; userIds: string[]; productIds: string[] },
+  references: { clientId?: string | null; userIds: string[]; productIds: string[]; contractTemplateId?: string | null },
 ) {
   const userIds = [...new Set(references.userIds.filter(Boolean))];
   const productIds = [...new Set(references.productIds.filter(Boolean))];
@@ -67,6 +70,13 @@ async function assertProposalReferences(
   if (references.clientId && !lead) throw new ORPCError("BAD_REQUEST", { message: "Cliente (lead) não encontrado nesta empresa." });
   if (members.length !== userIds.length) throw new ORPCError("BAD_REQUEST", { message: "Responsável ou participante não é membro desta empresa." });
   if (products.length !== productIds.length) throw new ORPCError("BAD_REQUEST", { message: "Produto não encontrado nesta empresa." });
+  if (references.contractTemplateId) {
+    const template = await prisma.forgeContractTemplate.findFirst({
+      where: { id: references.contractTemplateId, organizationId },
+      select: { id: true },
+    });
+    if (!template) throw new ORPCError("BAD_REQUEST", { message: "Modelo de contrato não encontrado nesta empresa." });
+  }
 }
 
 export async function createForgeProposalRecord(params: { organizationId: string; userId: string; input: CreateProposalInput }) {
@@ -75,6 +85,7 @@ export async function createForgeProposalRecord(params: { organizationId: string
     clientId: strOrNull(input.clientId),
     userIds: [input.responsibleId, ...input.participants],
     productIds: input.products.filter(hasProduct).map((line) => line.productId),
+    contractTemplateId: strOrNull(input.contractTemplateId),
   });
   const proposal = await withSequentialNumber((isolationLevel) => prisma.$transaction(async (tx) => {
     const last = await tx.forgeProposal.findFirst({ where: { organizationId }, orderBy: { number: "desc" }, select: { number: true } });
@@ -93,6 +104,8 @@ export async function createForgeProposalRecord(params: { organizationId: string
         paymentLink: strOrNull(input.paymentLink),
         paymentGateway: strOrUndef(input.paymentGateway) as never,
         headerConfig: (input.headerConfig ?? {}) as Prisma.InputJsonValue,
+        contractTemplateId: strOrNull(input.contractTemplateId),
+        contractMonths: input.contractMonths ?? null,
         createdById: userId,
         products: { create: input.products.filter(hasProduct).map(toLineData) },
       },
@@ -122,6 +135,8 @@ export interface UpdateProposalInput {
   paymentLink?: string | null;
   paymentGateway?: string | null;
   headerConfig?: Record<string, unknown>;
+  contractTemplateId?: string | null;
+  contractMonths?: number | null;
   status?: string;
   /** Troca a lista inteira de itens. */
   products?: ProposalLineInput[];
@@ -134,6 +149,7 @@ export async function updateForgeProposalRecord(params: { organizationId: string
     clientId: input.clientId !== undefined ? strOrNull(input.clientId) : undefined,
     userIds: [...(input.responsibleId ? [input.responsibleId] : []), ...(input.participants ?? [])],
     productIds: (input.products ?? []).filter(hasProduct).map((line) => line.productId),
+    contractTemplateId: input.contractTemplateId !== undefined ? strOrNull(input.contractTemplateId) : undefined,
   });
 
   // Status anterior: o alerta de mudança de status só sai se ele mudou de fato.
@@ -158,6 +174,8 @@ export async function updateForgeProposalRecord(params: { organizationId: string
         paymentLink: optionalStr(input.paymentLink),
         paymentGateway: input.paymentGateway !== undefined ? (strOrUndef(input.paymentGateway) as never) : undefined,
         headerConfig: input.headerConfig !== undefined ? (input.headerConfig as Prisma.InputJsonValue) : undefined,
+        contractTemplateId: input.contractTemplateId !== undefined ? strOrNull(input.contractTemplateId) : undefined,
+        contractMonths: input.contractMonths,
         status: strOrUndef(input.status) as never,
         // Data do recibo (spec 0148): só na primeira vez que vira PAGA.
         paidAt: input.status === "PAGA" && previous?.status !== "PAGA" ? new Date() : undefined,

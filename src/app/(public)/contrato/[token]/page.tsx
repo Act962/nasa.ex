@@ -47,6 +47,15 @@ export default async function PublicContractPage({ params }: Props) {
   const currentSigner = signers.find((s) => s.token === token);
   if (!currentSigner) return notFound();
 
+  // Itens só do contrato encontrado: a busca acima percorre todos os contratos.
+  const proposalItems = contract.proposalId
+    ? await prisma.forgeProposalProduct.findMany({
+        where: { proposalId: contract.proposalId },
+        select: { quantity: true, unitValue: true, discount: true, product: { select: { name: true } } },
+        orderBy: { order: "asc" },
+      })
+    : [];
+
   const settings = await prisma.forgeSettings.findUnique({
     where: { organizationId: contract.organizationId },
   });
@@ -104,8 +113,15 @@ export default async function PublicContractPage({ params }: Props) {
           number: contract.proposal.number,
           title: contract.proposal.title,
           validUntil: contract.proposal.validUntil,
+          items: proposalItems.map((item) => ({
+            name: item.product.name,
+            quantity: item.quantity.toString(),
+            unitValue: item.unitValue.toString(),
+            discount: item.discount?.toString() ?? null,
+          })),
         }
       : null,
+    now: contract.createdAt,
   };
 
   const renderedContent = renderTemplate(contract.content ?? "", ctx);

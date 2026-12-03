@@ -11,6 +11,7 @@ import {
   useCreateForgeProposal,
   useUpdateForgeProposal,
   useForgeProducts,
+  useForgeTemplates,
 } from "../../hooks/use-forge";
 import {
   Dialog,
@@ -57,6 +58,9 @@ const GATEWAYS = [
   { value: "PIX", label: "PIX" },
 ];
 
+// Radix Select não aceita valor vazio: esta opção significa "usar o modelo padrão das configurações".
+const DEFAULT_TEMPLATE_OPTION = "default";
+
 const schema = z.object({
   title: z.string().min(1, "Título obrigatório"),
   clientId: z.string().optional(),
@@ -67,6 +71,8 @@ const schema = z.object({
   discountType: z.enum(["PERCENTUAL", "FIXO"]).optional(),
   paymentLink: z.string().optional(),
   paymentGateway: z.string().optional(),
+  contractTemplateId: z.string().optional(),
+  contractMonths: z.string().optional(),
   products: z
     .array(
       z.object({
@@ -94,6 +100,7 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
   const update = useUpdateForgeProposal();
   const [generatingLink, setGeneratingLink] = useState(false);
   const { data: productsData } = useForgeProducts();
+  const { data: contractTemplatesData } = useForgeTemplates();
   // Load existing proposal if editing
   const { data: existingData } = useQuery({
     ...orpc.forge.proposals.get.queryOptions({
@@ -159,6 +166,8 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
         discountType,
         paymentLink: p.paymentLink ?? undefined,
         paymentGateway: p.paymentGateway ?? undefined,
+        contractTemplateId: p.contractTemplateId ?? DEFAULT_TEMPLATE_OPTION,
+        contractMonths: p.contractMonths ? String(p.contractMonths) : undefined,
         products: p.products.map(
           (pp: {
             productId: string;
@@ -208,7 +217,8 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
 
   const onSubmit = async (data: FormData) => {
     try {
-      const rest = data;
+      const { contractTemplateId, contractMonths, ...rest } = data;
+      const parsedMonths = Number.parseInt(contractMonths ?? "", 10);
       // Garante que valores numéricos (quantidade, valor unit., descontos)
       // cheguem ao backend sem caracteres especiais — os campos Decimal do
       // Prisma quebram em runtime se receberem algo além de dígitos/ponto.
@@ -217,6 +227,9 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
         discount: rest.discount
           ? sanitizeNumericString(rest.discount)
           : rest.discount,
+        contractTemplateId:
+          contractTemplateId && contractTemplateId !== DEFAULT_TEMPLATE_OPTION ? contractTemplateId : null,
+        contractMonths: Number.isNaN(parsedMonths) || parsedMonths < 1 ? null : parsedMonths,
         products: rest.products.map((product) => ({
           ...product,
           quantity: sanitizeNumericString(product.quantity),
@@ -382,6 +395,34 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
                 <Input type="date" {...form.register("validUntil")} />
               </div>
             </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Modelo de contrato</Label>
+                <Select
+                  value={form.watch("contractTemplateId") || DEFAULT_TEMPLATE_OPTION}
+                  onValueChange={(value) => form.setValue("contractTemplateId", value)}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={DEFAULT_TEMPLATE_OPTION}>Padrão do Forge</SelectItem>
+                    {(contractTemplatesData?.templates ?? []).map((template) => (
+                      <SelectItem key={template.id} value={template.id}>
+                        {template.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Duração do contrato (meses)</Label>
+                <Input type="number" min={1} max={120} placeholder="12" {...form.register("contractMonths")} />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Usados no contrato gerado quando o cliente aceita a proposta.
+            </p>
           </div>
 
           <Separator />
