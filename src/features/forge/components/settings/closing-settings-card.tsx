@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTags } from "@/features/tags/hooks/use-tags";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { useForgeSettings, useForgeTemplates, useUpdateForgeClosingSettings } from "@/features/forge/hooks/use-forge";
 
 // Radix Select não aceita valor vazio: "none" representa "sem escolha".
@@ -75,7 +76,7 @@ function ClosingSettingsForm({ initialValues }: { initialValues: ClosingValues }
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="space-y-1.5">
+        <div className="space-y-1.5" data-guide={GUIDE_ANCHORS.forgeClosingDefaultTemplate.id}>
           <Label>Modelo de contrato padrão</Label>
           <Select
             value={values.defaultContractTemplateId ?? NONE}
@@ -98,6 +99,7 @@ function ClosingSettingsForm({ initialValues }: { initialValues: ClosingValues }
           </p>
         </div>
 
+        <div className="space-y-4" data-guide={GUIDE_ANCHORS.forgeClosingTags.id}>
         {TAG_FIELDS.map((field) => (
           <div key={field.key} className="space-y-1.5">
             <Label>{field.label}</Label>
@@ -117,6 +119,7 @@ function ClosingSettingsForm({ initialValues }: { initialValues: ClosingValues }
             <p className="text-xs text-muted-foreground">{field.hint}</p>
           </div>
         ))}
+        </div>
 
         <p className="text-xs text-muted-foreground">
           Os fluxos &quot;Lead com Tag&quot; dessas tags começam sozinhos quando o evento acontece.
