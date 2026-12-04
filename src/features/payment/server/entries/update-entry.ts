@@ -4,7 +4,6 @@ import prisma from "@/lib/prisma";
 import { parseCalendarDate } from "@/features/payment/lib/dates";
 import { ENTRY_INCLUDE, formatCents } from "./entry-include";
 import { queueJournalSync } from "@/features/accounting/server/journal/queue-journal-sync";
-import { scheduleDunningForEntry } from "@/features/payment/server/dunning/schedule";
 import { syncEntryBankPix } from "@/features/payment/server/bank-charges/charge-pix";
 
 // Edição de lançamento com o estado de caixa revalidado (spec 0023): `amount`,
@@ -129,16 +128,5 @@ export async function updatePaymentEntryRecord(params: {
   // Valor, vencimento ou status mudou: o PIX do banco acompanha (spec 0130, RF-5 e RF-7).
   await syncEntryBankPix({ organizationId: params.organizationId, entryId: entry.id });
 
-  // Avisos agendados para o vencimento antigo são descartados no disparo; aqui saem os do novo.
-  // Cobrança reaberta (cancelada ou paga voltando a ter saldo) também precisa dos avisos futuros.
-  const hasDueDateChanged = entry.dueDate.getTime() !== existing.dueDate.getTime();
-  const wasReopened =
-    (currentStatus === "CANCELLED" || currentStatus === "PAID") &&
-    (nextStatus === "PENDING" || nextStatus === "PARTIAL" || nextStatus === "OVERDUE");
-  if (entry.dunningRuleId && (hasDueDateChanged || wasReopened)) {
-    await scheduleDunningForEntry(entry.id).catch((error) => {
-      console.error("[payment/entries update] dunning reschedule failed:", error);
-    });
-  }
   return { ok: true, entry };
 }

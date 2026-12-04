@@ -4,7 +4,6 @@ import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import prisma from "@/lib/prisma";
 import { parseCalendarDate } from "@/features/payment/lib/dates";
-import { scheduleDunningForEntry } from "@/features/payment/server/dunning/schedule";
 import { queueJournalSync } from "@/features/accounting/server/journal/queue-journal-sync";
 import { formatBrlFromCents } from "@/features/trafego/lib/pricing";
 import {
@@ -148,12 +147,8 @@ export const sendTrafegoComplement = base
       },
     });
 
-    const schedule = await scheduleDunningForEntry(entry.id).catch((error: unknown) => {
-      console.error("[trafego/complements send] régua não agendada:", error);
-      return { scheduled: 0, reason: "error" };
-    });
     await queueJournalSync(agencyOrganizationId, [entry.id]);
-    return { ruleName: rule.name, scheduled: schedule.scheduled };
+    return { ruleName: rule.name };
   });
 
 export const cancelTrafegoComplement = base

@@ -116,6 +116,7 @@ import {
   deleteDunningStep,
   assignDunningRuleToEntry,
   sendDunningNow,
+  runDunningSweepNow,
   listDunningExecutionsByEntry,
 } from "./dunning";
 import { getPaymentChargeLink, listPaymentCharges, reopenCharge, setChargeDunningPause } from "./charges";
@@ -259,6 +260,9 @@ export const paymentRouter = {
     entries: {
       assignRule: assignDunningRuleToEntry,
       sendNow: sendDunningNow,
+    },
+    sweep: {
+      runNow: runDunningSweepNow,
     },
     executions: {
       listByEntry: listDunningExecutionsByEntry,
