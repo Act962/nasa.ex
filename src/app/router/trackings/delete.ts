@@ -3,7 +3,7 @@ import { z } from "zod";
 import { base } from "../../middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
 import { requireOrgMiddleware } from "../../middlewares/org";
-import { logActivity } from "@/features/admin/lib/activity-logger";
+import { archiveTrackingRecord, toTrackingActor } from "@/features/trackings/server/tracking-commands";
 
 export const deleteTracking = base
   .use(requiredAuthMiddleware)
@@ -27,23 +27,13 @@ export const deleteTracking = base
     const { user, org } = context;
 
     const trackingExists = await prisma.tracking.findUnique({
-      where: {
-        id: input.trackingId,
-      },
-      include: {
-        participants: {
-          where: {
-            userId: user.id,
-          },
-        },
-      },
+      where: { id: input.trackingId },
+      select: { organizationId: true },
     });
 
     if (!trackingExists) {
       throw errors.NOT_FOUND;
     }
-
-    // Check if user is owner of tracking or moderator of organization
 
     const member = await prisma.member.findUnique({
       where: {
@@ -60,28 +50,10 @@ export const deleteTracking = base
       });
     }
 
-    const result = await prisma.tracking.update({
-      where: {
-        id: input.trackingId,
-      },
-      data: {
-        isArchived: true,
-        archivedAt: new Date(),
-      },
-    });
-
-    // Log activity
-    await logActivity({
-      organizationId: org.id,
-      userId: user.id,
-      userName: user.name,
-      userEmail: user.email,
-      userImage: (user as any).image,
-      appSlug: "tracking",
-      action: "tracking.archived",
-      actionLabel: `Arquivou o tracking "${result.name}"`,
-      resource: result.name,
-      resourceId: result.id,
+    const result = await archiveTrackingRecord({
+      actor: toTrackingActor(user),
+      organizationId: trackingExists.organizationId,
+      trackingId: input.trackingId,
     });
 
     return {
