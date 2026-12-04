@@ -22,6 +22,7 @@ export const getAgenda = base
     const agenda = await prisma.agenda.findUnique({
       where: {
         id: input.agendaId,
+        organizationId: context.org.id,
       },
       include: {
         availabilities: {

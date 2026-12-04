@@ -22,6 +22,7 @@ export const duplicateAgenda = base
     const agenda = await prisma.agenda.findUnique({
       where: {
         id: input.agendaId,
+        organizationId: context.org.id,
       },
       include: {
         availabilities: {
@@ -46,6 +47,16 @@ export const duplicateAgenda = base
         trackingId: agenda.trackingId,
         organizationId: context.org.id,
         slug: slugify(agenda.name + "-copy"),
+        // Regras da agenda (spec 0167): a cópia fica no mesmo funil, então as colunas valem.
+        bookedStatusId: agenda.bookedStatusId,
+        rescheduledStatusId: agenda.rescheduledStatusId,
+        cancelledStatusId: agenda.cancelledStatusId,
+        doneStatusId: agenda.doneStatusId,
+        notifyOnBooked: agenda.notifyOnBooked,
+        notifyOnRescheduled: agenda.notifyOnRescheduled,
+        notifyOnCancelled: agenda.notifyOnCancelled,
+        notifyByWhatsApp: agenda.notifyByWhatsApp,
+        notifyByEmail: agenda.notifyByEmail,
         responsibles: {
           create: {
             userId: context.user.id,

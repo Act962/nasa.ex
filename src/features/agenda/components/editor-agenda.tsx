@@ -11,6 +11,7 @@ import { General } from "./general";
 import { Suspense } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { Workflow } from "./workflow";
+import { Notifications } from "./notifications";
 
 interface EditorAgendaProps {
   agendaId: string;
@@ -28,6 +29,10 @@ const tags = [
   {
     label: "Fluxo de trabalho",
     value: "workflow",
+  },
+  {
+    label: "Avisos",
+    value: "notifications",
   },
 ];
 
@@ -81,6 +86,9 @@ export function EditorAgenda({ agendaId }: EditorAgendaProps) {
             </TabsContent>
             <TabsContent value="workflow">
               <Workflow defaultValues={data.agenda} />
+            </TabsContent>
+            <TabsContent value="notifications">
+              <Notifications defaultValues={data.agenda} />
             </TabsContent>
           </div>
         </Tabs>
