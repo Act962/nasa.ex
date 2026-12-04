@@ -11,7 +11,8 @@ import { resolveOutboundProvider } from "./index";
 const PRESIGNED_URL_TTL_SECONDS = 900;
 
 export type OrganizationWhatsAppSendResult =
-  | { isSent: true; externalMessageId: string }
+  /** `trackingId`: o número que de fato enviou, para gravar a mensagem na conversa certa. */
+  | { isSent: true; externalMessageId: string; trackingId: string }
   | { isSent: false; reason: string };
 
 export async function findConnectedOrganizationInstance(organizationId: string) {
@@ -41,7 +42,8 @@ export async function findOrganizationSenderInstance(organizationId: string, sen
 async function resolveOrganizationProvider(organizationId: string, senderTrackingId?: string | null) {
   const instance = await findOrganizationSenderInstance(organizationId, senderTrackingId);
   if (!instance) return null;
-  return resolveOutboundProvider(instance.trackingId);
+  const resolved = await resolveOutboundProvider(instance.trackingId);
+  return { ...resolved, trackingId: instance.trackingId };
 }
 
 function describeMissingInstance(senderTrackingId?: string | null): string {
@@ -76,7 +78,7 @@ export async function sendOrganizationWhatsAppDocument(params: {
       caption: params.caption,
       markPreviousAsRead: false,
     });
-    return { isSent: true, externalMessageId: result.externalMessageId };
+    return { isSent: true, externalMessageId: result.externalMessageId, trackingId: resolved.trackingId };
   } catch (error) {
     return { isSent: false, reason: describeSendError(error) };
   }
@@ -107,7 +109,7 @@ export async function sendOrganizationWhatsAppTemplate(params: {
       bodyParameters: params.bodyParameters,
       markPreviousAsRead: false,
     });
-    return { isSent: true, externalMessageId: result.externalMessageId };
+    return { isSent: true, externalMessageId: result.externalMessageId, trackingId: resolved.trackingId };
   } catch (error) {
     return { isSent: false, reason: describeSendError(error) };
   }
@@ -132,7 +134,7 @@ export async function sendOrganizationWhatsAppText(params: {
       body: params.message,
       markPreviousAsRead: false,
     });
-    return { isSent: true, externalMessageId: result.externalMessageId };
+    return { isSent: true, externalMessageId: result.externalMessageId, trackingId: resolved.trackingId };
   } catch (error) {
     return { isSent: false, reason: describeSendError(error) };
   }

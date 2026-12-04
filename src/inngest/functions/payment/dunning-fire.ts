@@ -156,7 +156,8 @@ export const paymentDunningFire = inngest.createFunction(
 
     // ── 2) Render template com vars ─────────────────────────────────────
     // Contato do financeiro primeiro; sem e-mail ou telefone, os do lead (spec 0115, RF-12).
-    const recipientName = entry.contact?.name ?? entry.lead?.name ?? "Cliente";
+    const contactName = entry.contact?.name ?? entry.lead?.name ?? null;
+    const recipientName = contactName ?? "Cliente";
     const recipientEmail = entry.contact?.email || entry.lead?.email || null;
     const recipientPhone = entry.contact?.phone || entry.lead?.phone || null;
 
@@ -246,12 +247,15 @@ export const paymentDunningFire = inngest.createFunction(
           organizationId,
           phone: recipientPhone,
           text:  whatsappBody,
+          contactName,
+          entryId,
           template: dunStep.whatsappTemplateName && dunStep.whatsappTemplateLanguage
             ? {
                 name:           dunStep.whatsappTemplateName,
                 language:       dunStep.whatsappTemplateLanguage,
                 // A Meta recusa parâmetro vazio.
                 bodyParameters: dunStep.whatsappTemplateParams.map((token) => interpolate(token).trim() || "-"),
+                parameterLabels: dunStep.whatsappTemplateParams,
               }
             : null,
         });
@@ -263,6 +267,7 @@ export const paymentDunningFire = inngest.createFunction(
           messageId: result.externalMessageId,
           reason: null,
           isFreeText: result.via === "text",
+          trackingId: result.trackingId,
         };
       }
       return { status: "SKIPPED" as const, reason: "unknown-channel", messageId: null };
@@ -270,9 +275,16 @@ export const paymentDunningFire = inngest.createFunction(
 
     // Modelo da Meta (janela fechada) não aceita texto livre logo depois: o código fica no modelo.
     const pixCodeResult =
-      pixCodeFollowUp && recipientPhone && "isFreeText" in sendResult && sendResult.isFreeText
+      pixCodeFollowUp && recipientPhone && "trackingId" in sendResult && sendResult.isFreeText
         ? await step.run("send-pix-code", () =>
-            sendDunningWhatsAppFollowUp({ organizationId, phone: recipientPhone, text: pixCodeFollowUp }),
+            sendDunningWhatsAppFollowUp({
+              organizationId,
+              phone: recipientPhone,
+              text: pixCodeFollowUp,
+              contactName,
+              entryId,
+              senderTrackingId: sendResult.trackingId,
+            }),
           )
         : null;
     if (pixCodeResult && !pixCodeResult.isSent) {

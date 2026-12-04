@@ -153,3 +153,4 @@ Não há runner de teste no projeto (CLAUDE.md, item 20). Verificação manual:
 | --- | --- | --- |
 | 2026-09-30 | João Gabriel | Criada |
 | 2026-09-30 | João Gabriel | Review do PR #427: CB-12 passa a reabrir o lead no servidor; CB-15 (promoção condicional da última mensagem). |
+| 2026-12-04 | João Gabriel | A gravação no chat (lead, conversa, mensagem) saiu para `tracking-chat/lib/record-outbound-chat-message.ts`, compartilhada com a régua de cobrança (spec 0115, D-10). Comportamento da campanha igual; o destinatário é ligado ao lead antes de gravar a mensagem. |
