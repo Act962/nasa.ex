@@ -16,13 +16,24 @@ export function isMultiTrackingSelection(trackingId: string | null | undefined):
   return isAllOrganizationsSelection(trackingId) || isAllTrackingsSelection(trackingId);
 }
 
-/** Entrada da lista e dos contadores: o funil escolhido ou uma das visões de vários funis. */
-export function toChatListScope(trackingId: string): {
+/**
+ * Entrada da lista e dos contadores: o funil escolhido ou uma das visões de vários funis.
+ * `excludedOrganizationIds`: empresas desmarcadas em "Todas as empresas" (spec 0160, RF-1c).
+ */
+export function toChatListScope(
+  trackingId: string,
+  excludedOrganizationIds: string[] = [],
+): {
   trackingId?: string;
   allOrganizations?: boolean;
   allTrackings?: boolean;
+  excludedOrganizationIds?: string[];
 } {
-  if (isAllOrganizationsSelection(trackingId)) return { allOrganizations: true };
+  if (isAllOrganizationsSelection(trackingId)) {
+    return excludedOrganizationIds.length
+      ? { allOrganizations: true, excludedOrganizationIds }
+      : { allOrganizations: true };
+  }
   if (isAllTrackingsSelection(trackingId)) return { allTrackings: true };
   return { trackingId };
 }

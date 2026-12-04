@@ -85,6 +85,8 @@ export interface ConversationListFilters {
   temperatures: ConversationTemperature[];
   sortBy: ConversationSortBy;
   sortDirection: ConversationSortDirection;
+  /** Empresas desmarcadas na visão "Todas as empresas" (spec 0160, RF-1c). */
+  excludedOrganizationIds: string[];
 }
 
 /**
@@ -109,7 +111,8 @@ export function listHasNarrowingFilters(
       filters.favoritesOnly ||
       filters.archivedOnly ||
       filters.responsibleEmail ||
-      filters.temperatures.length,
+      filters.temperatures.length ||
+      filters.excludedOrganizationIds.length,
   );
 }
 
@@ -166,5 +169,6 @@ export function buildConversationsListQueryKey(
     filters.temperatures,
     filters.sortBy,
     filters.sortDirection,
+    filters.excludedOrganizationIds,
   ];
 }

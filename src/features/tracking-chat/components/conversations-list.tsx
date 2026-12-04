@@ -73,22 +73,16 @@ import { SearchConversations } from "./search-conversaitons";
 import { useDebouncedValue } from "@/hooks/use-debounced";
 import { Instance } from "../types";
 import type { ChannelFilter } from "../utils/channel-filter";
+import { TrackingScopeSelect } from "./tracking-scope-select";
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  useChatOrganizationFilterActions,
+  useExcludedChatOrganizationIds,
+} from "../hooks/use-chat-organization-filter";
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { useUnifiedChatScope } from "../hooks/use-unified-chat-scope";
 import {
-  ALL_ORGANIZATIONS_TRACKING_ID,
-  ALL_TRACKINGS_TRACKING_ID,
   isAllOrganizationsSelection,
   isMultiTrackingSelection,
   toChatListScope,
@@ -152,6 +146,12 @@ export function ConversationsList() {
   const isMultiTrackingView = isMultiTrackingSelection(selectedTracking);
   const hasManyTrackings = trackings.length >= 2;
   const singleTrackingId = toSingleTrackingId(selectedTracking);
+  // Empresas desmarcadas no seletor; só valem na visão "Todas as empresas" (RF-1c).
+  const storedExcludedOrganizationIds = useExcludedChatOrganizationIds(
+    unifiedScope.organizations.map((organization) => organization.id),
+  );
+  const excludedOrganizationIds = isUnifiedView ? storedExcludedOrganizationIds : [];
+  const { showAllOrganizations } = useChatOrganizationFilterActions();
 
   const {
     responsibleEmail,
@@ -182,6 +182,7 @@ export function ConversationsList() {
     temperatures,
     sortBy,
     sortDirection,
+    excludedOrganizationIds,
   };
   const listQueryKey = buildConversationsListQueryKey(listFilters);
 
@@ -199,6 +200,8 @@ export function ConversationsList() {
     setSelectedTagIds([]);
     setSelectedStatus(null);
     setSearch("");
+    // Empresas desmarcadas também estreitam a lista: "Limpar filtros" volta todas.
+    if (excludedOrganizationIds.length) showAllOrganizations();
   };
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -207,7 +210,7 @@ export function ConversationsList() {
 
   const infinitiOptions = orpc.conversation.list.infiniteOptions({
     input: (pageParam: ConversationListCursor | undefined) => ({
-      ...toChatListScope(selectedTracking),
+      ...toChatListScope(selectedTracking, excludedOrganizationIds),
       statusId: selectedStatus,
       search: debouncedSearch,
       cursorId: pageParam?.cursorId,
@@ -367,7 +370,9 @@ export function ConversationsList() {
   // Canais de tempo real: o funil escolhido ou todos os funis da visão unificada (spec 0160, D-4).
   // Os handlers globais de `useInfinityConversation` recebem os eventos de todos eles.
   const realtimeTrackingIds = isUnifiedView
-    ? unifiedScope.trackings.map((tracking) => tracking.id)
+    ? unifiedScope.trackings
+        .filter((tracking) => !excludedOrganizationIds.includes(tracking.organization.id))
+        .map((tracking) => tracking.id)
     : isMultiTrackingView
       ? unifiedScope.trackings
           .filter((tracking) => tracking.organization.id === activeOrganization?.id)
@@ -548,34 +553,16 @@ export function ConversationsList() {
         </div>
 
         <div className="flex-1 flex flex-col gap-2 min-h-0">
-          <Select value={selectedTracking} onValueChange={handleTrackingChange}>
-            <SelectTrigger
-              className="w-full h-10 rounded-lg bg-background border border-input px-3 text-sm"
-              disabled={isLoadingTrackings || trackings.length === 0}
-            >
-              <SelectValue placeholder="Selecionar tracking" />
-            </SelectTrigger>
-            <SelectContent align="start" className="w-(--radix-select-trigger-width)">
-              {(unifiedScope.isAvailable || hasManyTrackings) && (
-                <>
-                  <SelectGroup>
-                    {unifiedScope.isAvailable && (
-                      <SelectItem value={ALL_ORGANIZATIONS_TRACKING_ID}>Todas as empresas</SelectItem>
-                    )}
-                    {hasManyTrackings && <SelectItem value={ALL_TRACKINGS_TRACKING_ID}>Todos os funis</SelectItem>}
-                  </SelectGroup>
-                  <SelectSeparator />
-                </>
-              )}
-              <SelectGroup>
-                {trackings.map((tracking) => (
-                  <SelectItem key={tracking.id} value={tracking.id}>
-                    {tracking.name}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <TrackingScopeSelect
+            value={selectedTracking}
+            onValueChange={handleTrackingChange}
+            trackings={trackings}
+            organizations={unifiedScope.organizations}
+            excludedOrganizationIds={excludedOrganizationIds}
+            isAllOrganizationsAvailable={unifiedScope.isAvailable}
+            isAllTrackingsAvailable={hasManyTrackings}
+            disabled={isLoadingTrackings || trackings.length === 0}
+          />
 
           <div
             className={cn(

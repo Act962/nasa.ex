@@ -30,7 +30,14 @@ function awaitingReplyFilter(): Prisma.LeadWhereInput {
 
 export const getUnansweredCounts = base
   .use(requiredAuthMiddleware)
-  .input(z.object({ trackingId: z.string().optional(), allOrganizations: z.boolean().optional(), allTrackings: z.boolean().optional() }))
+  .input(
+    z.object({
+      trackingId: z.string().optional(),
+      allOrganizations: z.boolean().optional(),
+      allTrackings: z.boolean().optional(),
+      excludedOrganizationIds: z.array(z.string()).max(200).optional(),
+    }),
+  )
   .handler(async ({ context, input }) => {
     // Funil de qualquer empresa da pessoa, ou todos os da visão unificada (spec 0160, RF-8).
     const trackingIds = await resolveChatListTrackingIds(context.user.id, input, context.session.activeOrganizationId);

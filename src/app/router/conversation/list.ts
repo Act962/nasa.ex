@@ -54,6 +54,8 @@ export const listConversation = base
       allOrganizations: z.boolean().optional(),
       /** Visão "Todos os funis" (spec 0160): funis da empresa ativa. Etapa e tags não se aplicam. */
       allTrackings: z.boolean().optional(),
+      /** Empresas desmarcadas em "Todas as empresas" (spec 0160, RF-1c). */
+      excludedOrganizationIds: z.array(z.string()).max(200).optional(),
       statusId: z.string().nullable(),
       search: z.string().nullable(),
       limit: z.number().min(1).max(100).optional(),

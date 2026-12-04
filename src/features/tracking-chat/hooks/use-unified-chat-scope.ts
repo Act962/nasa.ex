@@ -15,9 +15,15 @@ export function useUnifiedChatScope() {
     () => new Map(trackings.map((tracking) => [tracking.id, tracking])),
     [trackings],
   );
+  // Empresas da visão, na ordem da lista de funis (por nome), para o filtro do seletor.
+  const organizations = useMemo(
+    () => [...new Map(trackings.map((tracking) => [tracking.organization.id, tracking.organization])).values()],
+    [trackings],
+  );
   return {
     trackings,
     trackingById,
+    organizations,
     // A opção só aparece para quem acompanha 2+ empresas (RF-1).
     isAvailable: (query.data?.organizationCount ?? 0) >= 2,
     isLoading: query.isLoading,
