@@ -15,6 +15,7 @@ import { TRAFEGO_GUIDES } from "./guides/trafego";
 import { PAGES_GUIDES } from "./guides/pages";
 import { LINNKER_GUIDES } from "./guides/linnker";
 import { NBOX_GUIDES } from "./guides/nbox";
+import { TIME_CLOCK_GUIDES } from "./guides/ponto";
 import { PLANNER_GUIDES } from "./guides/planner";
 import { ROUTE_GUIDES } from "./guides/route";
 import { ENGAGEMENT_GUIDES } from "./guides/engagement";
@@ -49,6 +50,7 @@ export const ASTRO_GUIDES: GuideDef[] = [
   ...PAGES_GUIDES,
   ...LINNKER_GUIDES,
   ...NBOX_GUIDES,
+  ...TIME_CLOCK_GUIDES,
   ...PLANNER_GUIDES,
   ...ROUTE_GUIDES,
   ...ENGAGEMENT_GUIDES,

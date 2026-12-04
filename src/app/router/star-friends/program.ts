@@ -69,3 +69,28 @@ export const upsertStarFriendsTiers = starFriendsWith("canEdit")
     });
     return { saved: true };
   });
+
+// Presente de aniversário (spec 0163): % de desconto e validade, usados no fluxo "Feliz aniversário" e na Agenda.
+export const upsertStarFriendsBirthday = starFriendsWith("canEdit")
+  .input(
+    z.object({
+      birthdayDiscountPercent: z.number().int().min(1).max(90).nullable(),
+      birthdayDiscountDays: z.number().int().min(1).max(90),
+    }),
+  )
+  .handler(async ({ input, context, errors }) => {
+    const organizationId = context.org.id;
+    const program = await prisma.loyaltyProgram.findUnique({ where: { organizationId }, select: { id: true } });
+    if (!program) throw errors.BAD_REQUEST({ message: "Instale o STAR FRIENDS antes de configurar o presente de aniversário." });
+    await prisma.loyaltyProgram.update({ where: { organizationId }, data: input });
+    await auditLoyaltyAction({
+      organizationId,
+      actor: userActor(context.user),
+      action: "program.birthday_updated",
+      actionLabel: input.birthdayDiscountPercent
+        ? `Presente de aniversário: ${input.birthdayDiscountPercent}% de desconto por ${input.birthdayDiscountDays} dias`
+        : "Desligou o desconto de aniversário",
+      metadata: { ...input },
+    });
+    return { saved: true };
+  });

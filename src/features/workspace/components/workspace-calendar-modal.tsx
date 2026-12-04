@@ -84,7 +84,7 @@ export function WorkspaceCalendarModal({ open, onOpenChange }: Props) {
   const [search, setSearch] = useState("");
   const [showOnlyPending, setShowOnlyPending] = useState(false);
   const [selectedActionId, setSelectedActionId] = useState<string | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"month" | "week" | "agenda">(
     "month",
   );

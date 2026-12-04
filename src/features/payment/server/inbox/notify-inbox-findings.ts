@@ -2,7 +2,7 @@ import "server-only";
 
 import prisma from "@/lib/prisma";
 import { createNotification, NOTIF_TYPES } from "@/features/admin/lib/notification-service";
-import { resolveEffectivePermissions } from "@/features/payment/lib/permissions";
+import { isEntryScopeRestricted, resolveEffectivePermissions, resolveEntryRules } from "@/features/payment/lib/permissions";
 
 // "Encontrei N documentos no e-mail" (spec 0018, CA-4) para quem pode ver
 // lançamentos no financeiro — é quem consegue abrir o que foi encontrado.
@@ -16,6 +16,8 @@ async function listInboxWatcherIds(organizationId: string): Promise<string[]> {
   });
   return accesses
     .filter((access) => resolveEffectivePermissions(access.role, access.permissions).entries?.view ?? false)
+    // A caixa de entrada é da empresa inteira: quem vê só os próprios lançamentos não abre (spec 0165).
+    .filter((access) => !isEntryScopeRestricted(resolveEntryRules(access.permissions)))
     .map((access) => access.userId);
 }
 

@@ -477,6 +477,7 @@ export const execute = base
           [ForgeProposalStatus.RASCUNHO]:   "Rascunho",
           [ForgeProposalStatus.ENVIADA]:    "Enviada",
           [ForgeProposalStatus.VISUALIZADA]:"Visualizada",
+          [ForgeProposalStatus.APROVADA]:   "Aprovada",
           [ForgeProposalStatus.PAGA]:       "Paga",
           [ForgeProposalStatus.EXPIRADA]:   "Expirada",
           [ForgeProposalStatus.CANCELADA]:  "Cancelada",

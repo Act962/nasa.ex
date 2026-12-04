@@ -56,7 +56,8 @@ export async function checkAstroPermission(params: {
     // O Financeiro tem acesso próprio além da matriz: sem ele, recusa antes
     // de perguntar qualquer dado do lançamento (F7-01).
     if (params.appKey === "financeiro") {
-      return assertPaymentToolAccess(params.ctx, "entries", params.action);
+      // Lançar é permitido a quem só vê os próprios lançamentos; a ação confere o tipo (spec 0165).
+      return assertPaymentToolAccess(params.ctx, "entries", params.action, { scopeAware: params.action === "create" });
     }
     return { ok: true };
   }

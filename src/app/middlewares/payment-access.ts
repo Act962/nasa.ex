@@ -3,6 +3,9 @@ import {
   type PaymentResource,
   type PaymentAction,
   resolveEffectivePermissions,
+  resolveEntryRules,
+  isEntryScopeRestricted,
+  type PaymentEntryRules,
 } from "@/features/payment/lib/permissions";
 import { ensureOrgOwnerPaymentAccess } from "@/features/payment/server/ensure-payment-access";
 
@@ -59,10 +62,32 @@ export function requirePaymentAccess(
       });
     }
 
+    // Painel e contas mostram números da empresa inteira: escopo restrito não vê, mesmo que o campo esteja ligado (spec 0165).
+    const entryRules = resolveEntryRules(access.permissions);
+    if ((resource === "dashboard" || resource === "accounts") && action === "view" && isEntryScopeRestricted(entryRules)) {
+      throw errors.FORBIDDEN({ message: "Seu acesso ao Financeiro vale só para os seus lançamentos." });
+    }
+
     return next({
       context: {
         paymentAccess: access,
+        // Escopo e tipos dos lançamentos (spec 0165): as rotas filtram com `paymentEntryScopeWhere`.
+        paymentEntryRules: entryRules,
       },
     });
+  });
+}
+
+/**
+ * Telas que mostram a empresa inteira (extrato, conciliação, caixa de entrada, cobranças, contábil):
+ * quem só vê os próprios lançamentos ou um tipo só não entra (spec 0165, CB-8). Usar depois de `requirePaymentAccess`.
+ */
+export function requireFullEntryScope() {
+  return base.middleware(async ({ context, next, errors }) => {
+    const rules = (context as { paymentEntryRules?: PaymentEntryRules }).paymentEntryRules;
+    if (!rules || isEntryScopeRestricted(rules)) {
+      throw errors.FORBIDDEN({ message: "Seu acesso ao Financeiro vale só para os seus lançamentos." });
+    }
+    return next();
   });
 }

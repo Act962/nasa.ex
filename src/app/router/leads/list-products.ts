@@ -7,15 +7,13 @@ import { isTeamApprovalFlowReady } from "@/features/nerp-catalog/lib/order-quote
 import { resolveQuoteState } from "@/features/nerp-catalog/lib/order-quote";
 import { canConfirmManualPayment } from "@/features/nerp-catalog/lib/manual-payment";
 import { hasOpenTeamApprovals, isAwaitingDeliveryChange } from "@/features/nerp-catalog/lib/chat-order-actions";
-import type {
-  CatalogOrderStatus,
-  ForgeContractStatus,
-  ForgeProposalStatus,
-} from "@/generated/prisma/enums";
+import type { CatalogOrderStatus } from "@/generated/prisma/enums";
+import { loadLeadForgeHistory } from "@/features/leads/server/lead-forge-history";
 import prisma from "@/lib/prisma";
 import z from "zod";
 
-// Compras do lead: pedidos do Catálogo online + propostas pagas/contratadas do Forge.
+// Compras do lead: pedidos do Catálogo online + propostas pagas, aprovadas ou contratadas do
+// Comercial, e o resumo das propostas aprovadas, em aberto e não aprovadas (spec 0162).
 
 const PAID_CATALOG_ORDER_STATUSES: CatalogOrderStatus[] = [
   "PAID",
@@ -24,38 +22,6 @@ const PAID_CATALOG_ORDER_STATUSES: CatalogOrderStatus[] = [
 ];
 
 const catalogOrderItemsSchema = z.array(catalogOrderItemSchema);
-
-type ForgeProposalTotalInput = {
-  discount: { toNumber: () => number } | null;
-  discountType: string | null;
-  products: {
-    quantity: { toNumber: () => number };
-    unitValue: { toNumber: () => number };
-    discount: { toNumber: () => number } | null;
-  }[];
-};
-
-function toForgeItemTotal(item: ForgeProposalTotalInput["products"][number]) {
-  return (
-    item.quantity.toNumber() * item.unitValue.toNumber() -
-    (item.discount?.toNumber() ?? 0)
-  );
-}
-
-function toForgeProposalTotal(proposal: ForgeProposalTotalInput): number {
-  let subtotal = proposal.products.reduce(
-    (sum, item) => sum + toForgeItemTotal(item),
-    0,
-  );
-  if (proposal.discount) {
-    const proposalDiscount = proposal.discount.toNumber();
-    subtotal =
-      proposal.discountType === "PERCENTUAL"
-        ? subtotal * (1 - proposalDiscount / 100)
-        : subtotal - proposalDiscount;
-  }
-  return Math.max(0, subtotal);
-}
 
 export const listLeadProducts = base
   .use(requiredAuthMiddleware)
@@ -78,7 +44,7 @@ export const listLeadProducts = base
     });
     if (!lead) throw errors.NOT_FOUND({ message: "Lead não encontrado" });
 
-    const [catalogOrderRows, forgeProposalRows, isTeamApproval] = await Promise.all([
+    const [catalogOrderRows, forgeHistory, isTeamApproval] = await Promise.all([
       prisma.catalogOrder.findMany({
         where: { leadId: lead.id, organizationId: context.org.id },
         orderBy: { createdAt: "desc" },
@@ -103,38 +69,7 @@ export const listLeadProducts = base
           _count: { select: { approvals: { where: { status: "PENDING" } } } },
         },
       }),
-      prisma.forgeProposal.findMany({
-        where: {
-          clientId: lead.id,
-          organizationId: context.org.id,
-          isTemplate: false,
-          OR: [{ status: "PAGA" }, { contracts: { some: { status: "ATIVO" } } }],
-        },
-        orderBy: { updatedAt: "desc" },
-        select: {
-          id: true,
-          number: true,
-          title: true,
-          status: true,
-          updatedAt: true,
-          discount: true,
-          discountType: true,
-          contracts: {
-            orderBy: { startDate: "desc" },
-            take: 1,
-            select: { status: true, startDate: true, value: true },
-          },
-          products: {
-            orderBy: { order: "asc" },
-            select: {
-              quantity: true,
-              unitValue: true,
-              discount: true,
-              product: { select: { name: true, imageUrl: true } },
-            },
-          },
-        },
-      }),
+      loadLeadForgeHistory(context.org.id, lead.id),
       isTeamApprovalFlowReady(context.org.id).catch(() => false),
     ]);
 
@@ -174,33 +109,7 @@ export const listLeadProducts = base
       };
     });
 
-    const forge = forgeProposalRows.map((proposal) => {
-      const latestContract = proposal.contracts[0] ?? null;
-      const contractStatus: ForgeContractStatus | null =
-        latestContract?.status ?? null;
-      const proposalStatus: ForgeProposalStatus = proposal.status;
-      const purchasedAt =
-        contractStatus === "ATIVO" && latestContract
-          ? latestContract.startDate
-          : proposal.updatedAt;
-      return {
-        proposalId: proposal.id,
-        number: proposal.number,
-        title: proposal.title,
-        status: proposalStatus,
-        contractStatus,
-        purchasedAt: purchasedAt.toISOString(),
-        total: toForgeProposalTotal(proposal),
-        items: proposal.products.map((item) => ({
-          name: item.product.name,
-          quantity: item.quantity.toNumber(),
-          unitValue: item.unitValue.toNumber(),
-          discount: item.discount?.toNumber() ?? 0,
-          total: toForgeItemTotal(item),
-          imageUrl: item.product.imageUrl,
-        })),
-      };
-    });
+    const forge = forgeHistory.purchases;
 
     const paidCatalogOrders = catalogOrders.filter((order) => order.isPaid);
     const purchaseDates = [
@@ -211,6 +120,8 @@ export const listLeadProducts = base
     return {
       catalogOrders,
       forge,
+      proposals: forgeHistory.proposals,
+      proposalTotals: forgeHistory.proposalTotals,
       totals: {
         purchasesCount: paidCatalogOrders.length + forge.length,
         totalSpent:

@@ -269,7 +269,7 @@ export interface SectionMeta {
 
 export const SECTION_META: Partial<Record<AppModule, SectionMeta>> = {
   tracking: { label: "Performance de Tracking", description: "Tempo por status, performance por atendente e conversão", icon: TrendingUp, color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-950/40" },
-  forge: { label: "Forge — Propostas & Contratos", description: "Propostas comerciais geradas e contratos assinados no período", icon: Flame, color: "text-orange-600", bg: "bg-orange-50 dark:bg-orange-950/40" },
+  forge: { label: "Comercial — Propostas & Contratos", description: "Propostas comerciais geradas e contratos assinados no período", icon: Flame, color: "text-orange-600", bg: "bg-orange-50 dark:bg-orange-950/40" },
   spacetime: { label: "SpaceTime — Agendamentos", description: "Reuniões e compromissos agendados no período", icon: Calendar, color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-950/40" },
   "nasa-planner": { label: "ÓRBITA Post — Conteúdo", description: "Posts criados e publicados no período", icon: Sparkles, color: "text-pink-600", bg: "bg-pink-50 dark:bg-pink-950/40" },
   integrations: { label: "Satélites — Meta Ads", description: "Investimento e performance em campanhas Meta", icon: Plug, color: "text-cyan-600", bg: "bg-cyan-50 dark:bg-cyan-950/40" },

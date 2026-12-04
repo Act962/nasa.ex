@@ -36,7 +36,8 @@ export function PaymentMobileMenu({
   tabs: PaymentTabItem[];
   activeTab: string;
   onSelectTab: (value: string) => void;
-  onOpenSettings: () => void;
+  /** Ausente: sem o item Configurações (spec 0165). */
+  onOpenSettings?: () => void;
   onExport: () => void;
   isExporting: boolean;
   className?: string;
@@ -91,10 +92,12 @@ export function PaymentMobileMenu({
           )}
           Exportar
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={onOpenSettings} className="gap-2">
-          <Settings className="size-4" />
-          Configurações
-        </DropdownMenuItem>
+        {onOpenSettings && (
+          <DropdownMenuItem onClick={onOpenSettings} className="gap-2">
+            <Settings className="size-4" />
+            Configurações
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

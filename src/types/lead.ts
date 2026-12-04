@@ -23,6 +23,8 @@ export interface LeadFull {
     trackingId: string;
     orgProjectId: string | null;
     temperature: "COLD" | "WARM" | "HOT" | "VERY_HOT";
+    /** Data de nascimento (spec 0163), sem hora. */
+    birthDate?: Date | string | null;
     createdAt: Date;
     updatedAt: Date;
     status: {

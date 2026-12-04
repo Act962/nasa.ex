@@ -124,6 +124,7 @@ export const PARAM_FIELDS: Record<string, FieldSpec[]> = {
         { value: "RASCUNHO", label: "Rascunho" },
         { value: "ENVIADA", label: "Enviada" },
         { value: "VISUALIZADA", label: "Visualizada" },
+        { value: "APROVADA", label: "Aprovada" },
         { value: "ACEITA", label: "Aceita" },
         { value: "PAGA", label: "Paga" },
         { value: "EXPIRADA", label: "Expirada" },

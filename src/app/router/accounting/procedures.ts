@@ -1,7 +1,7 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import { requirePaymentAccess } from "@/app/middlewares/payment-access";
+import { requireFullEntryScope, requirePaymentAccess } from "@/app/middlewares/payment-access";
 
 // A aba Contábil mora dentro do financeiro e herda o controle de acesso dele
 // (spec 0007): quem não está na whitelist do Payment não vê nada contábil.
@@ -14,7 +14,9 @@ export const accountingReadProcedure = base
 export const accountingWriteProcedure = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
-  .use(requirePaymentAccess("entries", "edit"));
+  .use(requirePaymentAccess("entries", "edit"))
+  // A aba Contábil mostra a empresa inteira (spec 0165, CB-8).
+  .use(requireFullEntryScope());
 
 /** Cofre, certificados e pasta restrita: só ADMIN ou OWNER do financeiro. */
 export const accountingAdminProcedure = accountingWriteProcedure.use(({ context, next, errors }) => {

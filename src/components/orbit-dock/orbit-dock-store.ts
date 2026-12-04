@@ -32,7 +32,8 @@ export const useOrbitDockStore = create<OrbitDockState>()((set) => ({
   setIsCollapsed: (isCollapsed) => set((state) => (state.isCollapsed === isCollapsed ? state : { isCollapsed })),
 }));
 
-export function useRegisterOrbitDock(config: OrbitDockConfig) {
+/** `null` deixa a navegação padrão (ex.: a tela não tem quatro seções para mostrar). */
+export function useRegisterOrbitDock(config: OrbitDockConfig | null) {
   const setConfig = useOrbitDockStore((state) => state.setConfig);
 
   useEffect(() => {

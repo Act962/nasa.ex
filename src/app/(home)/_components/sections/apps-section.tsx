@@ -91,7 +91,7 @@ const GROUPS: Group[] = [
     subtitle: "Proposta, contrato e cobrança no mesmo lugar",
     apps: [
       {
-        name: "FORGE",
+        name: "COMERCIAL",
         tag: "Propostas • Contratos",
         desc: "Propostas visuais, contratos com assinatura digital e link público de fechamento.",
         icon: "🔥",

@@ -42,7 +42,8 @@ export function PaymentTabsBar({
   tabs: PaymentTab[];
   activeTab: string;
   onSelect: (value: string) => void;
-  onOpenSettings: () => void;
+  /** Ausente: sem o botão de Configurações (quem não pode ver as configurações, spec 0165). */
+  onOpenSettings?: () => void;
   settingsBadge?: number;
   className?: string;
 }) {
@@ -135,6 +136,7 @@ export function PaymentTabsBar({
         </div>
       </div>
 
+      {onOpenSettings && (
       <button
         type="button"
         onClick={onOpenSettings}
@@ -149,6 +151,7 @@ export function PaymentTabsBar({
           </span>
         )}
       </button>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // Como o cliente entra num Fluxo de Atendimento (spec 0139, RF-4/RF-5). Sem `server-only`: o editor usa as mesmas regras.
 
-export const ATTENDANCE_ENTRY_MODES = ["WELCOME", "KEYWORD", "DEFAULT", "BROADCAST"] as const;
+export const ATTENDANCE_ENTRY_MODES = ["WELCOME", "KEYWORD", "DEFAULT", "BROADCAST", "BIRTHDAY"] as const;
 export type AttendanceEntryMode = (typeof ATTENDANCE_ENTRY_MODES)[number];
 
 export const ATTENDANCE_ENTRY_LABELS: Record<AttendanceEntryMode, string> = {
@@ -8,6 +8,7 @@ export const ATTENDANCE_ENTRY_LABELS: Record<AttendanceEntryMode, string> = {
   KEYWORD: "Palavra-chave",
   DEFAULT: "Resposta padrão (nenhuma outra regra pegou)",
   BROADCAST: "Só por disparo",
+  BIRTHDAY: "Aniversário do cliente (no dia, às 9h)",
 };
 
 export type KeywordMatchMode = "EXACT" | "CONTAINS";
@@ -132,6 +133,11 @@ export function findEntryConflict(candidate: ActiveEntryOfFlow, others: ActiveEn
       const what = candidate.entry.mode === "WELCOME" ? "Boas-vindas" : "Resposta padrão";
       return `O fluxo "${rival.workflowName}" já é o de ${what} deste número. Desative-o antes.`;
     }
+  }
+  // Dois fluxos de aniversário no mesmo número mandariam duas mensagens ao mesmo cliente (spec 0163, CB-5).
+  if (candidate.entry.mode === "BIRTHDAY") {
+    const rival = rivals.find((other) => other.entry.mode === "BIRTHDAY");
+    if (rival) return `O fluxo "${rival.workflowName}" já é o de aniversário deste número. Desative-o antes.`;
   }
   if (candidate.entry.mode === "KEYWORD") {
     if (candidate.entry.keywords.length === 0) return "Informe pelo menos uma palavra-chave no bloco Início.";

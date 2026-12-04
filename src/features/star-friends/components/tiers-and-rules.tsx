@@ -14,6 +14,7 @@ import {
   useUpsertStarFriendsTiers,
 } from "../hooks/use-star-friends";
 import { RewardsManager } from "./rewards-manager";
+import { BirthdayGiftCard } from "./birthday-gift-card";
 
 type TiersDraft = {
   moonMinStars: string;
@@ -64,6 +65,11 @@ export function TiersAndRules({ canEdit }: { canEdit: boolean }) {
         </div>
         <RewardsManager canEdit={canEdit} variant="rules" />
       </section>
+      <BirthdayGiftCard
+        key={`${program.birthdayDiscountPercent}-${program.birthdayDiscountDays}`}
+        program={program}
+        canEdit={canEdit}
+      />
     </div>
   );
 }

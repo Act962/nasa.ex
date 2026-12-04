@@ -17,6 +17,7 @@ import {
 } from "./access";
 import {
   listPaymentAccounts,
+  listPaymentAccountOptions,
   createPaymentAccount,
   updatePaymentAccount,
   deletePaymentAccount,
@@ -139,6 +140,7 @@ export const paymentRouter = {
   },
   accounts: {
     list: listPaymentAccounts,
+    listOptions: listPaymentAccountOptions,
     create: createPaymentAccount,
     update: updatePaymentAccount,
     delete: deletePaymentAccount,

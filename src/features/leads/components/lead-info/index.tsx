@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "./action-button";
 import { FieldPhone } from "./fields/field-phone";
 import { FieldEmail } from "./fields/field-email";
+import { FieldBirthDate } from "./fields/field-birth-date";
 import { FieldResponsible } from "./fields/field-responsible";
 import { FieldTags } from "./fields/field-tags";
 import { LeadAddressFields } from "./lead-address-fields";
@@ -245,6 +246,11 @@ export function LeadInfo({ initialData, className, ...rest }: LeadInfoProps) {
                 Atividade: {new Date(lead.updatedAt).toLocaleDateString()}
               </span>
             </div>
+            {lead.createdAt && (
+              <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                Cliente desde {new Date(lead.createdAt).toLocaleDateString("pt-BR")}
+              </span>
+            )}
           </div>
 
           <div className="px-4 pb-4">
@@ -283,6 +289,7 @@ export function LeadInfo({ initialData, className, ...rest }: LeadInfoProps) {
                   value={lead.phone ?? ""}
                   trackingId={lead.trackingId}
                 />
+                <FieldBirthDate leadId={lead.id} value={lead.birthDate} />
                 <FieldResponsible
                   label="Responsável"
                   value={lead.responsible?.id ?? ""}

@@ -52,7 +52,7 @@ export const listExternalContacts = base
           tracking: { select: { name: true } },
           // Verifica se tem proposta ativa no Forge
           forgeProposals: {
-            where: { status: { in: ["ENVIADA", "VISUALIZADA", "PAGA"] } },
+            where: { status: { in: ["ENVIADA", "VISUALIZADA", "APROVADA", "PAGA"] } },
             select: { id: true },
             take: 1,
           },

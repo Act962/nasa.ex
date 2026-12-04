@@ -16,6 +16,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { S3 } from "@/lib/s3-client";
 import prisma from "@/lib/prisma";
 import { authorizeAttachmentRequest } from "@/features/payment/server/attachments/authorize-attachment-request";
+import { scopedAttachmentWhere } from "@/features/payment/server/access/entry-scope";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,7 +38,11 @@ export async function GET(
   const { id } = await params;
 
   const attachment = await prisma.paymentAttachment.findFirst({
-    where: { id, organizationId: authorization.context.organizationId },
+    where: {
+      id,
+      organizationId: authorization.context.organizationId,
+      ...scopedAttachmentWhere(authorization.context.entryRules, authorization.context.userId),
+    },
     select: { fileKey: true, fileName: true, mimeType: true },
   });
 

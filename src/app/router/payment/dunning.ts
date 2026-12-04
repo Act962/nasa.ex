@@ -14,7 +14,7 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import { requirePaymentAccess } from "@/app/middlewares/payment-access";
+import { requireFullEntryScope, requirePaymentAccess } from "@/app/middlewares/payment-access";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
@@ -357,6 +357,7 @@ export const sendDunningNow = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "edit"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Send a dunning notice of a payment entry now", tags: ["Payment"] })
   .input(z.object({ entryId: z.string(), stepId: z.string() }))
   .output(z.object({ channel: channelEnum }))

@@ -1,7 +1,7 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import { requirePaymentAccess } from "@/app/middlewares/payment-access";
+import { requireFullEntryScope, requirePaymentAccess } from "@/app/middlewares/payment-access";
 import prisma from "@/lib/prisma";
 import { STATEMENT_SOURCES } from "@/features/payment/server/statements/ports";
 import type { StatementFailure } from "@/features/payment/server/statements/service-result";
@@ -104,6 +104,7 @@ export const importPaymentStatement = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "create"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Import bank statement (OFX or PDF)", tags: ["Payment"] })
   .input(
     z
@@ -177,6 +178,7 @@ export const inspectPaymentStatement = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "view"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Inspect statement before import", tags: ["Payment"] })
   .input(
     z
@@ -248,6 +250,7 @@ export const listStatementTransactions = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "view"))
+  .use(requireFullEntryScope())
   .route({ method: "GET", summary: "List bank transactions", tags: ["Payment"] })
   .input(
     z.object({
@@ -284,6 +287,7 @@ export const reconcileStatementTransaction = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "edit"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Reconcile transaction with entry", tags: ["Payment"] })
   .input(z.object({ transactionId: z.string(), entryId: z.string() }))
   .output(z.object({ success: z.boolean(), entryStatus: z.string() }))
@@ -308,6 +312,7 @@ export const unmatchStatementTransaction = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "edit"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Undo reconciliation", tags: ["Payment"] })
   .input(z.object({ transactionId: z.string() }))
   .output(z.object({ success: z.boolean() }))
@@ -330,6 +335,7 @@ export const createEntryFromTransaction = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "create"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Create entry from transaction", tags: ["Payment"] })
   .input(
     z.object({
@@ -363,6 +369,7 @@ export const ignoreStatementTransaction = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "edit"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Ignore/unignore transaction", tags: ["Payment"] })
   .input(z.object({ transactionId: z.string(), reason: z.string().optional(), undo: z.boolean().default(false) }))
   .output(z.object({ success: z.boolean() }))
@@ -381,6 +388,7 @@ export const markStatementTransactionReviewed = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "edit"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Mark transaction as reviewed", tags: ["Payment"] })
   .input(z.object({ transactionId: z.string(), reviewed: z.boolean().default(true) }))
   .output(z.object({ success: z.boolean() }))
@@ -399,6 +407,7 @@ export const reviewStatementTransactionWithAstro = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "edit"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Read receipt with Astro and check payer/amount/date", tags: ["Payment"] })
   .input(z.object({ transactionId: z.string() }))
   .output(z.object({ success: z.boolean(), review: reviewResultShape }))
@@ -422,6 +431,7 @@ export const listStatementImports = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "view"))
+  .use(requireFullEntryScope())
   .route({ method: "GET", summary: "List statement imports", tags: ["Payment"] })
   .input(z.object({ accountId: z.string().optional(), limit: z.number().default(10) }))
   .output(

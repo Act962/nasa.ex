@@ -22,7 +22,7 @@ export const PROPOSAL_PICKER: AstroPicker = {
 const MAX_PRODUCTS_SCANNED = 500;
 const MAX_CLIENT_CANDIDATES = 5;
 
-export const FORGE_APP_NAME = "Forge";
+export const FORGE_APP_NAME = "Comercial";
 
 /** Situações em que a proposta ainda aceita alteração (CB-5). */
 const EDITABLE_STATUSES = new Set(["RASCUNHO", "ENVIADA", "VISUALIZADA", "EXPIRADA"]);
@@ -31,6 +31,7 @@ export const STATUS_LABELS: Record<string, string> = {
   RASCUNHO: "Rascunho",
   ENVIADA: "Enviada",
   VISUALIZADA: "Visualizada",
+  APROVADA: "Aprovada",
   PAGA: "Paga",
   EXPIRADA: "Expirada",
   CANCELADA: "Cancelada",

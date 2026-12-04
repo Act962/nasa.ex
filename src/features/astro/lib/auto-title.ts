@@ -37,7 +37,7 @@ const APP_PATTERNS: { app: string; tokens: RegExp[] }[] = [
     ],
   },
   {
-    app: "Forge",
+    app: "Comercial",
     tokens: [/\bforge\b/i, /\bproposta\b/i, /\bcontrato\b/i, /\borcamento|orçamento\b/i],
   },
   {

@@ -30,6 +30,7 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   RASCUNHO:   { label: "Rascunho",   color: "bg-muted text-muted-foreground" },
   ENVIADA:    { label: "Enviada",    color: "bg-info/15 text-info" },
   VISUALIZADA:{ label: "Visualizada",color: "bg-warning/15 text-warning" },
+  APROVADA:   { label: "Aprovada",   color: "bg-success/10 text-success" },
   PAGA:       { label: "Paga",       color: "bg-success/15 text-success" },
   EXPIRADA:   { label: "Expirada",   color: "bg-destructive/15 text-destructive" },
   CANCELADA:  { label: "Cancelada",  color: "bg-destructive/10 text-destructive" },

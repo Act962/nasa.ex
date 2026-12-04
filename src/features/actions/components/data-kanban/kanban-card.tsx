@@ -105,7 +105,7 @@ export function KanbanCard({ action, isOverlay }: Props) {
         {...listeners}
         onClick={() => setOpen(true)}
         className={cn(
-          "rounded-xl mb-2.5 cursor-grab active:cursor-grabbing overflow-hidden",
+          "rounded-[14px] mb-2.5 cursor-grab active:cursor-grabbing overflow-hidden",
           "border border-border/50 shadow-sm hover:shadow-md transition-all duration-200",
           "bg-card group/card",
           action.isDone && "opacity-60",

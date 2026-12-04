@@ -4,6 +4,9 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { createForgeProposalRecord, updateForgeProposalRecord } from "@/features/forge/server/proposal-commands";
+import { canSeeForgeCost, toMoneyStringOrNull } from "@/features/forge/server/cost-visibility";
+import { CLIENT_PROPOSAL_LINES_SELECT, toClientProposalLines } from "@/features/forge/server/client-proposal-lines";
+import { PRODUCT_KINDS } from "@/features/forge/lib/quote-margin";
 
 const proposalProductShape = z.object({
   id: z.string(),
@@ -13,13 +16,34 @@ const proposalProductShape = z.object({
   discount: z.string().nullable(),
   description: z.string().nullable(),
   order: z.number(),
+  /** Nulo para quem não tem "Editar" no Forge (spec 0161, RF-11). */
+  unitCost: z.string().nullable(),
+  dueDate: z.date().nullable(),
   product: z.object({
     id: z.string(),
     name: z.string(),
     unit: z.string(),
     imageUrl: z.string().nullable(),
+    kind: z.enum(PRODUCT_KINDS),
   }),
 });
+
+type StoredLine = {
+  quantity: { toString(): string };
+  unitValue: { toString(): string };
+  discount: { toString(): string } | null;
+  unitCost: { toString(): string } | null;
+};
+
+function toLineOutput<TLine extends StoredLine>(line: TLine, canSeeCost: boolean) {
+  return {
+    ...line,
+    quantity: line.quantity.toString(),
+    unitValue: line.unitValue.toString(),
+    discount: line.discount?.toString() ?? null,
+    unitCost: canSeeCost ? toMoneyStringOrNull(line.unitCost) : null,
+  };
+}
 
 const proposalShape = z.object({
   id: z.string(),
@@ -42,6 +66,10 @@ const proposalShape = z.object({
   contractMonths: z.number().nullable(),
   isTemplate: z.boolean(),
   templateMarkedByModerator: z.boolean(),
+  showItemPricesToClient: z.boolean(),
+  executionDueDate: z.date().nullable(),
+  serviceOrderActionId: z.string().nullable(),
+  serviceOrderAction: z.object({ id: z.string(), workspaceId: z.string() }).nullable(),
   createdById: z.string(),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -93,10 +121,11 @@ export const listForgeProposals = base
             select: { id: true, name: true, email: true, phone: true, document: true },
           },
           responsible: { select: { id: true, name: true, email: true } },
+          serviceOrderAction: { select: { id: true, workspaceId: true } },
           products: {
             include: {
               product: {
-                select: { id: true, name: true, unit: true, imageUrl: true },
+                select: { id: true, name: true, unit: true, imageUrl: true, kind: true },
               },
             },
             orderBy: { order: "asc" },
@@ -104,16 +133,12 @@ export const listForgeProposals = base
         },
         orderBy: { createdAt: "desc" },
       });
+      const canSeeCost = await canSeeForgeCost(context.org.id, context.user.id);
       return {
-        proposals: proposals.map((p) => ({
-          ...p,
-          discount: p.discount?.toString() ?? null,
-          products: p.products.map((pp) => ({
-            ...pp,
-            quantity: pp.quantity.toString(),
-            unitValue: pp.unitValue.toString(),
-            discount: pp.discount?.toString() ?? null,
-          })),
+        proposals: proposals.map((proposal) => ({
+          ...proposal,
+          discount: proposal.discount?.toString() ?? null,
+          products: proposal.products.map((line) => toLineOutput(line, canSeeCost)),
         })),
       };
     } catch {
@@ -136,10 +161,11 @@ export const getForgeProposal = base
             select: { id: true, name: true, email: true, phone: true, document: true },
           },
           responsible: { select: { id: true, name: true, email: true } },
+          serviceOrderAction: { select: { id: true, workspaceId: true } },
           products: {
             include: {
               product: {
-                select: { id: true, name: true, unit: true, imageUrl: true },
+                select: { id: true, name: true, unit: true, imageUrl: true, kind: true },
               },
             },
             orderBy: { order: "asc" },
@@ -147,16 +173,12 @@ export const getForgeProposal = base
         },
       });
       if (!proposal) throw errors.NOT_FOUND;
+      const canSeeCost = await canSeeForgeCost(context.org.id, context.user.id);
       return {
         proposal: {
           ...proposal,
           discount: proposal.discount?.toString() ?? null,
-          products: proposal.products.map((pp) => ({
-            ...pp,
-            quantity: pp.quantity.toString(),
-            unitValue: pp.unitValue.toString(),
-            discount: pp.discount?.toString() ?? null,
-          })),
+          products: proposal.products.map((line) => toLineOutput(line, canSeeCost)),
         },
       };
     } catch {
@@ -181,6 +203,8 @@ export const createForgeProposal = base
       paymentLink: z.string().optional(),
       paymentGateway: z.string().optional(),
       headerConfig: z.record(z.string(), z.unknown()).optional(),
+      showItemPricesToClient: z.boolean().optional(),
+      executionDueDate: z.string().nullable().optional(),
       contractTemplateId: z.string().nullable().optional(),
       contractMonths: z.number().int().min(1).max(120).nullable().optional(),
       products: z
@@ -192,6 +216,8 @@ export const createForgeProposal = base
             discount: z.string().optional(),
             description: z.string().optional(),
             order: z.number().default(0),
+            unitCost: z.string().nullable().optional(),
+            dueDate: z.string().nullable().optional(),
           }),
         )
         .default([]),
@@ -232,6 +258,8 @@ export const updateForgeProposal = base
       contractTemplateId: z.string().nullable().optional(),
       contractMonths: z.number().int().min(1).max(120).nullable().optional(),
       status: z.string().optional(),
+      showItemPricesToClient: z.boolean().optional(),
+      executionDueDate: z.string().nullable().optional(),
       products: z
         .array(
           z.object({
@@ -241,6 +269,8 @@ export const updateForgeProposal = base
             discount: z.string().optional(),
             description: z.string().optional(),
             order: z.number().default(0),
+            unitCost: z.string().nullable().optional(),
+            dueDate: z.string().nullable().optional(),
           }),
         )
         .optional(),
@@ -290,25 +320,38 @@ export const getForgeProposalPublic = base
   .output(z.object({ proposal: z.any() }))
   .handler(async ({ input, errors }) => {
     try {
+      // Seleção explícita: custo e margem nunca saem para o cliente (spec 0161, RF-10, CA-7).
       const proposal = await prisma.forgeProposal.findUnique({
         where: { publicToken: input.token },
-        include: {
+        select: {
+          id: true,
+          title: true,
+          number: true,
+          status: true,
+          validUntil: true,
+          description: true,
+          discount: true,
+          discountType: true,
+          paymentLink: true,
+          headerConfig: true,
+          showItemPricesToClient: true,
+          createdAt: true,
           client: {
             select: { id: true, name: true, email: true, phone: true, document: true },
           },
           organization: { select: { id: true, name: true, logo: true } },
-          products: {
-            include: {
-              product: {
-                select: { id: true, name: true, unit: true, imageUrl: true },
-              },
-            },
-            orderBy: { order: "asc" },
-          },
+          products: CLIENT_PROPOSAL_LINES_SELECT,
         },
       });
       if (!proposal) throw errors.NOT_FOUND;
-      return { proposal };
+      const { products, showItemPricesToClient, ...publicFields } = proposal;
+      return {
+        proposal: {
+          ...publicFields,
+          discount: publicFields.discount?.toString() ?? null,
+          products: toClientProposalLines({ title: proposal.title, showItemPricesToClient, products }),
+        },
+      };
     } catch {
       throw errors.NOT_FOUND;
     }

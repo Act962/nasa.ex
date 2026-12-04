@@ -43,7 +43,8 @@ export type GuideApp =
   | "insights"
   | "comments"
   | "astro"
-  | "nerp";
+  | "nerp"
+  | "ponto";
 
 export interface GuideDef {
   key: string;

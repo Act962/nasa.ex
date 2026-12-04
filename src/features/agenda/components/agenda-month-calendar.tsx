@@ -51,6 +51,8 @@ import { CreateAppointmentModal } from "@/features/agenda/components/create-appo
 import { ViewAppointment } from "@/features/trackings/components/calendar/view-appointment";
 import { AgendaEventList } from "./agenda-event-list";
 import { AgendaMobileCalendar } from "./agenda-mobile-calendar";
+import { BirthdayReminder, type DayBirthday } from "./birthday-reminder";
+import { useLeadBirthdays } from "@/features/leads/hooks/use-lead-birthday";
 
 dayjs.locale("pt-br");
 
@@ -191,7 +193,7 @@ function DropZone({ dayKey }: { dayKey: string }) {
     <div
       ref={setNodeRef}
       className={cn(
-        "pointer-events-none absolute inset-0 z-0 rounded-lg transition-colors",
+        "pointer-events-none absolute inset-0 z-0 rounded-[12px] transition-colors",
         isOver && "bg-primary/15 ring-2 ring-primary/60",
       )}
     />
@@ -248,7 +250,7 @@ function MiniCard({
       {...(draggable ? drag.attributes : {})}
       {...(draggable ? drag.listeners : {})}
       className={cn(
-        "group relative w-full overflow-hidden rounded-md transition shadow-sm",
+        "group relative w-full overflow-hidden rounded-[8px] transition shadow-sm",
         selected
           ? "ring-2 ring-primary"
           : `ring-1 ${ringClass} hover:ring-2 hover:ring-primary/60`,
@@ -490,6 +492,22 @@ export function AgendaMonthCalendar({
     return buildVariableHolidays(years);
   }, [grid]);
 
+  // Aniversários de clientes como lembrete para oferecer o desconto (spec 0163).
+  const birthdaysQuery = useLeadBirthdays({
+    from: grid[0]!.format("YYYY-MM-DD"),
+    to: grid[grid.length - 1]!.format("YYYY-MM-DD"),
+  });
+  const birthdaysByDay = useMemo(() => {
+    const map = new Map<string, DayBirthday[]>();
+    for (const birthday of birthdaysQuery.data?.birthdays ?? []) {
+      const dayBirthdays = map.get(birthday.day) ?? [];
+      dayBirthdays.push(birthday);
+      map.set(birthday.day, dayBirthdays);
+    }
+    return map;
+  }, [birthdaysQuery.data]);
+  const birthdayDiscount = birthdaysQuery.data?.discount ?? null;
+
   const rowHeights = useMemo(() => {
     const heights: number[] = [];
     for (let i = 0; i < grid.length; i += 7) {
@@ -506,16 +524,16 @@ export function AgendaMonthCalendar({
         const lines = Math.ceil(visible / CARDS_PER_ROW);
         if (lines > maxCardLines) maxCardLines = lines;
         if (count > MAX_VISIBLE) rowHasOverflow = true;
-        if (count > 0) {
-          const holiday = getHoliday(day, variableHolidays);
-          const mobilization = getMobilizationEvent(day);
-          const labels = (holiday ? 1 : 0) + (mobilization ? 1 : 0);
-          const offset = DAY_HEADER_OFFSET + labels * HOLIDAY_LABEL_HEIGHT;
-          if (offset > maxTopOffset) maxTopOffset = offset;
-        }
+        // Feriado, mobilização e aniversários ocupam o topo do dia mesmo sem agendamento.
+        const holiday = getHoliday(day, variableHolidays);
+        const mobilization = getMobilizationEvent(day);
+        const hasBirthdays = birthdaysByDay.has(key);
+        const labels = (holiday ? 1 : 0) + (mobilization ? 1 : 0) + (hasBirthdays ? 1 : 0);
+        const offset = DAY_HEADER_OFFSET + labels * HOLIDAY_LABEL_HEIGHT;
+        if (offset > maxTopOffset) maxTopOffset = offset;
       }
       if (maxCardLines === 0) {
-        heights.push(EMPTY_ROW_HEIGHT);
+        heights.push(Math.max(EMPTY_ROW_HEIGHT, maxTopOffset + CELL_PADDING));
       } else {
         const base =
           2 * CELL_PADDING +
@@ -526,7 +544,7 @@ export function AgendaMonthCalendar({
       }
     }
     return heights;
-  }, [grid, apptsByDay, variableHolidays]);
+  }, [grid, apptsByDay, variableHolidays, birthdaysByDay]);
 
   const today = dayjs().startOf("day");
 
@@ -733,6 +751,7 @@ export function AgendaMonthCalendar({
               const overflow = dayAppts.length - MAX_VISIBLE;
               const holiday = getHoliday(day, variableHolidays);
               const mobilization = getMobilizationEvent(day);
+              const dayBirthdays = birthdaysByDay.get(dayKey) ?? [];
 
               return (
                 <div
@@ -742,7 +761,7 @@ export function AgendaMonthCalendar({
                     if (e.target === e.currentTarget) handleCreateForDate(day);
                   }}
                   className={cn(
-                    "group relative cursor-pointer overflow-hidden rounded-lg",
+                    "group relative cursor-pointer overflow-hidden rounded-[12px]",
                     isToday
                       ? "bg-primary/15 ring-1 ring-primary/40"
                       : isOutside
@@ -782,7 +801,7 @@ export function AgendaMonthCalendar({
                     <Plus className="size-3.5" />
                   </button>
 
-                  {(holiday || mobilization) && (
+                  {(holiday || mobilization || dayBirthdays.length > 0) && (
                     <div className="absolute left-0 right-0 top-[28px] z-20 flex flex-col gap-0.5 px-[5px]">
                       {[holiday, mobilization].filter(Boolean).map((ev, i) => (
                         <Popover key={i}>
@@ -813,6 +832,9 @@ export function AgendaMonthCalendar({
                           </PopoverContent>
                         </Popover>
                       ))}
+                      {dayBirthdays.length > 0 && (
+                        <BirthdayReminder birthdays={dayBirthdays} discount={birthdayDiscount} />
+                      )}
                     </div>
                   )}
 
@@ -826,7 +848,7 @@ export function AgendaMonthCalendar({
                         alignContent: "start",
                         paddingTop:
                           DAY_HEADER_OFFSET +
-                          ((holiday ? 1 : 0) + (mobilization ? 1 : 0)) *
+                          ((holiday ? 1 : 0) + (mobilization ? 1 : 0) + (dayBirthdays.length > 0 ? 1 : 0)) *
                             HOLIDAY_LABEL_HEIGHT,
                       }}
                     >

@@ -15,6 +15,19 @@ import { MAX_INSTALLMENTS } from "@/features/payment/schemas/entry-form-schema";
 import { formatCents } from "@/features/payment/server/entries/entry-include";
 import { queueJournalSync } from "@/features/accounting/server/journal/queue-journal-sync";
 import { cancelEntryBankPix } from "@/features/payment/server/bank-charges/charge-pix";
+import { paymentEntryScopeWhere } from "@/features/payment/server/access/entry-scope";
+import { isEntryTypeAllowed, type PaymentEntryRules } from "@/features/payment/lib/permissions";
+
+// Lançamento fora do escopo do usuário (spec 0165) responde como inexistente: 404, não 403 (CA-6).
+async function isEntryInScope(params: { organizationId: string; userId: string; rules: PaymentEntryRules; entryId: string }): Promise<boolean> {
+  const entry = await prisma.paymentEntry.findFirst({
+    where: { id: params.entryId, organizationId: params.organizationId, ...paymentEntryScopeWhere(params.rules, params.userId) },
+    select: { id: true },
+  });
+  return entry !== null;
+}
+
+const ENTRY_NOT_FOUND_MESSAGE = "Lançamento não encontrado";
 
 // As procedures validam contrato e traduzem resultado em erro HTTP; a lógica
 // mora em `features/payment/server/entries/*`, compartilhada com o Astro.
@@ -64,6 +77,7 @@ const entryShape = z.object({
   category: z.object({ id: z.string(), name: z.string(), type: z.string(), color: z.string().nullable() }).nullable(),
   contact: z.object({ id: z.string(), name: z.string(), contactType: z.string() }).nullable(),
   account: z.object({ id: z.string(), name: z.string(), type: z.string() }).nullable(),
+  lead: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   approvalRequest: z
     .object({
       id: z.string(),
@@ -130,7 +144,11 @@ export const listPaymentEntries = base
   }))
   .handler(async ({ input, context, errors }) => {
     try {
-      return await queryPaymentEntries({ organizationId: context.org.id, ...input });
+      return await queryPaymentEntries({
+        organizationId: context.org.id,
+        ...input,
+        scopeWhere: paymentEntryScopeWhere(context.paymentEntryRules, context.user.id),
+      });
     } catch (err) {
       console.error("[payment/entries list]", err);
       throw errors.INTERNAL_SERVER_ERROR;
@@ -155,7 +173,7 @@ export const listRecentEntryDescriptions = base
   .handler(async ({ input, context, errors }) => {
     try {
       const rows = await prisma.paymentEntry.findMany({
-        where: { organizationId: context.org.id, type: input.type },
+        where: { organizationId: context.org.id, type: input.type, ...paymentEntryScopeWhere(context.paymentEntryRules, context.user.id) },
         select: { description: true },
         orderBy: { createdAt: "desc" },
         take: RECENT_DESCRIPTIONS_SCAN,
@@ -219,6 +237,9 @@ export const createPaymentEntry = base
   }))
   .output(z.object({ entries: z.array(entryShape) }))
   .handler(async ({ input, context, errors }) => {
+    if (!isEntryTypeAllowed(context.paymentEntryRules, input.type)) {
+      throw errors.FORBIDDEN({ message: input.type === "RECEIVABLE" ? "Você não pode lançar receitas." : "Você não pode lançar despesas." });
+    }
     try {
       const entries = await createPaymentEntryRecord({
         organizationId: context.org.id,
@@ -257,6 +278,13 @@ export const updatePaymentEntry = base
   .output(z.object({ entry: entryShape }))
   .handler(async ({ input, context, errors }) => {
     const { id, ...patch } = input;
+    // A edição também dá baixa (status, valor pago, data): mesma regra da rota de pagar.
+    const isSettling = patch.paidAmount !== undefined || patch.paidAt !== undefined || patch.status === "PAID" || patch.status === "PARTIAL";
+    if (isSettling && !context.paymentEntryRules.canSettle) {
+      throw errors.FORBIDDEN({ message: "Você não pode marcar lançamentos como pagos." });
+    }
+    const scope = { organizationId: context.org.id, userId: context.user.id, rules: context.paymentEntryRules };
+    if (!(await isEntryInScope({ ...scope, entryId: id }))) throw errors.NOT_FOUND({ message: ENTRY_NOT_FOUND_MESSAGE });
     let result;
     try {
       result = await updatePaymentEntryRecord({
@@ -290,6 +318,8 @@ export const generatePaymentEntryInstallments = base
   }))
   .output(z.object({ createdCount: z.number(), installmentTotal: z.number() }))
   .handler(async ({ input, context, errors }) => {
+    const scope = { organizationId: context.org.id, userId: context.user.id, rules: context.paymentEntryRules };
+    if (!(await isEntryInScope({ ...scope, entryId: input.id }))) throw errors.NOT_FOUND({ message: ENTRY_NOT_FOUND_MESSAGE });
     let result;
     try {
       result = await generateEntryInstallments({
@@ -323,6 +353,11 @@ export const payPaymentEntry = base
   }))
   .output(z.object({ entry: entryShape }))
   .handler(async ({ input, context, errors }) => {
+    if (!context.paymentEntryRules.canSettle) {
+      throw errors.FORBIDDEN({ message: "Você não pode marcar lançamentos como pagos." });
+    }
+    const scope = { organizationId: context.org.id, userId: context.user.id, rules: context.paymentEntryRules };
+    if (!(await isEntryInScope({ ...scope, entryId: input.id }))) throw errors.NOT_FOUND({ message: ENTRY_NOT_FOUND_MESSAGE });
     let result;
     try {
       result = await payPaymentEntryRecord({
@@ -356,7 +391,7 @@ export const deletePaymentEntry = base
   .output(z.object({ ok: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
     const existing = await prisma.paymentEntry.findFirst({
-      where: { id: input.id, organizationId: context.org.id },
+      where: { id: input.id, organizationId: context.org.id, ...paymentEntryScopeWhere(context.paymentEntryRules, context.user.id) },
       select: { id: true, status: true },
     });
     if (!existing) {
@@ -393,7 +428,7 @@ export const removePaymentEntry = base
   .output(z.object({ ok: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
     const existing = await prisma.paymentEntry.findFirst({
-      where: { id: input.id, organizationId: context.org.id },
+      where: { id: input.id, organizationId: context.org.id, ...paymentEntryScopeWhere(context.paymentEntryRules, context.user.id) },
     });
     if (!existing) {
       throw errors.NOT_FOUND({ message: "Lançamento não encontrado" });

@@ -273,7 +273,7 @@ export function InsightReport({
       const moduleLabels: Record<string, string> = {
         tracking: "Tracking",
         chat: "Chat",
-        forge: "Forge",
+        forge: "Comercial",
         spacetime: "SpaceTime",
         "nasa-planner": "ÓRBITA Planner",
         integrations: "Integrações",

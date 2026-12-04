@@ -111,7 +111,13 @@ export const columns: ColumnDef<LeadWithTrackingAndStatus>[] = [
           </Avatar>
           <div className="flex flex-col">
             <div className="flex items-center gap-2">
-              <p className="font-medium">{row.original.name || "Sem nome"}</p>
+              <Link
+                href={`/contatos/${row.original.id}`}
+                onClick={(event) => event.stopPropagation()}
+                className="font-medium underline-offset-2 hover:underline"
+              >
+                {row.original.name || "Sem nome"}
+              </Link>
               {/* Badge "Arquivado" — só renderiza quando lead.isArchived
                   é true. Lead arquivado some do /tracking-chat padrão e
                   aparece só no filtro "Arquivados" lá. Aqui em /contatos

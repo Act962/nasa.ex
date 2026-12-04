@@ -29,6 +29,7 @@ interface Proposal {
   status: string;
   description: string | null;
   validUntil: string | null;
+  executionDueDate?: string | null;
   createdAt: string;
   discount: string | null;
   discountType: string | null;
@@ -91,9 +92,11 @@ function makeDocTitle(org: string, title: string, number: number): string {
 export function PublicProposalView({
   proposal,
   token,
+  shouldAutoPrint = false,
 }: {
   proposal: Proposal;
   token: string;
+  shouldAutoPrint?: boolean;
 }) {
   const isExpired = proposal.validUntil
     ? new Date(proposal.validUntil) < new Date()
@@ -106,6 +109,12 @@ export function PublicProposalView({
     proposal.title,
     proposal.number,
   );
+  useEffect(() => {
+    if (!shouldAutoPrint) return;
+    // Espera as imagens da proposta carregarem antes de abrir "Salvar como PDF".
+    const timeoutId = window.setTimeout(() => window.print(), 800);
+    return () => window.clearTimeout(timeoutId);
+  }, [shouldAutoPrint]);
   useEffect(() => {
     const prev = document.title;
     document.title = docTitle;
@@ -124,6 +133,7 @@ export function PublicProposalView({
     status: proposal.status,
     description: proposal.description,
     validUntil: proposal.validUntil,
+    executionDueDate: proposal.executionDueDate ?? null,
     createdAt: proposal.createdAt,
     discount: proposal.discount,
     discountType: proposal.discountType,

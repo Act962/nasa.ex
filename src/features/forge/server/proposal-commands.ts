@@ -16,7 +16,14 @@ export interface ProposalLineInput {
   discount?: string;
   description?: string;
   order: number;
+  /** Custo por unidade (spec 0161). Ausente na edição = mantém o custo que a linha já tinha. */
+  unitCost?: string | null;
+  /** Prazo do item, "AAAA-MM-DD" (spec 0162). */
+  dueDate?: string | null;
 }
+
+/** "AAAA-MM-DD" → meio-dia em Brasília, para a data não pular de dia. */
+const toServiceDateOrNull = (dateKey?: string | null) => (dateKey && dateKey.trim() !== "" ? new Date(`${dateKey.slice(0, 10)}T12:00:00-03:00`) : null);
 
 export interface CreateProposalInput {
   title: string;
@@ -30,6 +37,10 @@ export interface CreateProposalInput {
   paymentLink?: string;
   paymentGateway?: string;
   headerConfig?: Record<string, unknown>;
+  /** Falso = o cliente vê só o valor final (spec 0161, RF-14). */
+  showItemPricesToClient?: boolean;
+  /** Prazo do serviço completo, "AAAA-MM-DD" (spec 0162). */
+  executionDueDate?: string | null;
   /** Modelo do contrato do aceite e vigência em meses (spec 0159). */
   contractTemplateId?: string | null;
   contractMonths?: number | null;
@@ -39,8 +50,17 @@ export interface CreateProposalInput {
 const strOrNull = (value?: string | null) => (value && value.trim() !== "" ? value : null);
 const strOrUndef = (value?: string | null) => (value && value.trim() !== "" ? value : undefined);
 
-function toLineData(line: ProposalLineInput) {
+interface PreviousLineValues {
+  unitCost: string | null;
+  dueDate: Date | null;
+}
+
+function toLineData(line: ProposalLineInput, previous?: PreviousLineValues) {
+  const unitCost = line.unitCost !== undefined ? strOrNull(line.unitCost) : (previous?.unitCost ?? null);
+  const dueDate = line.dueDate !== undefined ? toServiceDateOrNull(line.dueDate) : (previous?.dueDate ?? null);
   return {
+    unitCost,
+    dueDate,
     productId: line.productId,
     quantity: line.quantity && line.quantity.trim() !== "" ? line.quantity : "1",
     unitValue: line.unitValue && line.unitValue.trim() !== "" ? line.unitValue : "0",
@@ -53,7 +73,7 @@ function toLineData(line: ProposalLineInput) {
 const hasProduct = (line: ProposalLineInput) => Boolean(line.productId && line.productId.trim() !== "");
 
 /** Status em que a proposta já foi enviada ao cliente: voltar a ENVIADA não cobra o envio de novo. */
-const ALREADY_SENT_STATUSES = new Set(["ENVIADA", "VISUALIZADA", "PAGA"]);
+const ALREADY_SENT_STATUSES = new Set(["ENVIADA", "VISUALIZADA", "APROVADA", "PAGA"]);
 
 /** Cliente (lead), responsável, participantes e produtos precisam ser da empresa: um id de fora é recusado. */
 async function assertProposalReferences(
@@ -104,10 +124,12 @@ export async function createForgeProposalRecord(params: { organizationId: string
         paymentLink: strOrNull(input.paymentLink),
         paymentGateway: strOrUndef(input.paymentGateway) as never,
         headerConfig: (input.headerConfig ?? {}) as Prisma.InputJsonValue,
+        showItemPricesToClient: input.showItemPricesToClient ?? true,
+        executionDueDate: toServiceDateOrNull(input.executionDueDate),
         contractTemplateId: strOrNull(input.contractTemplateId),
         contractMonths: input.contractMonths ?? null,
         createdById: userId,
-        products: { create: input.products.filter(hasProduct).map(toLineData) },
+        products: { create: input.products.filter(hasProduct).map((line) => toLineData(line)) },
       },
       select: { id: true, number: true },
     });
@@ -138,6 +160,8 @@ export interface UpdateProposalInput {
   contractTemplateId?: string | null;
   contractMonths?: number | null;
   status?: string;
+  showItemPricesToClient?: boolean;
+  executionDueDate?: string | null;
   /** Troca a lista inteira de itens. */
   products?: ProposalLineInput[];
 }
@@ -177,15 +201,34 @@ export async function updateForgeProposalRecord(params: { organizationId: string
         contractTemplateId: input.contractTemplateId !== undefined ? strOrNull(input.contractTemplateId) : undefined,
         contractMonths: input.contractMonths,
         status: strOrUndef(input.status) as never,
+        showItemPricesToClient: input.showItemPricesToClient,
+        executionDueDate: input.executionDueDate !== undefined ? toServiceDateOrNull(input.executionDueDate) : undefined,
         // Data do recibo (spec 0148): só na primeira vez que vira PAGA.
         paidAt: input.status === "PAGA" && previous?.status !== "PAGA" ? new Date() : undefined,
       },
     });
     if (input.products !== undefined) {
+      // Tela sem custo ou prazo (Propostas antiga, MCP) não manda esses campos: a linha mantém os que tinha.
+      const previousLines = await tx.forgeProposalProduct.findMany({
+        where: { proposalId: input.id },
+        select: { productId: true, unitCost: true, dueDate: true },
+        orderBy: { order: "asc" },
+      });
+      const previousValuesByProduct = new Map<string, PreviousLineValues>();
+      for (const previousLine of previousLines) {
+        if (!previousValuesByProduct.has(previousLine.productId)) {
+          previousValuesByProduct.set(previousLine.productId, {
+            unitCost: previousLine.unitCost?.toString() ?? null,
+            dueDate: previousLine.dueDate,
+          });
+        }
+      }
       await tx.forgeProposalProduct.deleteMany({ where: { proposalId: input.id } });
       const lines = input.products.filter(hasProduct);
       if (lines.length > 0) {
-        await tx.forgeProposalProduct.createMany({ data: lines.map((line) => ({ proposalId: input.id, ...toLineData(line) })) });
+        await tx.forgeProposalProduct.createMany({
+          data: lines.map((line) => ({ proposalId: input.id, ...toLineData(line, previousValuesByProduct.get(line.productId)) })),
+        });
       }
     }
   });

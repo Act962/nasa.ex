@@ -7,6 +7,7 @@ import {
   type AppMetricSource,
 } from "@/features/insights/lib/app-metrics";
 import { z } from "zod";
+import { filterOrgsWithFullFinanceView } from "@/features/payment/server/access/resolve-payment-permissions";
 
 interface MetricResult {
   value: number;
@@ -39,6 +40,10 @@ export const getAppMetric = base
     }
 
     const orgId = context.org.id;
+    // Métrica do Financeiro só para quem vê o painel do Financeiro (spec 0165, RF-8).
+    if (input.appSlug === "payment" && (await filterOrgsWithFullFinanceView(context.user, [orgId])).length === 0) {
+      throw errors.FORBIDDEN({ message: "Sem acesso aos números do Financeiro." });
+    }
     const now = new Date();
     const to = input.dateRange?.to ? new Date(input.dateRange.to) : now;
     const fromDefault = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);

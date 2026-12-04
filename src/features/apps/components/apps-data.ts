@@ -3,6 +3,7 @@ import {
   AtSign,
   Calendar,
   CircleCheck,
+  Fingerprint,
   ClipboardType,
   FolderOpen,
   GraduationCap,
@@ -14,6 +15,7 @@ import {
   Map,
   MessageSquareText,
   MessagesSquare,
+  Orbit,
   Rocket,
   Send,
   Sparkles,
@@ -43,6 +45,7 @@ import {
   BoostIcon,
   GatilhosIcon,
   FlowAstroIcon,
+  PontoIcon,
 } from "./app-icons";
 
 export type AppStatus = "installed" | "development" | "available";
@@ -189,7 +192,7 @@ export const APPS: AppDef[] = [
   },
   {
     id: "forge",
-    name: "Forge",
+    name: "Comercial",
     byline: "by ÓRBITA®",
     status: "installed",
     icon: ForgeIcon,
@@ -335,6 +338,25 @@ export const APPS: AppDef[] = [
     sidebarKey: "nasa-planner",
   },
   {
+    // Spec 0164 — ponto pelo celular com diária e regras de hora extra por colaborador.
+    id: "ponto",
+    name: "Ponto",
+    byline: "by ÓRBITA®",
+    status: "installed",
+    icon: PontoIcon,
+    lineIcon: Fingerprint,
+    shortDesc: "Ponto pelo celular com hora extra calculada por colaborador",
+    fullDesc:
+      "A equipe marca entrada e saída com um toque no celular, com a hora do sistema e a localização. O gestor define a diária, a jornada e as regras de hora extra de cada pessoa (sábado, domingo, feriado ou depois de um horário, em % da diária ou valor fixo) e tira o relatório do mês em planilha ou PDF. Controle interno para empresas com até 20 colaboradores.",
+    category: "Gestão",
+    integration: "Celular · Localização · Relatório",
+    action: "internal",
+    href: "/ponto",
+    activeUsers: null,
+    theme: "blue",
+    sidebarKey: "ponto",
+  },
+  {
     id: "nasa-route",
     name: "Route",
     byline: "by ÓRBITA®",
@@ -404,6 +426,24 @@ export const APPS: AppDef[] = [
     activeUsers: null,
     theme: "blue",
     sidebarKey: "payment",
+  },
+  {
+    id: "orbita-station",
+    name: "Órbita Station 3D",
+    byline: "by ÓRBITA®",
+    status: "installed",
+    icon: Orbit,
+    lineIcon: Orbit,
+    shortDesc: "O escritório da sua empresa em 3D, com a equipe ao vivo",
+    fullDesc:
+      "Uma estação espacial em 3D em que cada sala é um módulo da plataforma. Cada pessoa monta o seu personagem e vê os colegas andando pela estação. O Master libera o acesso em Configurações → Permissões.",
+    category: "Social",
+    integration: "LiveKit",
+    action: "internal",
+    href: "/orbita-station",
+    activeUsers: null,
+    theme: "purple",
+    sidebarKey: "orbita-station",
   },
   {
     id: "space-station",

@@ -3,6 +3,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
+import { filterOrgsWithFullFinanceView } from "@/features/payment/server/access/resolve-payment-permissions";
 
 export const getTrackingsReport = base
   .use(requiredAuthMiddleware)
@@ -85,9 +86,10 @@ export const getTrackingsReport = base
             leadTags: { select: { tagId: true } },
           },
         }),
+        // Receita por funil só para quem vê o painel do Financeiro (spec 0165, RF-8).
         prisma.paymentEntry.findMany({
           where: {
-            organizationId: org.id,
+            organizationId: { in: await filterOrgsWithFullFinanceView(context.user, [org.id]) },
             trackingId: { in: trackingIds },
             type: "RECEIVABLE",
             ...(fromDate || toDate

@@ -1,6 +1,6 @@
 import { getStarFriendsOverview } from "./overview";
 import { installStarFriends } from "./install";
-import { upsertStarFriendsProgram, upsertStarFriendsTiers } from "./program";
+import { upsertStarFriendsBirthday, upsertStarFriendsProgram, upsertStarFriendsTiers } from "./program";
 import { deleteStarFriendsReward, listStarFriendsRewards, upsertStarFriendsReward } from "./rewards";
 import { deleteStarFriendsMember, listStarFriendsMembers } from "./members";
 import { listStarFriendsHistory } from "./history";
@@ -32,6 +32,7 @@ export const starFriendsRouter = {
   install: installStarFriends,
   upsertProgram: upsertStarFriendsProgram,
   upsertTiers: upsertStarFriendsTiers,
+  upsertBirthday: upsertStarFriendsBirthday,
   rewards: { list: listStarFriendsRewards, upsert: upsertStarFriendsReward, delete: deleteStarFriendsReward },
   members: { list: listStarFriendsMembers, delete: deleteStarFriendsMember },
   history: { list: listStarFriendsHistory },

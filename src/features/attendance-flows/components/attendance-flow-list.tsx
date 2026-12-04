@@ -34,6 +34,7 @@ const ENTRY_SHORT_LABELS: Record<AttendanceEntryMode, string> = {
   KEYWORD: "Palavra-chave",
   DEFAULT: "Resposta padrão",
   BROADCAST: "Só por disparo",
+  BIRTHDAY: "Aniversário",
 };
 
 type StatusFilter = "all" | "active" | "inactive";

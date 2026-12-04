@@ -41,6 +41,8 @@ export async function claimAttendanceRun(params: {
   workflowId: string;
   leadId: string;
   entryMode: string;
+  /** Quando a execução só começa depois (envio espaçado, spec 0163): a trava vale até esse início + a folga de sempre. */
+  startsAt?: Date;
 }): Promise<string | null> {
   try {
     const run = await prisma.workflowRun.create({
@@ -51,7 +53,7 @@ export async function claimAttendanceRun(params: {
         status: "RUNNING",
         initialContext: { entryMode: params.entryMode },
         attendanceLeadId: params.leadId,
-        waitingUntil: new Date(Date.now() + RUNNING_LOCK_MS),
+        waitingUntil: new Date((params.startsAt ?? new Date()).getTime() + RUNNING_LOCK_MS),
       },
       select: { id: true },
     });

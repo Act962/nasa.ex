@@ -24,4 +24,5 @@ export {
   NasaPlannerIcon,
   NasaRouteIcon,
   SpaceStationIcon,
+  PontoIcon,
 } from "./app-icons-b";

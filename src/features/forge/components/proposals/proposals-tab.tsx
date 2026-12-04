@@ -41,6 +41,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
   RASCUNHO:    { label: "Rascunho",    color: "bg-muted text-muted-foreground border-line" },
   ENVIADA:     { label: "Enviada",     color: "bg-info/15 text-info border-info/30" },
   VISUALIZADA: { label: "Visualizada", color: "bg-warning/15 text-warning border-warning/30" },
+  APROVADA:    { label: "Aprovada",    color: "bg-success/10 text-success border-success/30" },
   PAGA:        { label: "Paga",        color: "bg-success/15 text-success border-success/30" },
   EXPIRADA:    { label: "Expirada",    color: "bg-destructive/15 text-destructive border-destructive/30" },
   CANCELADA:   { label: "Cancelada",   color: "bg-destructive/10 text-destructive border-destructive/30" },
@@ -135,7 +136,7 @@ export function ProposalsTab() {
     }
   };
 
-  const filters = ["ALL", "RASCUNHO", "ENVIADA", "VISUALIZADA", "PAGA", "EXPIRADA", "CANCELADA"];
+  const filters = ["ALL", "RASCUNHO", "ENVIADA", "VISUALIZADA", "APROVADA", "PAGA", "EXPIRADA", "CANCELADA"];
   const filterLabels: Record<string, string> = {
     ALL: "Todas", ...Object.fromEntries(Object.entries(STATUS_CONFIG).map(([k, v]) => [k, v.label])),
   };

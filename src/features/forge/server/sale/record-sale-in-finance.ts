@@ -6,6 +6,7 @@ import { S3 } from "@/lib/s3-client";
 import { describeSalePayment } from "@/features/forge/lib/sale-payment";
 import { loadSaleReceipt } from "./load-sale-receipt";
 import { renderReceiptPdf } from "./receipt-pdf";
+import { buildServiceOrderDocument } from "../../lib/service-order";
 
 /**
  * Recibo emitido = venda recebida: entra no Financeiro como conta a receber já paga, com o PDF do recibo
@@ -19,7 +20,15 @@ export async function recordSaleInFinance({ proposalId, userId, receiptUrl }: { 
   const documentNumber = `Recibo ${String(receipt.number).padStart(4, "0")}`;
 
   const existing = await prisma.paymentEntry.findFirst({
-    where: { organizationId, type: "RECEIVABLE", documentNumber, leadId: loaded.leadId },
+    where: {
+      organizationId,
+      type: "RECEIVABLE",
+      OR: [
+        { documentNumber, leadId: loaded.leadId },
+        // Conta da aprovação já baixada por esta venda (spec 0162, RF-10).
+        { documentNumber: buildServiceOrderDocument(receipt.number), status: "PAID" },
+      ],
+    },
     select: { id: true },
   });
   if (existing) return;
@@ -27,7 +36,31 @@ export async function recordSaleInFinance({ proposalId, userId, receiptUrl }: { 
   const amountCents = Math.round(loaded.total * 100);
   const paidAt = new Date(receipt.paidAt);
   const payment = describeSalePayment(receipt.paymentMethod, receipt.installments);
-  const entry = await prisma.paymentEntry.create({
+  const notes = [payment ? `Forma de pagamento: ${payment}` : null, `Recibo: ${receiptUrl}`].filter(Boolean).join("\n");
+
+  // Orçamento aprovado já gerou a conta a receber (spec 0162, RF-10): dá baixa nela em vez de criar outra.
+  const approvalEntry = await prisma.paymentEntry.findFirst({
+    where: {
+      organizationId,
+      type: "RECEIVABLE",
+      documentNumber: buildServiceOrderDocument(receipt.number),
+      status: { notIn: ["CANCELLED", "PAID"] },
+    },
+    select: { id: true, notes: true },
+  });
+  const entry = approvalEntry
+    ? await prisma.paymentEntry.update({
+        where: { id: approvalEntry.id },
+        data: {
+          status: "PAID",
+          amount: amountCents,
+          paidAmount: amountCents,
+          paidAt,
+          notes: [approvalEntry.notes, `${documentNumber}`, notes].filter(Boolean).join("\n"),
+        },
+        select: { id: true },
+      })
+    : await prisma.paymentEntry.create({
     data: {
       organizationId,
       type: "RECEIVABLE",
@@ -39,7 +72,7 @@ export async function recordSaleInFinance({ proposalId, userId, receiptUrl }: { 
       paidAt,
       competenceDate: paidAt,
       documentNumber,
-      notes: [payment ? `Forma de pagamento: ${payment}` : null, `Recibo: ${receiptUrl}`].filter(Boolean).join("\n"),
+      notes,
       leadId: loaded.leadId,
       trackingId: loaded.trackingId,
       createdById: userId,

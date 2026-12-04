@@ -12,7 +12,7 @@ const ALL_APPS = [
   { slug: "integrations",    label: "Satélites" },
   { slug: "explorer",        label: "ÓRBITA Explorer" },
   { slug: "nbox",            label: "N-Box" },
-  { slug: "forge-contracts", label: "Forge Contracts" },
+  { slug: "forge-contracts", label: "Comercial — Contratos" },
 ];
 
 export default async function AppsPage() {

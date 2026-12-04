@@ -2,7 +2,7 @@ import { z } from "zod";
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import { requirePaymentAccess } from "@/app/middlewares/payment-access";
+import { requireFullEntryScope, requirePaymentAccess } from "@/app/middlewares/payment-access";
 import {
   ignoreInboxItem,
   listInboxItems,
@@ -20,6 +20,7 @@ export const getPaymentInboxConfig = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "view"))
+  .use(requireFullEntryScope())
   .route({ method: "GET", summary: "Get payment inbox config", tags: ["Payment"] })
   .input(z.object({}))
   .handler(async ({ context }) => loadInboxOverview(context.org.id));
@@ -45,6 +46,7 @@ export const listPaymentInboxItems = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "view"))
+  .use(requireFullEntryScope())
   .route({ method: "GET", summary: "List payment inbox items", tags: ["Payment"] })
   .input(
     z.object({
@@ -66,6 +68,7 @@ export const ignorePaymentInboxItem = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "edit"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Ignore payment inbox item", tags: ["Payment"] })
   .input(z.object({ id: z.string() }))
   .handler(async ({ input, context, errors }) => {
@@ -81,6 +84,7 @@ export const syncPaymentInboxNow = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "create"))
+  .use(requireFullEntryScope())
   .route({ method: "POST", summary: "Sync payment inbox now", tags: ["Payment"] })
   .input(z.object({}))
   .handler(async ({ context, errors }) => {
