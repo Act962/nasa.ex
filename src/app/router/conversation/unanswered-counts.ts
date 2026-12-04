@@ -4,6 +4,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
+import { resolveChatListTrackingIds } from "@/features/tracking-chat/server/unified-chat-scope";
 
 /**
  * Leads sem resposta por canal, para o contador nos ícones do Tracking Chat.
@@ -29,15 +30,11 @@ function awaitingReplyFilter(): Prisma.LeadWhereInput {
 
 export const getUnansweredCounts = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
-  .input(z.object({ trackingId: z.string() }))
+  .input(z.object({ trackingId: z.string().optional(), allOrganizations: z.boolean().optional(), allTrackings: z.boolean().optional() }))
   .handler(async ({ context, input }) => {
-    const tracking = await prisma.tracking.findFirst({
-      where: { id: input.trackingId, organizationId: context.org.id },
-      select: { id: true },
-    });
-    if (!tracking) return { byChannel: {} as Record<string, number>, total: 0 };
-
+    // Funil de qualquer empresa da pessoa, ou todos os da visão unificada (spec 0160, RF-8).
+    const trackingIds = await resolveChatListTrackingIds(context.user.id, input, context.session.activeOrganizationId);
+    if (!trackingIds?.length) return { byChannel: {} as Record<string, number>, total: 0 };
 
     // Chat do site, ASTRO CHAT e pedidos do Catálogo online são gravados como WhatsApp:
     // separa pela origem do lead, igual ao filtro da lista.
@@ -45,13 +42,13 @@ export const getUnansweredCounts = base
 
     const countBySource = (source: "IN_CHAT" | "ASTRO_CHAT" | "NERP_CATALOG") =>
       prisma.conversation.count({
-        where: { trackingId: tracking.id, isActive: true, lead: { ...awaitingReply, source } },
+        where: { trackingId: { in: trackingIds }, isActive: true, lead: { ...awaitingReply, source } },
       });
     const [groups, inChatCount, astroChatCount, catalogCount] = await Promise.all([
       prisma.conversation.groupBy({
         by: ["channel"],
         where: {
-          trackingId: tracking.id,
+          trackingId: { in: trackingIds },
           isActive: true,
           lead: { ...awaitingReply, source: { notIn: ["IN_CHAT", "ASTRO_CHAT", "NERP_CATALOG"] } },
         },

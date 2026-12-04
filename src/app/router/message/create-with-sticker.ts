@@ -1,4 +1,5 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
+import { requireConversationMemberMiddleware } from "@/app/middlewares/chat-access";
 import { base } from "@/app/middlewares/base";
 import {
   CreatedMessageProps,
@@ -61,6 +62,7 @@ export const createMessageWithSticker = base
       id: z.string().optional(),
     }),
   )
+  .use(requireConversationMemberMiddleware)
   .handler(async ({ input, context }) => {
     // ── In-Chat Fallback ───────────────────────────────────────────────
     const inChatMode = await shouldSkipUazapiForConversation(

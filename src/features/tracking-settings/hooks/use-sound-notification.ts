@@ -35,6 +35,16 @@ function getStorageKey(trackingId: string) {
   return `sound_notification_${trackingId}`;
 }
 
+/** Preferência salva de um funil, lida na hora (visões de vários funis do chat, spec 0160). */
+export function readSoundNotificationSettings(trackingId: string): SoundNotificationSettings {
+  try {
+    const stored = localStorage.getItem(getStorageKey(trackingId));
+    return stored ? (JSON.parse(stored) as SoundNotificationSettings) : DEFAULT_SETTINGS;
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
 export function useSoundNotificationSettings(trackingId: string) {
   const [settings, setSettings] =
     useState<SoundNotificationSettings>(DEFAULT_SETTINGS);

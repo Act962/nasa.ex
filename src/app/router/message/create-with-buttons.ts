@@ -1,5 +1,6 @@
 import { OFFICIAL_ONLY_MESSAGE, isButtonsOfficialOnly } from "@/features/tracking-chat/lib/numbered-menu";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
+import { requireConversationMemberMiddleware } from "@/app/middlewares/chat-access";
 import { base } from "@/app/middlewares/base";
 import { CreatedMessageProps, MessageStatus } from "@/features/tracking-chat/types";
 import { markInstanceConnectionFailure } from "@/features/tracking-chat/lib/in-chat-mode";
@@ -71,6 +72,7 @@ export const createButtonsMessage = base
       }),
     ]),
   )
+  .use(requireConversationMemberMiddleware)
   .handler(async ({ input, context, errors }) => {
     // ── Gate Meta unsupported (Fase 6) ───────────────────────────────────
     // Meta Cloud API exige template HSM aprovado pra botões interativos.

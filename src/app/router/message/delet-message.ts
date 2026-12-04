@@ -1,5 +1,5 @@
+import { isOrganizationMember } from "@/features/tracking-chat/server/conversation-access";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { base } from "@/app/middlewares/base";
 import z from "zod";
 import { deleteMessage } from "@/http/uazapi/delete-message";
@@ -14,7 +14,6 @@ import {
 
 export const deleteMessageHandler = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "POST",
     path: "/message/delete",
@@ -61,7 +60,10 @@ export const deleteMessageHandler = base
 
       // Escopo de org: sem isso qualquer usuário autenticado apagava uma
       // mensagem de outra empresa (e usava as credenciais dela) passando o id.
-      if (messageBefore?.conversation?.tracking?.organizationId !== context.org.id) {
+      if (
+        !messageBefore?.conversation?.tracking?.organizationId ||
+        !(await isOrganizationMember(messageBefore.conversation.tracking.organizationId, context.user.id))
+      ) {
         throw errors.FORBIDDEN({ message: "Sem permissão" });
       }
 

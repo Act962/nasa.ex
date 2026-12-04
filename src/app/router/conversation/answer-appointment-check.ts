@@ -1,6 +1,5 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { answerAppointmentCheck } from "@/features/org-defaults/lib/attendance/appointment";
@@ -8,7 +7,6 @@ import { answerAppointmentCheck } from "@/features/org-defaults/lib/attendance/a
 // Resposta da equipe no cartão interno do agendamento (spec 0113, RF-18).
 export const answerAppointmentCheckRoute = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .input(
     z.object({
       checkId: z.string().min(1),
@@ -20,7 +18,7 @@ export const answerAppointmentCheckRoute = base
       where: {
         id: input.checkId,
         kind: "appointment_check",
-        lead: { tracking: { organizationId: context.org.id } },
+        lead: { tracking: { organization: { members: { some: { userId: context.user.id } } } } },
       },
       select: { id: true },
     });

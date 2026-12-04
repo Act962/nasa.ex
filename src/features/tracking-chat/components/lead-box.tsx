@@ -80,6 +80,14 @@ interface UserBloxProps {
   unreadCount?: number;
   /** Destaque animado de "sem resposta" — só com a ordenação "Sem resposta" ativa. */
   highlightAwaitingReply?: boolean;
+  /** Empresa e funil do contato, na visão "Todas as empresas" (spec 0160, RF-3). */
+  origin?: LeadBoxOrigin;
+}
+
+export interface LeadBoxOrigin {
+  /** `null` em "Todos os funis": a empresa é a ativa, o selo mostra só o funil. */
+  organization: { name: string; logo: string | null } | null;
+  trackingName: string;
 }
 
 
@@ -94,6 +102,7 @@ export function LeadBox({
   instance,
   unreadCount,
   highlightAwaitingReply = false,
+  origin,
 }: UserBloxProps) {
   const router = useRouter();
   const { conversationId, trackingId } = useParams<{
@@ -178,7 +187,8 @@ export function LeadBox({
     const qs = cleanParams.toString();
     const basePath = trackingId ? item.id : `/tracking-chat/${item.id}`;
     const target = qs ? `${basePath}?${qs}` : basePath;
-    if (unreadCount && unreadCount > 0 && instance) {
+    // Na visão unificada não há instância de um funil só; marcar como lida vale do mesmo jeito.
+    if (unreadCount && unreadCount > 0 && (instance || origin)) {
       markRead.mutate({
         conversationId: item.id,
       });
@@ -199,7 +209,7 @@ export function LeadBox({
     }
     router.prefetch(target);
     window.setTimeout(() => router.push(target), CARD_OPEN_NAVIGATE_DELAY_MS);
-  }, [router, item, unreadCount, instance, markRead, searchParams, trackingId]);
+  }, [router, item, unreadCount, instance, origin, markRead, searchParams, trackingId]);
 
   const selected = item.id === conversationId;
   const hasSeen = !unreadCount || unreadCount === 0;
@@ -296,6 +306,7 @@ export function LeadBox({
                     <p>{item.lead.name}</p>
                   </TooltipContent>
                 </Tooltip>
+                {origin && <LeadOriginLabel origin={origin} />}
                 {/* Telefone removido — WhatsApp não mostra abaixo do
                     nome. Se precisar consultar, fica no header da
                     conversa + popover de detalhes do lead. */}
@@ -516,5 +527,34 @@ function FavoriteStar({
         }
       />
     </button>
+  );
+}
+
+function LeadOriginLabel({ origin }: { origin: LeadBoxOrigin }) {
+  const { organization, trackingName } = origin;
+  if (!organization) {
+    return (
+      <span className="mt-0.5 block truncate text-[10px] text-muted-foreground" title={trackingName}>
+        {trackingName}
+      </span>
+    );
+  }
+  const initials = organization.name.trim().slice(0, 2).toUpperCase();
+  return (
+    <span
+      className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground"
+      title={`${organization.name} · ${trackingName}`}
+    >
+      {organization.logo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={organization.logo} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" />
+      ) : (
+        <span className="flex size-3.5 shrink-0 items-center justify-center rounded-sm bg-muted text-[7px] font-semibold">
+          {initials}
+        </span>
+      )}
+      <span className="truncate font-medium text-foreground/80">{organization.name}</span>
+      <span className="truncate">· {trackingName}</span>
+    </span>
   );
 }

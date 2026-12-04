@@ -1,6 +1,6 @@
+import { isOrganizationMember } from "@/features/tracking-chat/server/conversation-access";
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
 import z from "zod";
 import dayjs from "dayjs";
 import _ from "lodash";
@@ -8,7 +8,6 @@ import prisma from "@/lib/prisma";
 
 export const listMessage = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "GET",
     path: "/message/list",
@@ -40,7 +39,7 @@ export const listMessage = base
     // Escopo de organização: a conversa só pode ser lida por quem está na
     // mesma org do tracking dono dela. Sem isso qualquer usuário autenticado
     // leria as mensagens de outra empresa passando o `conversationId` (IDOR).
-    if (conversation.tracking.organizationId !== context.org.id) {
+    if (!(await isOrganizationMember(conversation.tracking.organizationId, context.user.id))) {
       throw errors.FORBIDDEN({ message: "Sem permissão" });
     }
 

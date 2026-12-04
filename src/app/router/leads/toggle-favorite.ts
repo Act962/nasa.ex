@@ -1,6 +1,6 @@
+import { isOrganizationMember } from "@/features/tracking-chat/server/conversation-access";
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { logActivity } from "@/features/admin/lib/activity-logger";
@@ -39,7 +39,6 @@ function isFavoriteTagName(name?: string | null, slug?: string | null) {
 
 export const toggleFavorite = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "POST",
     path: "/leads/toggle-favorite",
@@ -76,7 +75,7 @@ export const toggleFavorite = base
     if (!lead) {
       throw errors.NOT_FOUND({ message: "Lead não encontrado" });
     }
-    if (lead.tracking.organizationId !== context.org.id) {
+    if (!(await isOrganizationMember(lead.tracking.organizationId, context.user.id))) {
       throw errors.FORBIDDEN({ message: "Sem permissão pra esse lead" });
     }
 
