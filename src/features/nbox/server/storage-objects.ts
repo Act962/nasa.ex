@@ -20,6 +20,8 @@ import { S3, deleteStoredObject } from "@/lib/s3-client";
 // item sem risco de apagar arquivo usado por outra tela. A regra de expiração do bucket só olha `nbox-transfers/` (D-8).
 
 const UPLOAD_URL_TTL_SECONDS = 60 * 60;
+/** As partes são assinadas no início: um vídeo grande por dados móveis passa de 1 h. O link só grava aquela parte. */
+const MULTIPART_PART_URL_TTL_SECONDS = 24 * 60 * 60;
 const MULTIPART_LIST_PAGE_SIZE = 500;
 const MULTIPART_LIST_MAX_PAGES = 20;
 
@@ -60,7 +62,7 @@ export async function createMultipartUpload(key: string, contentType: string, to
       getSignedUrl(
         S3,
         new UploadPartCommand({ Bucket: bucketName(), Key: key, UploadId: multipartUploadId, PartNumber: index + 1 }),
-        { expiresIn: UPLOAD_URL_TTL_SECONDS },
+        { expiresIn: MULTIPART_PART_URL_TTL_SECONDS },
       ),
     ),
   );
