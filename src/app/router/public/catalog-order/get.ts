@@ -9,7 +9,8 @@ import type {
   CatalogOrderItem,
 } from "@/features/nerp-catalog/schemas/order-payload";
 import prisma from "@/lib/prisma";
-import { isCatalogStageKey } from "@/features/nerp-catalog/lib/catalog-stages";
+import { CATALOG_STAGE_KEYS, isCatalogStageKey, isPickupDelivery } from "@/features/nerp-catalog/lib/catalog-stages";
+import { DELIVERY_ETA_MINUTES } from "@/features/nerp-catalog/lib/delivery-eta";
 import { getChargeBlockReason, resolveQuoteState } from "@/features/nerp-catalog/lib/order-quote";
 import { guidedTimelineHint, resolveGuidedTimelineStep } from "@/features/nerp-catalog/lib/guided-timeline";
 import { hasActiveSalesApprovers } from "@/features/nerp-catalog/lib/approvals/order-approvals";
@@ -49,6 +50,16 @@ export const getPublicCatalogOrder = base
     const isAwaitingPayment = order.status === "AWAITING_PAYMENT";
     const leadStageKey = order.lead.status.systemKey;
     const stageKey = isCatalogStageKey(leadStageKey) ? leadStageKey : null;
+    const delivery = order.delivery as CatalogOrderDelivery;
+    // Saída para entrega = quando o card entrou em "Em rota" (histórico do lead), sem campo novo.
+    const onRouteSince =
+      stageKey === CATALOG_STAGE_KEYS.onRoute && !isPickupDelivery(delivery?.method)
+        ? await prisma.leadHistory.findFirst({
+            where: { leadId: order.lead.id, newStatusId: order.lead.status.id },
+            orderBy: { createdAt: "desc" },
+            select: { createdAt: true },
+          })
+        : null;
     const quoteState = resolveQuoteState({ ...order, total: Number(order.total) });
     // Valor digitado pelo consultor só aparece depois de aprovado pela equipe (spec 0104, Segurança de dados).
     const isValueHidden = VALUE_HIDDEN_STATES.has(quoteState);
@@ -89,7 +100,8 @@ export const getPublicCatalogOrder = base
         total: toVisibleMoney(item.total),
         imageUrl: item.imageUrl,
       })),
-      delivery: order.delivery as CatalogOrderDelivery,
+      delivery,
+      onRoute: onRouteSince ? { startedAt: onRouteSince.createdAt, etaMinutes: DELIVERY_ETA_MINUTES } : null,
       subtotal: toVisibleMoney(Number(order.subtotal)),
       shipping: toVisibleMoney(Number(order.shipping)),
       discount: toVisibleMoney(Number(order.discount)),

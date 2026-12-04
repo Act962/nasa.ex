@@ -4,6 +4,8 @@ import { ChevronRight, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatBrl } from "../../utils/format-order";
 import { OrderStatusTimeline } from "./order-status-timeline";
+import { DeliveryEtaBar } from "./delivery-eta-bar";
+import { isPickupDelivery } from "../../lib/catalog-stages";
 import { OrderPaymentCard } from "./order-payment-card";
 import { OrderPixStartCard } from "./order-pix-start-card";
 import { StampCard } from "./stamp-card";
@@ -89,7 +91,9 @@ export function PortalHome({
             logisticsStage={order.logisticsStage}
             stageKey={order.stageKey}
             guidedTimeline={order.guidedTimeline}
+            isPickup={isPickupDelivery(order.delivery?.method)}
           />
+          {order.onRoute && <DeliveryEtaBar startedAt={order.onRoute.startedAt} etaMinutes={order.onRoute.etaMinutes} />}
           {isAwaitingPayment && <OrderPaymentCard payment={order.payment} />}
           {order.payment.canPayWithPix && <OrderPixStartCard token={token} />}
           {PORTAL_QUOTE_NOTICE[order.quoteState] && order.status !== "AWAITING_PAYMENT" && (

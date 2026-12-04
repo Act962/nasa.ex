@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { CATALOG_STAGES, catalogStageIndex, type CatalogStageKey } from "../../lib/catalog-stages";
+import { portalStages } from "../../lib/portal-stages";
+import type { CatalogStageKey } from "../../lib/catalog-stages";
 import { GUIDED_TIMELINE_STEPS } from "../../lib/guided-timeline";
 
 type OrderStatus =
@@ -21,13 +22,14 @@ const TIMELINE_STEPS: { label: string; reachedBy: OrderStatus[] }[] = [
 ];
 
 // Tracking com as etapas padrão (spec 0044): a coluna do lead é a etapa atual.
-function StageTimeline({ stageKey }: { stageKey: CatalogStageKey }) {
-  const currentIndex = catalogStageIndex(stageKey);
+function StageTimeline({ stageKey, isPickup }: { stageKey: CatalogStageKey; isPickup: boolean }) {
+  const { stages, currentIndex } = portalStages(stageKey, isPickup);
   return (
     <ol className="flex flex-col gap-3">
-      {CATALOG_STAGES.map((stage, index) => {
-        const isDone = index < currentIndex;
-        const isCurrent = index === currentIndex;
+      {stages.map((stage, index) => {
+        // Entregue é a última etapa: chegou nela, está concluída (não "em andamento").
+        const isDone = index < currentIndex || (index === currentIndex && index === stages.length - 1);
+        const isCurrent = index === currentIndex && !isDone;
         return (
           <li key={stage.key} className="flex items-center gap-3">
             <span
@@ -87,17 +89,20 @@ export function OrderStatusTimeline({
   logisticsStage,
   stageKey,
   guidedTimeline,
+  isPickup = false,
 }: {
   status: OrderStatus;
   logisticsStage: string | null;
   stageKey?: CatalogStageKey | null;
   guidedTimeline?: { step: number; hint: string | null } | null;
+  /** Retirada na loja: não passa por "Em rota". */
+  isPickup?: boolean;
 }) {
   if (status === "CANCELED") {
     return <p className="text-sm font-medium text-destructive">Pedido cancelado.</p>;
   }
   if (guidedTimeline) return <GuidedTimeline step={guidedTimeline.step} hint={guidedTimeline.hint} />;
-  if (stageKey) return <StageTimeline stageKey={stageKey} />;
+  if (stageKey) return <StageTimeline stageKey={stageKey} isPickup={isPickup} />;
 
   return (
     <ol className="flex flex-col gap-3">
