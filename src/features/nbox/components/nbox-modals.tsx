@@ -57,8 +57,12 @@ export function UploadModal({
   });
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:max-w-full max-sm:rounded-b-none max-sm:rounded-t-[26px] max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-sm:data-[state=open]:slide-in-from-bottom max-sm:data-[state=open]:zoom-in-100 max-w-md">
+    // Fechar a gaveta no meio do envio escondia o progresso; no celular basta um toque fora para isso acontecer.
+    <Dialog open={open} onOpenChange={(isDialogOpen) => !isDialogOpen && !isUploading && onClose()}>
+      <DialogContent
+        showCloseButton={!isUploading}
+        className="max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:max-w-full max-sm:rounded-b-none max-sm:rounded-t-[26px] max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-sm:data-[state=open]:slide-in-from-bottom max-sm:data-[state=open]:zoom-in-100 max-w-md"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UploadIcon className="size-4" /> Enviar arquivos
@@ -112,7 +116,7 @@ export function UploadProgressText({ progress }: { progress: NboxUploadProgress 
         <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
       </div>
       <p className="text-xs text-muted-foreground">
-        {formatBytes(progress.loadedBytes)} de {formatBytes(progress.totalBytes)} · não feche esta janela
+        {formatBytes(progress.loadedBytes)} de {formatBytes(progress.totalBytes)} · não feche a página nem bloqueie a tela
       </p>
     </div>
   );
