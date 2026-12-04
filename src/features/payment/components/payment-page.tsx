@@ -165,20 +165,23 @@ export function PaymentPage() {
   const shownTab = isTabVisible(activeTab) ? activeTab : firstVisibleTab;
 
   // No celular as quatro abas do dia a dia ficam no dock em órbita; as demais seguem na barra.
-  useRegisterOrbitDock({
-    leftItems: [
-      { label: "Painel", icon: <LayoutDashboard />, onSelect: () => setActiveTab("dashboard"), isActive: shownTab === "dashboard", tab: "dashboard" },
-      { label: "Receita", icon: <ArrowUpFromLine />, onSelect: () => setActiveTab("receivables"), isActive: shownTab === "receivables", tab: "receivables" },
-    ]
-      .filter((item) => isTabVisible(item.tab))
-      .map(({ tab: _tab, ...item }) => item),
-    rightItems: [
-      { label: "Despesa", icon: <ArrowDownToLine />, onSelect: () => setActiveTab("payables"), isActive: shownTab === "payables", tab: "payables" },
-      { label: "Fluxo", icon: <TrendingUp />, onSelect: () => setActiveTab("cashflow"), isActive: shownTab === "cashflow", tab: "cashflow" },
-    ]
-      .filter((item) => isTabVisible(item.tab))
-      .map(({ tab: _tab, ...item }) => item),
-  });
+  // O dock posiciona por índice (dois de cada lado): se alguma das quatro está oculta, fica a navegação padrão.
+  const dockTabs = ["dashboard", "receivables", "payables", "cashflow"];
+  const areAllDockTabsVisible = dockTabs.every(isTabVisible);
+  useRegisterOrbitDock(
+    areAllDockTabsVisible
+      ? {
+          leftItems: [
+            { label: "Painel", icon: <LayoutDashboard />, onSelect: () => setActiveTab("dashboard"), isActive: shownTab === "dashboard" },
+            { label: "Receita", icon: <ArrowUpFromLine />, onSelect: () => setActiveTab("receivables"), isActive: shownTab === "receivables" },
+          ],
+          rightItems: [
+            { label: "Despesa", icon: <ArrowDownToLine />, onSelect: () => setActiveTab("payables"), isActive: shownTab === "payables" },
+            { label: "Fluxo", icon: <TrendingUp />, onSelect: () => setActiveTab("cashflow"), isActive: shownTab === "cashflow" },
+          ],
+        }
+      : null,
+  );
 
   // Alguém abriu /payment?tab=documentos numa nova navegação (link do Astro).
   useEffect(() => {

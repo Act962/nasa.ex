@@ -48,7 +48,7 @@ import {
 } from "../../hooks/use-payment";
 import { toast } from "sonner";
 import { describePaymentError } from "../../lib/describe-error";
-import { ROLE_LABELS } from "../../lib/permissions";
+import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "../../lib/permissions";
 import { PaymentAccessEditor } from "./payment-access-editor";
 
 type Role = "VIEWER" | "EDITOR" | "ADMIN" | "OWNER";
