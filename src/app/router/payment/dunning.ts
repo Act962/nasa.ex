@@ -1,14 +1,13 @@
 /**
  * Procedures de Régua de Cobrança (Fase 2).
  *
- * Modelo event-driven (sem cron unconditional) — quando entry recebe `dunningRuleId`,
- * `scheduleDunningForEntry` envia eventos Inngest delay-agendados. Idempotência
- * garantida via `PaymentDunningExecution.@@unique([entryId, stepId])`.
+ * Quem dispara os avisos é a varredura diária (`server/dunning/sweep.ts`), a partir do vencimento
+ * atual de cada cobrança; o botão "Rodar a régua agora" faz a mesma varredura na hora.
  *
  * Procedures:
  *   - rules.list / rules.create / rules.update / rules.delete
  *   - steps.create / steps.update / steps.delete
- *   - entries.assignRule (atribui régua a entry existente + re-agenda eventos)
+ *   - entries.assignRule / entries.sendNow / sweep.runNow
  *   - executions.listByEntry (histórico de envios)
  */
 
@@ -20,7 +19,8 @@ import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { logActivity } from "@/features/admin/lib/activity-logger";
-import { scheduleDunningForEntry } from "@/features/payment/server/dunning/schedule";
+import { describeSendWindowProblem, noticeFireAt } from "@/features/payment/server/dunning/schedule";
+import { dispatchDueDunningNotices } from "@/features/payment/server/dunning/sweep";
 import { sendDunningStepNow } from "@/features/payment/server/dunning/send-now";
 import { describeRuleLimitProblem } from "@/features/payment/lib/dunning-presets";
 
@@ -307,21 +307,22 @@ export const deleteDunningStep = base
     return { success: true };
   });
 
-// ── Assign rule to existing entry (re-schedule events) ─────────────────────
+// ── Assign rule to existing entry ──────────────────────────────────────────
 
 export const assignDunningRuleToEntry = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requirePaymentAccess("entries", "edit"))
   .route({ method: "POST", summary: "Assign or remove dunning rule of a payment entry", tags: ["Payment"] })
   .input(z.object({
     entryId:       z.string(),
     dunningRuleId: z.string().nullable(),
   }))
-  .output(z.object({ scheduled: z.number() }))
+  .output(z.object({ upcomingNotices: z.number() }))
   .handler(async ({ input, context }) => {
     const entry = await prisma.paymentEntry.findFirst({
       where: { id: input.entryId, organizationId: context.org.id },
-      select: { id: true, type: true },
+      select: { id: true, type: true, dueDate: true },
     });
     if (!entry) throw new ORPCError("NOT_FOUND", { message: "Lançamento não encontrado" });
     if (entry.type !== "RECEIVABLE") {
@@ -341,11 +342,15 @@ export const assignDunningRuleToEntry = base
       data:  { dunningRuleId: input.dunningRuleId },
     });
 
-    const result = input.dunningRuleId
-      ? await scheduleDunningForEntry(entry.id)
-      : { scheduled: 0, reason: "no-rule" as const };
-
-    return { scheduled: result.scheduled };
+    if (!input.dunningRuleId) return { upcomingNotices: 0 };
+    const steps = await prisma.paymentDunningStep.findMany({
+      where:  { ruleId: input.dunningRuleId, enabled: true },
+      select: { daysOffset: true },
+    });
+    const now = Date.now();
+    return {
+      upcomingNotices: steps.filter((step) => noticeFireAt(entry.dueDate, step.daysOffset).getTime() > now).length,
+    };
   });
 
 export const sendDunningNow = base
@@ -362,6 +367,36 @@ export const sendDunningNow = base
       stepId: input.stepId,
       triggeredByUserId: context.user.id,
     });
+  });
+
+// "Rodar a régua agora": a varredura das 9h, só desta empresa (Inngest parou e voltou, aviso não saiu).
+export const runDunningSweepNow = base
+  .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
+  .use(requirePaymentAccess("entries", "edit"))
+  .route({ method: "POST", summary: "Queue the dunning notices due today for this organization", tags: ["Payment"] })
+  .input(z.object({}))
+  .output(z.object({ queued: z.number() }))
+  .handler(async ({ context }) => {
+    const now = new Date();
+    const sendWindowProblem = describeSendWindowProblem(now);
+    if (sendWindowProblem) throw new ORPCError("BAD_REQUEST", { message: sendWindowProblem });
+    const result = await dispatchDueDunningNotices({ now, organizationId: context.org.id, isManualRun: true });
+    await logActivity({
+      organizationId: context.org.id,
+      userId:      context.user.id,
+      userName:    context.user.name ?? "",
+      userEmail:   context.user.email ?? "",
+      userImage:   context.user.image,
+      appSlug:     "payment",
+      subAppSlug:  "payment-dunning",
+      featureKey:  "payment.dunning.sweep",
+      action:      "payment.dunning.sweep",
+      actionLabel: `Rodou a régua de cobrança agora — ${result.queued} aviso(s) na fila`,
+      resource:    "Régua de cobrança",
+      metadata:    { queued: result.queued },
+    });
+    return result;
   });
 
 // ── Executions list (histórico) ────────────────────────────────────────────

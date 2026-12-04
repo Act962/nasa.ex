@@ -236,20 +236,6 @@ async function runPostCreateEffects(params: {
     );
   }
 
-  const receivablesWithRule = entries.filter(
-    (entry) => entry.type === "RECEIVABLE" && entry.dunningRuleId,
-  );
-  if (receivablesWithRule.length > 0) {
-    const { scheduleDunningForEntry } = await import("@/features/payment/server/dunning/schedule");
-    await Promise.all(
-      receivablesWithRule.map((entry) =>
-        scheduleDunningForEntry(entry.id).catch((error) => {
-          console.error("[payment/entries create] dunning schedule failed:", error);
-        }),
-      ),
-    );
-  }
-
   try {
     const { checkExpenseBreaksReserve } = await import(
       "@/features/payment/server/goals/check-expense-impact"

@@ -2,9 +2,8 @@
 
 /**
  * DunningAssignDialog — modal pra atribuir/remover régua de cobrança a um
- * lançamento RECEIVABLE existente. Chama `dunning.entries.assignRule`, que
- * persiste o `dunningRuleId` e re-agenda eventos Inngest (idempotência via
- * dedup key + DB unique).
+ * lançamento RECEIVABLE existente. Chama `dunning.entries.assignRule`; os avisos
+ * saem pela varredura diária da régua.
  */
 
 import { useState } from "react";
@@ -52,11 +51,11 @@ export function DunningAssignDialog({ entryId, initialRuleId, entryName, onClose
         dunningRuleId: selectedRuleId === "__none__" ? null : selectedRuleId,
       },
       {
-        onSuccess: ({ scheduled }) => {
+        onSuccess: ({ upcomingNotices }) => {
           toast.success(
             selectedRuleId === "__none__"
               ? "Régua removida do lançamento"
-              : `Régua atribuída — ${scheduled} step${scheduled === 1 ? "" : "s"} agendado${scheduled === 1 ? "" : "s"}`,
+              : `Régua atribuída — ${upcomingNotices} ${upcomingNotices === 1 ? "aviso" : "avisos"} pela frente`,
           );
           onClose();
         },

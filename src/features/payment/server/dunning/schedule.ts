@@ -1,90 +1,16 @@
 import "server-only";
 
-import prisma from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
 import { isNationalHoliday } from "@/features/public-calendar/utils/holidays";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Agenda os eventos Inngest pra TODOS os steps de uma régua aplicada a um entry.
- *
- * Modelo event-driven (decisão fechada com user — sem cron unconditional):
- *   - Pra cada step da rule, calcula `fireAt = entry.dueDate + step.daysOffset`.
- *   - Se `fireAt > now`, envia evento `payment/dunning.fire` com `ts: fireAt`.
- *     Inngest "dorme" até o timestamp e dispara o handler 1 vez.
- *   - Se `fireAt <= now`, ignora (não vamos disparar steps retroativos sem
- *     ação explícita do user — evita inundar contato com mensagens passadas).
- *   - Idempotência via `id` único derivado de (entryId, stepId, vencimento): se o
- *     mesmo evento for enviado de novo (re-atribuição), Inngest deduplica.
- *
- * Chamado em:
- *   - `createPaymentEntry` quando `dunningRuleId` é setado E `type=RECEIVABLE`.
- *   - `assignDunningRule` quando o user atribui régua a entry existente.
- *
- *   - `updatePaymentEntryRecord` e `generateEntryInstallments` (vencimento mudou,
- *     parcelas novas que herdam a régua).
- *
- * Vencimento alterado: o vencimento entra no `id` (eventos novos não são
- * deduplicados pelos antigos) e vai em `dueDateMs`; os eventos antigos ainda
- * chegam, e o handler os descarta por não baterem com o vencimento atual.
+ * Quando o aviso de um passo da régua sai: vencimento + dias do passo, às 9h (ou no próximo horário
+ * permitido). Quem dispara é a varredura diária (`sweep.ts`), não um evento marcado com antecedência.
  */
-export async function scheduleDunningForEntry(entryId: string) {
-  const entry = await prisma.paymentEntry.findUnique({
-    where: { id: entryId },
-    select: {
-      id:             true,
-      organizationId: true,
-      type:           true,
-      status:         true,
-      dueDate:        true,
-      dunningRuleId:  true,
-    },
-  });
-  if (!entry) return { scheduled: 0, reason: "entry-not-found" };
-  if (entry.type !== "RECEIVABLE") return { scheduled: 0, reason: "not-receivable" };
-  if (!entry.dunningRuleId) return { scheduled: 0, reason: "no-rule" };
-  if (["PAID", "CANCELLED"].includes(entry.status)) {
-    return { scheduled: 0, reason: "terminal-status" };
-  }
-
-  const rule = await prisma.paymentDunningRule.findUnique({
-    where: { id: entry.dunningRuleId },
-    include: {
-      steps: {
-        where: { enabled: true },
-        orderBy: { order: "asc" },
-      },
-    },
-  });
-  if (!rule || !rule.isActive) return { scheduled: 0, reason: "rule-inactive" };
-
-  const now = Date.now();
-  const events = rule.steps
-    .map((step) => {
-      const fireAt = new Date(entry.dueDate);
-      fireAt.setDate(fireAt.getDate() + step.daysOffset);
-      return { step, fireAtMs: moveIntoBusinessHours(fireAt).getTime() };
-    })
-    .filter((x) => x.fireAtMs > now);
-
-  if (events.length === 0) return { scheduled: 0, reason: "all-in-past" };
-
-  await inngest.send(
-    events.map(({ step, fireAtMs }) => ({
-      name: "payment/dunning.fire",
-      // Dedup key: mesmo entry+step+vencimento nunca agenda 2 vezes no Inngest.
-      id: `dunning-${entry.id}-${step.id}-${entry.dueDate.getTime()}`,
-      data: {
-        entryId:        entry.id,
-        stepId:         step.id,
-        organizationId: entry.organizationId,
-        scheduledForMs: fireAtMs,
-        dueDateMs:      entry.dueDate.getTime(),
-      },
-      ts: fireAtMs,
-    })),
-  );
-
-  return { scheduled: events.length };
+export function noticeFireAt(dueDate: Date, daysOffset: number): Date {
+  return moveIntoBusinessHours(new Date(dueDate.getTime() + daysOffset * DAY_MS));
 }
 
 const BRAZIL_UTC_OFFSET_HOURS = 3;
@@ -119,6 +45,19 @@ export function moveIntoBusinessHours(fireAt: Date): Date {
     brazilClock.setUTCDate(brazilClock.getUTCDate() + 1);
   }
   return new Date(brazilClock.getTime() + offsetMs);
+}
+
+/** Mensagem de "fora do horário" com quando abre de novo; `null` dentro do horário. */
+export function describeSendWindowProblem(now: Date): string | null {
+  const sendWindowOpensAt = moveIntoBusinessHours(now);
+  if (sendWindowOpensAt.getTime() === now.getTime()) return null;
+  const opensAtLabel = sendWindowOpensAt.toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    weekday: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `Fora do horário de cobrança (seg. a sex. das 8h às 20h, sáb. até 12h). Pode enviar a partir de ${opensAtLabel}.`;
 }
 
 /**

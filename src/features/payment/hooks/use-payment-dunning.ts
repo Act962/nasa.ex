@@ -71,6 +71,14 @@ export function useSendDunningNow() {
   });
 }
 
+export function useRunDunningSweepNow() {
+  const qc = useQueryClient();
+  return useMutation({
+    ...orpc.payment.dunning.sweep.runNow.mutationOptions(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: orpc.payment.key() }),
+  });
+}
+
 export function useDunningExecutionsByEntry(entryId: string | null) {
   return useQuery({
     ...orpc.payment.dunning.executions.listByEntry.queryOptions({

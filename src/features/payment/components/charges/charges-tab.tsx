@@ -19,6 +19,7 @@ import {
   PlayCircle,
   RotateCcw,
   Receipt,
+  RefreshCw,
   Search,
   Send,
   TriangleAlert,
@@ -65,6 +66,7 @@ import { ChargeLinkDialog } from "./charge-link-dialog";
 import { DunningHistoryDrawer } from "../dunning/dunning-history-drawer";
 import { DunningSendNowDialog, type DunningSendNowTarget } from "../dunning/dunning-send-now-dialog";
 import { DUNNING_CHANNEL_META } from "../dunning/dunning-channel-meta";
+import { useRunDunningSweepNow } from "../../hooks/use-payment-dunning";
 import { DunningRulesTab } from "../dunning/dunning-rules-tab";
 import { PayEntryDialog } from "../entries/pay-entry-dialog";
 import { ConfirmDeleteDialog } from "../shared/confirm-delete-dialog";
@@ -133,6 +135,7 @@ export function ChargesTab() {
   const setDunningPause = useSetChargeDunningPause();
   const reopenCharge = useReopenCharge();
   const cancelCharge = useDeletePaymentEntry();
+  const runDunningSweep = useRunDunningSweepNow();
 
   const debouncedSearch = useDebouncedValue(search.trim(), PAYMENT_SEARCH_DEBOUNCE_MS);
 
@@ -188,6 +191,21 @@ export function ChargesTab() {
       {
         onSuccess: () => toast.success("Cobrança reaberta"),
         onError: (error) => toast.error(describePaymentError(error, "Não foi possível reabrir")),
+      },
+    );
+  }
+
+  function handleRunDunningSweep() {
+    runDunningSweep.mutate(
+      {},
+      {
+        onSuccess: ({ queued }) =>
+          toast.success(
+            queued === 0
+              ? "Nenhum aviso pendente: a régua está em dia"
+              : `${queued} ${queued === 1 ? "aviso saindo" : "avisos saindo"} agora, aos poucos`,
+          ),
+        onError: (error) => toast.error(describePaymentError(error, "Não foi possível rodar a régua")),
       },
     );
   }
@@ -486,6 +504,18 @@ export function ChargesTab() {
           variant="outline"
           size="sm"
           className="h-9 gap-1.5 sm:ml-auto"
+          onClick={handleRunDunningSweep}
+          disabled={runDunningSweep.isPending}
+          title="Envia agora os avisos da régua que deviam ter saído e não saíram"
+        >
+          <RefreshCw className={cn("size-4", runDunningSweep.isPending && "animate-spin")} />
+          Rodar a régua agora
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-9 gap-1.5"
           onClick={() => setIsRulesOpen(true)}
           data-guide={GUIDE_ANCHORS.paymentDunningMessagesButton.id}
         >

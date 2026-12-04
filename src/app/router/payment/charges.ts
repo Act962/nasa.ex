@@ -8,7 +8,6 @@ import { buildChargeUrl } from "@/features/payment/lib/charge-link";
 import { getOpenAmountCents, resolveChargePix } from "@/features/payment/server/charges/charge-details";
 import { PENDING_ENTRY_STATUSES } from "@/features/payment/server/entries/entry-include";
 import { listCharges } from "@/features/payment/server/charges/list-charges";
-import { scheduleDunningForEntry } from "@/features/payment/server/dunning/schedule";
 import { formatCalendarDate, isValidDateValue, parseCalendarDate } from "@/features/payment/lib/dates";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { queueJournalSync } from "@/features/accounting/server/journal/queue-journal-sync";
@@ -123,7 +122,7 @@ export const setChargeDunningPause = base
     return { pausedUntil };
   });
 
-// Reabre uma cobrança cancelada e agenda de novo os avisos que ainda estão no futuro.
+// Reabre uma cobrança cancelada; a varredura diária da régua volta a considerá-la.
 export const reopenCharge = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
@@ -144,9 +143,6 @@ export const reopenCharge = base
       data: { status: entry.paidAmount > 0 ? "PARTIAL" : "PENDING" },
     });
     await queueJournalSync(context.org.id, [entry.id]);
-    await scheduleDunningForEntry(entry.id).catch((error) => {
-      console.error("[payment/charges reopen] dunning schedule failed:", error);
-    });
     await logActivity({
       organizationId: context.org.id,
       userId: context.user.id,
