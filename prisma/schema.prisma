@@ -1312,6 +1312,9 @@ model Tag {
   archivedBy   User?        @relation("TagArchiver", fields: [archivedById], references: [id], onDelete: SetNull)
   tagGroup     TagGroup?    @relation(fields: [tagGroupId], references: [id], onDelete: SetNull)
   leadTags     LeadTag[]
+  forgeAcceptedFor ForgeSettings[] @relation("ForgeSettingsProposalAcceptedTag")
+  forgeRejectedFor ForgeSettings[] @relation("ForgeSettingsProposalRejectedTag")
+  forgeSignedFor   ForgeSettings[] @relation("ForgeSettingsContractSignedTag")
 
   // 👈 Importante: nome único por contexto
   @@unique([slug, organizationId, trackingId])
@@ -4245,7 +4248,13 @@ model ForgeProposal {
 
   orgProjectId String? @map("org_project_id")
 
+  /// Modelo do contrato gerado no aceite (spec 0159). Vazio = modelo padrão das configurações do Forge.
+  contractTemplateId String? @map("contract_template_id")
+  /// Vigência do contrato gerado no aceite, em meses (spec 0159). Vazio = 12.
+  contractMonths     Int?    @map("contract_months")
+
   organization            Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contractTemplate        ForgeContractTemplate?   @relation("ForgeProposalContractTemplate", fields: [contractTemplateId], references: [id], onDelete: SetNull)
   client                  Lead?                    @relation(fields: [clientId], references: [id], onDelete: SetNull)
   responsible             User                     @relation("ForgeProposalResponsible", fields: [responsibleId], references: [id])
   createdBy               User                     @relation("ForgeProposalCreatedBy", fields: [createdById], references: [id])
@@ -4326,6 +4335,8 @@ model ForgeContractTemplate {
   organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy    User            @relation("ForgeTemplateCreatedBy", fields: [createdById], references: [id])
   contracts    ForgeContract[]
+  proposals    ForgeProposal[] @relation("ForgeProposalContractTemplate")
+  defaultFor   ForgeSettings[] @relation("ForgeSettingsDefaultContractTemplate")
 
   @@index([organizationId])
   @@map("forge_contract_templates")
@@ -4355,10 +4366,19 @@ model ForgeSettings {
   securityLevel         ForgeSecurityLevel @default(PUBLICO) @map("security_level")
   reminderDaysBefore    Int                @default(3) @map("reminder_days_before")
   paymentGatewayConfigs Json               @default("{}") @map("payment_gateway_configs")
+  /// Fechamento da proposta (spec 0159): modelo de contrato do aceite e tags aplicadas ao lead.
+  defaultContractTemplateId String?        @map("default_contract_template_id")
+  proposalAcceptedTagId     String?        @map("proposal_accepted_tag_id")
+  proposalRejectedTagId     String?        @map("proposal_rejected_tag_id")
+  contractSignedTagId       String?        @map("contract_signed_tag_id")
   createdAt             DateTime           @default(now()) @map("created_at")
   updatedAt             DateTime           @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization            Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  defaultContractTemplate ForgeContractTemplate? @relation("ForgeSettingsDefaultContractTemplate", fields: [defaultContractTemplateId], references: [id], onDelete: SetNull)
+  proposalAcceptedTag     Tag?                   @relation("ForgeSettingsProposalAcceptedTag", fields: [proposalAcceptedTagId], references: [id], onDelete: SetNull)
+  proposalRejectedTag     Tag?                   @relation("ForgeSettingsProposalRejectedTag", fields: [proposalRejectedTagId], references: [id], onDelete: SetNull)
+  contractSignedTag       Tag?                   @relation("ForgeSettingsContractSignedTag", fields: [contractSignedTagId], references: [id], onDelete: SetNull)
 
   @@map("forge_settings")
 }

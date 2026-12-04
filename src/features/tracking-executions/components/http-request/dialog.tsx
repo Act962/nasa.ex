@@ -137,15 +137,14 @@ export const HttpRequestDialog = ({
                     <Textarea
                       id="body"
                       placeholder={
-                        '{\n "userId": "{{httpResponse.data.id}}",\n "name": "{{httpResponse.data.name}}",\n "email": "{{httpResponse.data.email}}"\n}'
+                        '{\n "leadId": "{{lead_id}}",\n "nome": "{{nome}}",\n "telefone": "{{phone}}"\n}'
                       }
                       className="min-h-[120px] font-mono text-sm"
                       {...field}
                     />
                     <FieldDescription>
-                      JSON with template variables. Use{" "}
-                      {"{{httpResponse.data.id}}"} to simple values or{" "}
-                      {"{{httpResponse.data}}"} to stringify objects
+                      JSON com os dados do lead: {"{{lead_id}}"}, {"{{nome}}"}, {"{{email}}"},{" "}
+                      {"{{phone}}"} e as outras variáveis do Enviar Mensagem.
                     </FieldDescription>
                   </Field>
                 )}

@@ -211,7 +211,7 @@ export function registerFlowAstroMcpTools(server: McpServer, caller: ExternalAiC
     "flowastro_list_templates",
     {
       description:
-        "Templates aprovados pela Meta de um número oficial (trackingId de flowastro_list_numbers com isOfficial). Use no fallbackTemplate do bloco de mensagem, ou no tipo TEMPLATE. Só os que têm sendable true podem ser usados.",
+        "Templates aprovados pela Meta de um número oficial (trackingId de flowastro_list_numbers com isOfficial). Use no fallbackTemplate do bloco de mensagem, ou no tipo TEMPLATE. Só os que têm flowSendable true podem ser usados (os botões de resposta rápida saem sozinhos).",
       inputSchema: { trackingId: z.string() },
     },
     ({ trackingId }) =>

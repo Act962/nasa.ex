@@ -12,6 +12,7 @@ import { ProposalsTab } from "./proposals/proposals-tab";
 import { ContractsTab } from "./contracts/contracts-tab";
 import { SimulatorTab } from "./simulator/simulator-tab";
 import { ForgeSettingsPanel } from "./settings/forge-settings";
+import { ClosingSettingsCard } from "./settings/closing-settings-card";
 import {
   Sheet,
   SheetContent,
@@ -152,6 +153,9 @@ export function ForgePage() {
             <AppReportButton appModule="forge" />
           </SheetHeader>
           <ForgeSettingsPanel />
+          <div className="min-w-0 px-4 pb-4">
+            <ClosingSettingsCard />
+          </div>
         </SheetContent>
       </Sheet>
     </div>
