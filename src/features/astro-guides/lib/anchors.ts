@@ -111,6 +111,18 @@ export const GUIDE_ANCHORS = {
     id: "workflows.menu-option-outputs",
     description: "Lista de opções do menu salvo dentro do quadro Enviar Mensagem, no editor de um fluxo: cada pergunta tem um ponto de saída à direita para ligar um passo",
   },
+  agendaLeadMoves: {
+    id: "agenda.lead-moves",
+    description: "Seção \"Movimentação do lead\" na aba Fluxo de trabalho de uma agenda: coluna para onde o lead vai ao marcar, remarcar, cancelar e concluir (spec 0167)",
+  },
+  agendaNoticeEvents: {
+    id: "agenda.notice-events",
+    description: "Toggles \"Avisar a equipe\" na aba Avisos de uma agenda: cliente marcou, remarcou e cancelou (spec 0167)",
+  },
+  agendaNoticeChannels: {
+    id: "agenda.notice-channels",
+    description: "Toggles de WhatsApp e e-mail do aviso à equipe, na aba Avisos de uma agenda (spec 0167)",
+  },
   agendaLevelsFields: {
     id: "agenda.levels-fields",
     description: "Campos Especialidade, Unidade e Ficha do profissional na aba Geral de uma agenda, que organizam o agendamento pelo WhatsApp em níveis",

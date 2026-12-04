@@ -28,6 +28,16 @@ export const updateAgenda = base
       statusId: z.string().nullable().optional(),
       tagIds: z.array(z.string()).optional(),
       isActive: z.boolean().optional(),
+      // Regras da agenda (spec 0167): coluna por mudança (nulo = não mover) e avisos à equipe.
+      bookedStatusId: z.string().nullable().optional(),
+      rescheduledStatusId: z.string().nullable().optional(),
+      cancelledStatusId: z.string().nullable().optional(),
+      doneStatusId: z.string().nullable().optional(),
+      notifyOnBooked: z.boolean().optional(),
+      notifyOnRescheduled: z.boolean().optional(),
+      notifyOnCancelled: z.boolean().optional(),
+      notifyByWhatsApp: z.boolean().optional(),
+      notifyByEmail: z.boolean().optional(),
     }),
   )
   .handler(async ({ input, context, errors }) => {
@@ -93,6 +103,23 @@ export const updateAgenda = base
       }
     }
 
+    // Colunas das regras precisam ser do funil efetivo da agenda (spec 0167, RF-11).
+    const ruleStatusIds = [input.bookedStatusId, input.rescheduledStatusId, input.cancelledStatusId, input.doneStatusId].filter(
+      (statusId): statusId is string => Boolean(statusId),
+    );
+    if (ruleStatusIds.length > 0) {
+      const ruleStatuses = await prisma.status.findMany({
+        where: { id: { in: ruleStatusIds }, trackingId: effectiveTrackingId },
+        select: { id: true },
+      });
+      if (ruleStatuses.length !== new Set(ruleStatusIds).size) {
+        throw errors.BAD_REQUEST({ message: "A coluna escolhida não pertence ao tracking da agenda." });
+      }
+    }
+    // Trocou o funil: coluna não enviada some, porque a antiga é de outro funil.
+    const ruleStatusValue = (value: string | null | undefined) =>
+      value !== undefined ? value : trackingChanged ? null : undefined;
+
     // Tags precisam ser da organização.
     if (input.tagIds && input.tagIds.length > 0) {
       const tags = await prisma.tag.findMany({
@@ -122,6 +149,15 @@ export const updateAgenda = base
           ...(input.professionalNotes !== undefined ? { professionalNotes: input.professionalNotes?.trim() || null } : {}),
           trackingId: input.trackingId,
           isActive: input.isActive,
+          bookedStatusId: ruleStatusValue(input.bookedStatusId),
+          rescheduledStatusId: ruleStatusValue(input.rescheduledStatusId),
+          cancelledStatusId: ruleStatusValue(input.cancelledStatusId),
+          doneStatusId: ruleStatusValue(input.doneStatusId),
+          notifyOnBooked: input.notifyOnBooked,
+          notifyOnRescheduled: input.notifyOnRescheduled,
+          notifyOnCancelled: input.notifyOnCancelled,
+          notifyByWhatsApp: input.notifyByWhatsApp,
+          notifyByEmail: input.notifyByEmail,
           // Se trackingId mudou, força reset do status (mesmo se o cliente
           // não enviou statusId). Caso contrário, só aplica se foi enviado.
           ...(trackingChanged

@@ -51,6 +51,8 @@ export const NOTIF_TYPES = {
   NBOX_FILES_RECEIVED:       "NBOX_FILES_RECEIVED",
   // ── FlowAstro: bloco Avisar a equipe (spec 0156) ──────────────────────
   ATTENDANCE_FLOW_NOTICE:    "ATTENDANCE_FLOW_NOTICE",
+  // ── Agenda: aviso à equipe quando o cliente mexe no horário (spec 0167) ─
+  AGENDA_APPOINTMENT_CHANGE: "AGENDA_APPOINTMENT_CHANGE",
 } as const;
 
 export type NotifType = (typeof NOTIF_TYPES)[keyof typeof NOTIF_TYPES];
@@ -90,6 +92,7 @@ export const NOTIF_META: Record<NotifType, { label: string; appKey: string; desc
   PLANNER_ACCOUNT_RECONNECT: { label: "Reconectar conta da Meta",          appKey: "nasa-planner", description: "A conexão de uma conta do Instagram/Facebook expirou" },
   NBOX_FILES_RECEIVED:       { label: "Arquivos recebidos no Nbox",        appKey: "nbox",       description: "Um cliente enviou arquivos pelo link de envio de uma pasta" },
   ATTENDANCE_FLOW_NOTICE:    { label: "Aviso de fluxo de atendimento",     appKey: "tracking",   description: "Um fluxo do FlowAstro avisou você sobre um cliente" },
+  AGENDA_APPOINTMENT_CHANGE: { label: "Agendamento marcado, remarcado ou cancelado", appKey: "spacetime", description: "Um cliente mexeu num horário de uma agenda em que você é responsável" },
 };
 
 interface CreateNotificationOptions {

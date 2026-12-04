@@ -942,7 +942,11 @@ model Status {
   tracking     Tracking       @relation(fields: [trackingId], references: [id], onDelete: Cascade)
   leads        Lead[]
   FormSettings FormSettings[]
-  agendas      Agenda[]
+  agendas      Agenda[] @relation("AgendaInitialStatus")
+  agendasOnBooked      Agenda[] @relation("AgendaBookedStatus")
+  agendasOnRescheduled Agenda[] @relation("AgendaRescheduledStatus")
+  agendasOnCancelled   Agenda[] @relation("AgendaCancelledStatus")
+  agendasOnDone        Agenda[] @relation("AgendaDoneStatus")
 
   @@unique([trackingId, systemKey])
   @@index([trackingId, order])
@@ -3239,8 +3243,24 @@ model Agenda {
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
+  // Coluna para onde o lead vai a cada mudança do agendamento; nulo = não mover (spec 0167).
+  bookedStatusId      String? @map("booked_status_id")
+  rescheduledStatusId String? @map("rescheduled_status_id")
+  cancelledStatusId   String? @map("cancelled_status_id")
+  doneStatusId        String? @map("done_status_id")
+  // Aviso à equipe (responsáveis da agenda) por mudança e canais extras ao sino e push (spec 0167).
+  notifyOnBooked      Boolean @default(false) @map("notify_on_booked")
+  notifyOnRescheduled Boolean @default(false) @map("notify_on_rescheduled")
+  notifyOnCancelled   Boolean @default(false) @map("notify_on_cancelled")
+  notifyByWhatsApp    Boolean @default(false) @map("notify_by_whatsapp")
+  notifyByEmail       Boolean @default(false) @map("notify_by_email")
+
   tracking     Tracking     @relation(fields: [trackingId], references: [id], onDelete: Cascade)
-  status       Status?      @relation(fields: [statusId], references: [id], onDelete: SetNull)
+  status       Status?      @relation("AgendaInitialStatus", fields: [statusId], references: [id], onDelete: SetNull)
+  bookedStatus      Status? @relation("AgendaBookedStatus", fields: [bookedStatusId], references: [id], onDelete: SetNull)
+  rescheduledStatus Status? @relation("AgendaRescheduledStatus", fields: [rescheduledStatusId], references: [id], onDelete: SetNull)
+  cancelledStatus   Status? @relation("AgendaCancelledStatus", fields: [cancelledStatusId], references: [id], onDelete: SetNull)
+  doneStatus        Status? @relation("AgendaDoneStatus", fields: [doneStatusId], references: [id], onDelete: SetNull)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   responsibles       AgendaResponsible[]

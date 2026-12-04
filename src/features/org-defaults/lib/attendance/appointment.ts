@@ -7,6 +7,7 @@ import { createNotification } from "@/features/admin/lib/notification-service";
 import { resolveOrgAdmins } from "@/features/alerts/lib/audience-resolver";
 import type { AppointmentStatus } from "@/generated/prisma/enums";
 import { removeAgendaTagsAfterCancel } from "@/features/agenda/server/agenda-tags";
+import { applyAgendaRules } from "@/features/agenda/server/agenda-rules";
 import { isAttendanceStateEnabled } from "./flag";
 import { addHistoryTag, removeHistoryTag, type HistoryTagReason } from "./tags";
 import { findOpenSection } from "./section";
@@ -168,6 +169,10 @@ export async function recordAppointmentChange(params: {
   const actorId = params.actorId ?? null;
 
   if (params.change === "cancelled") await removeAgendaTagsAfterCancel(appointment.id);
+  // Regras da própria agenda (spec 0167): valem em todas as empresas, antes do estado de atendimento.
+  if (params.change !== "deleted") {
+    await applyAgendaRules({ appointmentId: appointment.id, change: params.change, actorId, previousStartsAt: params.previousStartsAt });
+  }
   if (params.change === "cancelled" || params.change === "deleted") {
     await trackLeadEvent({
       leadId,

@@ -32,14 +32,28 @@ import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import z from "zod";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { useUpdateAgenda } from "../hooks/use-agenda";
 
 const DEFAULT_STATUS_VALUE = "__default__";
+const NO_MOVE_VALUE = "__no_move__";
+
+// Para qual coluna o lead vai a cada mudança do agendamento (spec 0167, RF-1).
+const LEAD_MOVE_RULES = [
+  { name: "bookedStatusId", label: "Quando marcar" },
+  { name: "rescheduledStatusId", label: "Quando remarcar" },
+  { name: "cancelledStatusId", label: "Quando cancelar" },
+  { name: "doneStatusId", label: "Quando concluir" },
+] as const;
 
 const formSchema = z.object({
   trackingId: z.string().min(1, "Selecione um tracking"),
   statusId: z.string().nullable().optional(),
   tagIds: z.array(z.string()),
+  bookedStatusId: z.string().nullable(),
+  rescheduledStatusId: z.string().nullable(),
+  cancelledStatusId: z.string().nullable(),
+  doneStatusId: z.string().nullable(),
 });
 
 type FormSchema = z.infer<typeof formSchema>;
@@ -49,6 +63,10 @@ interface AgendaWorkflow {
   trackingId: string;
   statusId: string | null;
   tags: { id: string; name: string; color: string | null }[] ;
+  bookedStatusId: string | null;
+  rescheduledStatusId: string | null;
+  cancelledStatusId: string | null;
+  doneStatusId: string | null;
 }
 
 interface WorkflowProps {
@@ -67,6 +85,10 @@ export function Workflow({ defaultValues }: WorkflowProps) {
       trackingId: defaultValues.trackingId,
       statusId: defaultValues.statusId ?? null,
       tagIds: defaultValues.tags?.map((t) => t.id) || [] ,
+      bookedStatusId: defaultValues.bookedStatusId,
+      rescheduledStatusId: defaultValues.rescheduledStatusId,
+      cancelledStatusId: defaultValues.cancelledStatusId,
+      doneStatusId: defaultValues.doneStatusId,
     },
   });
 
@@ -80,6 +102,7 @@ export function Workflow({ defaultValues }: WorkflowProps) {
     if (trackingId === initialTrackingIdRef.current) return;
     form.setValue("statusId", null);
     form.setValue("tagIds", []);
+    for (const rule of LEAD_MOVE_RULES) form.setValue(rule.name, null);
   }, [trackingId, form]);
 
   const [openTagsPopover, setOpenTagsPopover] = useState(false);
@@ -91,6 +114,10 @@ export function Workflow({ defaultValues }: WorkflowProps) {
         trackingId: data.trackingId,
         statusId: data.statusId || null,
         tagIds: data.tagIds,
+        bookedStatusId: data.bookedStatusId,
+        rescheduledStatusId: data.rescheduledStatusId,
+        cancelledStatusId: data.cancelledStatusId,
+        doneStatusId: data.doneStatusId,
       },
       {
         onSuccess: () => {
@@ -290,6 +317,48 @@ export function Workflow({ defaultValues }: WorkflowProps) {
               </Field>
             )}
           />
+        </CardContent>
+      </Card>
+
+      <Card className="bg-transparent" data-guide={GUIDE_ANCHORS.agendaLeadMoves.id}>
+        <CardContent className="space-y-4">
+          <div>
+            <p className="font-medium">Movimentação do lead</p>
+            <p className="text-sm text-muted-foreground">
+              Para qual coluna o lead vai quando o agendamento muda. Mover dispara os gatilhos da coluna, como no arraste.
+              Cancelar só move se o lead não tiver outro horário nesta agenda.
+            </p>
+          </div>
+          {LEAD_MOVE_RULES.map((rule) => (
+            <Controller
+              key={rule.name}
+              control={form.control}
+              name={rule.name}
+              render={({ field }) => (
+                <Field>
+                  <FieldLabel>{rule.label}</FieldLabel>
+                  <Select
+                    disabled={isSubmitting || !trackingId || isLoadingStatus}
+                    name={field.name}
+                    value={field.value ?? NO_MOVE_VALUE}
+                    onValueChange={(value) => field.onChange(value === NO_MOVE_VALUE ? null : value)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Não mover" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_MOVE_VALUE}>Não mover</SelectItem>
+                      {status.map((column) => (
+                        <SelectItem key={column.id} value={column.id}>
+                          {column.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+            />
+          ))}
         </CardContent>
       </Card>
 
