@@ -1,11 +1,13 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
-import prisma from "@/lib/prisma";
+import { requireOrgMiddleware } from "@/app/middlewares/org";
+import { findOrgStatus } from "@/features/trackings/server/tracking-org-scope";
 import { z } from "zod";
 import { updateStatusRecord } from "@/features/trackings/server/tracking-commands";
 
 export const updateStatus = base
   .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
   .route({
     method: "PUT",
     summary: "Update a status",
@@ -27,14 +29,11 @@ export const updateStatus = base
       statusName: z.string(),
     }),
   )
-  .handler(async ({ input, errors }) => {
-    const statusExists = await prisma.status.findUnique({
-      where: { id: input.statusId },
-      select: { id: true },
-    });
+  .handler(async ({ input, context, errors }) => {
+    const statusExists = await findOrgStatus(input.statusId, context.org.id);
 
     if (!statusExists) {
-      throw errors.NOT_FOUND;
+      throw errors.NOT_FOUND();
     }
 
     const status = await updateStatusRecord(input);

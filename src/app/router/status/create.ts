@@ -1,11 +1,13 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
-import prisma from "@/lib/prisma";
+import { requireOrgMiddleware } from "@/app/middlewares/org";
+import { findOrgTracking } from "@/features/trackings/server/tracking-org-scope";
 import { z } from "zod";
 import { createStatusRecord, toTrackingActor } from "@/features/trackings/server/tracking-commands";
 
 export const createStatus = base
   .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
   .route({
     method: "POST",
     summary: "Create a status",
@@ -25,8 +27,8 @@ export const createStatus = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
-    const tracking = await prisma.tracking.findUnique({ where: { id: input.trackingId }, select: { organizationId: true } });
-    if (!tracking) throw errors.NOT_FOUND;
+    const tracking = await findOrgTracking(input.trackingId, context.org.id);
+    if (!tracking) throw errors.NOT_FOUND();
 
     const status = await createStatusRecord({
       actor: toTrackingActor(context.user),

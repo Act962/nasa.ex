@@ -1,4 +1,4 @@
-import prisma from "@/lib/prisma";
+import { findOrgTracking } from "@/features/trackings/server/tracking-org-scope";
 import { z } from "zod";
 import { base } from "../../middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
@@ -44,10 +44,7 @@ export const updateTracking = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
-    const trackingExists = await prisma.tracking.findUnique({
-      where: { id: input.trackingId },
-      select: { organizationId: true },
-    });
+    const trackingExists = await findOrgTracking(input.trackingId, context.org.id);
 
     if (!trackingExists) {
       throw errors.NOT_FOUND({ message: "Tracking não encontrado" });

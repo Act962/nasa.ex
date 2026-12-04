@@ -4,6 +4,7 @@ import { base } from "../../middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
 import { requireOrgMiddleware } from "../../middlewares/org";
 import { archiveTrackingRecord, toTrackingActor } from "@/features/trackings/server/tracking-commands";
+import { findOrgTracking, ORG_MANAGER_ROLES } from "@/features/trackings/server/tracking-org-scope";
 
 export const deleteTracking = base
   .use(requiredAuthMiddleware)
@@ -26,13 +27,10 @@ export const deleteTracking = base
   .handler(async ({ input, errors, context }) => {
     const { user, org } = context;
 
-    const trackingExists = await prisma.tracking.findUnique({
-      where: { id: input.trackingId },
-      select: { organizationId: true },
-    });
+    const trackingExists = await findOrgTracking(input.trackingId, org.id);
 
     if (!trackingExists) {
-      throw errors.NOT_FOUND;
+      throw errors.NOT_FOUND();
     }
 
     const member = await prisma.member.findUnique({
@@ -44,7 +42,7 @@ export const deleteTracking = base
       },
     });
 
-    if (!member || !["owner", "admin", "moderador"].includes(member.role)) {
+    if (!member || !ORG_MANAGER_ROLES.includes(member.role)) {
       throw errors.FORBIDDEN({
         message: "Você não tem permissão para arquivar este tracking",
       });
