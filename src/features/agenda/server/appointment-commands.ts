@@ -9,6 +9,8 @@ import prisma from "@/lib/prisma";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
+import { addAgendaTags } from "./agenda-tags";
+import { leadPhoneVariants } from "@/utils/format-phone";
 import { DEFAULT_AGENDA_TIMEZONE } from "./agenda-slots";
 
 dayjs.extend(utc);
@@ -52,14 +54,19 @@ export interface CreateAgendaAppointmentInput {
 }
 
 /**
- * Lead do agendamento: o que já existe com esse telefone no funil da agenda, ou um novo na coluna configurada na
- * agenda (ou na primeira) com as etiquetas dela. `leadData` completa o lead novo (ex.: UTM da página pública).
+ * Lead do agendamento: o que já existe com esse telefone no funil da agenda (com ou sem o 9º dígito), ou um novo na
+ * coluna configurada na agenda (ou na primeira). `leadData` completa o lead novo (ex.: UTM da página pública). As
+ * etiquetas da agenda entram só depois de gravar o horário (`addAgendaTags`, spec 0166).
  */
 export async function findOrCreateAgendaLead(
   agenda: { trackingId: string; statusId: string | null; tags: { id: string }[] },
   input: { name: string; phone: string; email?: string | null; leadData?: Partial<Prisma.LeadUncheckedCreateInput> },
 ) {
-  const existing = await prisma.lead.findFirst({ where: { phone: input.phone, trackingId: agenda.trackingId } });
+  const phoneVariants = leadPhoneVariants(input.phone);
+  const existing = await prisma.lead.findFirst({
+    where: { phone: { in: phoneVariants.length > 0 ? phoneVariants : [input.phone] }, trackingId: agenda.trackingId },
+    orderBy: { createdAt: "asc" },
+  });
   if (existing) return { lead: existing, isNewLead: false };
 
   let statusId = agenda.statusId;
@@ -72,10 +79,6 @@ export async function findOrCreateAgendaLead(
   const lead = await prisma.lead.create({
     data: { name: input.name, phone: input.phone, email: input.email || null, trackingId: agenda.trackingId, statusId, source: "AGENDA", ...input.leadData },
   });
-  // Só adiciona as etiquetas da agenda ao lead novo; lead que já existia não entra aqui.
-  if (agenda.tags.length > 0) {
-    await prisma.leadTag.createMany({ data: agenda.tags.map((tag) => ({ leadId: lead.id, tagId: tag.id })), skipDuplicates: true });
-  }
   return { lead, isNewLead: true };
 }
 
@@ -170,6 +173,7 @@ export async function createAgendaAppointment({ organizationId, actor, via, inpu
   });
   if (!inserted.ok) throw new ORPCError("BAD_REQUEST", { message: "Este horário já está preenchido." });
   const { appointment } = inserted;
+  await addAgendaTags(lead.id, agenda.tags);
 
   await logActivity({
     organizationId,

@@ -8,6 +8,7 @@ import {
   sendOrganizationWhatsAppText,
 } from "@/features/tracking-chat/lib/providers/send-org-document";
 import { normalizePhoneToMetaE164 } from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
+import { leadPhoneVariants } from "@/utils/format-phone";
 import { recordOutboundChatMessage } from "@/features/tracking-chat/lib/record-outbound-chat-message";
 import { getPaymentSenderTrackingId } from "./sender-tracking";
 
@@ -33,20 +34,15 @@ function toBrazilE164(phone: string): string {
   return normalizePhoneToMetaE164(digits.length <= 11 ? `55${digits}` : digits);
 }
 
-/** O mesmo número aparece com e sem o 9º dígito (o `wa_id` antigo da Meta vem sem ele). */
-function phoneCandidates(phone: string): string[] {
-  const digits = phone.replace(/\D/g, "");
-  const withNinth = toBrazilE164(digits);
-  const candidates = new Set([digits, withNinth]);
-  if (withNinth.length === 13 && withNinth.startsWith("55")) {
-    candidates.add(`${withNinth.slice(0, 4)}${withNinth.slice(5)}`);
-  }
-  return [...candidates];
+/** Telefone curto demais para variantes ainda é procurado como veio. */
+function phoneLookupValues(phone: string): string[] {
+  const variants = leadPhoneVariants(phone);
+  return variants.length > 0 ? variants : [phone.replace(/\D/g, "")];
 }
 
 async function isCustomerWindowOpen(trackingId: string, phone: string): Promise<boolean> {
   const conversation = await prisma.conversation.findFirst({
-    where: { trackingId, channel: "WHATSAPP", lead: { phone: { in: phoneCandidates(phone) } } },
+    where: { trackingId, channel: "WHATSAPP", lead: { phone: { in: phoneLookupValues(phone) } } },
     orderBy: { lastMessageAt: "desc" },
     select: { id: true },
   });

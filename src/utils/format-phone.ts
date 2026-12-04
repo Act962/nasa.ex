@@ -1,4 +1,7 @@
-import { normalizePhoneToMetaE164 } from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
+import {
+  normalizePhoneToMetaE164,
+  waIdLookupVariants,
+} from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
 import { countries } from "@/types/some";
 
 export function phoneMask(value: string | null) {
@@ -50,6 +53,24 @@ export function normalizeWhatsappPhoneBr(raw: string | null | undefined): string
   if (digits.length < 10) return null;
   const withCountry = digits.length <= 11 ? `55${digits}` : digits;
   return normalizePhoneToMetaE164(withCountry);
+}
+
+const MIN_LEAD_PHONE_DIGITS = 8;
+
+/**
+ * As formas em que o telefone pode estar no `Lead.phone`: como veio (número de fora do Brasil com 10 ou 11 dígitos não
+ * ganha 55), com o 55 e com e sem o 9º dígito, e sem o 55 (lead criado à mão). Aceita JID (`5586...@s.whatsapp.net`).
+ * Use para achar o lead pelo telefone: comparar só por igualdade cria card duplicado.
+ */
+export function leadPhoneVariants(phone: string): string[] {
+  const digits = phone.replace(/@.*/, "").replace(/\D/g, "");
+  if (digits.length < MIN_LEAD_PHONE_DIGITS) return [];
+  const brazilianPhone = normalizeWhatsappPhoneBr(digits);
+  const variants = new Set([digits, ...(brazilianPhone ? [brazilianPhone] : [])].flatMap(waIdLookupVariants));
+  for (const variant of [...variants]) {
+    if (variant.startsWith("55") && (variant.length === 12 || variant.length === 13)) variants.add(variant.slice(2));
+  }
+  return [...variants];
 }
 
 /** Primeiro dígito do número local que identifica faixa fixa (ANATEL: 2 a 5). */

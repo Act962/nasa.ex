@@ -146,7 +146,7 @@ export const bookingNotification = inngest.createFunction(
             ``,
             `🔖 *ID do agendamento:* \`${appointment.id}\``,
             ``,
-            `Para cancelar, entre em contato com o nosso chat e informe o ID acima.`,
+            `Para remarcar ou cancelar: ${buildAppointmentPublicUrl(appointment.id)}`,
           ].join("\n")
         : [
             `❌ *Agendamento cancelado.*`,

@@ -6,6 +6,7 @@ import { trackLeadEvent } from "@/lib/lead-journey/track";
 import { createNotification } from "@/features/admin/lib/notification-service";
 import { resolveOrgAdmins } from "@/features/alerts/lib/audience-resolver";
 import type { AppointmentStatus } from "@/generated/prisma/enums";
+import { removeAgendaTagsAfterCancel } from "@/features/agenda/server/agenda-tags";
 import { isAttendanceStateEnabled } from "./flag";
 import { addHistoryTag, removeHistoryTag, type HistoryTagReason } from "./tags";
 import { findOpenSection } from "./section";
@@ -166,6 +167,7 @@ export async function recordAppointmentChange(params: {
   const leadId = appointment.leadId;
   const actorId = params.actorId ?? null;
 
+  if (params.change === "cancelled") await removeAgendaTagsAfterCancel(appointment.id);
   if (params.change === "cancelled" || params.change === "deleted") {
     await trackLeadEvent({
       leadId,
