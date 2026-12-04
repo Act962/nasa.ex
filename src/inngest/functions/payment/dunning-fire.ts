@@ -2,6 +2,7 @@ import "server-only";
 
 import { inngest } from "@/inngest/client";
 import prisma from "@/lib/prisma";
+import { Prisma, type PaymentDunningChannel } from "@/generated/prisma/client";
 import { resend } from "@/lib/email/resend";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { buildChargeUrl } from "@/features/payment/lib/charge-link";
@@ -19,21 +20,16 @@ import {
 } from "@/features/payment/server/charges/charge-details";
 
 /**
- * Event-driven (sem cron). Disparado por `inngest.send("payment/dunning.fire", { ts })`.
+ * Envia um aviso da régua. Disparado pela varredura diária (`dunning-daily-sweep`), pelo "Enviar
+ * cobrança agora" e, até se esgotarem, pelos eventos marcados com antecedência no modelo antigo.
  *
- * Idempotência multi-camadas:
- *   1. Dedup do Inngest pelo `event.id` no send (mesmo entry+step não agenda 2x).
- *   2. `PaymentDunningExecution.@@unique([entryId, stepId])` — mesmo se 2 eventos
- *      escaparem do dedup (race condition rara), só 1 cria a row.
- *   3. Handler checa entry status (PAID/CANCELLED → skip), rule.isActive,
- *      step.enabled antes de gastar comm.
+ * Idempotência:
+ *   1. Dedup do Inngest pelo `event.id` (um id por aviso por dia na varredura).
+ *   2. `claimScheduledExecution`: o registro do aviso nasce PENDING uma vez só; o segundo disparo
+ *      do mesmo aviso para ali, sem enviar.
+ *   3. O guard confere status da cobrança, régua, passo, vencimento e pausa antes de enviar.
  *
- * Step:
- *   - guard: lê DB, decide se ainda faz sentido disparar
- *   - send: chama EMAIL/WHATSAPP (SMS é SKIPPED no MVP — reservado pra Fase 2.5)
- *   - mark: cria PaymentDunningExecution(SENT|FAILED|SKIPPED) + logActivity
- *
- * Erros transitórios (5xx de uazapi, network) — Inngest retry default (3x).
+ * Erros transitórios (5xx da Uazapi, rede): retry padrão do Inngest.
  */
 export const paymentDunningFire = inngest.createFunction(
   {
@@ -95,7 +91,8 @@ export const paymentDunningFire = inngest.createFunction(
       if (dueDateMs !== undefined && entry.dueDate.getTime() !== dueDateMs) {
         return { skip: "due-date-changed" as const };
       }
-      if (isManual ? existing?.status !== "PENDING" : existing && existing.status !== "PENDING") {
+      // Agendado que falhou pode ser tentado de novo (varredura seguinte ou "Rodar a régua agora").
+      if (isManual ? existing?.status !== "PENDING" : existing && !["PENDING", "FAILED"].includes(existing.status)) {
         return { skip: "already-executed" as const };
       }
       // Cliente prometeu pagar: o aviso volta para o fim da pausa em vez de sair agora.
@@ -112,43 +109,30 @@ export const paymentDunningFire = inngest.createFunction(
         return { skip: false as const, entry, step: dunStep, executionId: existing.id };
       }
 
+      // Varredura e evento antigo do mesmo aviso, ou o Inngest repetindo: só quem criar o registro envia.
+      const executionId = await claimScheduledExecution({
+        entryId,
+        stepId,
+        channel: dunStep.channel,
+        scheduledFor: new Date(event.data.scheduledForMs as number),
+      });
+      if (!executionId) return { skip: "in-flight" as const };
+
       // A régua não manda o segundo aviso do dia: outra cobrança do cliente ou um envio manual desta.
       const notifiedTodayReason = await findNotifiedTodayReason(entry);
       if (notifiedTodayReason) {
-        await prisma.paymentDunningExecution.upsert({
-          where:  { entryId_stepId_manualKey: { entryId, stepId, manualKey: "" } },
-          create: {
-            entryId,
-            stepId,
-            scheduledFor: new Date(event.data.scheduledForMs as number),
-            status:       "SKIPPED",
-            channel:      dunStep.channel,
-            executedAt:   new Date(),
-            errorMessage: notifiedTodayReason,
-          },
-          update: { status: "SKIPPED", executedAt: new Date(), errorMessage: notifiedTodayReason },
+        await prisma.paymentDunningExecution.update({
+          where: { id: executionId },
+          data:  { status: "SKIPPED", executedAt: new Date(), errorMessage: notifiedTodayReason },
         });
         return { skip: notifiedTodayReason };
       }
-
-      // Cria/atualiza execution(PENDING) — placeholder pra evitar dupes em race.
-      const execution = await prisma.paymentDunningExecution.upsert({
-        where:  { entryId_stepId_manualKey: { entryId, stepId, manualKey: "" } },
-        create: {
-          entryId,
-          stepId,
-          scheduledFor: new Date(event.data.scheduledForMs as number),
-          status:       "PENDING",
-          channel:      dunStep.channel,
-        },
-        update: {},
-      });
 
       return {
         skip: false as const,
         entry,
         step: dunStep,
-        executionId: execution.id,
+        executionId,
       };
     });
 
@@ -396,4 +380,47 @@ async function findNotifiedTodayReason(entry: {
     select: { id: true },
   });
   return sentToday ? "customer-already-notified-today" : null;
+}
+
+/**
+ * PENDING parado há mais de um dia é de um disparo que morreu: as retentativas do Inngest acabam
+ * antes disso. Menos que isso, o disparo original pode estar só esperando a próxima tentativa.
+ */
+const STALE_PENDING_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Cria o registro PENDING do aviso agendado (ou retoma um que falhou ou morreu) e devolve o id;
+ * `null` se outro disparo já cuida dele.
+ */
+async function claimScheduledExecution(params: {
+  entryId: string;
+  stepId: string;
+  channel: PaymentDunningChannel;
+  scheduledFor: Date;
+}): Promise<string | null> {
+  try {
+    const created = await prisma.paymentDunningExecution.create({
+      data: { ...params, status: "PENDING", manualKey: "" },
+      select: { id: true },
+    });
+    return created.id;
+  } catch (error) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+  }
+
+  const existing = await prisma.paymentDunningExecution.findUnique({
+    where: { entryId_stepId_manualKey: { entryId: params.entryId, stepId: params.stepId, manualKey: "" } },
+    select: { id: true, status: true, updatedAt: true },
+  });
+  if (!existing) return null;
+  const isRetryable =
+    existing.status === "FAILED" ||
+    (existing.status === "PENDING" && existing.updatedAt.getTime() <= Date.now() - STALE_PENDING_MS);
+  if (!isRetryable) return null;
+  // Só um dos disparos troca o registro que leu; o outro desiste.
+  const taken = await prisma.paymentDunningExecution.updateMany({
+    where: { id: existing.id, status: existing.status, updatedAt: existing.updatedAt },
+    data:  { status: "PENDING", scheduledFor: params.scheduledFor, errorMessage: null, executedAt: null },
+  });
+  return taken.count === 1 ? existing.id : null;
 }

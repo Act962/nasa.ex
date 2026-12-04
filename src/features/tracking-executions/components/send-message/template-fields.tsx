@@ -208,10 +208,10 @@ export function WorkflowTemplateFields({
             <SelectItem
               key={toTemplateKey(template.name, template.language)}
               value={toTemplateKey(template.name, template.language)}
-              disabled={!template.sendable}
+              disabled={!template.flowSendable}
             >
               {template.name} · {template.language}
-              {!template.sendable && " (mídia/botões — ainda não suportado)"}
+              {!template.flowSendable && " (mídia ou botão com variável — ainda não suportado)"}
             </SelectItem>
           ))}
         </SelectContent>

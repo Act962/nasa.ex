@@ -21,6 +21,8 @@ import {
 } from "./catalog-stages";
 import { moveLeadToStage } from "@/features/leads/lib/move-lead";
 import { hasActiveSalesApprovers } from "./approvals/order-approvals";
+import { inngest } from "@/inngest/client";
+import { CATALOG_ORDER_STAGE_EVENT, toNerpFulfillmentStage, type CatalogOrderStageEvent } from "./nerp-stage-sync";
 
 // Lead entrou numa coluna com chave de catálogo (spec 0044): troca a tag de etapa,
 // atualiza o pedido e avisa o cliente. Chamado depois do commit, best-effort (Regra 18).
@@ -237,6 +239,21 @@ export async function handleCatalogStageEntry(params: { leadId: string; statusId
 
   const conversationId = order.lead.conversation?.id;
   const isPaidOrLater = ["PAID", "IN_LOGISTICS", "DELIVERED"].includes(order.status);
+  const isPickup = isPickupDelivery((order.delivery as CatalogOrderDelivery | null)?.method);
+
+  // A venda no NERP acompanha a etapa (TV da loja). Antes do pagamento quem fala é o updateStatus.
+  const nerpStage = toNerpFulfillmentStage(stageKey, isPickup);
+  if (nerpStage && isPaidOrLater) {
+    const stageEvent: CatalogOrderStageEvent = {
+      orderId: order.id,
+      organizationId: status.tracking.organizationId,
+      stage: nerpStage,
+      at: new Date().toISOString(),
+    };
+    await inngest
+      .send({ name: CATALOG_ORDER_STAGE_EVENT, data: stageEvent })
+      .catch((error) => console.error("[nerp-catalog/stage] envio da etapa ao NERP falhou", error));
+  }
   if (!conversationId || !isPaidOrLater) return;
   // Venda guiada (spec 0104): "pagamento em conferência" e a liberação saem pelo fluxo dos Gatilhos.
   if (stageKey === CATALOG_STAGE_KEYS.paid && (await hasActiveSalesApprovers(status.tracking.organizationId))) return;
@@ -251,7 +268,7 @@ export async function handleCatalogStageEntry(params: { leadId: string; statusId
     total: Number(order.total),
     portalUrl: buildOrderPortalUrl(nerpPublicOrigin(), order.publicToken),
     starsEarned: earnedEntry?.stars ?? 0,
-    isPickup: isPickupDelivery((order.delivery as CatalogOrderDelivery | null)?.method),
+    isPickup,
   });
   const integration = await prisma.nerpCatalogIntegration.findUnique({
     where: { organizationId: status.tracking.organizationId },

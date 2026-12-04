@@ -72,6 +72,7 @@ import { snapshotMetaDailySpendCron } from "@/inngest/functions/campanhas/snapsh
 import { formSendWhatsappNotification } from "@/inngest/functions/form/send-whatsapp-notification";
 import { chatAiWhatsappAgent, chatAiWhatsappButtonClick } from "@/inngest/functions/chat-ai/whatsapp-agent";
 import { syncCatalogOrderToNerp } from "@/inngest/functions/nerp-catalog/sync-order-to-nerp";
+import { syncCatalogOrderStageToNerp } from "@/inngest/functions/nerp-catalog/sync-order-stage-to-nerp";
 import { importErpCarteira } from "@/inngest/functions/erp-carteira/import-erp-carteira";
 import { sendEmailCampaign } from "@/inngest/functions/campanhas/send-email-campaign";
 import { awaitReplyTagCheck } from "@/inngest/functions/org-defaults/await-reply-tag";
@@ -94,6 +95,7 @@ import {
 } from "@/inngest/functions/agent-workflow-triggers";
 // ── NASA Payment Fase 2 (governança + cobrança event-driven) ──
 import { paymentDunningFire }      from "@/inngest/functions/payment/dunning-fire";
+import { paymentDunningDailySweep } from "@/inngest/functions/payment/dunning-daily-sweep";
 import { paymentBankPixReceived }  from "@/inngest/functions/payment/bank-pix-received";
 import { paymentApprovalReminder } from "@/inngest/functions/payment/approval-reminder";
 import { paymentGoalDailyCheck }    from "@/inngest/functions/payment/goal-daily-check";
@@ -189,6 +191,7 @@ export const { GET, POST, PUT } = serve({
     // ── Catálogo online NERP → Órbita: pagamento e confirmação da venda ──
     watchCatalogOrderPayment,
     syncCatalogOrderToNerp,
+    syncCatalogOrderStageToNerp,
     importErpCarteira,
     sendEmailCampaign,
     awaitReplyTagCheck,
@@ -224,6 +227,7 @@ export const { GET, POST, PUT } = serve({
     agentTriggerComplianceItemDueFn,
     // ── NASA Payment Fase 2 — event-driven, sem cron ──
     paymentDunningFire,
+    paymentDunningDailySweep,
     paymentBankPixReceived,
     paymentApprovalReminder,
     paymentGoalDailyCheck,

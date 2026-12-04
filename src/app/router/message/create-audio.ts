@@ -1,4 +1,5 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
+import { requireConversationMemberMiddleware } from "@/app/middlewares/chat-access";
 import { base } from "@/app/middlewares/base";
 import {
   CreatedMessageProps,
@@ -54,6 +55,7 @@ export const createMessageWithAudio = base
       id: z.string().optional(),
     }),
   )
+  .use(requireConversationMemberMiddleware)
   .handler(async ({ input, context }) => {
     try {
       const conv = await prisma.conversation.findUnique({

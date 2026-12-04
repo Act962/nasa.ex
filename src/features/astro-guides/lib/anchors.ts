@@ -315,6 +315,14 @@ export const GUIDE_ANCHORS = {
     id: "forge.new-proposal",
     description: "Botão \"Nova Proposta\" na aba Propostas",
   },
+  forgeClosingDefaultTemplate: {
+    id: "forge.closing-default-template",
+    description: "Campo \"Modelo de contrato padrão\" em Configurações do Forge → Fechamento da proposta",
+  },
+  forgeClosingTags: {
+    id: "forge.closing-tags",
+    description: "Tags do aceite, da recusa e da assinatura em Configurações do Forge → Fechamento da proposta",
+  },
   forgeRegisterSaleButton: {
     id: "forge.register-sale",
     description: "Botão \"Registrar venda\" na aba Propostas",

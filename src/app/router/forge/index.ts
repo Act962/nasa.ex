@@ -25,13 +25,14 @@ import {
   updateForgeTemplate,
   deleteForgeTemplate,
 } from "./templates";
-import { getForgeSettings, updateForgeProposalLook, updateForgeQuoteSettings, updateForgeSettings } from "./settings";
+import { getForgeSettings, updateForgeClosingSettings, updateForgeProposalLook, updateForgeQuoteSettings, updateForgeSettings } from "./settings";
 import { importForgeProductsSheet } from "./products-import";
 import { approveForgeQuote, listForgeQuotes, sendForgeQuoteToClient, syncForgeServiceOrder } from "./quotes";
 import { lookupSaleClient, registerSale } from "./sales";
 import { listSaleReceipts } from "./sale-receipts";
 import { getForgeDashboard } from "./dashboard";
 import { acceptProposalAsContract } from "./accept-proposal";
+import { rejectPublicProposal } from "./reject-proposal";
 import {
   listForgePriceItems,
   createForgePriceItem,
@@ -66,6 +67,7 @@ export const forgeRouter = {
     getPublic: getForgeProposalPublic,
     trackProposalView: trackProposalView,
     acceptAsContract: acceptProposalAsContract,
+    reject: rejectPublicProposal,
   },
   sales: {
     lookupClient: lookupSaleClient,
@@ -89,6 +91,7 @@ export const forgeRouter = {
     update: updateForgeSettings,
     updateProposalLook: updateForgeProposalLook,
     updateQuote: updateForgeQuoteSettings,
+    updateClosing: updateForgeClosingSettings,
   },
   /** Orçamentos com custo e margem (spec 0161). */
   quotes: {

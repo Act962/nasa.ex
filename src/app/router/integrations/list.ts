@@ -1,12 +1,11 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
+import { requireTrackingMemberMiddleware } from "@/app/middlewares/chat-access";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import z from "zod";
 
 export const getIntegration = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "GET",
     summary: "Get integration",
@@ -17,11 +16,12 @@ export const getIntegration = base
       trackingId: z.string(),
     }),
   )
-  .handler(async ({ input, context }) => {
+  // Pela empresa do funil, não pela ativa: o chat responde conversas de outras empresas (spec 0160, RF-5).
+  .use(requireTrackingMemberMiddleware)
+  .handler(async ({ input }) => {
     const instances = await prisma.whatsAppInstance.findFirst({
       where: {
         trackingId: input.trackingId,
-        organizationId: context.org.id,
       },
       // Sem `apiKey`/`baseUrl`: são segredos e não podem trafegar pelo
       // front do chat. Quem precisa deles (fluxo de conexão de instância)

@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/server";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { inngest } from "@/inngest/client";
-import { moveIntoBusinessHours } from "./schedule";
+import { describeSendWindowProblem } from "./schedule";
 
 // "Enviar cobrança agora": o mesmo disparo da régua (`payment/dunning.fire`) com um registro
 // próprio, para sair na hora mesmo que a etapa já tenha saído ou os avisos estejam pausados.
@@ -63,18 +63,8 @@ export async function sendDunningStepNow(params: {
   }
 
   const now = new Date();
-  const sendWindowOpensAt = moveIntoBusinessHours(now);
-  if (sendWindowOpensAt.getTime() !== now.getTime()) {
-    const opensAtLabel = sendWindowOpensAt.toLocaleString("pt-BR", {
-      timeZone: "America/Sao_Paulo",
-      weekday: "long",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    throw new ORPCError("BAD_REQUEST", {
-      message: `Fora do horário de cobrança (seg. a sex. das 8h às 20h, sáb. até 12h). Pode enviar a partir de ${opensAtLabel}.`,
-    });
-  }
+  const sendWindowProblem = describeSendWindowProblem(now);
+  if (sendWindowProblem) throw new ORPCError("BAD_REQUEST", { message: sendWindowProblem });
 
   const inFlight = await prisma.paymentDunningExecution.findFirst({
     where: { entryId: entry.id, status: "PENDING", updatedAt: { gte: new Date(now.getTime() - IN_FLIGHT_WINDOW_MS) } },

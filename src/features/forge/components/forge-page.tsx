@@ -15,6 +15,7 @@ import { ForgeSettingsPanel } from "./settings/forge-settings";
 import { QuotesTab } from "./quotes/quotes-tab";
 import { QuoteSettingsCard } from "./quotes/quote-settings-card";
 import { useForgeSettings } from "../hooks/use-forge";
+import { ClosingSettingsCard } from "./settings/closing-settings-card";
 import {
   Sheet,
   SheetContent,
@@ -178,6 +179,9 @@ export function ForgePage({ initialTab, initialQuoteId }: { initialTab?: string;
           </SheetHeader>
           <QuoteSettingsCard />
           <ForgeSettingsPanel />
+          <div className="min-w-0 px-4 pb-4">
+            <ClosingSettingsCard />
+          </div>
         </SheetContent>
       </Sheet>
     </div>

@@ -44,6 +44,10 @@ const settingsShape = z.object({
   materialMarginBps: z.number(),
   partMarginBps: z.number(),
   serviceMarginBps: z.number(),
+  defaultContractTemplateId: z.string().nullable(),
+  proposalAcceptedTagId: z.string().nullable(),
+  proposalRejectedTagId: z.string().nullable(),
+  contractSignedTagId: z.string().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -187,6 +191,41 @@ export const updateForgeQuoteSettings = base
   .handler(async ({ input, context, errors }) => {
     if (!(await canSeeForgeCost(context.org.id, context.user.id))) {
       throw errors.FORBIDDEN({ message: "Só quem pode editar o Forge altera margens e o destaque de O.S." });
+    }
+    await prisma.forgeSettings.upsert({
+      where: { organizationId: context.org.id },
+      update: input,
+      create: { organizationId: context.org.id, ...input },
+    });
+    return { ok: true };
+  });
+
+const closingInputSchema = z.object({
+  defaultContractTemplateId: z.string().nullable(),
+  proposalAcceptedTagId: z.string().nullable(),
+  proposalRejectedTagId: z.string().nullable(),
+  contractSignedTagId: z.string().nullable(),
+});
+
+/** Fechamento da proposta (spec 0159): modelo de contrato do aceite e tags do aceite, recusa e assinatura. */
+export const updateForgeClosingSettings = base
+  .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
+  .route({ method: "PATCH", summary: "Update the proposal closing settings", tags: ["Forge"] })
+  .input(closingInputSchema)
+  .output(z.object({ ok: z.boolean() }))
+  .handler(async ({ input, context, errors }) => {
+    const tagIds = [input.proposalAcceptedTagId, input.proposalRejectedTagId, input.contractSignedTagId].filter(
+      (tagId): tagId is string => !!tagId,
+    );
+    const [ownTagCount, ownTemplateCount] = await Promise.all([
+      prisma.tag.count({ where: { id: { in: tagIds }, organizationId: context.org.id } }),
+      input.defaultContractTemplateId
+        ? prisma.forgeContractTemplate.count({ where: { id: input.defaultContractTemplateId, organizationId: context.org.id } })
+        : Promise.resolve(1),
+    ]);
+    if (ownTagCount !== new Set(tagIds).size || ownTemplateCount === 0) {
+      throw errors.BAD_REQUEST({ message: "Tag ou modelo de contrato não encontrado nesta empresa." });
     }
     await prisma.forgeSettings.upsert({
       where: { organizationId: context.org.id },

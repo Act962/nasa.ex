@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getPostHogClient } from "@/lib/posthog-server";
 import { broadcastAgentWorkflowEvent } from "@/inngest/utils";
+import { applyClosingTag } from "@/features/forge/lib/proposal-closing";
 
 export async function POST(req: NextRequest) {
   try {
@@ -30,6 +31,7 @@ export async function POST(req: NextRequest) {
           select: {
             id: true,
             client: { select: { id: true, trackingId: true } },
+            responsible: { select: { id: true, name: true, email: true, image: true } },
           },
         },
       },
@@ -97,6 +99,12 @@ export async function POST(req: NextRequest) {
           signerName: signer.name,
           signMethod: method ?? "manual",
         },
+      });
+      await applyClosingTag({
+        organizationId: contract.organizationId,
+        leadId: contract.proposal.client.id,
+        kind: "signed",
+        actor: contract.proposal.responsible,
       });
     }
 

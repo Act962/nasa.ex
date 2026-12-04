@@ -24,6 +24,7 @@ import {
   ShoppingBasket,
 } from "lucide-react";
 import { useUnansweredCounts } from "../hooks/use-unanswered-counts";
+import { isMultiTrackingSelection, toSingleTrackingId } from "../lib/unified-chat";
 import {
   useGmailStatus,
   useLeadEmailThreads,
@@ -143,7 +144,7 @@ export function ConversationFilters({
             <DropdownMenuSeparator />
             <ConversationTagFilter
               variant="submenu"
-              trackingId={trackingId}
+              trackingId={toSingleTrackingId(trackingId)}
               selectedTagIds={selectedTagIds}
               onSelectedTagIdsChange={onSelectedTagIdsChange}
             />
@@ -151,7 +152,7 @@ export function ConversationFilters({
         </DropdownMenu>
 
         <ConversationFiltersPanel
-          trackingId={trackingId}
+          trackingId={toSingleTrackingId(trackingId)}
           selectedTagIds={selectedTagIds}
           onSelectedTagIdsChange={onSelectedTagIdsChange}
           trigger={
@@ -221,8 +222,10 @@ export function ConversationChannelCircles({
   // Contadores de "sem resposta" por canal e o estado do Gmail da empresa.
   const unanswered = useUnansweredCounts(trackingId);
   const gmailStatus = useGmailStatus();
+  // A caixa de e-mail é por funil: fora das visões de vários funis (spec 0160, D-7).
+  const isUnifiedView = isMultiTrackingSelection(trackingId);
   const { unansweredLeadCount: unansweredEmailLeads } = useLeadEmailThreads(
-    trackingId,
+    toSingleTrackingId(trackingId),
     gmailStatus.isConnected,
   );
 
@@ -299,6 +302,7 @@ export function ConversationChannelCircles({
         />
       </span>
 
+      {!isUnifiedView && (
       <span className="relative">
         <button
           type="button"
@@ -326,6 +330,7 @@ export function ConversationChannelCircles({
           label={`${unansweredEmailLeads} lead(s) esperando resposta por e-mail`}
         />
       </span>
+      )}
 
       <AppNotConnectedDialog
         open={instagramDialogOpen}

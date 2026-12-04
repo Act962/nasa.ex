@@ -43,6 +43,8 @@ export const getConversation = base
               id: true,
               name: true,
               organizationId: true,
+              // Nome da empresa: conversa aberta pela visão "Todas as empresas" (spec 0160, RF-7).
+              organization: { select: { name: true } },
             },
           },
         },

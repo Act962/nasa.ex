@@ -24,6 +24,7 @@ import {
   toWorkflowSendError,
 } from "./workflow-outbound";
 import { flowOriginMetadata, type FlowMessageOrigin } from "@/features/workflows/lib/flow-origin";
+import { loadApprovedTemplates, type TemplateQuickReply } from "@/app/router/integrations/list-whatsapp-templates";
 
 /** Template com as variáveis `{{n}}` já resolvidas para o lead. */
 export interface WorkflowTemplateContent {
@@ -106,6 +107,54 @@ export function toWorkflowTemplateContent(
   };
 }
 
+/**
+ * Botões de resposta rápida do template, lidos na Meta na hora do envio (spec 0159, D-4): cada um vai com o próprio
+ * texto como valor de retorno. Lido no envio, e não salvo no passo, para valer também em fluxos já salvos.
+ * Se a leitura falhar, o template sai sem os botões informados, como antes.
+ */
+// Só um cache (perder no restart ou ter um por instância não muda o resultado): evita listar os templates na Meta
+// a cada envio quando um fluxo manda o mesmo template para muitos leads.
+const TEMPLATE_LIST_CACHE_TTL_MS = 10 * 60 * 1000;
+const templateListCache = new Map<string, { templates: Awaited<ReturnType<typeof loadApprovedTemplates>>; expiresAt: number }>();
+
+async function loadApprovedTemplatesCached(params: { trackingId: string; organizationId: string }) {
+  const cached = templateListCache.get(params.trackingId);
+  if (cached && cached.expiresAt > Date.now()) return cached.templates;
+  const templates = await loadApprovedTemplates(params);
+  templateListCache.set(params.trackingId, { templates, expiresAt: Date.now() + TEMPLATE_LIST_CACHE_TTL_MS });
+  return templates;
+}
+
+export async function loadTemplateQuickReplies(params: {
+  trackingId: string;
+  organizationId: string;
+  template: WorkflowTemplateContent;
+}): Promise<TemplateQuickReply[]> {
+  try {
+    const templates = await loadApprovedTemplatesCached({ trackingId: params.trackingId, organizationId: params.organizationId });
+    const match = templates.find(
+      (candidate) => candidate.name === params.template.templateName && candidate.language === params.template.languageCode,
+    );
+    return match?.quickReplies ?? [];
+  } catch (error) {
+    console.warn("[send-template] não leu os botões do template", params.template.templateName, error);
+    return [];
+  }
+}
+
+export function toTemplateButtonParameters(
+  template: WorkflowTemplateContent,
+  quickReplies: TemplateQuickReply[],
+): Array<{ index: number; subType: "quick_reply" | "url"; value: string }> | undefined {
+  const buttons = [
+    ...quickReplies.map((button) => ({ index: button.index, subType: "quick_reply" as const, value: button.text })),
+    ...(template.urlButtonSuffix?.value
+      ? [{ index: template.urlButtonSuffix.index, subType: "url" as const, value: template.urlButtonSuffix.value }]
+      : []),
+  ];
+  return buttons.length ? buttons : undefined;
+}
+
 function renderTemplateBody(template: WorkflowTemplateContent): string {
   const body = renderTemplateText(template.bodyText, template.bodyParameters);
   const header = template.headerText
@@ -154,11 +203,18 @@ export async function sendTemplateMessage(params: {
   conversationId: string;
   toPhone: string;
   template: WorkflowTemplateContent;
+  /** Número do fluxo: usado para ler os botões de resposta rápida do template. */
+  trackingId: string;
   /** Passo de fluxo que mandou: o chat mostra "Editar gatilho" (spec 0113, RF-20). */
   origin?: FlowMessageOrigin | null;
 }): Promise<{ messageId: string }> {
   const { resolved, template } = params;
   assertTemplateSendable(resolved, template);
+  const quickReplies = await loadTemplateQuickReplies({
+    trackingId: params.trackingId,
+    organizationId: resolved.organizationId,
+    template,
+  });
 
   const sent = await sendWithWorkflowErrors(() =>
     resolved.provider.sendTemplate({
@@ -172,9 +228,7 @@ export async function sendTemplateMessage(params: {
       bodyParameters: template.bodyParameters.length
         ? template.bodyParameters
         : undefined,
-      buttonParameters: template.urlButtonSuffix?.value
-        ? [{ index: template.urlButtonSuffix.index, subType: "url" as const, value: template.urlButtonSuffix.value }]
-        : undefined,
+      buttonParameters: toTemplateButtonParameters(template, quickReplies),
     }),
   );
 
@@ -249,6 +303,7 @@ export async function sendTemplateToLead(params: {
     conversationId,
     toPhone: lead.phone,
     template: params.template,
+    trackingId: params.trackingId,
     origin: params.origin,
   });
 }

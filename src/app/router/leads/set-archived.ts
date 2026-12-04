@@ -1,6 +1,6 @@
+import { isOrganizationMember } from "@/features/tracking-chat/server/conversation-access";
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { logActivity } from "@/features/admin/lib/activity-logger";
@@ -27,7 +27,6 @@ import { logActivity } from "@/features/admin/lib/activity-logger";
 
 export const setArchived = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "POST",
     path: "/leads/set-archived",
@@ -63,7 +62,7 @@ export const setArchived = base
     if (!existing) {
       throw errors.NOT_FOUND({ message: "Lead não encontrado" });
     }
-    if (existing.tracking.organizationId !== context.org.id) {
+    if (!(await isOrganizationMember(existing.tracking.organizationId, context.user.id))) {
       throw errors.FORBIDDEN({ message: "Sem permissão pra esse lead" });
     }
 

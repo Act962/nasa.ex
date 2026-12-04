@@ -1,6 +1,6 @@
+import { isOrganizationMember } from "@/features/tracking-chat/server/conversation-access";
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import z from "zod";
 
@@ -11,7 +11,6 @@ const MAX_EXPORT_MESSAGES = 20000;
 
 export const exportConversation = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "GET",
     path: "/message/export",
@@ -35,7 +34,7 @@ export const exportConversation = base
       where: { id: input.conversationId },
       select: {
         id: true,
-        tracking: { select: { organizationId: true } },
+        tracking: { select: { organizationId: true, organization: { select: { name: true } } } },
         lead: { select: { name: true } },
       },
     });
@@ -46,7 +45,7 @@ export const exportConversation = base
 
     // Escopo de organização: sem isso, qualquer usuário autenticado leria a
     // conversa de outra empresa passando o id.
-    if (conversation.tracking.organizationId !== context.org.id) {
+    if (!(await isOrganizationMember(conversation.tracking.organizationId, context.user.id))) {
       throw errors.FORBIDDEN({ message: "Sem permissão para esta conversa" });
     }
 
@@ -88,7 +87,7 @@ export const exportConversation = base
 
     return {
       leadName: conversation.lead.name,
-      organizationName: context.org.name,
+      organizationName: conversation.tracking.organization.name,
       total,
       truncated,
       period,

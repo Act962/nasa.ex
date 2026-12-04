@@ -189,7 +189,7 @@ export interface TemplateComponent {
   type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | "CAROUSEL" | "LIMITED_TIME_OFFER";
   format?: "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT" | "LOCATION";
   text?: string;
-  buttons?: Array<{ type: string; text?: string }>;
+  buttons?: Array<{ type: string; text?: string; url?: string }>;
   example?: {
     header_text?: string[];
     body_text?: string[][];

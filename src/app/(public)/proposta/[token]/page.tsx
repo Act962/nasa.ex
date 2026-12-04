@@ -87,6 +87,12 @@ export default async function PublicProposalPage({ params, searchParams }: Props
       number: proposal.number,
       title: proposal.title,
       validUntil: proposal.validUntil,
+      items: proposal.products.map((item) => ({
+        name: item.product.name,
+        quantity: item.quantity.toString(),
+        unitValue: item.unitValue.toString(),
+        discount: item.discount?.toString() ?? null,
+      })),
     },
   };
 

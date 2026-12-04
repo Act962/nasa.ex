@@ -21,6 +21,7 @@ import { useConstructUrl } from "@/hooks/use-construct-url";
 import { useHideOrbitDock } from "@/components/orbit-dock/orbit-dock-store";
 import { computeLeadHeat } from "@/features/leads/components/lead-audit/lead-heat";
 import { AppointmentCheckCard } from "@/features/tracking-chat/components/appointment-check-card";
+import { authClient } from "@/lib/auth-client";
 
 export default function Page() {
   const { conversationId } = useParams<{ conversationId: string }>();
@@ -39,6 +40,7 @@ export default function Page() {
   // Preferências visuais do USUÁRIO logado (não da org). Cada atendente
   // pode customizar fundo + cor das bolhas independentemente.
   const { data: chatPrefs } = useUserChatPreferences();
+  const { data: activeOrganization } = authClient.useActiveOrganization();
   const customBgImageKey =
     chatPrefs?.chatBackgroundType === "image" && chatPrefs.chatBackgroundValue
       ? chatPrefs.chatBackgroundValue
@@ -190,7 +192,15 @@ export default function Page() {
           />
         </div>
       </div>
-      <LeadSidebar leadId={data.conversation.lead.id} conversationId={conversationId} />
+      <LeadSidebar
+        leadId={data.conversation.lead.id}
+        conversationId={conversationId}
+        otherOrganization={
+          activeOrganization && data.conversation.tracking.organizationId !== activeOrganization.id
+            ? { id: data.conversation.tracking.organizationId, name: data.conversation.tracking.organization.name }
+            : null
+        }
+      />
     </div>
   );
 }
