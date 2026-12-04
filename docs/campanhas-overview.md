@@ -480,7 +480,7 @@ dispatchBroadcast
 | Arquivo | Papel |
 | --- | --- |
 | `lib/template-variables.ts` | `findTemplateMappingProblems`, `isParamIncomplete`, `countTemplatePlaceholders`, `renderTemplateText` (puros, client + server) |
-| `server/lib/record-broadcast-chat-message.ts` | acha/cria lead + conversa e grava a mensagem |
+| `server/lib/record-broadcast-chat-message.ts` | monta o texto do template e liga o destinatário ao lead; a gravação (acha/cria lead + conversa, grava a mensagem) é o `recordOutboundChatMessage` de `src/features/tracking-chat/lib/record-outbound-chat-message.ts`, compartilhado com a régua de cobrança |
 | `server/lib/broadcast-sender.ts` | devolve `{ wamid, waId, headerParameters, bodyParameters }`; lança se variável resolver vazia |
 | `server/lib/assert-broadcast-sendable.ts` | exige mapa cobrindo todas as `{{n}}` do corpo aprovado |
 
