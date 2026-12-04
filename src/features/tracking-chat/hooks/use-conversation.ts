@@ -19,7 +19,9 @@ import { toast } from "sonner";
 import {
   playSoundNotification,
   useSoundNotificationSettings,
+  readSoundNotificationSettings,
 } from "@/features/tracking-settings/hooks/use-sound-notification";
+import { isMultiTrackingSelection } from "../lib/unified-chat";
 
 export function useInfinityConversation(
   filters: ConversationListFilters,
@@ -55,9 +57,17 @@ export function useInfinityConversation(
     if (!trackingId) return;
 
     const queryKey = buildConversationsListQueryKey(filters);
+    // Nas visões de vários funis vale a preferência de som do funil do evento (spec 0160).
+    const isMultiTracking = isMultiTrackingSelection(trackingId);
+    const settingsFor = (eventTrackingId: string | undefined) =>
+      isMultiTracking && eventTrackingId ? readSoundNotificationSettings(eventTrackingId) : settings;
+    const findCachedTrackingId = (conversationId: string): string | undefined => {
+      const cached = queryClient.getQueryData<{ pages: { items: { id: string; trackingId?: string }[] }[] }>(queryKey);
+      return cached?.pages.flatMap((page) => page.items).find((item) => item.id === conversationId)?.trackingId;
+    };
 
     const conversationHandler = (body: conversationProps) => {
-      playSoundNotification(settings);
+      playSoundNotification(settingsFor(body.trackingId));
 
       if (!canInsertOptimistically) {
         // Deixa o servidor decidir se a conversa entra na lista e em que
@@ -93,8 +103,11 @@ export function useInfinityConversation(
       // Som por mensagem do lead — opt-in via "Reproduzir som sempre que
       // um lead enviar uma mensagem" nas configurações. Só toca pra
       // mensagens recebidas (não tocar quando NÓS enviamos).
-      if (settings.playOnLeadMessage && !message.fromMe) {
-        playSoundNotification(settings);
+      const messageSettings = settingsFor(
+        isMultiTracking ? findCachedTrackingId(message.conversationId) : undefined,
+      );
+      if (messageSettings.playOnLeadMessage && !message.fromMe) {
+        playSoundNotification(messageSettings);
       }
 
       let found = false;

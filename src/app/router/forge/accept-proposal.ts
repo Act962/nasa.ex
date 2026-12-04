@@ -5,6 +5,13 @@ import { ORPCError } from "@orpc/server";
 import crypto from "crypto";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { broadcastAgentWorkflowEvent } from "@/inngest/utils";
+import {
+  addMonths,
+  applyClosingTag,
+  DEFAULT_CONTRACT_MONTHS,
+  formatLeadAddress,
+  resolveAcceptContractTemplate,
+} from "@/features/forge/lib/proposal-closing";
 
 /**
  * Endpoint público pra cliente aceitar uma proposta. Cria automaticamente
@@ -37,8 +44,20 @@ export const acceptProposalAsContract = base
       where: { publicToken: input.token },
       include: {
         organization: { select: { id: true, name: true } },
-        responsible: { select: { id: true, name: true } },
-        client: { select: { id: true, trackingId: true } },
+        responsible: { select: { id: true, name: true, email: true, image: true } },
+        client: {
+          select: {
+            id: true,
+            trackingId: true,
+            addressStreet: true,
+            addressNumber: true,
+            addressComplement: true,
+            addressNeighborhood: true,
+            addressCity: true,
+            addressState: true,
+            addressZipCode: true,
+          },
+        },
         products: {
           select: { quantity: true, unitValue: true, discount: true },
         },
@@ -94,6 +113,12 @@ export const acceptProposalAsContract = base
       : 0;
     const total = Math.max(0, subtotal - topDiscount);
 
+    // Spec 0159: o contrato nasce do modelo (da proposta ou o padrão da empresa); sem modelo, fica a descrição.
+    const contractTemplate = await resolveAcceptContractTemplate({
+      organizationId: proposal.organizationId,
+      proposalTemplateId: proposal.contractTemplateId,
+    });
+
     // Cria o contrato em uma transação atômica.
     const contract = await prisma.$transaction(async (tx) => {
       const last = await tx.forgeContract.findFirst({
@@ -105,9 +130,7 @@ export const acceptProposalAsContract = base
 
       const signerToken = crypto.randomUUID();
       const startDate = new Date();
-      // Default: vigência de 12 meses. O cliente/empresa edita se quiser.
-      const endDate = new Date(startDate);
-      endDate.setFullYear(endDate.getFullYear() + 1);
+      const endDate = addMonths(startDate, proposal.contractMonths ?? DEFAULT_CONTRACT_MONTHS);
 
       const created = await tx.forgeContract.create({
         data: {
@@ -118,7 +141,8 @@ export const acceptProposalAsContract = base
           endDate,
           value: total,
           status: "PENDENTE_ASSINATURA",
-          content: proposal.description ?? null,
+          templateId: contractTemplate?.id ?? null,
+          content: contractTemplate?.content ?? proposal.description ?? null,
           signers: [
             {
               name: input.clientName,
@@ -133,6 +157,7 @@ export const acceptProposalAsContract = base
             email: input.clientEmail,
             phone: input.clientPhone ?? null,
             document: input.clientDocument ?? null,
+            address: proposal.client ? formatLeadAddress(proposal.client) : null,
           },
           // O responsável pela proposta é quem "criou" o contrato no
           // sistema — preserva auditoria.
@@ -190,6 +215,15 @@ export const acceptProposalAsContract = base
           contractId: contract.id,
           clientName: input.clientName,
         },
+      });
+    }
+
+    if (proposal.client?.id) {
+      await applyClosingTag({
+        organizationId: proposal.organizationId,
+        leadId: proposal.client.id,
+        kind: "accepted",
+        actor: proposal.responsible,
       });
     }
 

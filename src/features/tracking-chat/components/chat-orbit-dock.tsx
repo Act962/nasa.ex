@@ -7,6 +7,7 @@ import { useRegisterOrbitDock } from "@/components/orbit-dock/orbit-dock-store";
 import { CHANNEL_LABEL, ChannelIcon } from "../utils/channel-display";
 import type { ChannelFilter } from "../utils/channel-filter";
 import { useUnansweredCounts } from "../hooks/use-unanswered-counts";
+import { toSingleTrackingId } from "../lib/unified-chat";
 import { ReceiptPanel } from "./receipt-panel/receipt-panel";
 
 interface ChatOrbitDockProps {
@@ -29,6 +30,8 @@ export function ChatOrbitDock({
   onOpenChannels,
 }: ChatOrbitDockProps) {
   const { total: unansweredTotal } = useUnansweredCounts(trackingId);
+  // Recibo avulso entra num funil: na visão "Todas as empresas" não há um escolhido.
+  const receiptTrackingId = toSingleTrackingId(trackingId);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
 
   useRegisterOrbitDock({
@@ -53,11 +56,13 @@ export function ChatOrbitDock({
         label: "Recibos",
         icon: <ReceiptIcon />,
         // Recibo avulso: o cliente novo entra no tracking aberto no chat.
-        onSelect: () => (trackingId ? setIsReceiptOpen(true) : toast.info("Selecione um tracking primeiro")),
+        onSelect: () => (receiptTrackingId ? setIsReceiptOpen(true) : toast.info("Selecione um tracking primeiro")),
       },
     ],
   });
 
-  if (!trackingId) return null;
-  return <ReceiptPanel open={isReceiptOpen} onOpenChange={setIsReceiptOpen} mode={{ kind: "standalone", trackingId }} />;
+  if (!receiptTrackingId) return null;
+  return (
+    <ReceiptPanel open={isReceiptOpen} onOpenChange={setIsReceiptOpen} mode={{ kind: "standalone", trackingId: receiptTrackingId }} />
+  );
 }

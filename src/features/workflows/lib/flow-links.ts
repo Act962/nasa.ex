@@ -5,6 +5,12 @@
 export const HANDOFF_MODE = "handoff";
 export const MAX_HANDOFF_DEPTH = 5;
 
+/**
+ * Marca no `initialData` da automação disparada pelo bloco "Acionar automação" do FlowAstro (spec 0154). No motor
+ * clássico, a execução recebe o lead e pula o gatilho, como no modo agente, onde gatilho só marca a entrada.
+ */
+export const STARTED_BY_ATTENDANCE_FLOW = "startedByAttendanceFlow";
+
 export interface LinkableFlow {
   id: string;
   agentMode?: boolean;

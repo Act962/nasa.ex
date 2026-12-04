@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -18,10 +18,11 @@ import {
 import { OrbitaSpinner } from "@/components/orbita-spinner";
 import { useMemberModal } from "@/hooks/use-member";
 import { useOrgRole } from "@/hooks/use-org-role";
-import { orpc } from "@/lib/orpc";
 import { authClient } from "@/lib/auth-client";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
+import { useOrgMembersDetailed } from "../../hooks/use-org-members";
 import { MemberCargoSelect } from "./members/member-cargo-select";
+import { MemberPhoneEditor } from "./members/member-phone-editor";
 import { TeamHierarchy } from "./members/team-hierarchy";
 import {
   formatJoinedAt,
@@ -52,13 +53,10 @@ interface MemberTabsProps {
 export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
   const { onOpen } = useMemberModal();
   const { canManage } = useOrgRole();
-  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
 
-  const { data: detailed, isLoading } = useQuery({
-    ...orpc.orgs.listMembersDetailed.queryOptions(),
-    staleTime: 30_000,
-  });
+  const { data: detailed, isLoading } = useOrgMembersDetailed();
+  const canEditPhones = detailed?.canEditPhones ?? false;
 
   const { data: session } = useQuery({
     queryKey: ["auth-session"],
@@ -80,6 +78,7 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
           name: member.user.name,
           email: member.user.email,
           image: member.user.image ?? null,
+          phone: member.user.phone ?? null,
         },
       }));
     }
@@ -94,6 +93,7 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
         name: member.user.name,
         email: member.user.email,
         image: member.user.image ?? null,
+        phone: null,
       },
     }));
   }, [detailed, ssrMembers]);
@@ -107,11 +107,6 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
         member.user.email?.toLowerCase().includes(normalizedTerm),
     );
   }, [members, searchTerm]);
-
-  const invalidateMemberQueries = () => {
-    queryClient.invalidateQueries({ queryKey: orpc.orgs.listMembersDetailed.key() });
-    queryClient.invalidateQueries({ queryKey: orpc.spaceHelp.getSetupProgress.key() });
-  };
 
   return (
     <div className="space-y-6">
@@ -179,9 +174,11 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
               cargo={member.cargo}
               canManage={canManage}
               isSelf={member.userId === currentUserId}
-              onUpdated={invalidateMemberQueries}
               triggerClassName="w-full"
             />
+            {canEditPhones && (
+              <MemberPhoneEditor memberId={member.id} memberName={member.user.name} phone={member.user.phone} />
+            )}
           </div>
         ))}
         {filteredMembers.length === 0 && (
@@ -200,6 +197,7 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
               <TableHead className="text-left">E-mail</TableHead>
               <TableHead className="text-left">Permissão</TableHead>
               <TableHead className="text-left">Cargo</TableHead>
+              {canEditPhones && <TableHead className="text-left">WhatsApp</TableHead>}
               <TableHead className="text-left">Entrou em</TableHead>
             </TableRow>
           </TableHeader>
@@ -231,9 +229,17 @@ export function MembersTab({ members: ssrMembers }: MemberTabsProps) {
                     cargo={member.cargo}
                     canManage={canManage}
                     isSelf={member.userId === currentUserId}
-                    onUpdated={invalidateMemberQueries}
                   />
                 </TableCell>
+                {canEditPhones && (
+                  <TableCell className="text-left">
+                    <MemberPhoneEditor
+                      memberId={member.id}
+                      memberName={member.user.name}
+                      phone={member.user.phone}
+                    />
+                  </TableCell>
+                )}
                 <TableCell className="text-left text-xs text-muted-foreground">
                   {formatJoinedAt(member.createdAt)}
                 </TableCell>

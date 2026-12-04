@@ -1,5 +1,6 @@
 // Menu de botões que espera o clique e segue um caminho por resposta (spec 0090, seção F).
 // Sem `server-only`: o editor usa as mesmas regras para desenhar as saídas do quadro.
+import { toWritableVariableName } from "@/features/attendance-flows/lib/nodes";
 
 /** Interruptor da fase: desligado, nada aqui tem efeito e o menu continua com uma saída só. */
 export function isMetaInteractiveOn(): boolean {
@@ -46,6 +47,38 @@ export function buttonReplyOutputs(data: unknown): { id: string; label: string }
     .map((button) => ({ id: buttonOutputId(String(button.id)), label: String(button.text ?? button.id) }));
   if (outputs.length === 0) return null;
   return [...outputs, { id: NO_CLICK_OUTPUT, label: "Sem clique" }];
+}
+
+export const MAX_SAVED_REPLY_CHARS = 200;
+
+/** Nome da variável em "Guardar a resposta em" do quadro; vazio quando não há (spec 0156, RF-1). */
+export function savedReplyVariableOf(data: unknown): string {
+  return toWritableVariableName(menuPayload(data).saveReplyAs);
+}
+
+/**
+ * O que o quadro guarda ao retomar (spec 0156, RF-2): o título do botão tocado, ou o texto que o cliente digitou no
+ * lugar do clique, cortado. Prazo vencido não grava nada. `null` = nada a gravar.
+ */
+export function savedButtonReply(params: {
+  data: unknown;
+  replyOutput: string;
+  hasTimedOut: boolean;
+  typedText: unknown;
+  /** Id do botão tocado; com id e sem saída de botão, foi um botão de outro menu, não texto digitado. */
+  clickedButtonId: unknown;
+}): { name: string; value: string } | null {
+  const name = savedReplyVariableOf(params.data);
+  if (!name || params.hasTimedOut) return null;
+  if (params.replyOutput.startsWith(BUTTON_OUTPUT_PREFIX)) {
+    const buttonId = params.replyOutput.slice(BUTTON_OUTPUT_PREFIX.length);
+    const buttons = Array.isArray(menuPayload(params.data).buttons) ? (menuPayload(params.data).buttons as Fields[]) : [];
+    const title = String(buttons.find((button) => button.id === buttonId)?.text ?? "").trim();
+    return title ? { name, value: title } : null;
+  }
+  if (typeof params.clickedButtonId === "string" && params.clickedButtonId) return null;
+  const typedText = typeof params.typedText === "string" ? params.typedText.trim().slice(0, MAX_SAVED_REPLY_CHARS) : "";
+  return typedText ? { name, value: typedText } : null;
 }
 
 /**

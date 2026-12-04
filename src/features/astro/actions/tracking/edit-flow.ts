@@ -40,7 +40,13 @@ const ANSWER_FIELDS = ["answer1", "answer2", "answer3"] as const;
 export const IS_ASTRO_FLOW_EDIT_ON = process.env.NEXT_PUBLIC_ASTRO_FLOW_EDIT === "true";
 
 const TRIGGER_TYPES = new Set(triggerNodes.map((option) => String(option.type)));
-const INSERTABLE_TYPES = new Set(executionNodes.map((option) => String(option.type)).filter((stepType) => !TRIGGER_TYPES.has(stepType)));
+// Requisição HTTP manda dados do lead para fora: só uma pessoa coloca esse passo, nunca o Astro (spec 0159).
+const NOT_INSERTABLE_BY_ASTRO = new Set(["HTTP_REQUEST"]);
+const INSERTABLE_TYPES = new Set(
+  executionNodes
+    .map((option) => String(option.type))
+    .filter((stepType) => !TRIGGER_TYPES.has(stepType) && !NOT_INSERTABLE_BY_ASTRO.has(stepType)),
+);
 const STEP_LABELS = new Map<string, string>();
 for (const option of [...triggerNodes, ...executionNodes]) {
   if (!STEP_LABELS.has(String(option.type))) STEP_LABELS.set(String(option.type), option.label);

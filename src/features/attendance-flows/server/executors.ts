@@ -11,6 +11,7 @@ import {
   AI_AGENT_OUTPUTS,
   ASK_QUESTION_OUTPUTS,
   DISTRIBUTE_OUTPUTS,
+  ENGINE_VARIABLE,
   RANDOMIZER_OUTPUT_PREFIX,
   parseAiAgent,
   parseAskQuestion,
@@ -83,8 +84,7 @@ export function waitingStateOf<TState>(nodeId: string, context: WorkflowContext)
   return previous?.isWaitingReply === true ? ((previous.state ?? {}) as TState) : null;
 }
 
-/** Variáveis que o próprio fluxo criou (Pergunta, Agente de IA, Distribuir); as internas do motor ficam de fora. */
-export const ENGINE_VARIABLE = /^(last[A-Z]|__)|^generatedTextHistory$/;
+export { ENGINE_VARIABLE };
 
 function flowVariablesOf(context: WorkflowContext): Record<string, string> {
   return Object.fromEntries(

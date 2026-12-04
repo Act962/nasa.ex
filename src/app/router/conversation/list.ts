@@ -1,5 +1,6 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
+import { resolveChatListTrackingIds } from "@/features/tracking-chat/server/unified-chat-scope";
 import z from "zod";
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
@@ -47,7 +48,12 @@ export const listConversation = base
   })
   .input(
     z.object({
-      trackingId: z.string(),
+      /** Funil da lista. Ignorado quando `allOrganizations` ou `allTrackings` vem ligado. */
+      trackingId: z.string().optional(),
+      /** Visão "Todas as empresas" (spec 0160): funis de todas as empresas da pessoa. Etapa e tags não se aplicam. */
+      allOrganizations: z.boolean().optional(),
+      /** Visão "Todos os funis" (spec 0160): funis da empresa ativa. Etapa e tags não se aplicam. */
+      allTrackings: z.boolean().optional(),
       statusId: z.string().nullable(),
       search: z.string().nullable(),
       limit: z.number().min(1).max(100).optional(),
@@ -82,8 +88,10 @@ export const listConversation = base
       sortDirection: sortDirections.default("desc"),
     }),
   )
-
   .handler(async ({ input, context, errors }) => {
+    const trackingIds = await resolveChatListTrackingIds(context.user.id, input, context.session.activeOrganizationId);
+    if (!trackingIds) throw errors.NOT_FOUND({ message: "Funil não encontrado" });
+    const isUnified = Boolean(input.allOrganizations || input.allTrackings);
     try {
       const limit = input.limit ?? 30;
 
@@ -97,7 +105,7 @@ export const listConversation = base
       );
 
       const filterWhere: Prisma.ConversationWhereInput = {
-          trackingId: input.trackingId,
+          trackingId: { in: trackingIds },
           ...buildChannelWhere(input.channel),
           lead: {
             // Arquivados: filtro orthogonal aos outros.
@@ -115,7 +123,7 @@ export const listConversation = base
             ...(statusFlows.length
               ? { statusFlow: { in: statusFlows } }
               : { statusFlow: { not: "FINISHED" } }),
-            ...(input.statusId && { statusId: input.statusId }),
+            ...(!isUnified && input.statusId && { statusId: input.statusId }),
             ...(input.responsibleEmail && {
               responsible: { email: input.responsibleEmail },
             }),
@@ -138,7 +146,7 @@ export const listConversation = base
                 },
               ],
             }),
-            ...(input.tagIds?.length && {
+            ...(!isUnified && input.tagIds?.length && {
               leadTags: { some: { tagId: { in: input.tagIds } } },
             }),
             ...(input.favoritesOnly && {

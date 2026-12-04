@@ -8,6 +8,7 @@ import { buildBlockCatalog, fromMcpBlocks, toMcpBlocks, warningsOfStoredFlow, ty
 import { trackingIdsOfFlow } from "@/features/attendance-flows/server/flow-scope";
 import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";
 import { createAttendanceFlow, setAttendanceFlowActive, setAttendanceFlowNumbers } from "@/features/attendance-flows/server/flow-commands";
+import { deleteWorkflowWithEffects } from "@/features/workflows/server/delete-workflow";
 import { saveWorkflowGraph } from "@/features/workflows/server/save-workflow-graph";
 import { checkOrganizationAttendanceAccess, type AutomationAction } from "@/features/workflows/server/workflow-access";
 import prisma from "@/lib/prisma";
@@ -92,12 +93,40 @@ async function logFlowActivity(caller: ExternalAiCaller, params: { organizationI
   }).catch((error: unknown) => console.warn("[mcp/flowastro] activity log failed", error));
 }
 
+type GraphNode = { id: string; type: string; data: unknown; position?: { x: number; y: number } };
+
+/**
+ * A IA manda só o id do fluxo ou da automação de destino; o editor grava também o nome, que o cartão mostra. Só nomeia
+ * destinos da mesma empresa: um id de fora segue sem nome e é recusado ao ligar.
+ */
+async function withTargetNames<TNode extends GraphNode>(flowId: string, nodes: TNode[]): Promise<TNode[]> {
+  const targetIds = nodes
+    .filter((node) => node.type === "CALL_WORKFLOW")
+    .map((node) => (node.data as { workflowId?: unknown } | null)?.workflowId)
+    .filter((workflowId): workflowId is string => typeof workflowId === "string" && workflowId.length > 0);
+  if (targetIds.length === 0) return nodes;
+  const flow = await prisma.workflow.findUnique({ where: { id: flowId }, select: { organizationId: true, tracking: { select: { organizationId: true } } } });
+  const organizationId = flow?.organizationId ?? flow?.tracking?.organizationId;
+  if (!organizationId) return nodes;
+  const targets = await prisma.workflow.findMany({
+    where: { id: { in: targetIds }, OR: [{ organizationId }, { tracking: { organizationId } }] },
+    select: { id: true, name: true },
+  });
+  const nameById = new Map(targets.map((target) => [target.id, target.name]));
+  return nodes.map((node) => {
+    const data = node.data as Record<string, unknown> | null;
+    const targetName = node.type === "CALL_WORKFLOW" && typeof data?.workflowId === "string" ? nameById.get(data.workflowId) : undefined;
+    return targetName ? { ...node, data: { ...data, workflowName: targetName } } : node;
+  });
+}
+
 /** Grava os blocos da IA no fluxo, pelo mesmo salvamento do editor (D-3). */
 async function saveBlocks(caller: ExternalAiCaller, flowId: string, blocks: McpBlock[], expectedVersion?: string) {
   const previous = await loadGraph(flowId);
   const converted = fromMcpBlocks(blocks, previous.nodes);
   if (!converted.ok) throw new Error(converted.error);
-  const saved = await saveWorkflowGraph({ workflowId: flowId, nodes: converted.graph.nodes, edges: converted.graph.edges, actor: await actorOf(caller), expectedVersion });
+  const nodes = await withTargetNames(flowId, converted.graph.nodes);
+  const saved = await saveWorkflowGraph({ workflowId: flowId, nodes, edges: converted.graph.edges, actor: await actorOf(caller), expectedVersion });
   const warnings = [...converted.warnings];
   if (saved.entryConflict) warnings.unshift(`O bloco inicial não mudou: ${saved.entryConflict.message}`);
   return { version: saved.version, warnings };
@@ -182,7 +211,7 @@ export function registerFlowAstroMcpTools(server: McpServer, caller: ExternalAiC
     "flowastro_list_templates",
     {
       description:
-        "Templates aprovados pela Meta de um número oficial (trackingId de flowastro_list_numbers com isOfficial). Use no fallbackTemplate do bloco de mensagem, ou no tipo TEMPLATE. Só os que têm sendable true podem ser usados.",
+        "Templates aprovados pela Meta de um número oficial (trackingId de flowastro_list_numbers com isOfficial). Use no fallbackTemplate do bloco de mensagem, ou no tipo TEMPLATE. Só os que têm flowSendable true podem ser usados (os botões de resposta rápida saem sozinhos).",
       inputSchema: { trackingId: z.string() },
     },
     ({ trackingId }) =>
@@ -394,6 +423,25 @@ export function registerFlowAstroMcpTools(server: McpServer, caller: ExternalAiC
           });
         }
         return { flowId: flow.id, isActive: result.isActive };
+      }),
+  );
+
+  server.registerTool(
+    "flowastro_delete_flow",
+    {
+      description:
+        "Apaga o fluxo de vez, sem volta. Antes, mostre ao usuário o nome e a empresa do fluxo e espere ele confirmar nesta conversa. Só apaga fluxo desligado e sem clientes dentro: desligue antes com flowastro_set_active.",
+      inputSchema: { flowId: z.string() },
+    },
+    ({ flowId }) =>
+      runFlowTool(caller, async () => {
+        const flow = await loadFlow(caller, flowId, "canDelete");
+        if (flow.isActive) throw new Error("O fluxo está ligado. Desligue com flowastro_set_active antes de apagar.");
+        const leadsInside = await prisma.workflowRun.count({ where: { workflowId: flow.id, attendanceLeadId: { not: null } } });
+        if (leadsInside > 0) throw new Error(`Há ${leadsInside} cliente(s) dentro do fluxo. Espere terminarem ou tire-os pela tela do FlowAstro antes de apagar.`);
+        await deleteWorkflowWithEffects({ id: flow.id, kind: "ATTENDANCE", trackingId: flow.trackingId });
+        await logFlowActivity(caller, { organizationId: flow.organizationId, action: "attendance_flow.deleted", label: "Apagou o fluxo de atendimento", flowId: flow.id, flowName: flow.name });
+        return { flowId: flow.id, name: flow.name, deleted: true };
       }),
   );
 }

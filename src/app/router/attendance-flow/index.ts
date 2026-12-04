@@ -6,8 +6,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { parseAttendanceEntry } from "@/features/attendance-flows/lib/entry-rules";
 import { trackingIdsOfFlow } from "@/features/attendance-flows/server/flow-scope";
-import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";
-import { endAttendanceFlowForLead } from "@/features/attendance-flows/server/lock";
+import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";import { endAttendanceFlowForLead } from "@/features/attendance-flows/server/lock";
 import {
   AUTOMATION_DENIAL,
   checkOrganizationAttendanceAccess,

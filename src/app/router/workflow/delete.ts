@@ -1,4 +1,4 @@
-import { endAllRunsOfFlow } from "@/features/attendance-flows/server/lock";
+import { deleteWorkflowWithEffects } from "@/features/workflows/server/delete-workflow";
 import { AUTOMATION_DENIAL, checkWorkflowAccess } from "@/features/workflows/server/workflow-access";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
@@ -31,21 +31,7 @@ export const deleteWorkflow = base
       });
     }
 
-    // Leads dentro do fluxo de atendimento saem antes: a espera no Inngest é cancelada (spec 0139, CB-6).
-    if (workflow.kind === "ATTENDANCE") await endAllRunsOfFlow(workflow.id);
-
-    await prisma.workflow.delete({
-      where: { id: input.id },
-    });
-
-    // Deletou — invalida o cache do gatilho FIRST_INTERACTION_OF_DAY pra não
-    // tentar despachar pra um workflow inexistente.
-    if (workflow.trackingId) {
-      const { invalidateReturningTriggerCache } = await import(
-        "@/features/triggers/components/first-interaction-of-day/dispatch"
-      );
-      invalidateReturningTriggerCache(workflow.trackingId);
-    }
+    await deleteWorkflowWithEffects(workflow);
 
     if (workflow.tracking) {
       await logActivity({

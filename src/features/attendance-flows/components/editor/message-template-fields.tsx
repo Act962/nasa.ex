@@ -98,10 +98,13 @@ export function FallbackTemplateSection({
   numbers,
   value,
   onChange,
+  disabledHint,
 }: {
   numbers: OfficialNumber[];
   value: Partial<WorkflowTemplateSelection> | null;
   onChange: (selection: Partial<WorkflowTemplateSelection> | null) => void;
+  /** O que acontece sem template, quando o bloco não é o Enviar mensagem. */
+  disabledHint?: string;
 }) {
   const isEnabled = Boolean(value);
   return (
@@ -114,8 +117,8 @@ export function FallbackTemplateSection({
         <FlowTemplatePicker numbers={numbers} value={value} onChange={onChange} />
       ) : (
         <p className="text-[11px] text-muted-foreground">
-          Sem template, a mensagem não sai quando o cliente não escreve há mais de 24h, e o fluxo para aqui para esse cliente. Ligue para enviar um
-          template aprovado no lugar.
+          {disabledHint ??
+            "Sem template, a mensagem não sai quando o cliente não escreve há mais de 24h, e o fluxo para aqui para esse cliente. Ligue para enviar um template aprovado no lugar."}
         </p>
       )}
     </div>

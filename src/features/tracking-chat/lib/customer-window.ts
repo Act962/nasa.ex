@@ -1,5 +1,6 @@
 import "server-only";
 import prisma from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 
 /**
  * Janela de 24h de atendimento da Meta: texto livre e mídia só são aceitos até
@@ -17,20 +18,22 @@ export interface CustomerWindow {
   readonly expiresAt: Date | null;
 }
 
-export async function getCustomerWindow(
-  conversationId: string,
-): Promise<CustomerWindow> {
+/**
+ * Só vale o que chegou pelo WhatsApp: resposta pelo portal In-Chat e conversa de Instagram/Facebook não abrem a janela
+ * da Meta, e o pedido do Catálogo online entra como mensagem do cliente sem ter vindo do WhatsApp.
+ */
+function inboundThatOpensWindow(conversation: Prisma.ConversationWhereInput): Prisma.MessageWhereInput {
+  return {
+    fromMe: false,
+    viaInChat: false,
+    conversation: { ...conversation, channel: "WHATSAPP" },
+    NOT: { messageId: { startsWith: CATALOG_ORDER_MESSAGE_ID_PREFIX } },
+  };
+}
+
+async function windowFromLastInbound(where: Prisma.MessageWhereInput): Promise<CustomerWindow> {
   const lastInbound = await prisma.message.findFirst({
-    // Só vale o que chegou pelo WhatsApp: resposta pelo portal In-Chat e
-    // conversa de Instagram/Facebook não abrem a janela da Meta.
-    where: {
-      conversationId,
-      fromMe: false,
-      viaInChat: false,
-      conversation: { channel: "WHATSAPP" },
-      // O pedido do Catálogo online entra como mensagem do cliente, mas não veio do WhatsApp.
-      NOT: { messageId: { startsWith: CATALOG_ORDER_MESSAGE_ID_PREFIX } },
-    },
+    where,
     orderBy: { createdAt: "desc" },
     select: { createdAt: true },
   });
@@ -42,4 +45,38 @@ export async function getCustomerWindow(
   const withinWindow = expiresAt ? expiresAt.getTime() > Date.now() : false;
 
   return { withinWindow, lastInboundAt, expiresAt };
+}
+
+export async function getCustomerWindow(
+  conversationId: string,
+): Promise<CustomerWindow> {
+  return windowFromLastInbound({ ...inboundThatOpensWindow({}), conversationId });
+}
+
+/** Um telefone tem uma ou poucas conversas por funil; o limite só protege de um caso anômalo. */
+const MAX_CONVERSATIONS_PER_PHONE = 20;
+
+/**
+ * Janela de um telefone com o número do funil: a última mensagem que ele mandou em qualquer conversa do funil. A
+ * janela é do telefone, não do lead: um mesmo número pode ter mais de um lead (ou o lead da conversa foi trocado).
+ * `phoneVariants` traz as formas em que o telefone pode estar gravado (com e sem o 9º dígito).
+ */
+export async function getCustomerWindowForPhone(params: {
+  trackingId: string;
+  phoneVariants: readonly string[];
+}): Promise<CustomerWindow> {
+  const noWindow: CustomerWindow = { withinWindow: false, lastInboundAt: null, expiresAt: null };
+  if (params.phoneVariants.length === 0) return noWindow;
+  // Primeiro as conversas do telefone, depois a mensagem: filtrar a mensagem pelo telefone do lead faria o banco
+  // varrer o índice de mensagens de todo o sistema até achar uma desse telefone.
+  const conversations = await prisma.conversation.findMany({
+    where: { trackingId: params.trackingId, channel: "WHATSAPP", lead: { phone: { in: [...params.phoneVariants] } } },
+    select: { id: true },
+    take: MAX_CONVERSATIONS_PER_PHONE,
+  });
+  if (conversations.length === 0) return noWindow;
+  return windowFromLastInbound({
+    ...inboundThatOpensWindow({}),
+    conversationId: { in: conversations.map((conversation) => conversation.id) },
+  });
 }

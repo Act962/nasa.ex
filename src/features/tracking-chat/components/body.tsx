@@ -37,6 +37,7 @@ import { SaveToNBoxPanel } from "./save-to-nbox-panel";
 import { useMessageStore } from "../context/use-message";
 import { playIncomingChatBeep } from "../lib/notification-sound";
 import { useMutationEditMessage } from "../hooks/use-messages";
+import { resolveInteractiveChoices } from "../utils/interactive-message";
 import { useAutomationPermissions } from "@/features/workflows/hooks/use-automation-permissions";
 
 interface BodyProps {
@@ -117,6 +118,11 @@ export function Body({ messageSelected, onSelectMessage, conversationId: convers
     });
     return merged;
   }, [data]);
+
+  const interactiveChoices = useMemo(
+    () => resolveInteractiveChoices(items.flatMap((group) => group.messages)),
+    [items],
+  );
 
   // Instagram (spec 0062, RF-7): se a última mensagem do cliente é um comentário, ele já vem
   // selecionado — responder publica naquele comentário. Uma vez por conversa, para não brigar com o usuário.
@@ -530,6 +536,8 @@ export function Body({ messageSelected, onSelectMessage, conversationId: convers
                     trackingId={trackingId}
                     isGroup={isGroup}
                     canOpenAutomations={canOpenAutomations}
+                    chosenInteractiveOptionIndex={interactiveChoices.chosenOptionIndexByMenuId.get(message.id) ?? null}
+                    interactiveReply={interactiveChoices.replyByMessageId.get(message.id) ?? null}
                   />
                 ))}
               </div>

@@ -1,5 +1,5 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
+import { requireTrackingMemberMiddleware } from "@/app/middlewares/chat-access";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import { WhatsAppProvider } from "@/generated/prisma/enums";
@@ -29,6 +29,23 @@ export interface WhatsAppTemplateSummary {
   headerVariableCount: number;
   /** `false` quando o template usa recursos não suportados no envio (Fase 9). */
   sendable: boolean;
+  /**
+   * Enviável pelos fluxos (spec 0159, RF-9): também aceita botões fixos (resposta rápida, telefone, link sem variável).
+   * Só o envio dos fluxos manda os botões de resposta rápida; as outras telas continuam usando `sendable`.
+   */
+  flowSendable: boolean;
+  /** Botões de resposta rápida, na posição em que estão no template. */
+  quickReplies: TemplateQuickReply[];
+}
+
+export interface TemplateQuickReply {
+  index: number;
+  text: string;
+}
+
+function isStaticButton(button: { type: string; url?: string }): boolean {
+  if (button.type === "QUICK_REPLY" || button.type === "PHONE_NUMBER") return true;
+  return button.type === "URL" && !!button.url && !button.url.includes("{{");
 }
 
 function countPlaceholders(text: string | undefined): number {
@@ -42,9 +59,8 @@ export function summarizeTemplate(template: MessageTemplate): WhatsAppTemplateSu
   const header = template.components.find(
     (component) => component.type === "HEADER",
   );
-  const hasButtons = template.components.some(
-    (component) => component.type === "BUTTONS",
-  );
+  const buttons = template.components.find((component) => component.type === "BUTTONS")?.buttons ?? [];
+  const hasButtons = buttons.length > 0;
 
   const headerType = (header?.format ?? (header ? "TEXT" : "NONE")) as
     WhatsAppTemplateSummary["headerType"];
@@ -53,8 +69,12 @@ export function summarizeTemplate(template: MessageTemplate): WhatsAppTemplateSu
 
   // Enviável nesta fase: header inexistente ou de TEXTO. Header de mídia e
   // botões dinâmicos ficam pra Fase 10 (o envio só preenche body/header-texto).
-  const sendable =
-    (headerType === "NONE" || headerType === "TEXT") && !hasButtons;
+  const hasSupportedHeader = headerType === "NONE" || headerType === "TEXT";
+  const sendable = hasSupportedHeader && !hasButtons;
+  const flowSendable = hasSupportedHeader && buttons.every(isStaticButton);
+  const quickReplies = buttons.flatMap((button, index) =>
+    button.type === "QUICK_REPLY" && button.text ? [{ index, text: button.text }] : [],
+  );
 
   return {
     name: template.name,
@@ -66,6 +86,8 @@ export function summarizeTemplate(template: MessageTemplate): WhatsAppTemplateSu
     headerText: headerType === "TEXT" ? (header?.text ?? null) : null,
     headerVariableCount,
     sendable,
+    flowSendable,
+    quickReplies,
   };
 }
 
@@ -118,7 +140,6 @@ export async function loadApprovedTemplates(params: { trackingId: string; organi
 
 export const listWhatsAppTemplates = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "GET",
     path: "/integrations/whatsapp-templates",
@@ -126,9 +147,13 @@ export const listWhatsAppTemplates = base
     tags: ["Integrations", "WhatsApp Provider"],
   })
   .input(z.object({ trackingId: z.string() }))
-  .handler(async ({ input, context, errors }) => {
+  .use(requireTrackingMemberMiddleware)
+  .handler(async ({ input, errors }) => {
+    // Empresa do funil, não a ativa: o chat unificado abre conversa de outra empresa (spec 0160).
+    const tracking = await prisma.tracking.findUnique({ where: { id: input.trackingId }, select: { organizationId: true } });
+    if (!tracking) throw errors.NOT_FOUND({ message: "Funil não encontrado" });
     try {
-      return { templates: await loadApprovedTemplates({ trackingId: input.trackingId, organizationId: context.org.id }) };
+      return { templates: await loadApprovedTemplates({ trackingId: input.trackingId, organizationId: tracking.organizationId }) };
     } catch (error) {
       if (!(error instanceof TemplateListError)) throw error;
       if (error.kind === "not_found") throw errors.NOT_FOUND({ message: error.message });

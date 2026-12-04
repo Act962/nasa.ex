@@ -26,13 +26,43 @@ export const TRACKING_FLOW_MESSAGE_GUIDES: GuideDef[] = [
       message: "Para mandar todo dia, comece o fluxo com o gatilho Agendado e escolha o horário e os dias. Todos no grupo veem a mensagem.",
     },
   },
+  // Aviso à equipe com o que o cliente escolheu nos botões (spec 0156). Vem antes do fluxo isolado: é mais específico.
+  {
+    key: "flowastro.notify-team",
+    app: "tracking",
+    title: "Avisar a equipe com o que o cliente escolheu",
+    summary: "No FlowAstro, o bloco de botões guarda a escolha do cliente numa variável, e o bloco Avisar a equipe manda um aviso com ela para quem vai atender.",
+    topicPattern: /\bavis\w*\b.*\b(equipe|atendentes?|usuarios?|responsave\w*|vendedor\w*)\b|\b(guard\w*|salv\w*)\b.*\b(respostas?|botao|botoes|escolha)\b.*\bvariave\w*\b/,
+    steps: [
+      {
+        anchor: "flowAstroSaveReply",
+        title: "Guarde a escolha do cliente",
+        message: "No bloco com botões, preencha \"Guardar a resposta em\" com um nome, como ramo. O botão que o cliente tocar fica em {{vars.ramo}}.",
+        position: "left",
+        advanceOn: "next",
+        missingMessage: "Abra um fluxo no FlowAstro e toque num bloco Enviar mensagem que tenha botões.",
+      },
+      {
+        anchor: "flowAstroNotifyTeam",
+        title: "Avise quem vai atender",
+        message: "Escolha para quem vai: o responsável, membros da equipe ou um número de WhatsApp. Escreva o aviso com as variáveis, como \"{{nome}} quer falar sobre {{vars.ramo}}\".",
+        position: "left",
+        advanceOn: "next",
+        missingMessage: "Adicione o bloco \"Avisar a equipe\" pelo + e abra a configuração dele.",
+      },
+    ],
+    finish: {
+      title: "Aviso configurado ✨",
+      message: "O aviso sai pelo WhatsApp deste fluxo e, para os membros, também no sino da plataforma. No número oficial, use um template reserva para quem não escreveu nas últimas 24h.",
+    },
+  },
   // Fluxo do FlowAstro só para a equipe ou para leads marcados, e o aviso por automação (spec 0154).
   {
     key: "flowastro.isolated-flow",
     app: "tracking",
     title: "Fluxo só para a equipe ou para leads marcados",
-    summary: "No FlowAstro, o bloco Início escolhe quem entra no fluxo. Quem está nesse público nunca cai no fluxo padrão. O bloco Acionar automação avisa alguém por uma automação.",
-    topicPattern: /\bfluxos?\b.*\b(so|apenas|isolad\w*|separad\w*|exclusiv\w*)\b.*\b(equipe|membros?|usuarios?|atendentes?|etiquetas?|leads? especific\w*)\b|\b(isol\w*|separ\w*)\b.*\bfluxos?\b|\bavis\w*\b.*\b(equipe|atendente|usuario)\b.*\b(esperando|aguardando|em atendimento)\b/,
+    summary: "No FlowAstro, o bloco Início escolhe quem entra no fluxo. Quem está nesse público nunca cai no fluxo padrão. O bloco Acionar automação dispara uma automação para o lead.",
+    topicPattern: /\bfluxos?\b.*\b(so|apenas|isolad\w*|separad\w*|exclusiv\w*)\b.*\b(equipe|membros?|usuarios?|atendentes?|etiquetas?|leads? especific\w*)\b|\b(isol\w*|separ\w*)\b.*\bfluxos?\b/,
     steps: [
       {
         anchor: "flowAstroAudience",
@@ -44,8 +74,8 @@ export const TRACKING_FLOW_MESSAGE_GUIDES: GuideDef[] = [
       },
       {
         anchor: "flowAstroRunAutomation",
-        title: "Avise alguém por uma automação",
-        message: "Escolha a automação. Nela, use \"Enviar mensagem\" para um número personalizado, como \"{{lead.name}} está esperando\".",
+        title: "Acione uma automação",
+        message: "Escolha a automação dos Gatilhos Automáticos que roda para este lead. Para só avisar alguém da equipe, use o bloco \"Avisar a equipe\".",
         position: "left",
         advanceOn: "next",
         missingMessage: "No fluxo do cliente, adicione o bloco \"Acionar automação\" pelo + e abra a configuração dele.",
@@ -53,7 +83,7 @@ export const TRACKING_FLOW_MESSAGE_GUIDES: GuideDef[] = [
     ],
     finish: {
       title: "Fluxo isolado configurado ✨",
-      message: "Ligue o fluxo. A pessoa do público passa a ser atendida só por ele, e o fluxo do cliente avisa pela automação.",
+      message: "Ligue o fluxo. A pessoa do público passa a ser atendida só por ele.",
     },
   },
 ];

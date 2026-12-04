@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { autoLayoutWorkflow } from "@/features/editor/lib/auto-layout";
+import { savedReplyVariableOf } from "@/features/workflows/lib/button-reply-flow";
 import { cn } from "@/lib/utils";
 import { BLOCKS, type BlockDefinition } from "../../lib/block-catalog";
 import { PROMO_LOOKUP_VARIABLES, PROMO_RECEIPT_VARIABLES } from "../../lib/nodes";
@@ -47,7 +48,7 @@ import {
 import { BlockPanel, type FlowNumber } from "./block-panel";
 import { BLOCK_ICONS, FlowBlockNode, TONE_CLASSES, type FlowBlockData, type FlowBlockNodeType } from "./flow-block-node";
 
-const BLOCK_NODE_TYPES = ["ATTENDANCE_START", "IF_CONDITION", "SEND_MESSAGE", "ASK_QUESTION", "RANDOMIZER", "WAIT", "CALL_WORKFLOW", "AI_AGENT", "DISTRIBUTE", "TAG", "FINISH_ATTENDANCE", "PROMO_ENROLL", "PROMO_RECEIPT", "PROMO_LOOKUP"];
+const BLOCK_NODE_TYPES = ["ATTENDANCE_START", "IF_CONDITION", "SEND_MESSAGE", "ASK_QUESTION", "RANDOMIZER", "WAIT", "CALL_WORKFLOW", "AI_AGENT", "DISTRIBUTE", "NOTIFY_TEAM", "TAG", "FINISH_ATTENDANCE", "PROMO_ENROLL", "PROMO_RECEIPT", "PROMO_LOOKUP"];
 const NODE_TYPES: NodeTypes = Object.fromEntries(BLOCK_NODE_TYPES.map((nodeType) => [nodeType, FlowBlockNode]));
 const AUTOSAVE_DELAY_MS = 1200;
 // Largura da lista de blocos (w-80) mais a folga até o ponto solto.
@@ -226,6 +227,10 @@ function FlowCanvas({ workflowId }: { workflowId: string }) {
           const name = String(field.variableName ?? "") || String(field.leadField ?? "");
           if (name) names.add(name);
         }
+      }
+      if (node.type === "SEND_MESSAGE") {
+        const savedReplyName = savedReplyVariableOf(node.data);
+        if (savedReplyName) names.add(savedReplyName);
       }
       if (node.type === "DISTRIBUTE") names.add("atendente");
       if (node.type === "PROMO_RECEIPT") for (const name of PROMO_RECEIPT_VARIABLES) names.add(name);

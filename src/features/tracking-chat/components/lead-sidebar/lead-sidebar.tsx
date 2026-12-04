@@ -20,6 +20,7 @@ import { useQueryLead } from "@/features/leads/hooks/use-lead";
 import { useLeadSidebarSummary } from "@/features/leads/hooks/use-lead-chat-sidebar";
 import { LeadSidebarProfile } from "./lead-sidebar-profile";
 import { LeadItemScreen } from "./lead-item-screen";
+import { OtherOrganizationNotice } from "./other-organization-notice";
 import {
   LEAD_SCREEN_PARAM,
   LEAD_SIDEBAR_ITEMS,
@@ -188,9 +189,12 @@ function RailButton({
 export function LeadSidebar({
   leadId,
   conversationId,
+  otherOrganization,
 }: {
   leadId: string;
   conversationId: string;
+  /** Conversa de outra empresa (visão "Todas as empresas"): os módulos do lead ficam de fora (spec 0160, D-5). */
+  otherOrganization?: { id: string; name: string } | null;
 }) {
   const [openItem, setOpenItem] = useState<LeadSidebarItemId | null>(null);
   const router = useRouter();
@@ -202,8 +206,8 @@ export function LeadSidebar({
     const requestedItem = LEAD_SIDEBAR_ITEMS.find(
       (item) => item.id === requestedScreen,
     );
-    if (requestedItem) setOpenItem(requestedItem.id);
-  }, [requestedScreen]);
+    if (requestedItem && !otherOrganization) setOpenItem(requestedItem.id);
+  }, [requestedScreen, otherOrganization]);
 
   const closeItem = () => {
     setOpenItem(null);
@@ -216,7 +220,7 @@ export function LeadSidebar({
     });
   };
   const { data, isLoading } = useQueryLead(leadId);
-  const { data: summary } = useLeadSidebarSummary(leadId);
+  const { data: summary } = useLeadSidebarSummary(leadId, !otherOrganization);
   const lead = data?.lead;
   const avatarUrl = useConstructUrl(lead?.profile ?? "");
 
@@ -265,16 +269,20 @@ export function LeadSidebar({
           <LeadSidebarProfile lead={lead} />
           {lead.metrics && <LeadSidebarOverview metrics={lead.metrics} />}
           <section className="@container flex flex-col gap-3 px-4 pt-2 pb-20">
-            <div className="grid grid-cols-2 gap-2.5 @[17.5rem]:grid-cols-3">
-              {LEAD_SIDEBAR_ITEMS.map((item) => (
-                <ItemTile
-                  key={item.id}
-                  item={item}
-                  count={countOf(item.id)}
-                  onOpen={() => setOpenItem(item.id)}
-                />
-              ))}
-            </div>
+            {otherOrganization ? (
+              <OtherOrganizationNotice organizationId={otherOrganization.id} organizationName={otherOrganization.name} />
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5 @[17.5rem]:grid-cols-3">
+                {LEAD_SIDEBAR_ITEMS.map((item) => (
+                  <ItemTile
+                    key={item.id}
+                    item={item}
+                    count={countOf(item.id)}
+                    onOpen={() => setOpenItem(item.id)}
+                  />
+                ))}
+              </div>
+            )}
           </section>
         </>
       )}
@@ -325,20 +333,28 @@ export function LeadSidebar({
                 {lead?.name.trim().charAt(0).toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            {LEAD_SIDEBAR_ITEMS.map((item) => (
-              <RailButton
-                key={item.id}
-                item={item}
-                count={countOf(item.id)}
-                onOpen={() => setOpenItem(item.id)}
+            {otherOrganization ? (
+              <OtherOrganizationNotice
+                organizationId={otherOrganization.id}
+                organizationName={otherOrganization.name}
+                compact
               />
-            ))}
+            ) : (
+              LEAD_SIDEBAR_ITEMS.map((item) => (
+                <RailButton
+                  key={item.id}
+                  item={item}
+                  count={countOf(item.id)}
+                  onOpen={() => setOpenItem(item.id)}
+                />
+              ))
+            )}
           </div>
         ) : (
           renderDetails(toggleCollapsed)
         )}
 
-        {lead && (
+        {lead && !otherOrganization && (
           <LeadItemScreen
             itemId={openItem}
             lead={{

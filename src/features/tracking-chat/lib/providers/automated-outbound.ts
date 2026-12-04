@@ -4,8 +4,9 @@
  * (spec 0077).
  */
 import "server-only";
-import prisma from "@/lib/prisma";
-import { getCustomerWindow } from "../customer-window";
+import { normalizeWhatsappPhoneBr } from "@/utils/format-phone";
+import { getCustomerWindow, getCustomerWindowForPhone } from "../customer-window";
+import { waIdLookupVariants } from "./adapters/meta-cloud/normalize-phone";
 import type { ResolvedOutboundProvider } from "./resolve-outbound-provider";
 import type { SendResult } from "./types";
 
@@ -28,29 +29,38 @@ export async function isFreeFormWindowOpen(
   return withinWindow;
 }
 
-const PHONE_MATCH_SUFFIX_LENGTH = 8;
-
 /**
  * Janela de 24h para um telefone avulso (número customizado, destino digitado
- * no Astro): só está aberta se o número for de um lead do tracking que
- * escreveu nas últimas 24h. Uazapi: sempre aberta.
+ * no Astro, membro avisado pelo FlowAstro): aberta se esse telefone escreveu
+ * para o número do tracking nas últimas 24h, em qualquer conversa dele.
+ * Compara o telefone inteiro, com e sem o 9º dígito. Uazapi: sempre aberta.
  */
 export async function isFreeFormWindowOpenForPhone(
   resolved: ResolvedOutboundProvider,
   destination: { trackingId: string; phone: string },
 ): Promise<boolean> {
   if (resolved.providerId !== "meta-cloud") return true;
-  const phoneDigits = toPhoneDigits(destination.phone);
-  if (phoneDigits.length < PHONE_MATCH_SUFFIX_LENGTH) return false;
+  const phoneVariants = storedPhoneVariants(destination.phone);
+  if (phoneVariants.length === 0) return false;
+  const { withinWindow } = await getCustomerWindowForPhone({ trackingId: destination.trackingId, phoneVariants });
+  return withinWindow;
+}
 
-  const conversation = await prisma.conversation.findFirst({
-    where: {
-      trackingId: destination.trackingId,
-      lead: { phone: { endsWith: phoneDigits.slice(-PHONE_MATCH_SUFFIX_LENGTH) } },
-    },
-    select: { id: true },
-  });
-  return isFreeFormWindowOpen(resolved, conversation?.id);
+const MIN_PHONE_DIGITS = 8;
+
+/**
+ * As formas em que o telefone pode estar no `Lead.phone`: como veio (número de fora do Brasil com 10 ou 11 dígitos não
+ * ganha 55), com o 55 e com e sem o 9º dígito, e sem o 55 (lead criado à mão).
+ */
+function storedPhoneVariants(phone: string): string[] {
+  const digits = toPhoneDigits(phone);
+  if (digits.length < MIN_PHONE_DIGITS) return [];
+  const brazilianPhone = normalizeWhatsappPhoneBr(digits);
+  const variants = new Set([digits, ...(brazilianPhone ? [brazilianPhone] : [])].flatMap(waIdLookupVariants));
+  for (const variant of [...variants]) {
+    if (variant.startsWith("55") && (variant.length === 12 || variant.length === 13)) variants.add(variant.slice(2));
+  }
+  return [...variants];
 }
 
 export const WINDOW_CLOSED_FOR_PHONE_MESSAGE =
