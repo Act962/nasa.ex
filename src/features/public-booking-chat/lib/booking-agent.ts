@@ -9,6 +9,7 @@ import timezone from "dayjs/plugin/timezone";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
 import { listAgendaFreeSlots } from "@/features/agenda/server/agenda-slots";
 import { findOrCreateAgendaLead, insertAgendaAppointment } from "@/features/agenda/server/appointment-commands";
+import { addAgendaTags } from "@/features/agenda/server/agenda-tags";
 
 dayjs.extend(isBetween);
 dayjs.extend(utc);
@@ -250,6 +251,7 @@ export function makeBookAppointmentTool(orgSlug: string, agendaSlug: string) {
         return { error: "Este horário já está ocupado. Por favor, escolha outro." };
       }
       const { appointment } = inserted;
+      await addAgendaTags(lead.id, agenda.tags);
 
       // Notificação WhatsApp assíncrona — não bloqueia a resposta
       await inngest.send({

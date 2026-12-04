@@ -5,9 +5,11 @@ import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import z from "zod";
 import { trackLeadEvent } from "@/lib/lead-journey/track";
+import { inngest } from "@/inngest/client";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
 import { findOrCreateAgendaLead, insertAgendaAppointment } from "@/features/agenda/server/appointment-commands";
+import { addAgendaTags } from "@/features/agenda/server/agenda-tags";
 import {
   trackingParamsSchema,
   trackingToLeadData,
@@ -134,6 +136,7 @@ export const createAppointment = base
       throw errors.BAD_REQUEST({ message: "Este horário já está preenchido." });
     }
     const { appointment } = inserted;
+    await addAgendaTags(lead.id, agenda.tags);
 
     await trackLeadEvent({
       leadId: lead.id,
@@ -151,6 +154,10 @@ export const createAppointment = base
       appSlug: "spacetime",
     });
 
+    // Confirmação ao cliente (WhatsApp e e-mail), a mesma do chat de agendamento (spec 0166).
+    await inngest
+      .send({ name: "appointment/booking.notification", data: { appointmentId: appointment.id, type: "created" } })
+      .catch((error: unknown) => console.warn("[agenda.create] confirmação do agendamento falhou", error));
     await recordAppointmentChange({ appointmentId: appointment.id, change: "scheduled" }).catch((error: unknown) => console.warn("[agenda.create] atendimento do agendamento falhou", error));
 
     return {

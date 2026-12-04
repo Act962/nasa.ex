@@ -4,9 +4,8 @@
  * (spec 0077).
  */
 import "server-only";
-import { normalizeWhatsappPhoneBr } from "@/utils/format-phone";
+import { leadPhoneVariants } from "@/utils/format-phone";
 import { getCustomerWindow, getCustomerWindowForPhone } from "../customer-window";
-import { waIdLookupVariants } from "./adapters/meta-cloud/normalize-phone";
 import type { ResolvedOutboundProvider } from "./resolve-outbound-provider";
 import type { SendResult } from "./types";
 
@@ -40,27 +39,10 @@ export async function isFreeFormWindowOpenForPhone(
   destination: { trackingId: string; phone: string },
 ): Promise<boolean> {
   if (resolved.providerId !== "meta-cloud") return true;
-  const phoneVariants = storedPhoneVariants(destination.phone);
+  const phoneVariants = leadPhoneVariants(destination.phone);
   if (phoneVariants.length === 0) return false;
   const { withinWindow } = await getCustomerWindowForPhone({ trackingId: destination.trackingId, phoneVariants });
   return withinWindow;
-}
-
-const MIN_PHONE_DIGITS = 8;
-
-/**
- * As formas em que o telefone pode estar no `Lead.phone`: como veio (número de fora do Brasil com 10 ou 11 dígitos não
- * ganha 55), com o 55 e com e sem o 9º dígito, e sem o 55 (lead criado à mão).
- */
-function storedPhoneVariants(phone: string): string[] {
-  const digits = toPhoneDigits(phone);
-  if (digits.length < MIN_PHONE_DIGITS) return [];
-  const brazilianPhone = normalizeWhatsappPhoneBr(digits);
-  const variants = new Set([digits, ...(brazilianPhone ? [brazilianPhone] : [])].flatMap(waIdLookupVariants));
-  for (const variant of [...variants]) {
-    if (variant.startsWith("55") && (variant.length === 12 || variant.length === 13)) variants.add(variant.slice(2));
-  }
-  return [...variants];
 }
 
 export const WINDOW_CLOSED_FOR_PHONE_MESSAGE =
