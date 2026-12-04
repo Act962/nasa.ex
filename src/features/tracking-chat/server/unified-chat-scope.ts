@@ -53,10 +53,20 @@ export async function listUnifiedChatTrackings(
  */
 export async function resolveChatListTrackingIds(
   userId: string,
-  scope: { trackingId?: string; allOrganizations?: boolean; allTrackings?: boolean },
+  scope: {
+    trackingId?: string;
+    allOrganizations?: boolean;
+    allTrackings?: boolean;
+    excludedOrganizationIds?: string[];
+  },
   activeOrganizationId: string | null | undefined,
 ): Promise<string[] | null> {
-  if (scope.allOrganizations) return (await listUnifiedChatTrackings(userId)).map((tracking) => tracking.id);
+  if (scope.allOrganizations) {
+    const excludedOrganizationIds = new Set(scope.excludedOrganizationIds ?? []);
+    return (await listUnifiedChatTrackings(userId))
+      .filter((tracking) => !excludedOrganizationIds.has(tracking.organization.id))
+      .map((tracking) => tracking.id);
+  }
   if (scope.allTrackings) {
     if (!activeOrganizationId) return null;
     return (await listUnifiedChatTrackings(userId, activeOrganizationId)).map((tracking) => tracking.id);

@@ -1,6 +1,8 @@
 import { orpc } from "@/lib/orpc";
 import { useQuery } from "@tanstack/react-query";
-import { toChatListScope } from "../lib/unified-chat";
+import { isAllOrganizationsSelection, toChatListScope } from "../lib/unified-chat";
+import { useExcludedChatOrganizationIds } from "./use-chat-organization-filter";
+import { useUnifiedChatScope } from "./use-unified-chat-scope";
 
 /** Leads sem resposta por canal, para o contador nos ícones do Tracking Chat. */
 
@@ -8,9 +10,17 @@ import { toChatListScope } from "../lib/unified-chat";
 const REFRESH_MS = 30_000;
 
 export function useUnansweredCounts(trackingId: string | null) {
+  // Em "Todas as empresas" o contador segue as empresas marcadas, como a lista (spec 0160, RF-1c).
+  const { organizations } = useUnifiedChatScope();
+  const excludedOrganizationIds = useExcludedChatOrganizationIds(
+    organizations.map((organization) => organization.id),
+  );
   const query = useQuery({
     ...orpc.conversation.unansweredCounts.queryOptions({
-      input: toChatListScope(trackingId ?? ""),
+      input: toChatListScope(
+        trackingId ?? "",
+        isAllOrganizationsSelection(trackingId) ? excludedOrganizationIds : [],
+      ),
     }),
     enabled: Boolean(trackingId),
     refetchInterval: REFRESH_MS,

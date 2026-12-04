@@ -49,6 +49,7 @@ const STATUS_FLOW_CONFIG: Record<
   FINISHED: { label: "Finalizado", color: "#6b7280", Icon: CheckCircle2 },
 };
 import { Instance } from "../types";
+import { OrganizationLogo } from "./organization-logo";
 
 interface LeadBoxConversation extends Conversation {
   lead: Lead & {
@@ -539,20 +540,12 @@ function LeadOriginLabel({ origin }: { origin: LeadBoxOrigin }) {
       </span>
     );
   }
-  const initials = organization.name.trim().slice(0, 2).toUpperCase();
   return (
     <span
       className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground"
       title={`${organization.name} · ${trackingName}`}
     >
-      {organization.logo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={organization.logo} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" />
-      ) : (
-        <span className="flex size-3.5 shrink-0 items-center justify-center rounded-sm bg-muted text-[7px] font-semibold">
-          {initials}
-        </span>
-      )}
+      <OrganizationLogo organization={organization} className="size-3.5 text-[7px]" />
       <span className="truncate font-medium text-foreground/80">{organization.name}</span>
       <span className="truncate">· {trackingName}</span>
     </span>
