@@ -13,12 +13,15 @@ export async function queryPaymentReminders(params: {
   entryId?: string;
   status?: PaymentReminderStatusValue;
   limit?: number;
+  /** Usuário restrito aos próprios lançamentos (spec 0165): só os lembretes que ele criou. */
+  createdById?: string;
 }) {
   const reminders = await prisma.paymentReminder.findMany({
     where: {
       organizationId: params.organizationId,
       ...(params.entryId ? { entryId: params.entryId } : {}),
       ...(params.status ? { status: params.status } : {}),
+      ...(params.createdById ? { createdById: params.createdById } : {}),
     },
     orderBy: [{ remindAt: "desc" }],
     take: params.limit ?? DEFAULT_LIST_LIMIT,

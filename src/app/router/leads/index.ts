@@ -49,6 +49,7 @@ import { auditLead, getLeadMetrics } from "./metrics";
 import { listLeadTriggers, saveLeadTrigger } from "./triggers";
 import { listAttachmentsByToken } from "./list-attachments-by-token";
 import { listLeadProducts } from "./list-products";
+import { listLeadBirthdays, updateLeadBirthDate } from "./birthday";
 import { detectMergeConflicts } from "./detect-merge-conflicts";
 import { mergeLeads } from "./merge-leads";
 
@@ -79,6 +80,8 @@ export const leadRoutes = {
   updateManyStatus: updateManyStatusLead,
   listFiles: listLeadFiles,
   listProducts: listLeadProducts,
+  updateBirthDate: updateLeadBirthDate,
+  listBirthdays: listLeadBirthdays,
   createFile: createLeadFile,
   deleteFile: deleteLeadFile,
   updateWhatsappTags: updateWhatsappTagsLead,

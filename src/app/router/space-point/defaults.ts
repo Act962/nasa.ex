@@ -641,7 +641,7 @@ export const DEFAULT_RULES = [
 
 export const CATEGORY_LABEL: Record<string, string> = {
   leads: "CRM / Leads & Tracking",
-  forge: "Forge",
+  forge: "Comercial",
   automation: "Workflows & Automações",
   planner: "ÓRBITA Planner",
   campaign: "ÓRBITA Campaign Planner",

@@ -127,7 +127,7 @@ export const MODULE_LABELS: Record<StationModule, string> = {
   AGENDA: "Agenda",
   INTEGRATION: "Integrações",
   NBOX: "N-Box",
-  FORGE: "Forge",
+  FORGE: "Comercial",
   APPS: "Apps",
   NOTIFICATIONS: "Notificações",
 };

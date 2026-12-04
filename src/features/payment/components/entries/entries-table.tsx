@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -459,6 +460,15 @@ export function EntriesTable({ type }: EntriesTableProps) {
                   <p className="text-sm font-medium leading-tight">
                     {entry.description}
                   </p>
+                  {entry.lead && (
+                    <Link
+                      href={`/contatos/${entry.lead.id}`}
+                      onClick={(event) => event.stopPropagation()}
+                      className="mt-0.5 block truncate text-xs font-medium text-info underline underline-offset-2"
+                    >
+                      {entry.lead.name}
+                    </Link>
+                  )}
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
                     {entry.contact?.name ?? "Sem contato"}
                     {entry.category?.name ? ` · ${entry.category.name}` : ""}
@@ -601,7 +611,16 @@ export function EntriesTable({ type }: EntriesTableProps) {
                     )}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    {entry.contact?.name ?? "—"}
+                    {entry.contact?.name ?? (entry.lead ? null : "—")}
+                    {entry.lead && (
+                      <Link
+                        href={`/contatos/${entry.lead.id}`}
+                        onClick={(event) => event.stopPropagation()}
+                        className="block font-medium text-info underline underline-offset-2"
+                      >
+                        {entry.lead.name}
+                      </Link>
+                    )}
                   </td>
                   <td className={`px-4 py-3 text-right font-semibold ${color}`}>
                     {formatCurrency(entry.amount)}

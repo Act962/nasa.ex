@@ -53,6 +53,7 @@ import { astroCommandRun } from "@/inngest/functions/astro-commander/run-command
 import { detectExpensesDueToday } from "@/inngest/functions/crons/detect-expenses-due-today";
 import { detectComplianceDue } from "@/inngest/functions/crons/detect-compliance-due";
 import { detectContractsExpiring } from "@/inngest/functions/crons/detect-contracts-expiring";
+import { detectLeadBirthdays } from "@/inngest/functions/crons/detect-lead-birthdays";
 import { syncMetaAdsStructure } from "@/inngest/functions/crons/sync-meta-ads-structure";
 import { nasaRouteSubscriptionRenew } from "@/inngest/functions/crons/nasa-route-subscription-renew";
 import { storageDailyCleanup } from "@/inngest/functions/crons/storage-daily-cleanup";
@@ -158,6 +159,8 @@ export const { GET, POST, PUT } = serve({
     // ── ASTRO: alertas proativos (spec 0029) ──
     detectExpensesDueToday,
     detectContractsExpiring,
+    // ── Aniversário do cliente no FlowAstro (spec 0163) ──
+    detectLeadBirthdays,
     detectComplianceDue,
     // ── NASA Planner ──
     publishPlannerPost,

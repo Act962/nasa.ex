@@ -45,6 +45,8 @@ export async function loadSaleReceipt(where: { publicToken: string } | { id: str
       installments: true,
       discount: true,
       discountType: true,
+      title: true,
+      showItemPricesToClient: true,
       organization: {
         select: { name: true, logo: true, cnpj: true, contactPhone: true, addressLine: true, city: true, state: true },
       },
@@ -71,13 +73,23 @@ export async function loadSaleReceipt(where: { publicToken: string } | { id: str
   // Recibo só existe para venda paga (spec 0148, CA-7).
   if (!proposal || proposal.status !== "PAGA") return null;
 
-  const items = proposal.products.map((line) => ({
+  const detailedItems = proposal.products.map((line) => ({
     name: line.product.name,
     description: plainTextOrNull(line.product.description),
     quantity: Number(line.quantity),
     unitValue: Number(line.unitValue),
     discount: Number(line.discount ?? 0),
   }));
+  // "Só o valor final" (spec 0161, RF-14): o recibo mostra um item com o total, como a proposta.
+  const items = proposal.showItemPricesToClient || detailedItems.length === 0
+    ? detailedItems
+    : [{
+        name: proposal.title,
+        description: null,
+        quantity: 1,
+        unitValue: detailedItems.reduce((sum, item) => sum + item.quantity * item.unitValue - item.discount, 0),
+        discount: 0,
+      }];
   const itemsNet = items.reduce((sum, item) => sum + item.quantity * item.unitValue - item.discount, 0);
   const proposalDiscount = proposal.discount
     ? proposal.discountType === "PERCENTUAL"

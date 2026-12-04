@@ -4,7 +4,7 @@ export const APP_LABELS: Record<string, string> = {
   auth:             "Autenticação",
   tracking:         "Tracking / CRM",
   chat:             "Chat",
-  forge:            "Forge",
+  forge:            "Comercial",
   "star-friends":   "STAR FRIENDS",
   spacetime:        "SpaceTime / Agenda",
   contacts:         "Contatos",

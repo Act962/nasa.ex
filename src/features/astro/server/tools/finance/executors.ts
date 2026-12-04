@@ -13,7 +13,7 @@ import { buildStandardAttachmentFileName } from "@/features/payment/lib/attachme
 import { documentDigits } from "@/features/payment/lib/documents/normalize-document";
 import type { StoredFinancialExtraction } from "@/features/payment/schemas/financial-document-extraction";
 import { attachmentKindForDocumentType } from "@/features/payment/server/documents/extract-financial-document";
-import { assertPaymentToolAccess } from "./access";
+import { assertPaymentToolAccess, explainEntryCreationDenial } from "./access";
 import { formatBRL, formatDateBR } from "./payloads";
 
 // Executores das propostas financeiras (spec 0014, D-2). Rodam só depois do
@@ -161,8 +161,10 @@ async function renameAttachment(params: {
 registerProposalExecutor<CreateEntryProposalPayload>(
   FINANCE_ACTION_TYPES.createEntry,
   async ({ ctx, payload }): Promise<ProposalExecutionResult> => {
-    const access = await assertPaymentToolAccess(ctx, "entries", "create");
+    const access = await assertPaymentToolAccess(ctx, "entries", "create", { scopeAware: true });
     if (!access.ok) return { ok: false, summary: access.error };
+    const creationDenial = await explainEntryCreationDenial(ctx, { entryType: payload.type, isAlreadyPaid: payload.status === "PAID" });
+    if (creationDenial) return { ok: false, summary: creationDenial };
 
     const actor = await loadActor(ctx);
     const { contactId, contactName, createdContact } = await resolveContactId(ctx, payload);

@@ -25,6 +25,11 @@ export function useUpsertStarFriendsTiers() {
   return useMutation(orpc.starFriends.upsertTiers.mutationOptions({ onSuccess: invalidate }));
 }
 
+export function useUpsertStarFriendsBirthday() {
+  const invalidate = useInvalidateStarFriends();
+  return useMutation(orpc.starFriends.upsertBirthday.mutationOptions({ onSuccess: invalidate }));
+}
+
 export function useStarFriendsRewards() {
   return useQuery(orpc.starFriends.rewards.list.queryOptions({ input: {} }));
 }

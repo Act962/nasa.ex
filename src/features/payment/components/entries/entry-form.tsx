@@ -17,7 +17,7 @@ import { BellRing, ChevronDown, Mail, MessageSquare, TriangleAlert } from "lucid
 import {
   usePaymentCategories,
   usePaymentContacts,
-  usePaymentAccounts,
+  usePaymentAccountOptions,
   useRecentEntryDescriptions,
 } from "../../hooks/use-payment";
 import { useDunningRules } from "../../hooks/use-payment-dunning";
@@ -128,7 +128,7 @@ export function EntryForm({ type, onSubmit, onCancel, isLoading }: EntryFormProp
     type === "RECEIVABLE" ? "REVENUE" : "EXPENSE"
   );
   const { data: contactsData } = usePaymentContacts();
-  const { data: accountsData } = usePaymentAccounts();
+  const { data: accountsData } = usePaymentAccountOptions();
   // Régua só faz sentido em RECEIVABLE — pedimos só nesse caso pra economizar
   // 1 request/render quando o user tá cadastrando A pagar.
   const { data: dunningData } = useDunningRules();

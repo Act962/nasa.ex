@@ -26,7 +26,7 @@ import {
   useGenerateEntryInstallments,
   usePaymentCategories,
   usePaymentContacts,
-  usePaymentAccounts,
+  usePaymentAccountOptions,
 } from "../../hooks/use-payment";
 import { Checkbox } from "@/components/ui/checkbox";
 import { MAX_INSTALLMENTS } from "../../schemas/entry-form-schema";
@@ -92,7 +92,7 @@ export function EntryEditDialog({ entry, onClose }: EntryEditDialogProps) {
     entry?.type === "PAYABLE" ? "EXPENSE" : "REVENUE",
   );
   const { data: contactsData } = usePaymentContacts();
-  const { data: accountsData } = usePaymentAccounts();
+  const { data: accountsData } = usePaymentAccountOptions();
 
   // Sincroniza os campos sempre que abre com uma entry diferente.
   useEffect(() => {

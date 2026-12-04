@@ -178,114 +178,68 @@ function MiniCard({
       {...(draggable ? drag.attributes : {})}
       {...(draggable ? drag.listeners : {})}
       className={cn(
-        "group relative h-[52px] w-full overflow-hidden rounded-md transition",
+        "group relative flex h-[52px] w-full items-center gap-1.5 overflow-hidden rounded-[10px] border bg-card py-1 pr-1.5 pl-1 text-left transition",
         selected ? "ring-2 ring-primary" : "hover:ring-2 hover:ring-primary/60",
         draggable && "cursor-grab active:cursor-grabbing",
         drag.isDragging && "opacity-40",
       )}
-      style={{
-        backgroundColor: color,
-        // Quando em drag, deixamos o DragOverlay renderizar o "fantasma" — só
-        // baixamos a opacidade aqui pra dar feedback visual.
-      }}
+      // Faixa com a cor do workspace na lateral: identifica o quadro sem a foto de fundo.
+      style={{ boxShadow: `inset 3px 0 0 ${color}` }}
       title={action.title}
     >
-      {/* Camada de fallback SEMPRE presente: gradient + inicial grande.
-          Garante que mesmo sem imagem o card tenha visual bonito. As imagens
-          (quando existem) renderizam por cima. */}
-      <div
-        className="absolute inset-0 flex items-center justify-center"
-        style={{
-          background: `linear-gradient(135deg, ${color} 0%, ${color}cc 60%, ${color}80 100%)`,
-        }}
+      {/* Miniatura: capa da tarefa → capa do workspace → avatar de quem criou → inicial na cor. */}
+      <span
+        className="relative ml-1 flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[8px]"
+        style={{ backgroundColor: color }}
       >
-        <span className="text-2xl font-bold text-white/30 select-none">
-          {action.title.charAt(0).toUpperCase()}
+        <span className="text-sm font-bold text-white/80 select-none">
+          {wsEmoji ?? action.title.charAt(0).toUpperCase()}
         </span>
-      </div>
+        {actionCover ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={actionCover}
+            alt={action.title}
+            className="absolute inset-0 h-full w-full object-cover"
+            onError={() => setCoverFailed(true)}
+          />
+        ) : workspaceCover ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={workspaceCover}
+            alt={action.workspace?.name ?? ""}
+            className="absolute inset-0 h-full w-full object-cover"
+            onError={() => setWsCoverFailed(true)}
+          />
+        ) : creatorAvatar ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={creatorAvatar}
+            alt={action.user?.name ?? ""}
+            className="absolute inset-0 h-full w-full object-cover"
+            onError={() => setCreatorImgFailed(true)}
+          />
+        ) : null}
+      </span>
 
-      {actionCover ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={actionCover}
-          alt={action.title}
-          className="absolute inset-0 h-full w-full object-cover"
-          onError={() => setCoverFailed(true)}
-        />
-      ) : workspaceCover ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={workspaceCover}
-          alt={action.workspace?.name ?? ""}
-          className="absolute inset-0 h-full w-full object-cover opacity-90"
-          onError={() => setWsCoverFailed(true)}
-        />
-      ) : creatorAvatar ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={creatorAvatar}
-          alt={action.user?.name ?? ""}
-          className="absolute inset-0 h-full w-full object-cover"
-          onError={() => setCreatorImgFailed(true)}
-        />
-      ) : wsEmoji ? (
-        <div className="absolute inset-0 flex items-center justify-center text-2xl opacity-60">
-          {wsEmoji}
-        </div>
-      ) : null}
-
-      {/* Banner inferior com título + horário */}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-1.5 pb-1 pt-6">
-        <div className="truncate text-[9px] font-bold leading-tight text-white drop-shadow">
-          {action.isDone ? "✓ " : ""}
-          {action.title}
-        </div>
-        {time && (
-          <div className="text-[8px] font-medium text-white/90">{time}</div>
-        )}
-      </div>
-
-      {/* Workspace tag no topo esquerdo.
-          Quando há orgProject ou lead à direita, limitamos workspace a 42%
-          pra deixar 4% de respiro entre os dois badges (42% + 42% + ~16% gap).
-          Sem outro badge, workspace pode ocupar até 60%. */}
-      {action.workspace?.name && (
-        <div
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span
           className={cn(
-            "absolute left-1.5 top-1.5 truncate rounded bg-black/10 px-1 py-0.5 text-[6.4px] font-semibold text-white backdrop-blur-sm",
-            action.orgProject?.name || action.lead?.name
-              ? "max-w-[42%]"
-              : "max-w-[60%]",
+            "truncate text-[10px] font-semibold leading-tight text-foreground",
+            action.isDone && "text-muted-foreground line-through",
           )}
-          title={`Workspace: ${action.workspace.name}`}
         >
-          {action.workspace.name}
-        </div>
-      )}
-
-      {/* Cliente/Projeto (orgProject) ou Lead — topo direito */}
-      {action.orgProject?.name ? (
-        <div
-          className="absolute right-1.5 top-1.5 max-w-[42%] truncate rounded px-1 py-0.5 text-[6.4px] font-bold text-white backdrop-blur-sm"
-          style={{
-            // 1A = 10% opacity em hex — alinha com o bg-black/10 do workspace
-            backgroundColor: action.orgProject.color
-              ? `${action.orgProject.color}1A`
-              : "rgba(0,0,0,0.1)",
-          }}
-          title={`${action.orgProject.type === "client" ? "Cliente" : "Projeto"}: ${action.orgProject.name}`}
-        >
-          {action.orgProject.type === "client" ? "👤 " : "📁 "}
-          {action.orgProject.name}
-        </div>
-      ) : action.lead?.name ? (
-        <div
-          className="absolute right-1.5 top-1.5 max-w-[42%] truncate rounded bg-warning/10 px-1 py-0.5 text-[6.4px] font-bold text-white backdrop-blur-sm"
-          title={`Lead: ${action.lead.name}`}
-        >
-          👤 {action.lead.name}
-        </div>
-      ) : null}
+          {action.title}
+        </span>
+        <span className="truncate text-[9px] leading-tight text-muted-foreground">
+          {[
+            time,
+            action.orgProject?.name ?? action.lead?.name ?? action.workspace?.name,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      </span>
     </button>
   );
 }

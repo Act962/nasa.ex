@@ -65,9 +65,8 @@ export function useCreateForgeProposal() {
   return useMutation({
     ...orpc.forge.proposals.create.mutationOptions(),
     onSuccess: () => {
-      qc.invalidateQueries(
-        orpc.forge.proposals.list.queryOptions({ input: {} }),
-      );
+      qc.invalidateQueries({ queryKey: orpc.forge.proposals.key() });
+      qc.invalidateQueries({ queryKey: orpc.forge.quotes.key() });
       qc.invalidateQueries(
         orpc.forge.dashboard.get.queryOptions({ input: {} }),
       );
@@ -81,9 +80,8 @@ export function useUpdateForgeProposal() {
   return useMutation({
     ...orpc.forge.proposals.update.mutationOptions(),
     onSuccess: () => {
-      qc.invalidateQueries(
-        orpc.forge.proposals.list.queryOptions({ input: {} }),
-      );
+      qc.invalidateQueries({ queryKey: orpc.forge.proposals.key() });
+      qc.invalidateQueries({ queryKey: orpc.forge.quotes.key() });
       qc.invalidateQueries(
         orpc.forge.dashboard.get.queryOptions({ input: {} }),
       );
@@ -96,9 +94,8 @@ export function useDeleteForgeProposal() {
   return useMutation({
     ...orpc.forge.proposals.delete.mutationOptions(),
     onSuccess: () => {
-      qc.invalidateQueries(
-        orpc.forge.proposals.list.queryOptions({ input: {} }),
-      );
+      qc.invalidateQueries({ queryKey: orpc.forge.proposals.key() });
+      qc.invalidateQueries({ queryKey: orpc.forge.quotes.key() });
       qc.invalidateQueries(
         orpc.forge.dashboard.get.queryOptions({ input: {} }),
       );

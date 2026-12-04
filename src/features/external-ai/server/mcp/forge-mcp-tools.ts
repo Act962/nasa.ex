@@ -21,7 +21,7 @@ const LIST_LIMIT = 100;
 const NOT_FOUND = "Não encontrado, ou você não tem acesso ao Forge nesta empresa.";
 const CONFIRM_REQUIRED = "Apagar não tem volta: mostre o item ao usuário e chame de novo com confirm: true depois do \"sim\" dele.";
 
-const PROPOSAL_STATUSES = ["RASCUNHO", "ENVIADA", "VISUALIZADA", "PAGA", "EXPIRADA", "CANCELADA"] as const;
+const PROPOSAL_STATUSES = ["RASCUNHO", "ENVIADA", "VISUALIZADA", "APROVADA", "PAGA", "EXPIRADA", "CANCELADA"] as const;
 const CONTRACT_STATUSES = ["PENDENTE_ASSINATURA", "ATIVO", "ENCERRADO", "CANCELADO"] as const;
 
 type ForgeApp = typeof PROPOSALS_APP | typeof CONTRACTS_APP;

@@ -8,6 +8,7 @@ import {
   type WonLeadReceivableSkipReason,
 } from "@/features/payment/lib/won-lead-receivable";
 import { createPaymentEntryRecord } from "./create-entry";
+import { resolveDefaultReceivableTargets } from "./default-receivable-targets";
 import type { PaymentActor } from "./entry-include";
 
 // Lead marcado como GANHO vira conta a receber no financeiro (spec 0074).
@@ -57,6 +58,8 @@ export async function createReceivableFromWonLead(params: {
     if (!decision.shouldCreate) return { created: false, reason: decision.reason };
     if (!actor) return { created: false, reason: "no_actor" };
 
+    // Sem conta e categoria o lançamento some do saldo e das receitas por categoria.
+    const { accountId, categoryId } = await resolveDefaultReceivableTargets(lead.tracking.organizationId);
     const [entry] = await createPaymentEntryRecord({
       organizationId: lead.tracking.organizationId,
       actor,
@@ -67,6 +70,8 @@ export async function createReceivableFromWonLead(params: {
         dueDate: toSaoPauloDateInput(new Date()),
         trackingId: lead.trackingId,
         leadId: lead.id,
+        accountId,
+        categoryId,
         notes: "Gerado automaticamente ao marcar o lead como ganho.",
       },
     });

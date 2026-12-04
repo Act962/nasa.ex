@@ -17,6 +17,8 @@ import {
   PAYMENT_ACTIONS,
   ROLE_DEFAULTS,
   resolveEffectivePermissions,
+  resolveEntryRules,
+  ENTRY_SCOPES,
 } from "@/features/payment/lib/permissions";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import {
@@ -24,6 +26,7 @@ import {
   claimOrgOwnerPaymentAccess,
   isOrgOwner,
 } from "@/features/payment/server/ensure-payment-access";
+import { Prisma } from "@/generated/prisma/client";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -124,11 +127,18 @@ async function sendWhatsappOtp(phone: string, name: string, code: string) {
 // Schemas
 // ─────────────────────────────────────────────────────────────────────────────
 
-const permissionResource = z.enum(PAYMENT_RESOURCES);
 const permissionAction = z.enum(PAYMENT_ACTIONS);
 
+const resourceActionsSchema = z.record(permissionAction, z.boolean());
+
+// Ajuste por usuário: áreas × ações e, desde a spec 0165, escopo, tipos e baixa dos lançamentos.
 const permissionsOverrideSchema = z
-  .record(permissionResource, z.record(permissionAction, z.boolean()))
+  .object({
+    ...Object.fromEntries(PAYMENT_RESOURCES.map((resource) => [resource, resourceActionsSchema.optional()])),
+    entryScope: z.enum(ENTRY_SCOPES).optional(),
+    entryTypes: z.object({ receivable: z.boolean(), payable: z.boolean() }).optional(),
+    canSettle: z.boolean().optional(),
+  })
   .nullable();
 
 const accessShape = z.object({
@@ -412,6 +422,8 @@ export const getMyPaymentAccess = base
       authorized: z.boolean(),
       role: z.enum(["VIEWER", "EDITOR", "ADMIN", "OWNER"]).nullable(),
       effective: z.unknown().nullable(),
+      // Escopo, tipos e baixa dos lançamentos (spec 0165): a tela esconde o que a rota recusaria.
+      entryRules: z.unknown().nullable(),
       // Sinaliza pro frontend "estamos em bootstrap" — a org ainda não tem
       // NINGUÉM autorizado. Combinado com master-da-org, libera a aba de
       // Acesso Financeiro em Permissões antes de existir um OWNER.
@@ -441,6 +453,7 @@ export const getMyPaymentAccess = base
           authorized: false,
           role: null,
           effective: null,
+          entryRules: null,
           orgHasAnyAccess,
           canClaimAsOrgOwner: await isOrgOwner(context.user.id, context.org.id),
         };
@@ -450,6 +463,7 @@ export const getMyPaymentAccess = base
         authorized: true,
         role: access.role,
         effective: resolveEffectivePermissions(access.role, access.permissions),
+        entryRules: resolveEntryRules(access.permissions),
         orgHasAnyAccess,
         canClaimAsOrgOwner: false,
       };
@@ -942,7 +956,8 @@ export const updatePaymentPermissions = base
       if (!isOwner) throw errors.FORBIDDEN;
       await prisma.paymentAccess.updateMany({
         where: { userId: input.userId, organizationId: context.org.id },
-        data: { permissions: input.permissions ?? undefined },
+        // `null` volta ao padrão do papel: precisa gravar o nulo do banco, não "não mexer".
+        data: { permissions: input.permissions ?? Prisma.DbNull },
       });
 
       const target = await describeTargetUser(input.userId);

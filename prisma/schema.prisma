@@ -543,6 +543,11 @@ model Organization {
   socialChannels SocialChannel[]
 
   attendanceFlows Workflow[] @relation("OrganizationAttendanceFlows")
+
+  // ── App Ponto (spec 0164) ──
+  timeClockProfiles TimeClockProfile[]
+  timeClockRules    TimeClockRule[]
+  timeClockPunches  TimeClockPunch[]
   @@unique([slug])
   @@map("organization")
 }
@@ -558,6 +563,9 @@ model Member {
   createdAt      DateTime
 
   salesGoalEntries SalesGoalEntry[]
+  timeClockProfile TimeClockProfile?
+  timeClockRules   TimeClockRule[]
+  timeClockPunches TimeClockPunch[]
 
   @@unique([userId, organizationId])
   @@index([organizationId])
@@ -1176,6 +1184,10 @@ model Lead {
   isArchived Boolean   @default(false) @map("is_archived")
   archivedAt DateTime? @map("archived_at")
 
+  // Aniversário (spec 0163). `birthdayKey` = MMDD, gravado junto com a data: a rotina diária busca por índice.
+  birthDate   DateTime? @map("birth_date") @db.Date
+  birthdayKey Int?      @map("birthday_key")
+
   // ─── Endereço (spec 0034) — aba "Endereço" dos detalhes do lead ───
   addressZipCode      String? @map("address_zip_code")
   addressStreet       String? @map("address_street")
@@ -1266,6 +1278,7 @@ model Lead {
   @@index([statusId, order])
   @@index([email])
   @@index([phone])
+  @@index([birthdayKey])
   @@index([createdAt])
   @@index([currentAction])
   @@index([isActive])
@@ -1628,6 +1641,8 @@ model Action {
   chatMessages  ActionChatMessage[]
   chatReads     ActionChatRead[]
   chatReminders Reminder[]          @relation("ActionReminders")
+  /// Orçamento do Forge que gerou esta tarefa como O.S. (spec 0162).
+  forgeProposalServiceOrder ForgeProposal? @relation("ForgeProposalServiceOrder")
 
   @@index([workspaceId])
   @@index([columnId])
@@ -3724,6 +3739,9 @@ model LoyaltyProgram {
   earthPerks          String?  @map("earth_perks")
   moonPerks           String?  @map("moon_perks")
   galaxyPerks         String?  @map("galaxy_perks")
+  /// Desconto de aniversário (spec 0163): % e dias de validade a partir do aniversário. Nulo = sem desconto.
+  birthdayDiscountPercent Int? @map("birthday_discount_percent")
+  birthdayDiscountDays    Int  @default(30) @map("birthday_discount_days")
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
 
@@ -4153,6 +4171,8 @@ enum ForgeProposalStatus {
   RASCUNHO
   ENVIADA
   VISUALIZADA
+  /// Cliente aprovou: gera a O.S. no Workspace (spec 0162).
+  APROVADA
   PAGA
   EXPIRADA
   CANCELADA
@@ -4201,6 +4221,10 @@ model ForgeProduct {
   updatedAt           DateTime @updatedAt @map("updated_at")
   /// Classificação tributária (NCM/NBS/cClassTrib) — spec 0051.
   taxClassificationId String?  @map("tax_classification_id")
+  /// Orçamento com custo e margem (spec 0161): tipo, custo por unidade e margem padrão (bps, 3000 = 30%).
+  kind                ForgeProductKind @default(SERVICE)
+  costValue           Decimal?         @map("cost_value") @db.Decimal(15, 2)
+  defaultMarginBps    Int?             @map("default_margin_bps")
 
   organization      Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy         User                      @relation("ForgeProductCreatedBy", fields: [createdById], references: [id])
@@ -4238,6 +4262,11 @@ model ForgeProposal {
   /// Imposto embutido no preço, estruturado (spec 0051): alíquota, base, fonte.
   taxBreakdown              Json?                @map("tax_breakdown")
   isTemplate                Boolean              @default(false) @map("is_template")
+  /// Falso = o cliente vê só o valor final, sem os itens (spec 0161, RF-14).
+  showItemPricesToClient    Boolean              @default(true) @map("show_item_prices_to_client")
+  /// Prazo do serviço completo e tarefa do Workspace que é a O.S. deste orçamento (spec 0162).
+  executionDueDate          DateTime?            @map("execution_due_date")
+  serviceOrderActionId      String?              @unique @map("service_order_action_id")
   templateMarkedByModerator Boolean              @default(false) @map("template_marked_by_moderator")
   createdById               String               @map("created_by")
   createdAt                 DateTime             @default(now()) @map("created_at")
@@ -4255,6 +4284,7 @@ model ForgeProposal {
   orgProject              OrgProject?              @relation(fields: [orgProjectId], references: [id], onDelete: SetNull)
   clientOnboardingProcess ClientOnboardingProcess?
   simulation              ForgeSimulation?
+  serviceOrderAction      Action?                  @relation("ForgeProposalServiceOrder", fields: [serviceOrderActionId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, number])
   @@index([organizationId])
@@ -4273,6 +4303,10 @@ model ForgeProposalProduct {
   discount    Decimal? @db.Decimal(15, 2)
   description String?
   order       Int      @default(0)
+  /// Custo por unidade no momento em que o item entrou (spec 0161, D-4). Nunca vai ao cliente.
+  unitCost    Decimal? @map("unit_cost") @db.Decimal(15, 2)
+  /// Prazo de conclusão deste item: vira a data da subtarefa da O.S. (spec 0162).
+  dueDate     DateTime? @map("due_date")
 
   proposal ForgeProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
   product  ForgeProduct  @relation(fields: [productId], references: [id])
@@ -4354,6 +4388,12 @@ model ForgeSettings {
   commercialTerms       String?            @map("commercial_terms")
   securityLevel         ForgeSecurityLevel @default(PUBLICO) @map("security_level")
   reminderDaysBefore    Int                @default(3) @map("reminder_days_before")
+  /// Destaque "O.S. e Orçamentos" no Forge e margem padrão por tipo, em bps (spec 0161).
+  isServiceOrdersEnabled Boolean           @default(false) @map("is_service_orders_enabled")
+  laborMarginBps        Int                @default(0) @map("labor_margin_bps")
+  materialMarginBps     Int                @default(0) @map("material_margin_bps")
+  partMarginBps         Int                @default(0) @map("part_margin_bps")
+  serviceMarginBps      Int                @default(0) @map("service_margin_bps")
   paymentGatewayConfigs Json               @default("{}") @map("payment_gateway_configs")
   createdAt             DateTime           @default(now()) @map("created_at")
   updatedAt             DateTime           @updatedAt @map("updated_at")
@@ -4397,6 +4437,14 @@ enum ForgePriceSuggestionStatus {
   PENDING
   APPROVED
   REJECTED
+}
+
+/// Tipo do item do catálogo do Forge (spec 0161).
+enum ForgeProductKind {
+  SERVICE
+  MATERIAL
+  PART
+  LABOR
 }
 
 enum ForgeSimulationMode {
@@ -6855,6 +6903,8 @@ model PaymentEntry {
   @@index([leadId])
   @@index([dunningRuleId])
   @@index([pixConnectionId])
+  /// "Só os meus lançamentos" (spec 0165).
+  @@index([organizationId, createdById])
   @@map("payment_entries")
 }
 
@@ -12247,4 +12297,112 @@ model EmailUnsubscribe {
 
   @@unique([organizationId, email])
   @@map("email_unsubscribe")
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// APP PONTO (spec 0164) — marcação pelo celular e adicional por colaborador.
+// Controle interno, não REP-P (Portaria 671).
+// ═══════════════════════════════════════════════════════════════════
+
+enum TimeClockDayKind {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+  HOLIDAY
+}
+
+enum TimeClockRuleUnit {
+  PER_HOUR
+  PER_DAY
+}
+
+enum TimeClockRuleValueKind {
+  PERCENT_OF_DAILY
+  FIXED
+}
+
+enum TimeClockPunchSource {
+  APP
+  MANUAL
+}
+
+/// Quem participa do ponto, a diária e a jornada normal de cada dia (minutos).
+model TimeClockProfile {
+  id               String   @id @default(cuid())
+  organizationId   String   @map("organization_id")
+  memberId         String   @unique @map("member_id")
+  isActive         Boolean  @default(true) @map("is_active")
+  dailyRateCents   Int      @default(0) @map("daily_rate_cents")
+  mondayMinutes    Int      @default(480) @map("monday_minutes")
+  tuesdayMinutes   Int      @default(480) @map("tuesday_minutes")
+  wednesdayMinutes Int      @default(480) @map("wednesday_minutes")
+  thursdayMinutes  Int      @default(480) @map("thursday_minutes")
+  fridayMinutes    Int      @default(480) @map("friday_minutes")
+  saturdayMinutes  Int      @default(0) @map("saturday_minutes")
+  sundayMinutes    Int      @default(0) @map("sunday_minutes")
+  timezone         String   @default("America/Sao_Paulo")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("time_clock_profiles")
+}
+
+/// Regra de adicional de um colaborador. Faixa em minutos do dia (fim exclusivo;
+/// início > fim = atravessa a meia-noite). Percentual em bps (5000 = 50%).
+model TimeClockRule {
+  id             String                 @id @default(cuid())
+  organizationId String                 @map("organization_id")
+  memberId       String                 @map("member_id")
+  name           String
+  dayKind        TimeClockDayKind       @map("day_kind")
+  startMinute    Int?                   @map("start_minute")
+  endMinute      Int?                   @map("end_minute")
+  unit           TimeClockRuleUnit
+  valueKind      TimeClockRuleValueKind @map("value_kind")
+  percentBps     Int?                   @map("percent_bps")
+  fixedCents     Int?                   @map("fixed_cents")
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, memberId])
+  @@map("time_clock_rules")
+}
+
+/// Marcação de ponto. Nunca é alterada: correção anula (voided*) ou inclui outra (MANUAL).
+model TimeClockPunch {
+  id                     String               @id @default(cuid())
+  organizationId         String               @map("organization_id")
+  memberId               String?              @map("member_id")
+  userId                 String               @map("user_id")
+  memberName             String               @map("member_name")
+  punchedAt              DateTime             @default(now()) @map("punched_at")
+  latitude               Float?
+  longitude              Float?
+  accuracyMeters         Float?               @map("accuracy_meters")
+  source                 TimeClockPunchSource @default(APP)
+  dailyRateCentsSnapshot Int                  @default(0) @map("daily_rate_cents_snapshot")
+  note                   String?
+  createdById            String               @map("created_by_id")
+  voidedAt               DateTime?            @map("voided_at")
+  voidedById             String?              @map("voided_by_id")
+  voidReason             String?              @map("void_reason")
+  createdAt              DateTime             @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member?      @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, memberId, punchedAt])
+  @@index([organizationId, punchedAt])
+  @@map("time_clock_punches")
 }

@@ -515,7 +515,7 @@ function nasaOrbitaLanding(): Omit<PageTemplate, "id" | "name" | "description" |
         features: [
           { id: "1", icon: "📊", title: "Tracking", description: "Caminho do cliente em Kanban com as etapas que vocês usam." },
           { id: "2", icon: "✨", title: "Astro IA", description: "IA que conhece cada cliente em qualquer etapa." },
-          { id: "3", icon: "🔥", title: "Forge", description: "Propostas, contratos com assinatura, link público." },
+          { id: "3", icon: "🔥", title: "Comercial", description: "Orçamentos, propostas, contratos com assinatura e O.S." },
           { id: "4", icon: "💳", title: "Payment", description: "Cobrança multi-gateway com baixa automática." },
           { id: "5", icon: "🛰", title: "ÓRBITA Route", description: "Cursos, trilhas, comunidade pós-venda." },
           { id: "6", icon: "📈", title: "Insights", description: "Onde o processo trava e quanto cada etapa custa." },

@@ -3,6 +3,103 @@ import { GUIDE_RESULT_KINDS } from "../result-kinds";
 
 export const FORGE_GUIDES: GuideDef[] = [
   {
+    key: "forge.approve-quote",
+    app: "forge",
+    title: "Aprovar orçamento e gerar a O.S.",
+    summary: "O cliente aprovou: um clique cria a O.S. no Workspace com os prazos, a conta a receber e marca o lead como ganho.",
+    topicPattern: /\b(aprov\w*|fech\w*)\b.*\b(orcamento|proposta|o\.?s\.?|ordem de servico)\b|\b(gerar|criar|abrir)\b.*\b(o\.?s\.?|ordem de servico)\b/,
+    steps: [
+      {
+        anchor: "forgeQuotesTab",
+        route: "/forge",
+        title: "Abra O.S. e Orçamentos",
+        message: "Ache o orçamento que o cliente aprovou.",
+        position: "bottom",
+        advanceOn: "click",
+        missingMessage: "Ligue \"Trabalho com ordens de serviço\" nas Configurações do Comercial para a aba aparecer.",
+      },
+      {
+        anchor: "forgeQuoteApprove",
+        title: "Clique em Aprovar",
+        message: "Confira o prazo do serviço e confirme. A O.S. nasce no Workspace ligado ao funil do cliente, com uma subtarefa por item.",
+        position: "top",
+        advanceOn: "result",
+        resultKind: GUIDE_RESULT_KINDS.forgeQuoteApproved,
+        missingMessage: "Este orçamento já foi aprovado: clique em \"Aprovado\" no cartão para abrir a O.S.",
+      },
+    ],
+    finish: {
+      title: "O.S. criada! 🛠️",
+      message: "A equipe já vê a O.S. no Workspace, a conta a receber está no Financeiro e o lead ficou como ganho.",
+    },
+  },
+  {
+    key: "forge.import-catalog",
+    app: "forge",
+    title: "Importar o catálogo de insumos da planilha",
+    summary: "Traga insumos, peças e mão de obra com custo e margem direto da sua planilha.",
+    topicPattern: /\b(import\w*|planilha|excel|csv)\b.*\b(insumos?|catalogo|produtos?|pecas?|materia\w*|custos?)\b/,
+    steps: [
+      {
+        anchor: "forgeProductsTab",
+        route: "/forge",
+        title: "Abra a aba Produtos",
+        message: "É o catálogo usado nos orçamentos.",
+        position: "bottom",
+        advanceOn: "click",
+      },
+      {
+        anchor: "forgeImportCatalog",
+        title: "Clique em Importar planilha",
+        message: "Cole as linhas da planilha ou envie o CSV. Colunas: Nome, Código, Tipo, Unidade, Custo, Margem, Preço.",
+        position: "bottom",
+        advanceOn: "click",
+      },
+      {
+        anchor: "forgeImportCatalogConfirm",
+        title: "Confira e importe",
+        message: "A prévia mostra o que é novo, o que atualiza e o que tem erro. Só grava quando você confirmar.",
+        position: "top",
+        advanceOn: "result",
+        resultKind: GUIDE_RESULT_KINDS.forgeCatalogImported,
+      },
+    ],
+    finish: {
+      title: "Catálogo importado! 📦",
+      message: "Agora os orçamentos já trazem o custo e a margem de cada item.",
+    },
+  },
+  {
+    key: "forge.quote-cost-margin",
+    app: "forge",
+    title: "Fazer orçamento vendo custo e margem",
+    summary: "Monte o orçamento com o custo de cada item, ajuste a margem e envie ao cliente só o valor final.",
+    topicPattern: /\b(orcamento|ordem de servico|o\.?s\.?)\b.*\b(custo|margem|lucro|envi\w*)\b|\b(custo|margem)\b.*\borcamento\b/,
+    steps: [
+      {
+        anchor: "forgeQuotesTab",
+        route: "/forge",
+        title: "Abra O.S. e Orçamentos",
+        message: "Se a aba não aparece, ligue \"Trabalho com ordens de serviço\" nos ajustes do Comercial.",
+        position: "bottom",
+        advanceOn: "click",
+        missingMessage: "Ligue \"Trabalho com ordens de serviço\" nas Configurações do Comercial para a aba aparecer.",
+      },
+      {
+        anchor: "forgeQuoteSendActions",
+        title: "Crie ou abra um orçamento",
+        message: "Em \"Novo orçamento\", adicione os itens: o custo vem do catálogo e a margem do tipo. Mude a margem ou o preço em cada linha e salve.",
+        position: "bottom",
+        advanceOn: "result",
+        resultKind: GUIDE_RESULT_KINDS.forgeQuoteSaved,
+      },
+    ],
+    finish: {
+      title: "Orçamento pronto! 🧾",
+      message: "Use Enviar, Copiar ou Baixar no cartão do orçamento. O cliente vê só o preço, nunca o custo.",
+    },
+  },
+  {
     key: "forge.proposal-look",
     app: "forge",
     title: "Personalizar o visual da proposta",
@@ -12,7 +109,7 @@ export const FORGE_GUIDES: GuideDef[] = [
       {
         anchor: "forgeSettingsButton",
         route: "/forge",
-        title: "Abra as configurações do Forge",
+        title: "Abra as configurações do Comercial",
         message: "Toque na engrenagem no canto da tela.",
         position: "bottom",
         advanceOn: "click",
@@ -101,7 +198,7 @@ export const FORGE_GUIDES: GuideDef[] = [
     ],
     finish: {
       title: "Link copiado! 📋",
-      message: "Cole na conversa do cliente. Para mandar direto pelo WhatsApp, use o Forge dentro do Chat do lead.",
+      message: "Cole na conversa do cliente. Para mandar direto pelo WhatsApp, use o Comercial dentro do Chat do lead.",
     },
   },
   {

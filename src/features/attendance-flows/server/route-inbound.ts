@@ -26,7 +26,8 @@ async function loadActiveEntries(trackingId: string): Promise<ActiveEntryOfFlow[
   });
   return startNodes
     .map((node) => ({ workflowId: node.workflowId, workflowName: node.workflow.name, entry: parseAttendanceEntry(node.data) }))
-    .filter((flow) => flow.entry.mode !== "BROADCAST");
+    // Disparo e aniversário começam por quem dispara, nunca por mensagem do cliente.
+    .filter((flow) => flow.entry.mode !== "BROADCAST" && flow.entry.mode !== "BIRTHDAY");
 }
 
 /** Primeira mensagem do contato neste número: só a que acabou de chegar (CB-10). */

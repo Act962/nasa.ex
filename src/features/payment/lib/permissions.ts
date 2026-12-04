@@ -121,3 +121,71 @@ export const ROLE_DESCRIPTIONS: Record<RoleName, string> = {
   ADMIN: "Tudo do Editor + exclusão. Não concede acesso a outros.",
   OWNER: "Acesso total. Concede/revoga acesso e ajusta governança.",
 };
+
+// ─── Escopo e tipos dos lançamentos (spec 0165) ─────────────────────────────
+// Ficam no mesmo Json de ajuste do usuário. Ausentes = comportamento de sempre:
+// vê todos os lançamentos da empresa e lança receitas e despesas.
+
+export const ENTRY_SCOPES = ["ALL", "OWN"] as const;
+export type PaymentEntryScope = (typeof ENTRY_SCOPES)[number];
+
+export interface PaymentEntryRules {
+  entryScope: PaymentEntryScope;
+  entryTypes: { receivable: boolean; payable: boolean };
+  /** Pode dar baixa (marcar como pago/recebido). Padrão: sim, como sempre foi para quem edita. */
+  canSettle: boolean;
+}
+
+export const DEFAULT_ENTRY_RULES: PaymentEntryRules = {
+  entryScope: "ALL",
+  entryTypes: { receivable: true, payable: true },
+  canSettle: true,
+};
+
+export const ENTRY_SCOPE_LABELS: Record<PaymentEntryScope, string> = {
+  ALL: "Todos os lançamentos da empresa",
+  OWN: "Só os lançamentos que ele fez",
+};
+
+export function resolveEntryRules(override: unknown): PaymentEntryRules {
+  if (!override || typeof override !== "object") return DEFAULT_ENTRY_RULES;
+  const fields = override as Record<string, unknown>;
+  const entryScope: PaymentEntryScope = fields.entryScope === "OWN" ? "OWN" : "ALL";
+  const types = fields.entryTypes && typeof fields.entryTypes === "object" ? (fields.entryTypes as Record<string, unknown>) : {};
+  return {
+    entryScope,
+    entryTypes: {
+      receivable: types.receivable !== false,
+      payable: types.payable !== false,
+    },
+    canSettle: fields.canSettle !== false,
+  };
+}
+
+/** O tipo do lançamento é permitido para este usuário? */
+export function isEntryTypeAllowed(rules: PaymentEntryRules, entryType: "RECEIVABLE" | "PAYABLE" | string): boolean {
+  if (entryType === "RECEIVABLE") return rules.entryTypes.receivable;
+  if (entryType === "PAYABLE") return rules.entryTypes.payable;
+  return true;
+}
+
+/** Restrito = não vê a empresa inteira: extrato, conciliação e exportação ficam de fora (CB-8). */
+export function isEntryScopeRestricted(rules: PaymentEntryRules): boolean {
+  return rules.entryScope === "OWN" || !rules.entryTypes.receivable || !rules.entryTypes.payable;
+}
+
+/** Perfil pronto "Lançador" (spec 0165, RF-5): o Master ainda pode ajustar campo a campo depois. */
+export function buildLauncherOverride(entryTypes: PaymentEntryRules["entryTypes"]): Record<string, unknown> {
+  const off = { view: false, create: false, edit: false, delete: false };
+  return {
+    dashboard: off,
+    accounts: off,
+    settings: off,
+    entries: { view: true, create: true, edit: true, delete: false },
+    categories: { view: true, create: false, edit: false, delete: false },
+    contacts: { view: true, create: true, edit: false, delete: false },
+    entryScope: "OWN",
+    entryTypes,
+    canSettle: false,
+  };
+}

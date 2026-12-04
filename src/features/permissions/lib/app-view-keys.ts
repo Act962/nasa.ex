@@ -13,6 +13,7 @@ export const APP_VIEW_KEYS = {
   insights: ["insights"],
   contatos: ["contatos"],
   nbox: ["nbox"],
+  ponto: ["ponto"],
   "nasa-planner": ["nasa-planner"],
   forge: ["forge", "forge-contracts"],
   "star-friends": ["star-friends"],

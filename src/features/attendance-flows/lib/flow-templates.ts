@@ -11,6 +11,11 @@ export const FLOW_TEMPLATES = [
     label: "Promoção com cupom",
     description: "Menu, inscrição na promoção, cadastro do cupom, pontos e códigos, com a IA para as dúvidas (STAR FRIENDS)",
   },
+  {
+    key: "birthday",
+    label: "Feliz aniversário",
+    description: "No dia do aniversário, às 9h, parabeniza o cliente e manda o desconto de aniversário do STAR FRIENDS (spec 0163)",
+  },
 ] as const;
 
 export type FlowTemplateKey = (typeof FLOW_TEMPLATES)[number]["key"];
@@ -177,6 +182,30 @@ function promoCouponTemplate(): { nodes: TemplateNode[]; edges: TemplateEdge[] }
   return { nodes, edges };
 }
 
+/** Felicitação de aniversário (spec 0163): a oferta vem pronta da rotina diária, com o desconto do STAR FRIENDS. */
+function birthdayTemplate(): { nodes: TemplateNode[]; edges: TemplateEdge[] } {
+  const ids = { start: createId(), greeting: createId(), finish: createId() };
+  const nodes: TemplateNode[] = [
+    { id: ids.start, type: "ATTENDANCE_START", position: { x: 0, y: 0 }, data: { ...START_DATA, mode: "BIRTHDAY" } },
+    {
+      id: ids.greeting,
+      type: "SEND_MESSAGE",
+      position: { x: 340, y: 0 },
+      data: textMessage(
+        "Feliz aniversário, {{primeiro_nome}}! 🎉\n\nToda a nossa equipe deseja um novo ano cheio de saúde e conquistas.\n\n{{trigger.birthday.oferta}}\n\nSe quiser aproveitar, é só responder esta mensagem.",
+      ),
+    },
+    { id: ids.finish, type: "FINISH_ATTENDANCE", position: { x: 680, y: 0 }, data: { endFlow: true, columns: {} } },
+  ];
+  const edges: TemplateEdge[] = [
+    { source: ids.start, sourceOutput: "main", target: ids.greeting },
+    { source: ids.greeting, sourceOutput: "main", target: ids.finish },
+  ];
+  return { nodes, edges };
+}
+
 export function buildFlowTemplate(key: FlowTemplateKey): { nodes: TemplateNode[]; edges: TemplateEdge[] } {
-  return key === "promo_coupon" ? promoCouponTemplate() : blankTemplate();
+  if (key === "promo_coupon") return promoCouponTemplate();
+  if (key === "birthday") return birthdayTemplate();
+  return blankTemplate();
 }

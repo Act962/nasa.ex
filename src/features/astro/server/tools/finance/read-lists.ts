@@ -10,7 +10,7 @@ import {
   loadSettledMovementsByAccount,
   withComputedBalance,
 } from "@/features/payment/server/accounts/settled-movements";
-import { assertPaymentToolAccess } from "./access";
+import { assertPaymentToolAccess, loadPaymentEntryScopeWhere } from "./access";
 import { buildEntriesTable, formatBRL } from "./payloads";
 
 // Tools financeiras de LISTAGEM (spec 0014, RF-2): lançamentos, vencidos,
@@ -37,10 +37,11 @@ export function buildFinanceListTools(ctx: AgentContext) {
         limit: z.number().int().min(1).max(50).optional(),
       }),
       execute: async (input) => {
-        const access = await assertPaymentToolAccess(ctx, "entries", "view");
+        const access = await assertPaymentToolAccess(ctx, "entries", "view", { scopeAware: true });
         if (!access.ok) return { error: access.error };
         const result = await queryPaymentEntries({
           organizationId: ctx.organizationId,
+          scopeWhere: await loadPaymentEntryScopeWhere(ctx),
           type: input.type,
           statuses: input.statuses,
           categoryIds: input.categoryIds,
@@ -76,10 +77,11 @@ export function buildFinanceListTools(ctx: AgentContext) {
         limit: z.number().int().min(1).max(50).optional(),
       }),
       execute: async (input) => {
-        const access = await assertPaymentToolAccess(ctx, "entries", "view");
+        const access = await assertPaymentToolAccess(ctx, "entries", "view", { scopeAware: true });
         if (!access.ok) return { error: access.error };
         const result = await queryPaymentEntries({
           organizationId: ctx.organizationId,
+          scopeWhere: await loadPaymentEntryScopeWhere(ctx),
           type: input.type,
           statuses: ["OVERDUE"],
           perPage: input.limit ?? 20,
@@ -104,7 +106,7 @@ export function buildFinanceListTools(ctx: AgentContext) {
         type: z.enum(["REVENUE", "EXPENSE", "COST"]).optional(),
       }),
       execute: async ({ type }) => {
-        const access = await assertPaymentToolAccess(ctx, "categories", "view");
+        const access = await assertPaymentToolAccess(ctx, "categories", "view", { scopeAware: true });
         if (!access.ok) return { error: access.error };
         const categories = await prisma.paymentCategory.findMany({
           where: { organizationId: ctx.organizationId, isActive: true, ...(type ? { type } : {}) },
@@ -142,7 +144,7 @@ export function buildFinanceListTools(ctx: AgentContext) {
         limit: z.number().int().min(1).max(50).optional(),
       }),
       execute: async (input) => {
-        const access = await assertPaymentToolAccess(ctx, "contacts", "view");
+        const access = await assertPaymentToolAccess(ctx, "contacts", "view", { scopeAware: true });
         if (!access.ok) return { error: access.error };
         const contacts = await prisma.paymentContact.findMany({
           where: {

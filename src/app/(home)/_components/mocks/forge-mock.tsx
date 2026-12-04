@@ -3,7 +3,7 @@ import { MacWindow } from "./mac-window";
 
 export function ForgeMock() {
   return (
-    <MacWindow title="FORGE, Proposta #0047 • Tech Corp">
+    <MacWindow title="COMERCIAL, Proposta #0047 • Tech Corp">
       <div className="bg-[#0d0a1a]" style={{ minHeight: 200 }}>
         {/* Tabs */}
         <div className="flex border-b border-white/8">

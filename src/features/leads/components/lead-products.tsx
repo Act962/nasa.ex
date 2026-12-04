@@ -101,6 +101,7 @@ const FORGE_PROPOSAL_STATUS_LABEL: Record<ForgeProposalStatus, string> = {
   RASCUNHO: "Rascunho",
   ENVIADA: "Enviada",
   VISUALIZADA: "Visualizada",
+  APROVADA: "Aprovada",
   PAGA: "Paga",
   EXPIRADA: "Expirada",
   CANCELADA: "Cancelada",
@@ -112,6 +113,9 @@ function toForgeStatusStyle(
 ) {
   if (contractStatus === "ATIVO") return FORGE_ACTIVE_CONTRACT_STYLE;
   if (status === "PAGA") return FORGE_PAID_STYLE;
+  if (status === "APROVADA") {
+    return { label: "Aprovada", className: "text-success border-success/30 bg-success/10" };
+  }
   return {
     label: FORGE_PROPOSAL_STATUS_LABEL[status],
     className: "text-muted-foreground border-border bg-muted/30",
@@ -199,7 +203,7 @@ export function LeadProducts({ leadId, starFriendsSlot }: LeadProductsProps) {
         />
         <SummaryCard
           icon={<WalletIcon className="size-4" />}
-          label="Total gasto"
+          label="Receita gerada"
           value={formatCurrency(totals?.totalSpent ?? 0)}
           valueClassName="text-success"
         />
@@ -228,7 +232,63 @@ export function LeadProducts({ leadId, starFriendsSlot }: LeadProductsProps) {
           ))}
         </ol>
       )}
+
+      {data?.proposals && data.proposals.length > 0 && (
+        <ProposalsSummary proposals={data.proposals} proposalTotals={data.proposalTotals} />
+      )}
     </div>
+  );
+}
+
+type LeadProductsData = NonNullable<ReturnType<typeof useLeadProducts>["data"]>;
+
+const OUTCOME_STYLE: Record<"APPROVED" | "OPEN" | "LOST", { label: string; className: string }> = {
+  APPROVED: { label: "Aprovadas", className: "text-success" },
+  OPEN: { label: "Em aberto", className: "text-info" },
+  LOST: { label: "Não aprovadas", className: "text-destructive" },
+};
+
+/** Propostas do cliente: aprovadas, em aberto e não aprovadas (spec 0162), para o gestor ver o histórico. */
+function ProposalsSummary({
+  proposals,
+  proposalTotals,
+}: {
+  proposals: LeadProductsData["proposals"];
+  proposalTotals: LeadProductsData["proposalTotals"];
+}) {
+  return (
+    <section className="flex flex-col gap-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Propostas</p>
+      <div className="grid grid-cols-3 gap-2">
+        {(["APPROVED", "OPEN", "LOST"] as const).map((outcome) => (
+          <div key={outcome} className="rounded-xl border border-border/50 p-3">
+            <p className="text-[11px] text-muted-foreground">
+              {OUTCOME_STYLE[outcome].label} · {proposalTotals[outcome].count}
+            </p>
+            <p className={cn("text-sm font-bold tabular-nums", OUTCOME_STYLE[outcome].className)}>
+              {formatCurrency(proposalTotals[outcome].value)}
+            </p>
+          </div>
+        ))}
+      </div>
+      <ul className="flex flex-col divide-y rounded-xl border border-border/50">
+        {proposals.map((proposal) => (
+          <li key={proposal.proposalId} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+            <span className="min-w-0 truncate">
+              <span className="text-muted-foreground">Nº {proposal.number} · </span>
+              {proposal.title}
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <span className="text-muted-foreground">{formatDate(proposal.createdAt)}</span>
+              <span className={cn("font-medium", OUTCOME_STYLE[proposal.outcome].className)}>
+                {FORGE_PROPOSAL_STATUS_LABEL[proposal.status]}
+              </span>
+              <span className="tabular-nums font-semibold">{formatCurrency(proposal.total)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -281,7 +341,7 @@ function PurchaseCard({ purchase }: { purchase: Purchase }) {
               ) : (
                 <FileSignature className="size-3" />
               )}
-              {isCatalog ? "Catálogo online" : "Forge"}
+              {isCatalog ? "Catálogo online" : "Comercial"}
             </Badge>
             <Badge variant="outline" className={purchase.statusClassName}>
               {purchase.statusLabel}

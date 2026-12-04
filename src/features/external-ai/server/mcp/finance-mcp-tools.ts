@@ -4,7 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import prisma from "@/lib/prisma";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { isValidDateValue } from "@/features/payment/lib/dates";
-import { PAYMENT_ACTIONS, PAYMENT_RESOURCES, type PaymentAction, type PaymentResource } from "@/features/payment/lib/permissions";
+import { PAYMENT_ACTIONS, PAYMENT_RESOURCES, isEntryScopeRestricted, isEntryTypeAllowed, type PaymentAction, type PaymentResource } from "@/features/payment/lib/permissions";
 import {
   isPaymentActionAllowed,
   resolvePaymentPermissions,
@@ -16,6 +16,7 @@ import { loadPaymentDashboard } from "@/features/payment/server/dashboard/load-d
 import { createPaymentEntryRecord } from "@/features/payment/server/entries/create-entry";
 import { formatCents } from "@/features/payment/server/entries/entry-include";
 import { queryPaymentEntries } from "@/features/payment/server/entries/query-entries";
+import { paymentEntryScopeWhere } from "@/features/payment/server/access/entry-scope";
 import { loadPaymentProjection } from "@/features/payment/server/projection/load-projection";
 import { loadIncomeStatement, loadOperationalResult } from "@/features/payment/server/reports/load-reports";
 import { FINANCE_SCOPE, type ExternalAiCaller } from "../access-tokens";
@@ -57,12 +58,26 @@ async function loadPermissions(caller: ExternalAiCaller, organizationId: string)
   return resolvePaymentPermissions(await loadActor(caller), organizationId);
 }
 
-async function assertFinanceAccess(caller: ExternalAiCaller, organizationId: string, resource: PaymentResource, action: PaymentAction) {
+/**
+ * `scopeAware`: a ferramenta aplica o escopo do usuário (`paymentEntryScopeWhere`) ou não mostra lançamentos.
+ * Sem isso, quem só vê os próprios lançamentos é recusado (spec 0165).
+ */
+async function assertFinanceAccess(
+  caller: ExternalAiCaller,
+  organizationId: string,
+  resource: PaymentResource,
+  action: PaymentAction,
+  options: { scopeAware?: boolean } = {},
+): Promise<ResolvedPaymentPermissions> {
   const permissions = await loadPermissions(caller, organizationId);
   if (!permissions) throw new Error(NO_ACCESS);
   if (!isPaymentActionAllowed(permissions, resource, action)) {
     throw new Error(`Seu papel no Financeiro (${permissions.role}) não permite ${action === "view" ? "ver" : "criar"} ${RESOURCE_LABEL[resource]}.`);
   }
+  if (!options.scopeAware && isEntryScopeRestricted(permissions.entryRules)) {
+    throw new Error("Seu acesso ao Financeiro vale só para os seus lançamentos: saldos, relatórios e contas ficam com quem tem acesso completo.");
+  }
+  return permissions;
 }
 
 const RESOURCE_LABEL: Record<PaymentResource, string> = {
@@ -165,10 +180,11 @@ export function registerFinanceMcpTools(server: McpServer, caller: ExternalAiCal
     },
     (input) =>
       runFinanceTool(caller, async () => {
-        await assertFinanceAccess(caller, input.organizationId, "entries", "view");
+        const permissions = await assertFinanceAccess(caller, input.organizationId, "entries", "view", { scopeAware: true });
         for (const [field, value] of Object.entries({ dueFrom: input.dueFrom, dueTo: input.dueTo, paidFrom: input.paidFrom, paidTo: input.paidTo })) assertDate(value, field);
         const result = await queryPaymentEntries({
           organizationId: input.organizationId,
+          scopeWhere: paymentEntryScopeWhere(permissions.entryRules, caller.userId),
           type: input.type,
           statuses: input.statuses,
           dateFrom: input.dueFrom,
@@ -383,7 +399,7 @@ export function registerFinanceMcpTools(server: McpServer, caller: ExternalAiCal
     },
     ({ organizationId, type }) =>
       runFinanceTool(caller, async () => {
-        await assertFinanceAccess(caller, organizationId, "categories", "view");
+        await assertFinanceAccess(caller, organizationId, "categories", "view", { scopeAware: true });
         const categories = await prisma.paymentCategory.findMany({
           where: { organizationId, isActive: true, ...(type ? { type } : {}) },
           select: { id: true, name: true, type: true, parentId: true },
@@ -406,7 +422,7 @@ export function registerFinanceMcpTools(server: McpServer, caller: ExternalAiCal
     },
     ({ organizationId, search, contactType }) =>
       runFinanceTool(caller, async () => {
-        await assertFinanceAccess(caller, organizationId, "contacts", "view");
+        await assertFinanceAccess(caller, organizationId, "contacts", "view", { scopeAware: true });
         const digits = search?.replace(/\D/g, "");
         const contacts = await prisma.paymentContact.findMany({
           where: {
@@ -455,7 +471,10 @@ export function registerFinanceMcpTools(server: McpServer, caller: ExternalAiCal
     },
     (input) =>
       runFinanceTool(caller, async () => {
-        await assertFinanceAccess(caller, input.organizationId, "entries", "create");
+        const permissions = await assertFinanceAccess(caller, input.organizationId, "entries", "create", { scopeAware: true });
+        if (!isEntryTypeAllowed(permissions.entryRules, input.type)) {
+          throw new Error(input.type === "RECEIVABLE" ? "Você não pode lançar receitas no Financeiro." : "Você não pode lançar despesas no Financeiro.");
+        }
         assertDate(input.dueDate, "dueDate");
         assertDate(input.competenceDate, "competenceDate");
         await assertSameOrganization(input.organizationId, { categoryId: input.categoryId, accountId: input.accountId, contactId: input.contactId });

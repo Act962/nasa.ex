@@ -3,6 +3,8 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
+import { canSeeForgeCost, toMoneyStringOrNull } from "@/features/forge/server/cost-visibility";
+import { PRODUCT_KINDS } from "@/features/forge/lib/quote-margin";
 
 const productShape = z.object({
   id: z.string(),
@@ -14,11 +16,36 @@ const productShape = z.object({
   description: z.string().nullable(),
   value: z.string(),
   taxClassificationId: z.string().nullable().optional(),
+  kind: z.enum(PRODUCT_KINDS),
+  /** Nulos para quem não tem "Editar" no Forge (spec 0161, RF-11). */
+  costValue: z.string().nullable(),
+  defaultMarginBps: z.number().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
 
 /** Classificação tributária (aba Contábil, spec 0051) só vale se for da própria org. */
+type ProductRow = {
+  value: { toString(): string };
+  costValue: { toString(): string } | null;
+  defaultMarginBps: number | null;
+};
+
+function toProductOutput<TProduct extends ProductRow>(product: TProduct, canSeeCost: boolean) {
+  return {
+    ...product,
+    value: product.value.toString(),
+    costValue: canSeeCost ? toMoneyStringOrNull(product.costValue) : null,
+    defaultMarginBps: canSeeCost ? product.defaultMarginBps : null,
+  };
+}
+
+const costInputSchema = {
+  kind: z.enum(PRODUCT_KINDS).optional(),
+  costValue: z.string().nullable().optional(),
+  defaultMarginBps: z.number().int().min(-10000).max(100000).nullable().optional(),
+};
+
 async function resolveOwnClassificationId(
   classificationId: string | null | undefined,
   organizationId: string,
@@ -36,7 +63,7 @@ export const listForgeProducts = base
   .use(requireOrgMiddleware)
   .route({ method: "GET", summary: "List forge products", tags: ["Forge"] })
   .input(z.object({ search: z.string().optional() }))
-  .output(z.object({ products: z.array(productShape) }))
+  .output(z.object({ products: z.array(productShape), canSeeCost: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
     try {
       const products = await prisma.forgeProduct.findMany({
@@ -53,7 +80,8 @@ export const listForgeProducts = base
         },
         orderBy: { createdAt: "desc" },
       });
-      return { products: products.map((p) => ({ ...p, value: p.value.toString() })) };
+      const canSeeCost = await canSeeForgeCost(context.org.id, context.user.id);
+      return { products: products.map((product) => toProductOutput(product, canSeeCost)), canSeeCost };
     } catch {
       throw errors.INTERNAL_SERVER_ERROR;
     }
@@ -72,11 +100,13 @@ export const createForgeProduct = base
       description: z.string().optional(),
       value: z.string(),
       taxClassificationId: z.string().nullable().optional(),
+      ...costInputSchema,
     }),
   )
   .output(z.object({ product: productShape }))
   .handler(async ({ input, context, errors }) => {
     try {
+      const canSeeCost = await canSeeForgeCost(context.org.id, context.user.id);
       const product = await prisma.forgeProduct.create({
         data: {
           organizationId: context.org.id,
@@ -88,9 +118,11 @@ export const createForgeProduct = base
           value: input.value,
           createdById: context.user.id,
           taxClassificationId: await resolveOwnClassificationId(input.taxClassificationId, context.org.id),
+          kind: input.kind,
+          ...(canSeeCost ? { costValue: input.costValue ?? null, defaultMarginBps: input.defaultMarginBps ?? null } : {}),
         },
       });
-      return { product: { ...product, value: product.value.toString() } };
+      return { product: toProductOutput(product, canSeeCost) };
     } catch (err) {
       console.error("[forge/products create]", err);
       throw errors.INTERNAL_SERVER_ERROR;
@@ -111,11 +143,13 @@ export const updateForgeProduct = base
       description: z.string().nullable().optional(),
       value: z.string().optional(),
       taxClassificationId: z.string().nullable().optional(),
+      ...costInputSchema,
     }),
   )
   .output(z.object({ product: productShape }))
   .handler(async ({ input, context, errors }) => {
     try {
+      const canSeeCost = await canSeeForgeCost(context.org.id, context.user.id);
       const product = await prisma.forgeProduct.update({
         where: { id: input.id, organizationId: context.org.id },
         data: {
@@ -128,9 +162,11 @@ export const updateForgeProduct = base
           ...(input.taxClassificationId !== undefined
             ? { taxClassificationId: await resolveOwnClassificationId(input.taxClassificationId, context.org.id) }
             : {}),
+          kind: input.kind,
+          ...(canSeeCost ? { costValue: input.costValue, defaultMarginBps: input.defaultMarginBps } : {}),
         },
       });
-      return { product: { ...product, value: product.value.toString() } };
+      return { product: toProductOutput(product, canSeeCost) };
     } catch {
       throw errors.INTERNAL_SERVER_ERROR;
     }

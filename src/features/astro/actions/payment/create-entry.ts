@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import type { AstroAction, AstroActionResult } from "../types";
-import { assertPaymentToolAccess } from "@/features/astro/server/tools/finance/access";
+import { assertPaymentToolAccess, explainEntryCreationDenial } from "@/features/astro/server/tools/finance/access";
 import { parseCalendarDate } from "../parse-when";
 import { parsePickedAnswer, buildPickedAnswer, type AstroPicker } from "@/features/astro/lib/astro-picker";
 
@@ -202,7 +202,7 @@ export const createPaymentEntryAction: AstroAction<typeof inputSchema> = {
     const isPayable = entryType === "PAYABLE";
 
     // A mesma matriz do middleware oRPC e da tela — o Astro não é atalho.
-    const access = await assertPaymentToolAccess(ctx, "entries", "create");
+    const access = await assertPaymentToolAccess(ctx, "entries", "create", { scopeAware: true });
     if (!access.ok) {
       return {
         status: "error",
@@ -251,6 +251,12 @@ export const createPaymentEntryAction: AstroAction<typeof inputSchema> = {
         };
       }
       isSettled = /^(pago|paga|recebido|recebida|sim|ja)/.test(settlement);
+    }
+
+    // Tipo permitido e baixa permitida para este usuário (spec 0165).
+    const creationDenial = await explainEntryCreationDenial(ctx, { entryType, isAlreadyPaid: isSettled });
+    if (creationDenial) {
+      return { status: "error", title: "Sem permissão para este lançamento", description: creationDenial, appName: "Financeiro" };
     }
 
     const pickedAccount = input.accountName ? parsePickedAnswer(input.accountName) : null;

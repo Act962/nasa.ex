@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import { ENTRY_INCLUDE, PENDING_ENTRY_STATUSES } from "./entry-include";
 
@@ -15,6 +16,8 @@ export type PaymentEntryStatusFilter =
   | "CANCELLED";
 
 export interface QueryPaymentEntriesInput {
+  /** Escopo e tipo do usuário (spec 0165): `paymentEntryScopeWhere`. Vale também para os totais. */
+  scopeWhere?: Prisma.PaymentEntryWhereInput;
   organizationId: string;
   type?: "RECEIVABLE" | "PAYABLE";
   status?: PaymentEntryStatusFilter;
@@ -147,7 +150,8 @@ export function buildPaymentEntriesWhere(input: QueryPaymentEntriesInput) {
 }
 
 export async function queryPaymentEntries(input: QueryPaymentEntriesInput) {
-  const where = buildPaymentEntriesWhere(input);
+  const filterWhere = buildPaymentEntriesWhere(input);
+  const where: Prisma.PaymentEntryWhereInput = input.scopeWhere ? { AND: [filterWhere, input.scopeWhere] } : filterWhere;
   const page = input.page ?? 1;
   const perPage = input.perPage ?? 50;
 

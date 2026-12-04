@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
+import { useMyPaymentEntryRules } from "../../hooks/use-payment";
+import { isEntryScopeRestricted } from "../../lib/permissions";
 
 const PAYABLE_STATUSES = ["PENDING", "PARTIAL", "OVERDUE"];
 
@@ -60,6 +62,9 @@ export function EntryActionsMenu({
   onDelete: () => void;
   className?: string;
 }) {
+  // Baixa e cobrança da empresa só para quem pode (spec 0165): as rotas recusariam.
+  const entryRules = useMyPaymentEntryRules();
+  const isFullScope = !isEntryScopeRestricted(entryRules);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -76,7 +81,7 @@ export function EntryActionsMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        {PAYABLE_STATUSES.includes(entry.status) && (
+        {entryRules.canSettle && PAYABLE_STATUSES.includes(entry.status) && (
           <DropdownMenuItem
             onClick={onPay}
             className="gap-2"
@@ -90,7 +95,7 @@ export function EntryActionsMenu({
           <Pencil className="size-4 text-info" />
           Editar
         </DropdownMenuItem>
-        {entry.type === "RECEIVABLE" && (
+        {entry.type === "RECEIVABLE" && isFullScope && (
           <>
             {PAYABLE_STATUSES.includes(entry.status) && (
               <>

@@ -129,6 +129,11 @@ function StartForm({ data, onChange }: FormProps) {
         </>
       )}
       <AudienceField value={data.audience} onChange={(audience) => onChange({ ...data, audience })} />
+      {entry.mode === "BIRTHDAY" && (
+        <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
+          Todo dia às 9h, o fluxo começa para cada cliente que faz aniversário (data de nascimento na ficha do lead). Quem tem a etiqueta &quot;Não receber ofertas&quot; fica de fora. Use {"{{trigger.birthday.oferta}}"} para o desconto do STAR FRIENDS e {"{{trigger.birthday.itens}}"} para o que ele já comprou.
+        </p>
+      )}
       {entry.mode === "BROADCAST" && (
         <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">O disparo para uma lista de leads chega na próxima fase. Por enquanto, este fluxo só roda se for chamado por outro fluxo.</p>
       )}

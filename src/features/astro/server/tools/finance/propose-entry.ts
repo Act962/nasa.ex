@@ -7,7 +7,7 @@ import type { AstroConfirmationLine } from "@/features/astro/lib/astro-confirmat
 import { createPendingAction } from "@/features/astro/server/tools/_shared/proposals/create-proposal";
 import { findPossibleDuplicateEntries } from "@/features/payment/server/documents/find-duplicate-entries";
 import { formatBrazilianDocument } from "@/features/payment/lib/documents/normalize-document";
-import { assertPaymentToolAccess } from "./access";
+import { assertPaymentToolAccess, explainEntryCreationDenial } from "./access";
 import { resolveDateIso } from "./dates";
 import { FINANCE_ACTION_TYPES, type CreateEntryProposalPayload } from "./executors";
 import { ENTRY_STATUS_LABELS, formatBRL, formatDateBR } from "./payloads";
@@ -45,8 +45,10 @@ const proposeEntryInput = z.object({
 
 export function buildEntryProposalTools(ctx: AgentContext) {
   async function proposeEntry(input: z.infer<typeof proposeEntryInput>) {
-    const access = await assertPaymentToolAccess(ctx, "entries", "create");
+    const access = await assertPaymentToolAccess(ctx, "entries", "create", { scopeAware: true });
     if (!access.ok) return { error: access.error };
+    const creationDenial = await explainEntryCreationDenial(ctx, { entryType: input.type, isAlreadyPaid: input.status === "PAID" });
+    if (creationDenial) return { error: creationDenial };
 
     const dueDate = resolveDateIso(input.dueDateIso);
     if (typeof dueDate !== "string") return dueDate;

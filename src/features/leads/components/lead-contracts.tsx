@@ -5,11 +5,17 @@
  * este lead aparece como cliente (via ForgeProposal.clientId).
  */
 
-import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "@/lib/orpc";
 import { Badge } from "@/components/ui/badge";
-import { FileSignature } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FileSignature, Plus } from "lucide-react";
 import { OrbitaSpinner } from "@/components/orbita-spinner";
+import { ContractForm } from "@/features/forge/components/contracts/contract-form";
+import { useForgeProposals } from "@/features/forge/hooks/use-forge";
 
 type Contract = {
   id: string;
@@ -48,6 +54,81 @@ interface Props {
   leadId: string;
 }
 
+type LeadProposal = NonNullable<ReturnType<typeof useForgeProposals>["data"]>["proposals"][number];
+
+/** Total de venda da proposta (itens − descontos), para preencher o valor do contrato. */
+function proposalTotal(proposal: LeadProposal): number {
+  const subtotal = proposal.products.reduce(
+    (sum, line) => sum + Number(line.quantity) * Number(line.unitValue) - Number(line.discount ?? 0),
+    0,
+  );
+  if (!proposal.discount) return subtotal;
+  return proposal.discountType === "PERCENTUAL"
+    ? subtotal * (1 - Number(proposal.discount) / 100)
+    : subtotal - Number(proposal.discount);
+}
+
+// Status mais fortes primeiro: proposta aprovada ou paga é a que costuma virar contrato.
+const PROPOSAL_PRIORITY = ["APROVADA", "PAGA", "VISUALIZADA", "ENVIADA", "RASCUNHO"];
+
+/** "Criar contrato" a partir de uma proposta do lead: o contrato se liga ao lead pela proposta. */
+function CreateContractFromLead({ leadId }: { leadId: string }) {
+  const queryClient = useQueryClient();
+  const { data, isLoading } = useForgeProposals({ clientId: leadId });
+  const proposals = (data?.proposals ?? [])
+    .filter((proposal) => PROPOSAL_PRIORITY.includes(proposal.status))
+    .sort((first, second) => PROPOSAL_PRIORITY.indexOf(first.status) - PROPOSAL_PRIORITY.indexOf(second.status));
+  const [chosenProposalId, setChosenProposalId] = useState<string | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const selected = proposals.find((proposal) => proposal.id === chosenProposalId) ?? proposals[0];
+
+  if (isLoading) return null;
+  if (!selected) {
+    return (
+      <Button asChild size="sm" variant="outline" className="rounded-full">
+        <Link href="/forge?tab=quotes">
+          <Plus className="size-4" /> Criar orçamento primeiro
+        </Link>
+      </Button>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {proposals.length > 1 && (
+        <Select value={selected.id} onValueChange={setChosenProposalId}>
+          <SelectTrigger className="h-9 w-56 rounded-full text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {proposals.map((proposal) => (
+              <SelectItem key={proposal.id} value={proposal.id} className="text-xs">
+                Nº {proposal.number} · {proposal.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      <Button size="sm" className="rounded-full" onClick={() => setIsFormOpen(true)}>
+        <Plus className="size-4" /> Criar contrato
+      </Button>
+      {isFormOpen && (
+        <ContractForm
+          open={isFormOpen}
+          onClose={() => {
+            setIsFormOpen(false);
+            queryClient.invalidateQueries({ queryKey: orpc.payment.contracts.key() });
+          }}
+          initialProposalId={selected.id}
+          initialValue={proposalTotal(selected).toFixed(2)}
+          initialClientName={selected.client?.name}
+          initialClientEmail={selected.client?.email ?? undefined}
+        />
+      )}
+    </div>
+  );
+}
+
 export function LeadContracts({ leadId }: Props) {
   const { data, isLoading } = useQuery(
     orpc.payment.contracts.listActive.queryOptions({
@@ -75,6 +156,7 @@ export function LeadContracts({ leadId }: Props) {
             {totalActive.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
           </p>
         </div>
+        <CreateContractFromLead leadId={leadId} />
       </div>
 
       {isLoading ? (

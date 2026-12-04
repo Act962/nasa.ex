@@ -43,6 +43,8 @@ export function ClientSection({ proposal, look }: SectionProps) {
     proposal.responsible ? { label: "Responsável", value: proposal.responsible.name } : null,
     proposal.createdAt ? { label: "Emissão", value: formatDate(proposal.createdAt) } : null,
     proposal.validUntil ? { label: "Validade", value: formatDate(proposal.validUntil), isHighlight: true } : null,
+    // Prazo do serviço do orçamento (spec 0162, RF-11).
+    proposal.executionDueDate ? { label: "Prazo de entrega", value: formatDate(proposal.executionDueDate), isHighlight: true } : null,
   ].filter((fact): fact is { label: string; value: string | null; isHighlight?: boolean } => fact !== null);
   if (facts.length === 0) return null;
   if (look.template === "compact") {

@@ -13,7 +13,7 @@ import {
 
 export const SP_CATEGORY_LABEL: Record<string, string> = {
   leads: "CRM / Leads & Tracking",
-  forge: "Forge",
+  forge: "Comercial",
   automation: "Workflows & Automações",
   planner: "ÓRBITA Planner",
   ai: "ÓRBITA Command (IA)",

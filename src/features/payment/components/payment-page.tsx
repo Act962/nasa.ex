@@ -38,7 +38,7 @@ import {
   usePendingApprovals,
   useCanApprovePayments,
 } from "../hooks/use-payment-approvals";
-import { useExportPaymentEntries } from "../hooks/use-payment";
+import { useExportPaymentEntries, useMyPaymentAccess, useVisiblePaymentTabs } from "../hooks/use-payment";
 import { buildEntriesCsv, downloadCsv } from "../lib/export-entries";
 import { PaymentFilterBar } from "./shared/payment-filter-bar";
 import { usePaymentTabStore } from "@/features/payment/store/use-payment-tab-store";
@@ -156,16 +156,28 @@ export function PaymentPage() {
     [router, searchParams],
   );
 
+  // Abas que a pessoa pode ver (spec 0165): enquanto carrega, mostra todas; aba proibida na URL cai na primeira permitida.
+  const visibleTabs = useVisiblePaymentTabs();
+  const myPaymentAccess = useMyPaymentAccess();
+  const canOpenSettings = (myPaymentAccess.data?.effective as { settings?: { view?: boolean } } | null | undefined)?.settings?.view ?? true;
+  const isTabVisible = (tab: string) => !visibleTabs || visibleTabs.has(tab) || tab === "approvals";
+  const firstVisibleTab = MOBILE_TABS.find((tab) => isTabVisible(tab.value))?.value ?? "receivables";
+  const shownTab = isTabVisible(activeTab) ? activeTab : firstVisibleTab;
+
   // No celular as quatro abas do dia a dia ficam no dock em órbita; as demais seguem na barra.
   useRegisterOrbitDock({
     leftItems: [
-      { label: "Painel", icon: <LayoutDashboard />, onSelect: () => setActiveTab("dashboard"), isActive: activeTab === "dashboard" },
-      { label: "Receita", icon: <ArrowUpFromLine />, onSelect: () => setActiveTab("receivables"), isActive: activeTab === "receivables" },
-    ],
+      { label: "Painel", icon: <LayoutDashboard />, onSelect: () => setActiveTab("dashboard"), isActive: shownTab === "dashboard", tab: "dashboard" },
+      { label: "Receita", icon: <ArrowUpFromLine />, onSelect: () => setActiveTab("receivables"), isActive: shownTab === "receivables", tab: "receivables" },
+    ]
+      .filter((item) => isTabVisible(item.tab))
+      .map(({ tab: _tab, ...item }) => item),
     rightItems: [
-      { label: "Despesa", icon: <ArrowDownToLine />, onSelect: () => setActiveTab("payables"), isActive: activeTab === "payables" },
-      { label: "Fluxo", icon: <TrendingUp />, onSelect: () => setActiveTab("cashflow"), isActive: activeTab === "cashflow" },
-    ],
+      { label: "Despesa", icon: <ArrowDownToLine />, onSelect: () => setActiveTab("payables"), isActive: shownTab === "payables", tab: "payables" },
+      { label: "Fluxo", icon: <TrendingUp />, onSelect: () => setActiveTab("cashflow"), isActive: shownTab === "cashflow", tab: "cashflow" },
+    ]
+      .filter((item) => isTabVisible(item.tab))
+      .map(({ tab: _tab, ...item }) => item),
   });
 
   // Alguém abriu /payment?tab=documentos numa nova navegação (link do Astro).
@@ -175,9 +187,9 @@ export function PaymentPage() {
   }, [searchParams]);
 
   useEffect(() => {
-    publishTab(activeTab);
+    publishTab(shownTab);
     return () => publishTab(null);
-  }, [activeTab, publishTab]);
+  }, [shownTab, publishTab]);
   // O período agora mora no store compartilhado (uma barra para todas as
   // abas); aqui só é lido para o "Exportar", que existe na toolbar do painel
   // e no menu sanduíche do mobile.
@@ -193,7 +205,7 @@ export function PaymentPage() {
 
   const tabs: PaymentTabItem[] = showApprovalsTab
     ? [
-        ...MOBILE_TABS,
+        ...MOBILE_TABS.filter((tab) => isTabVisible(tab.value)),
         {
           value: "approvals",
           label: "Aprovações",
@@ -201,13 +213,13 @@ export function PaymentPage() {
           badgeCount: pendingCount,
         },
       ]
-    : MOBILE_TABS;
+    : MOBILE_TABS.filter((tab) => isTabVisible(tab.value));
 
   // Quando a aba ativa é uma sub-visão, a barra principal destaca o pai.
-  const activeMainTab = CASHFLOW_VIEW_VALUES.has(activeTab) ? "cashflow" : activeTab;
+  const activeMainTab = CASHFLOW_VIEW_VALUES.has(shownTab) ? "cashflow" : shownTab;
 
   const activeTabLabel =
-    tabs.find((tab) => tab.value === activeTab)?.label ?? "Painel";
+    tabs.find((tab) => tab.value === shownTab)?.label ?? "Painel";
 
   async function handleExport() {
     try {
@@ -237,7 +249,7 @@ export function PaymentPage() {
       <HeaderTracking
         title="Payment"
         astroCommand={{
-          examples: activeTab === "accounting" ? ASTRO_COMMAND_EXAMPLES.accounting : ASTRO_COMMAND_EXAMPLES.payment,
+          examples: shownTab === "accounting" ? ASTRO_COMMAND_EXAMPLES.accounting : ASTRO_COMMAND_EXAMPLES.payment,
         }}
       />
       {/* No mobile o título do módulo é redundante com o header do app — no
@@ -265,7 +277,7 @@ export function PaymentPage() {
           <PaymentMobileMenu
             className="sm:hidden"
             tabs={tabs}
-            activeTab={activeTab}
+            activeTab={shownTab}
             onSelectTab={(value) => {
               // No mobile as duas continuam listadas, mas abrem o painel de
               // configurações, que é onde passaram a morar.
@@ -275,7 +287,7 @@ export function PaymentPage() {
               }
               setActiveTab(value);
             }}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={canOpenSettings || showApprovalsTab ? () => setSettingsOpen(true) : undefined}
             onExport={handleExport}
             isExporting={exportEntries.isPending}
           />
@@ -284,25 +296,25 @@ export function PaymentPage() {
 
       {/* Tabs */}
       <Tabs
-        value={activeTab}
+        value={shownTab}
         onValueChange={setActiveTab}
         className="flex-1 flex flex-col min-h-0"
       >
         {/* No mobile a navegação vive no menu sanduíche do header. */}
         <div className="hidden sm:block px-4 sm:px-6 pt-4 shrink-0 w-full">
           <PaymentTabsBar
-            tabs={MAIN_TABS}
+            tabs={MAIN_TABS.filter((tab) => isTabVisible(tab.value))}
             activeTab={activeMainTab}
             onSelect={setActiveTab}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={canOpenSettings || showApprovalsTab ? () => setSettingsOpen(true) : undefined}
             settingsBadge={showApprovalsTab ? pendingCount : 0}
           />
 
-          {CASHFLOW_VIEW_VALUES.has(activeTab) && (
+          {CASHFLOW_VIEW_VALUES.has(shownTab) && (
             <div className="mt-3">
               <PaymentSubTabs
-                views={[...CASHFLOW_VIEWS]}
-                activeView={activeTab}
+                views={CASHFLOW_VIEWS.filter((view) => isTabVisible(view.value))}
+                activeView={shownTab}
                 onSelect={setActiveTab}
               />
             </div>
@@ -313,8 +325,8 @@ export function PaymentPage() {
             período/categoria. Abas que não filtram (Contas, Contatos,
             Contratos, Documentos, Aprovações) ficam de fora — controle inerte
             confunde mais do que ajuda. */}
-        {FILTERED_TABS.has(activeTab) && (
-          <PaymentFilterBar showPeriod={activeTab !== "projection"} />
+        {FILTERED_TABS.has(shownTab) && (
+          <PaymentFilterBar showPeriod={shownTab !== "projection"} />
         )}
 
         <div className="flex-1 overflow-y-auto">

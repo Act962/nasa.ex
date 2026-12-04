@@ -403,3 +403,12 @@ export const FlowAstroIcon = () => (
     <path d="M15 20v4h9v4M33 20v4h-9" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+export const PontoIcon = () => (
+  <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" className={S}>
+    <rect width="48" height="48" rx="12" fill="#2563EB" />
+    <circle cx="24" cy="24" r="13" fill="white" fillOpacity="0.15" stroke="white" strokeWidth="2" />
+    <path d="M24 16V24L29.5 27.5" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="24" cy="24" r="1.8" fill="white" />
+  </svg>
+);

@@ -249,6 +249,7 @@ function humanizeBadge(value: string): string {
     RASCUNHO: "Rascunho",
     ENVIADA: "Enviada",
     VISUALIZADA: "Visualizada",
+    APROVADA: "Aprovada",
     PAGA: "Paga",
     EXPIRADA: "Expirada",
     CANCELADA: "Cancelada",

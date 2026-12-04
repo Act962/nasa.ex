@@ -16,6 +16,9 @@ import { createPaymentReminderRecord } from "@/features/payment/server/reminders
 import { cancelPaymentReminderRecord } from "@/features/payment/server/reminders/cancel-reminder";
 import { queryPaymentReminders } from "@/features/payment/server/reminders/list-reminders";
 import { PaymentReminderError } from "@/features/payment/server/reminders/errors";
+import { paymentEntryScopeWhere } from "@/features/payment/server/access/entry-scope";
+import { isEntryScopeRestricted } from "@/features/payment/lib/permissions";
+import prisma from "@/lib/prisma";
 
 // Lembretes com envio de documento (spec 0017). Lógica em
 // `features/payment/server/reminders/*`, compartilhada com o Astro.
@@ -66,6 +69,7 @@ export const listPaymentRemindersProcedure = base
       entryId: input.entryId,
       status: input.status,
       limit: input.limit,
+      createdById: isEntryScopeRestricted(context.paymentEntryRules) ? context.user.id : undefined,
     });
     return { reminders };
   });
@@ -88,6 +92,13 @@ export const createPaymentReminderProcedure = base
   )
   .output(z.object({ reminderId: z.string(), remindAt: z.date() }))
   .handler(async ({ input, context, errors }) => {
+    if (input.entryId) {
+      const entry = await prisma.paymentEntry.findFirst({
+        where: { id: input.entryId, organizationId: context.org.id, ...paymentEntryScopeWhere(context.paymentEntryRules, context.user.id) },
+        select: { id: true },
+      });
+      if (!entry) throw errors.NOT_FOUND({ message: "Lançamento não encontrado" });
+    }
     try {
       const reminder = await createPaymentReminderRecord({
         organizationId: context.org.id,
@@ -132,6 +143,13 @@ export const cancelPaymentReminderProcedure = base
   .input(z.object({ reminderId: z.string() }))
   .output(z.object({ reminderId: z.string(), wasAlreadyCancelled: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
+    if (isEntryScopeRestricted(context.paymentEntryRules)) {
+      const ownReminder = await prisma.paymentReminder.findFirst({
+        where: { id: input.reminderId, organizationId: context.org.id, createdById: context.user.id },
+        select: { id: true },
+      });
+      if (!ownReminder) throw errors.NOT_FOUND({ message: "Lembrete não encontrado" });
+    }
     try {
       const result = await cancelPaymentReminderRecord({
         organizationId: context.org.id,

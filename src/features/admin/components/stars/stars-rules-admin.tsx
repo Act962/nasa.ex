@@ -20,7 +20,7 @@ interface OrgOption { id: string; name: string; slug: string; logo?: string | nu
 const CATEGORY_LABEL: Record<string, string> = {
   leads: "CRM / Leads",
   ai: "IA & ÓRBITA Command",
-  forge: "Forge",
+  forge: "Comercial",
   planner: "ÓRBITA Planner",
   automation: "Workflows & Automações",
   agenda: "Agenda",

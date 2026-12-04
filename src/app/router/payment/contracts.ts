@@ -1,7 +1,7 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import { requirePaymentAccess } from "@/app/middlewares/payment-access";
+import { requireFullEntryScope, requirePaymentAccess } from "@/app/middlewares/payment-access";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 
@@ -17,6 +17,7 @@ export const listActiveContracts = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("contacts", "view"))
+  .use(requireFullEntryScope())
   .route({
     method: "GET",
     summary: "List active Forge contracts (optionally filtered by lead)",

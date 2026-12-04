@@ -47,7 +47,7 @@ export const exampleCategories: ExampleCategory[] = [
   // ── Forge (Propostas) ─────────────────────────────────────────────────────
   {
     emoji: "🔥",
-    label: "Forge — Propostas",
+    label: "Comercial — Propostas",
     examples: [
       "Quantas propostas estão pagas esse mês?",
       "Qual a receita fechada nos últimos 30 dias?",

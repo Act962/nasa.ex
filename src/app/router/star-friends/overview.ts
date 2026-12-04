@@ -92,6 +92,8 @@ export const getStarFriendsOverview = starFriendsWith("canView")
             earthPerks: program.earthPerks,
             moonPerks: program.moonPerks,
             galaxyPerks: program.galaxyPerks,
+            birthdayDiscountPercent: program.birthdayDiscountPercent,
+            birthdayDiscountDays: program.birthdayDiscountDays,
           }
         : null,
       stats: {

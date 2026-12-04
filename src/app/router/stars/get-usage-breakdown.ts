@@ -108,7 +108,7 @@ export const getStarsUsageBreakdown = base
 
 // Labels de display pros appSlugs conhecidos.
 const APP_LABELS: Record<string, string> = {
-  forge: "Forge",
+  forge: "Comercial",
   spacetime: "SpaceTime",
   chat: "Chat",
   tracking: "Tracking",
@@ -149,10 +149,10 @@ const APP_LABELS: Record<string, string> = {
   workspace_action_create: "Action no Workspace",
   workspace_card_create: "Card no Workspace",
   workspace_board_create: "Quadro no Workspace",
-  forge_proposal_create: "Forge — Proposta",
-  forge_proposal_send: "Forge — Envio de Proposta",
-  forge_contract_create: "Forge — Contrato",
-  forge_contract_signed: "Forge — Contrato Assinado",
+  forge_proposal_create: "Comercial — Proposta",
+  forge_proposal_send: "Comercial — Envio de Proposta",
+  forge_contract_create: "Comercial — Contrato",
+  forge_contract_signed: "Comercial — Contrato Assinado",
   pages_create: "Pages — Criação",
   pages_publish: "Pages — Publicação",
   linnker_page_create: "Linnker — Página",

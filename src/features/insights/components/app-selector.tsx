@@ -66,7 +66,7 @@ export const MODULE_DEFS: ModuleDef[] = [
   },
   {
     id: "forge",
-    label: "Forge",
+    label: "Comercial",
     icon: Flame,
     color: "text-warning",
     bg: "bg-warning/10 dark:bg-warning/15",

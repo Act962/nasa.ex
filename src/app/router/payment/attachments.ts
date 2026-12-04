@@ -7,6 +7,7 @@ import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { PAYMENT_ATTACHMENT_KINDS } from "@/features/payment/lib/attachments";
 import { linkAttachmentsToEntries } from "@/features/payment/server/attachments/link-attachments-to-entries";
+import { paymentEntryScopeWhere, scopedAttachmentWhere } from "@/features/payment/server/access/entry-scope";
 
 // Anexos de lançamento financeiro (spec 0008). Permissão reaproveita o recurso
 // `entries`: quem pode ver o lançamento pode ver o documento que o originou
@@ -71,6 +72,8 @@ export const listPaymentAttachments = base
 
       const where = {
         organizationId: context.org.id,
+        // Em AND: a busca abaixo também usa `OR` e sobrescreveria o escopo (spec 0165).
+        AND: [scopedAttachmentWhere(context.paymentEntryRules, context.user.id)],
         ...(input.entryId ? { entryId: input.entryId } : {}),
         ...(input.kind ? { kind: input.kind } : {}),
         ...(input.linkage === "unlinked" ? { entryId: null } : {}),
@@ -138,14 +141,14 @@ export const updatePaymentAttachment = base
     const { id, entryId, ...fields } = input;
 
     const existing = await prisma.paymentAttachment.findFirst({
-      where: { id, organizationId: context.org.id },
+      where: { id, organizationId: context.org.id, ...scopedAttachmentWhere(context.paymentEntryRules, context.user.id) },
       select: { id: true },
     });
     if (!existing) throw errors.NOT_FOUND({ message: "Anexo não encontrado" });
 
     if (entryId) {
       const entry = await prisma.paymentEntry.findFirst({
-        where: { id: entryId, organizationId: context.org.id },
+        where: { id: entryId, organizationId: context.org.id, ...paymentEntryScopeWhere(context.paymentEntryRules, context.user.id) },
         select: { id: true },
       });
       if (!entry) throw errors.NOT_FOUND({ message: "Lançamento não encontrado" });
@@ -176,7 +179,7 @@ export const deletePaymentAttachment = base
   .output(z.object({ success: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
     const attachment = await prisma.paymentAttachment.findFirst({
-      where: { id: input.id, organizationId: context.org.id },
+      where: { id: input.id, organizationId: context.org.id, ...scopedAttachmentWhere(context.paymentEntryRules, context.user.id) },
       select: { id: true, fileKey: true },
     });
     if (!attachment) throw errors.NOT_FOUND({ message: "Anexo não encontrado" });
@@ -223,6 +226,10 @@ export const linkPaymentAttachments = base
   )
   .output(z.object({ linked: z.number() }))
   .handler(async ({ input, context, errors }) => {
+    const entriesInScope = await prisma.paymentEntry.count({
+      where: { id: { in: input.entryIds }, organizationId: context.org.id, ...paymentEntryScopeWhere(context.paymentEntryRules, context.user.id) },
+    });
+    if (entriesInScope !== new Set(input.entryIds).size) throw errors.NOT_FOUND({ message: "Anexo ou lançamento não encontrado" });
     try {
       const linked = await linkAttachmentsToEntries({
         organizationId: context.org.id,

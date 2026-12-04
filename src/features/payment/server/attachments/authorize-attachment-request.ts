@@ -4,7 +4,9 @@ import { auth } from "@/lib/auth";
 import { ensureOrgOwnerPaymentAccess } from "@/features/payment/server/ensure-payment-access";
 import {
   resolveEffectivePermissions,
+  resolveEntryRules,
   type PaymentAction,
+  type PaymentEntryRules,
 } from "@/features/payment/lib/permissions";
 
 // As rotas de upload/download de anexo são REST (precisam de multipart e de
@@ -15,6 +17,8 @@ import {
 interface AuthorizedRequest {
   userId: string;
   organizationId: string;
+  /** Escopo e tipos dos lançamentos (spec 0165): o download filtra com `scopedAttachmentWhere`. */
+  entryRules: PaymentEntryRules;
 }
 
 type AuthorizationFailure = {
@@ -64,6 +68,6 @@ export async function authorizeAttachmentRequest(
 
   return {
     ok: true,
-    context: { userId: session.user.id, organizationId: organization.id },
+    context: { userId: session.user.id, organizationId: organization.id, entryRules: resolveEntryRules(access.permissions) },
   };
 }

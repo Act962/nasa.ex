@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -49,19 +48,8 @@ import {
 } from "../../hooks/use-payment";
 import { toast } from "sonner";
 import { describePaymentError } from "../../lib/describe-error";
-import {
-  PAYMENT_RESOURCES,
-  PAYMENT_ACTIONS,
-  RESOURCE_LABELS,
-  ACTION_LABELS,
-  ROLE_LABELS,
-  ROLE_DESCRIPTIONS,
-  ROLE_DEFAULTS,
-  resolveEffectivePermissions,
-  type PaymentResource,
-  type PaymentAction,
-  type PaymentPermissionMatrix,
-} from "../../lib/permissions";
+import { ROLE_LABELS } from "../../lib/permissions";
+import { PaymentAccessEditor } from "./payment-access-editor";
 
 type Role = "VIEWER" | "EDITOR" | "ADMIN" | "OWNER";
 const ROLES: Role[] = ["VIEWER", "EDITOR", "ADMIN", "OWNER"];
@@ -152,26 +140,6 @@ export function AccessPanel({ readonly = false }: { readonly?: boolean } = {}) {
     }
   }
 
-  async function handlePermissionToggle(
-    userId: string,
-    role: Role,
-    currentOverride: unknown,
-    resource: PaymentResource,
-    action: PaymentAction,
-    value: boolean,
-  ) {
-    const effective = resolveEffectivePermissions(role, currentOverride);
-    const next: PaymentPermissionMatrix = {
-      ...effective,
-      [resource]: { ...effective[resource], [action]: value },
-    };
-    try {
-      await updatePermissions.mutateAsync({ userId, permissions: next });
-    } catch (error) {
-      toast.error(describePaymentError(error, "Não foi possível atualizar as permissões"));
-    }
-  }
-
   async function handleResetPermissions(userId: string) {
     try {
       await updatePermissions.mutateAsync({ userId, permissions: null });
@@ -234,7 +202,6 @@ export function AccessPanel({ readonly = false }: { readonly?: boolean } = {}) {
               records.map((record) => {
                 const role = record.role as Role;
                 const expanded = expandedUserId === record.userId;
-                const effective = resolveEffectivePermissions(role, record.permissions);
                 const hasOverride = !!record.permissions;
                 return (
                   <Fragment key={record.id}>
@@ -356,66 +323,12 @@ export function AccessPanel({ readonly = false }: { readonly?: boolean } = {}) {
                     {expanded && (
                       <tr key={`${record.id}-matrix`} className="bg-muted/10">
                         <td colSpan={5} className="px-4 py-3">
-                          <div className="space-y-3">
-                            <p className="text-xs text-muted-foreground">
-                              {ROLE_DESCRIPTIONS[role]} Desmarque/marque pra customizar.
-                            </p>
-                            <div className="rounded-lg border border-border/50 overflow-hidden">
-                              <table className="w-full text-xs">
-                                <thead>
-                                  <tr className="bg-muted/30 text-muted-foreground">
-                                    <th className="text-left px-3 py-1.5">Recurso</th>
-                                    {PAYMENT_ACTIONS.map((action) => (
-                                      <th key={action} className="px-2 py-1.5 w-14">
-                                        {ACTION_LABELS[action]}
-                                      </th>
-                                    ))}
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {PAYMENT_RESOURCES.map((resource) => (
-                                    <tr
-                                      key={resource}
-                                      className="border-t border-border/30"
-                                    >
-                                      <td className="px-3 py-2">
-                                        {RESOURCE_LABELS[resource]}
-                                      </td>
-                                      {PAYMENT_ACTIONS.map((action) => {
-                                        const checked = effective[resource][action];
-                                        const isDefault =
-                                          ROLE_DEFAULTS[role][resource][action] === checked;
-                                        return (
-                                          <td
-                                            key={action}
-                                            className="px-2 py-2 text-center"
-                                          >
-                                            <Checkbox
-                                              checked={checked}
-                                              disabled={readonly}
-                                              onCheckedChange={(value) =>
-                                                handlePermissionToggle(
-                                                  record.userId,
-                                                  role,
-                                                  record.permissions,
-                                                  resource,
-                                                  action,
-                                                  value === true,
-                                                )
-                                              }
-                                              className={
-                                                isDefault ? "" : "ring-1 ring-warning/50"
-                                              }
-                                            />
-                                          </td>
-                                        );
-                                      })}
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
+                          <PaymentAccessEditor
+                            userId={record.userId}
+                            role={role}
+                            permissionsOverride={record.permissions}
+                            readonly={readonly}
+                          />
                         </td>
                       </tr>
                     )}

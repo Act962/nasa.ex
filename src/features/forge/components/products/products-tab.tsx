@@ -14,10 +14,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Search } from "lucide-react";
+import { FileSpreadsheet, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { ProductModal, type Product } from "./product-modal";
 import { ProductList } from "./product-list";
+import { ImportCatalogDialog } from "./import-catalog-dialog";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 
 export function ProductsTab() {
@@ -25,9 +26,11 @@ export function ProductsTab() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   const { data, isLoading } = useForgeProducts(search || undefined);
   const deleteProduct = useDeleteForgeProduct();
+  const canSeeCost = data?.canSeeCost ?? false;
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -62,6 +65,11 @@ export function ProductsTab() {
           <Plus className="size-4" />
           Novo produto
         </Button>
+        {canSeeCost && (
+          <Button variant="outline" className="h-11 w-full gap-1.5 rounded-full" onClick={() => setIsImportOpen(true)}>
+            <FileSpreadsheet className="size-4" /> Importar planilha
+          </Button>
+        )}
         <div className="sticky top-0 z-10 -mx-1 bg-background/95 px-1 py-1 backdrop-blur">
           <div className="relative">
             <Search className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -86,8 +94,19 @@ export function ProductsTab() {
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
+        {canSeeCost && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto gap-1.5"
+            onClick={() => setIsImportOpen(true)}
+            data-guide={GUIDE_ANCHORS.forgeImportCatalog.id}
+          >
+            <FileSpreadsheet className="size-4" /> Importar planilha
+          </Button>
+        )}
         <Button
-          className="ml-auto gap-1.5"
+          className={canSeeCost ? "gap-1.5" : "ml-auto gap-1.5"}
           onClick={handleAdd}
           size="sm"
           data-guide={GUIDE_ANCHORS.forgeNewProductButton.id}
@@ -112,7 +131,10 @@ export function ProductsTab() {
           setEditing(null);
         }}
         product={editing}
+        canSeeCost={canSeeCost}
       />
+
+      <ImportCatalogDialog open={isImportOpen} onOpenChange={setIsImportOpen} />
 
       <AlertDialog
         open={!!deleteId}

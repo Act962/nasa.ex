@@ -1,11 +1,15 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import { Prisma } from "@/generated/prisma/client";
 import { LeadAction, TypeAction } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import z from "zod";
 import { recordLeadHistory } from "./utils/history";
+import {
+  NO_COLUMN_MESSAGE,
+  NO_WORKSPACE_MESSAGE,
+  resolveLeadWorkspaceTarget,
+} from "@/features/leads/server/resolve-lead-workspace";
 
 export const createActionByLead = base
   .use(requiredAuthMiddleware)
@@ -49,57 +53,17 @@ export const createActionByLead = base
       });
     }
 
-    const workspace = input.workspaceId
-      ? await prisma.workspace.findFirst({
-          where: {
-            id: input.workspaceId,
-            organizationId: context.org.id,
-            trackingId: lead.trackingId,
-          },
-          select: { id: true },
-        })
-      : await prisma.workspace.findFirst({
-          where: {
-            organizationId: context.org.id,
-            trackingId: lead.trackingId,
-          },
-          orderBy: { createdAt: "asc" },
-          select: { id: true },
-        });
-
-    if (!workspace) {
-      throw errors.BAD_REQUEST({
-        message:
-          "Nenhum workspace conectado a este tracking. Vincule um workspace nas configurações antes de criar tarefas pelo lead.",
-      });
-    }
-
-    const column = input.columnId
-      ? await prisma.workspaceColumn.findFirst({
-          where: { id: input.columnId, workspaceId: workspace.id },
-          select: { id: true },
-        })
-      : await prisma.workspaceColumn.findFirst({
-          where: { workspaceId: workspace.id },
-          orderBy: { order: "asc" },
-          select: { id: true },
-        });
-
-    if (!column) {
-      throw errors.BAD_REQUEST({
-        message: "O workspace de destino não tem colunas",
-      });
-    }
-
-    const firstAction = await prisma.action.findFirst({
-      where: { columnId: column.id },
-      orderBy: { order: "asc" },
-      select: { order: true },
+    const target = await resolveLeadWorkspaceTarget({
+      organizationId: context.org.id,
+      trackingId: lead.trackingId,
+      workspaceId: input.workspaceId,
+      columnId: input.columnId,
     });
-
-    const newOrder = firstAction
-      ? Prisma.Decimal.sub(firstAction.order, 1)
-      : new Prisma.Decimal(0);
+    if (!target.isResolved) {
+      throw errors.BAD_REQUEST({
+        message: target.reason === "no_workspace" ? NO_WORKSPACE_MESSAGE : NO_COLUMN_MESSAGE,
+      });
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       const action = await tx.action.create({
@@ -113,11 +77,11 @@ export const createActionByLead = base
           // O tracking vem do lead, não do input: é ele que define a
           // coerência entre lead e action (ver Fase 4 do overview).
           trackingId: lead.trackingId,
-          workspaceId: workspace.id,
-          columnId: column.id,
+          workspaceId: target.workspaceId,
+          columnId: target.columnId,
           organizationId: context.org.id,
           createdBy: context.user.id,
-          order: newOrder,
+          order: target.order,
           responsibles: {
             create: input.responsibles.map((userId) => ({ userId })),
           },

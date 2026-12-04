@@ -309,7 +309,7 @@ export const GUIDE_ANCHORS = {
   },
   forgeProposalsTab: {
     id: "forge.proposals-tab",
-    description: "Aba \"Propostas\" no Forge",
+    description: "Aba \"Propostas\" no Comercial",
   },
   forgeNewProposalButton: {
     id: "forge.new-proposal",
@@ -329,7 +329,7 @@ export const GUIDE_ANCHORS = {
   },
   forgeReceiptsCard: {
     id: "forge.receipts-card",
-    description: "Cartão \"Recibos\" no Painel do Forge (abre Meus recibos)",
+    description: "Cartão \"Recibos\" no Painel do Comercial (abre Meus recibos)",
   },
   chatMyReceiptsButton: {
     id: "chat.my-receipts",
@@ -341,11 +341,11 @@ export const GUIDE_ANCHORS = {
   },
   forgeSettingsButton: {
     id: "forge.settings-button",
-    description: "Botão de configurações (engrenagem) do Forge",
+    description: "Botão de configurações (engrenagem) do Comercial",
   },
   forgeProposalLookOpen: {
     id: "forge.proposal-look-open",
-    description: "Botão \"Personalizar visual\" nas configurações do Forge",
+    description: "Botão \"Personalizar visual\" nas configurações do Comercial",
   },
   forgeProposalLookSave: {
     id: "forge.proposal-look-save",
@@ -369,7 +369,7 @@ export const GUIDE_ANCHORS = {
   },
   forgeProductsTab: {
     id: "forge.products-tab",
-    description: "Aba \"Produtos\" no Forge",
+    description: "Aba \"Produtos\" no Comercial",
   },
   forgeNewProductButton: {
     id: "forge.new-product",
@@ -1022,6 +1022,70 @@ export const GUIDE_ANCHORS = {
   nerpConnectButton: {
     id: "nerp.connect",
     description: "Botão \"Conectar com nerp\"",
+  },
+  forgeProductCost: {
+    id: "forge.product-cost",
+    description: "Bloco \"Custo e margem\" no cadastro de produto do Comercial (custo por unidade e margem padrão)",
+  },
+  forgeImportCatalog: {
+    id: "forge.import-catalog",
+    description: "Botão \"Importar planilha\" na aba Produtos do Comercial",
+  },
+  forgeImportCatalogConfirm: {
+    id: "forge.import-catalog-confirm",
+    description: "Botão \"Importar N item(ns)\" que grava o catálogo depois da prévia",
+  },
+  forgeQuotesTab: {
+    id: "forge.quotes-tab",
+    description: "Aba \"O.S. e Orçamentos\" do Comercial (custo, margem e envio ao cliente)",
+  },
+  forgeQuoteSendActions: {
+    id: "forge.quote-send-actions",
+    description: "Botões Enviar, Copiar e Baixar proposta no cartão do orçamento",
+  },
+  forgeQuoteApprove: {
+    id: "forge.quote-approve",
+    description: "Botão \"Aprovar\" no cartão do orçamento: gera a O.S. no Workspace, a conta a receber e o lead ganho",
+  },
+  forgeQuoteDueDate: {
+    id: "forge.quote-due-date",
+    description: "Campo \"Prazo do serviço\" no editor do orçamento (o prazo de cada item fica na linha)",
+  },
+  forgeQuoteMarginFooter: {
+    id: "forge.quote-margin-footer",
+    description: "Rodapé do orçamento com custo, preço, lucro e margem por tipo",
+  },
+  forgeQuoteSettings: {
+    id: "forge.quote-settings",
+    description: "Ajuste \"Trabalho com ordens de serviço\" e margem padrão por tipo, nos ajustes do Comercial",
+  },
+  timeClockPunchButton: {
+    id: "ponto.punch-button",
+    description: "Botão \"Marcar ponto\" na tela de marcação do app Ponto",
+  },
+  timeClockTeamTab: {
+    id: "ponto.team-tab",
+    description: "Aba \"Equipe\" do app Ponto (só para quem gerencia)",
+  },
+  timeClockConfigureMember: {
+    id: "ponto.configure-member",
+    description: "Botão \"Configurar\" no cartão de um colaborador, na aba Equipe do Ponto",
+  },
+  timeClockDailyRate: {
+    id: "ponto.daily-rate",
+    description: "Campo \"Valor da diária\" na configuração do colaborador no Ponto",
+  },
+  timeClockRules: {
+    id: "ponto.rules",
+    description: "Seção \"Regras de adicional\" e o botão \"Nova regra\" na configuração do colaborador",
+  },
+  timeClockReportTab: {
+    id: "ponto.report-tab",
+    description: "Aba \"Relatório\" do app Ponto (horas e valores do mês)",
+  },
+  timeClockReportExport: {
+    id: "ponto.report-export",
+    description: "Botões \"Planilha\" e \"PDF\" do relatório do mês do Ponto",
   },
 } as const;
 

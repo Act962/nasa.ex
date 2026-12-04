@@ -9,6 +9,8 @@ interface KpiExtrasFilters {
   trackingId?: string;
   tagIds?: string[];
   workspaceIds?: string[];
+  /** Empresas em que a pessoa vê os números do Financeiro (spec 0165). Ausente = nenhuma. */
+  financeOrganizationIds?: string[];
 }
 
 interface RankingItem {
@@ -22,7 +24,7 @@ const UNANSWERED_THRESHOLD_MS = DAY_MS;
 const STARS_CONSUMPTION_WINDOW_DAYS = 30;
 const RANKING_SIZE = 5;
 const CENTS_PER_REAL = 100;
-const SENT_PROPOSAL_STATUSES = ["ENVIADA", "VISUALIZADA", "PAGA", "EXPIRADA", "CANCELADA"];
+const SENT_PROPOSAL_STATUSES = ["ENVIADA", "VISUALIZADA", "APROVADA", "PAGA", "EXPIRADA", "CANCELADA"];
 const CATALOG_PAID_STATUSES = ["PAID", "IN_LOGISTICS", "DELIVERED"];
 
 function toPercent(part: number, total: number): number {
@@ -222,7 +224,8 @@ async function loadFormsExtras({ organizationIds, createdAtFilter }: KpiExtrasFi
   };
 }
 
-async function loadPaymentExtras({ organizationIds, createdAtFilter }: KpiExtrasFilters) {
+async function loadPaymentExtras({ financeOrganizationIds, createdAtFilter }: KpiExtrasFilters) {
+  const organizationIds = financeOrganizationIds ?? [];
   const today = new Date();
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
   const [entries, monthRevenueEntries, monthGoals, taxAssessments, overdueObligations] = await Promise.all([

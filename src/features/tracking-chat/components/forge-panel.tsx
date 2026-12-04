@@ -649,7 +649,7 @@ export function ForgePanel({
             </button>
           )}
           <span className="text-sm font-semibold">
-            {creating ? "Nova Proposta" : "Forge"}
+            {creating ? "Nova Proposta" : "Comercial"}
           </span>
         </div>
         <div className="flex items-center gap-2">

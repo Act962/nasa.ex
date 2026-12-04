@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
 // fechamento, DRE). No calendário de dias, "ver março" custa dois cliques em
 // dias exatos e erra o último dia do mês com frequência.
 //
-// Dois cliques definem intervalo: o primeiro fixa a âncora e já aplica o mês
-// sozinho, o segundo estende até o outro mês. O terceiro clique recomeça.
+// Dois cliques definem intervalo: o primeiro fixa a âncora, o segundo estende até o
+// outro mês, e o terceiro recomeça. A escolha fica só aqui até o "Aplicar": aplicar no
+// primeiro clique recarregava a tela e o segundo mês se perdia.
 
 const MONTH_LABELS = [
   "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
@@ -24,9 +25,11 @@ interface MonthRangeGridProps {
   onChange: (range: { from: Date; to: Date }) => void;
 }
 
-export function MonthRangeGrid({ from, to, onChange }: MonthRangeGridProps) {
-  const [year, setYear] = useState(() => (from ? dayjs(from).year() : dayjs().year()));
+export function MonthRangeGrid({ from: appliedFrom, to: appliedTo, onChange }: MonthRangeGridProps) {
+  const [year, setYear] = useState(() => (appliedFrom ? dayjs(appliedFrom).year() : dayjs().year()));
   const [anchor, setAnchor] = useState<{ year: number; month: number } | null>(null);
+  const [draft, setDraft] = useState<{ from?: Date; to?: Date }>({ from: appliedFrom, to: appliedTo });
+  const { from, to } = draft;
 
   const today = dayjs();
 
@@ -52,7 +55,7 @@ export function MonthRangeGrid({ from, to, onChange }: MonthRangeGridProps) {
     if (!anchor) {
       setAnchor(clicked);
       const start = dayjs().year(year).month(monthIndex).startOf("month");
-      onChange({
+      setDraft({
         from: start.startOf("day").toDate(),
         to: start.endOf("month").endOf("day").toDate(),
       });
@@ -66,7 +69,7 @@ export function MonthRangeGrid({ from, to, onChange }: MonthRangeGridProps) {
       : [anchorStart, clickedStart];
 
     setAnchor(null);
-    onChange({
+    setDraft({
       from: rangeStart.startOf("day").toDate(),
       to: rangeEnd.endOf("month").endOf("day").toDate(),
     });
@@ -75,11 +78,17 @@ export function MonthRangeGrid({ from, to, onChange }: MonthRangeGridProps) {
   function applyWholeYear() {
     const start = dayjs().year(year).startOf("year");
     setAnchor(null);
-    onChange({
+    setDraft({
       from: start.startOf("day").toDate(),
       to: start.endOf("year").endOf("day").toDate(),
     });
   }
+
+  const draftLabel = from && to
+    ? dayjs(from).isSame(to, "month")
+      ? `${MONTH_LABELS[dayjs(from).month()]} ${dayjs(from).year()}`
+      : `${MONTH_LABELS[dayjs(from).month()]} ${dayjs(from).year()} – ${MONTH_LABELS[dayjs(to).month()]} ${dayjs(to).year()}`
+    : "Nenhum mês escolhido";
 
   return (
     <div className="w-[280px] p-3">
@@ -152,6 +161,18 @@ export function MonthRangeGrid({ from, to, onChange }: MonthRangeGridProps) {
           ? "Clique em outro mês para formar o intervalo"
           : "Clique num mês, ou no ano para selecioná-lo inteiro"}
       </p>
+      <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3">
+        <span className="truncate text-xs font-medium">{draftLabel}</span>
+        <Button
+          type="button"
+          size="sm"
+          className="rounded-full"
+          disabled={!from || !to}
+          onClick={() => from && to && onChange({ from, to })}
+        >
+          Aplicar
+        </Button>
+      </div>
     </div>
   );
 }

@@ -31,6 +31,7 @@ export interface DocumentProposal {
   status: string;
   description: string | null;
   validUntil: string | null;
+  executionDueDate?: string | null;
   createdAt: string | null;
   discount: string | null;
   discountType: string | null;

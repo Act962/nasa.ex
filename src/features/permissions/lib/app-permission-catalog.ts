@@ -145,6 +145,15 @@ export const ALL_APPS: AppPermissionDefinition[] = [
   { key: "integrations",          label: "Satélites",               icon: "🛰️" },
   { key: "explorer",              label: "ÓRBITA Explorer",         icon: "🚀" },
   { key: "nbox",                  label: "NBox",                    icon: "📦" },
+  {
+    key: "ponto",
+    label: "Ponto",
+    icon: "🕒",
+    actionHints: {
+      canView: "Marcar o próprio ponto e ver as próprias marcações",
+      canEdit: "Ver a equipe, configurar diária e regras, corrigir marcações e ver o relatório com valores",
+    },
+  },
 ];
 
 export const NASA_ROLES = ["owner", "admin", "member", "moderador"] as const;

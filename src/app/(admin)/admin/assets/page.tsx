@@ -14,7 +14,7 @@ const ALL_APPS = [
   { slug: "integrations",    label: "Integrações",       emoji: "🔗" },
   { slug: "explorer",        label: "ÓRBITA Explorer",     emoji: "🚀" },
   { slug: "nbox",            label: "N-Box",             emoji: "📦" },
-  { slug: "forge-contracts", label: "Forge Contracts",   emoji: "📝" },
+  { slug: "forge-contracts", label: "Comercial — Contratos",   emoji: "📝" },
 ];
 
 const PLATFORM_KEYS = [

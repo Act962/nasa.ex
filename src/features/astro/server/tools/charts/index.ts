@@ -157,6 +157,7 @@ export function buildChartTools(ctx: AgentContext) {
           RASCUNHO: "Rascunho",
           ENVIADA: "Enviada",
           VISUALIZADA: "Visualizada",
+          APROVADA: "Aprovada",
           PAGA: "Paga",
           EXPIRADA: "Expirada",
           CANCELADA: "Cancelada",

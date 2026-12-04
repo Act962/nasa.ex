@@ -3,6 +3,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
+import { filterOrgsWithFullFinanceView } from "@/features/payment/server/access/resolve-payment-permissions";
 
 export type CrossInsightSeverity = "good" | "warn" | "bad" | "neutral";
 
@@ -207,7 +208,11 @@ export const getCrossInsights = base
       unit: "count",
     });
 
-    const [revenueCurrentAgg, revenuePrevAgg] = await Promise.all([
+    // Faturamento só para quem vê o painel do Financeiro (spec 0165, RF-8).
+    const canSeeFinance = (await filterOrgsWithFullFinanceView(context.user, [orgId])).length > 0;
+    const [revenueCurrentAgg, revenuePrevAgg] = !canSeeFinance
+      ? [{ _sum: { paidAmount: 0 } }, { _sum: { paidAmount: 0 } }]
+      : await Promise.all([
       prisma.paymentEntry.aggregate({
         _sum: { paidAmount: true },
         where: {

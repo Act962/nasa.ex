@@ -95,7 +95,7 @@ export const APP_METRIC_LABELS: Record<AppMetricSource, string> = {
   spacetime: "SpaceTime",
   "nasa-route": "ÓRBITA Route",
   payment: "ÓRBITA Payment",
-  forge: "Forge",
+  forge: "Comercial",
 };
 
 export function isAppMetricSource(slug: string): slug is AppMetricSource {

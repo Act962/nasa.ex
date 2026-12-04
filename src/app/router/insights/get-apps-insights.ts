@@ -7,6 +7,7 @@ import { loadNewAppsInsights } from "./load-new-apps-insights";
 import { loadKpiExtras } from "./load-kpi-extras";
 import { resolveInsightsOrganizationIds } from "./resolve-insights-organizations";
 import { LINNKER_VISIT_SCAN_WHERE } from "@/features/linnker/lib/visit-scans";
+import { filterOrgsWithFullFinanceView } from "@/features/payment/server/access/resolve-payment-permissions";
 
 export const getAppsInsights = base
   .use(requiredAuthMiddleware)
@@ -28,6 +29,8 @@ export const getAppsInsights = base
       activeOrganizationId: orgId,
       requestedOrganizationIds: input.organizationIds,
     });
+    // Números do Financeiro só das empresas em que a pessoa vê o painel do Financeiro (spec 0165, RF-8).
+    const financeOrgIds = await filterOrgsWithFullFinanceView(context.user, orgIds);
 
     const dateFilter =
       input.startDate && input.endDate
@@ -485,7 +488,7 @@ export const getAppsInsights = base
       : {};
     const paymentEntries = await prisma.paymentEntry.findMany({
       where: {
-        organizationId: { in: orgIds },
+        organizationId: { in: financeOrgIds },
         ...paymentDateFilter,
       },
       select: {
@@ -842,6 +845,7 @@ export const getAppsInsights = base
       trackingId: input.trackingId,
       tagIds: input.tagIds,
       workspaceIds: input.workspaceIds,
+      financeOrganizationIds: financeOrgIds,
     };
     const [newAppsData, kpiExtras] = await Promise.all([
       loadNewAppsInsights(extraFilters),

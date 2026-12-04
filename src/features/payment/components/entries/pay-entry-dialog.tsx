@@ -16,7 +16,7 @@ import {
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { GUIDE_RESULT_KINDS } from "@/features/astro-guides/lib/result-kinds";
 import { emitTourResult } from "@/features/tour/store";
-import { usePayEntry, usePaymentAccounts } from "../../hooks/use-payment";
+import { usePayEntry, usePaymentAccountOptions } from "../../hooks/use-payment";
 import { todayAsDateInput } from "../../lib/dates";
 import { describePaymentError } from "../../lib/describe-error";
 import { formatCurrency, parseCurrencyToCents } from "../../lib/format";
@@ -36,7 +36,7 @@ interface PayEntryDialogProps {
 
 export function PayEntryDialog({ entry, onClose }: PayEntryDialogProps) {
   const payEntry = usePayEntry();
-  const { data: accountsData } = usePaymentAccounts();
+  const { data: accountsData } = usePaymentAccountOptions();
   const [payAmount, setPayAmount] = useState("");
   const [paidAt, setPaidAt] = useState(todayAsDateInput());
   const [method, setMethod] = useState("");

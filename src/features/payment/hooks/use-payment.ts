@@ -2,6 +2,8 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "@/lib/orpc";
+import { DEFAULT_ENTRY_RULES, type PaymentEntryRules, type PaymentPermissionMatrix } from "../lib/permissions";
+import { listVisiblePaymentTabs } from "../lib/tab-visibility";
 
 // ── Access ────────────────────────────────────────────────────────────────────
 
@@ -29,6 +31,21 @@ export function useRevokePaymentAccess() {
 
 export function useMyPaymentAccess() {
   return useQuery(orpc.payment.access.getMy.queryOptions({ input: {} }));
+}
+
+/** Abas que a pessoa vê no Financeiro (spec 0165). `null` enquanto carrega: a tela mostra todas até saber. */
+export function useVisiblePaymentTabs(): Set<string> | null {
+  const myAccess = useMyPaymentAccess();
+  const effective = myAccess.data?.effective as PaymentPermissionMatrix | null | undefined;
+  if (!effective) return null;
+  const rules = (myAccess.data?.entryRules as PaymentEntryRules | null | undefined) ?? DEFAULT_ENTRY_RULES;
+  return listVisiblePaymentTabs(effective, rules);
+}
+
+/** Escopo, tipos e baixa do usuário (spec 0165). Padrão até carregar. */
+export function useMyPaymentEntryRules(): PaymentEntryRules {
+  const myAccess = useMyPaymentAccess();
+  return (myAccess.data?.entryRules as PaymentEntryRules | null | undefined) ?? DEFAULT_ENTRY_RULES;
 }
 
 export function useClaimOwnerPaymentAccess() {
@@ -266,6 +283,11 @@ export function usePaymentAccounts() {
   return useQuery(
     orpc.payment.accounts.list.queryOptions({ input: {} })
   );
+}
+
+/** Contas para escolher num lançamento, sem saldo (spec 0165). */
+export function usePaymentAccountOptions() {
+  return useQuery(orpc.payment.accounts.listOptions.queryOptions({ input: {} }));
 }
 
 export function useCreatePaymentAccount() {

@@ -3,6 +3,9 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { isPaymentActionAllowed, resolvePaymentPermissions } from "@/features/payment/server/access/resolve-payment-permissions";
+import { paymentEntryScopeWhere } from "@/features/payment/server/access/entry-scope";
 
 /**
  * Procedure oRPC pública (autenticada) — usada pelo slash composer
@@ -59,7 +62,15 @@ export const searchEntities = base
     const q = input.query.trim();
     const limit = input.limit;
 
-    const matches = await runSearch(input.entityType, q, organizationId, limit);
+    // Lançamentos: mesma regra do Financeiro — sem acesso não acha nada; restrito acha só os dele (spec 0165).
+    let paymentScopeWhere: Prisma.PaymentEntryWhereInput = { id: { in: [] } };
+    if (input.entityType === "payment_entry") {
+      const resolved = await resolvePaymentPermissions(context.user, organizationId);
+      if (resolved && isPaymentActionAllowed(resolved, "entries", "view")) {
+        paymentScopeWhere = paymentEntryScopeWhere(resolved.entryRules, context.user.id);
+      }
+    }
+    const matches = await runSearch(input.entityType, q, organizationId, limit, paymentScopeWhere);
     const status =
       matches.length === 0
         ? ("none" as const)
@@ -90,6 +101,8 @@ export async function runSearch(
   query: string,
   organizationId: string,
   limit: number,
+  /** Escopo dos lançamentos de quem busca (spec 0165). Ausente = nenhum lançamento. */
+  paymentScopeWhere: Prisma.PaymentEntryWhereInput = { id: { in: [] } },
 ) {
   // Empty query → retorna top recentes (entityType-dependent)
   const isEmpty = query === "";
@@ -302,6 +315,7 @@ export async function runSearch(
       const rows = await prisma.paymentEntry.findMany({
         where: {
           organizationId,
+          ...paymentScopeWhere,
           status: { in: ["PENDING", "PARTIAL", "OVERDUE"] },
           ...(isEmpty ? {} : { description: { contains: query, mode: "insensitive" } }),
         },

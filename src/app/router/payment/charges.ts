@@ -1,7 +1,8 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import { requirePaymentAccess } from "@/app/middlewares/payment-access";
+import { requireFullEntryScope, requirePaymentAccess } from "@/app/middlewares/payment-access";
+import { paymentEntryScopeWhere } from "@/features/payment/server/access/entry-scope";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { buildChargeUrl } from "@/features/payment/lib/charge-link";
@@ -34,7 +35,7 @@ export const getPaymentChargeLink = base
   )
   .handler(async ({ input, context, errors }) => {
     const entry = await prisma.paymentEntry.findFirst({
-      where: { id: input.entryId, organizationId: context.org.id },
+      where: { id: input.entryId, organizationId: context.org.id, ...paymentEntryScopeWhere(context.paymentEntryRules, context.user.id) },
       select: { id: true, type: true, status: true, amount: true, paidAmount: true },
     });
     if (!entry) throw errors.NOT_FOUND({ message: "Lançamento não encontrado." });
@@ -64,6 +65,7 @@ export const listPaymentCharges = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .use(requirePaymentAccess("entries", "view"))
+  .use(requireFullEntryScope())
   .route({ method: "GET", summary: "List receivables as charges", tags: ["Payment"] })
   .input(
     z.object({
@@ -91,7 +93,7 @@ export const setChargeDunningPause = base
   .output(z.object({ pausedUntil: z.date().nullable() }))
   .handler(async ({ input, context, errors }) => {
     const entry = await prisma.paymentEntry.findFirst({
-      where: { id: input.entryId, organizationId: context.org.id, type: "RECEIVABLE" },
+      where: { id: input.entryId, organizationId: context.org.id, ...paymentEntryScopeWhere(context.paymentEntryRules, context.user.id), type: "RECEIVABLE" },
       select: { id: true, description: true },
     });
     if (!entry) throw errors.NOT_FOUND({ message: "Cobrança não encontrada." });
@@ -133,7 +135,7 @@ export const reopenCharge = base
   .output(z.object({ ok: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
     const entry = await prisma.paymentEntry.findFirst({
-      where: { id: input.entryId, organizationId: context.org.id, type: "RECEIVABLE" },
+      where: { id: input.entryId, organizationId: context.org.id, ...paymentEntryScopeWhere(context.paymentEntryRules, context.user.id), type: "RECEIVABLE" },
       select: { id: true, status: true, paidAmount: true, description: true },
     });
     if (!entry) throw errors.NOT_FOUND({ message: "Cobrança não encontrada." });

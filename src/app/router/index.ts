@@ -50,6 +50,7 @@ import { clientPortalRouter } from "./client-portal";
 import { supportRouter } from "./support";
 import { scriptsRouter } from "./scripts";
 import { linnkerRouter } from "./linnker";
+import { timeClockRouter } from "./time-clock";
 import { spaceStationRouter } from "./space-station";
 import { worldEventsRouter } from "./world-events";
 import { companySpaceRouter } from "./company-space";
@@ -145,6 +146,8 @@ export const router = {
   support: supportRouter,
   scripts: scriptsRouter,
   linnker: linnkerRouter,
+  /** App Ponto (spec 0164). */
+  timeClock: timeClockRouter,
   spaceStation: base.use(appRouterPermission("space-station")).router(spaceStationRouter),
   worldEvents: worldEventsRouter,
   companySpace: companySpaceRouter,

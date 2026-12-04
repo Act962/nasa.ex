@@ -6,6 +6,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { isOrgOwnerOrAdmin } from "@/features/permissions/server/is-org-admin";
 import { normalizePaymentMethods, normalizeProposalSections, proposalLookInputSchema } from "@/features/forge/lib/proposal-look";
+import { canSeeForgeCost } from "@/features/forge/server/cost-visibility";
 
 /** Mesmo conteúdo com as chaves em outra ordem conta como igual. */
 function toStableJson(value: unknown): string {
@@ -38,6 +39,11 @@ const settingsShape = z.object({
   proposalSections: z.array(z.object({ id: z.string(), enabled: z.boolean() })),
   paymentMethods: z.array(z.object({ method: z.string(), installments: z.number().nullable().optional(), note: z.string().nullable().optional() })),
   commercialTerms: z.string().nullable(),
+  isServiceOrdersEnabled: z.boolean(),
+  laborMarginBps: z.number(),
+  materialMarginBps: z.number(),
+  partMarginBps: z.number(),
+  serviceMarginBps: z.number(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -159,6 +165,33 @@ export const updateForgeProposalLook = base
       where: { organizationId: context.org.id },
       update: data,
       create: { organizationId: context.org.id, ...data },
+    });
+    return { ok: true };
+  });
+
+/** Destaque "O.S. e Orçamentos" e margem padrão por tipo (spec 0161, RF-1 e RF-13). */
+export const updateForgeQuoteSettings = base
+  .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
+  .route({ method: "PATCH", summary: "Update service orders and default margins", tags: ["Forge"] })
+  .input(
+    z.object({
+      isServiceOrdersEnabled: z.boolean().optional(),
+      laborMarginBps: z.number().int().min(-10000).max(100000).optional(),
+      materialMarginBps: z.number().int().min(-10000).max(100000).optional(),
+      partMarginBps: z.number().int().min(-10000).max(100000).optional(),
+      serviceMarginBps: z.number().int().min(-10000).max(100000).optional(),
+    }),
+  )
+  .output(z.object({ ok: z.boolean() }))
+  .handler(async ({ input, context, errors }) => {
+    if (!(await canSeeForgeCost(context.org.id, context.user.id))) {
+      throw errors.FORBIDDEN({ message: "Só quem pode editar o Forge altera margens e o destaque de O.S." });
+    }
+    await prisma.forgeSettings.upsert({
+      where: { organizationId: context.org.id },
+      update: input,
+      create: { organizationId: context.org.id, ...input },
     });
     return { ok: true };
   });

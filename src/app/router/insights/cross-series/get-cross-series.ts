@@ -8,6 +8,9 @@ import { buildCrossScope, resolveSeriesRange } from "./cross-scope";
 import { PERIOD_LOADERS, type DatedValue } from "./period-loaders";
 import { loadDimensionDataset } from "./dimension-loaders";
 import { listBuckets, pickBucket, toBucketSeries, toRelativeLabels } from "./period-buckets";
+import { filterOrgsWithFullFinanceView } from "@/features/payment/server/access/resolve-payment-permissions";
+
+const FINANCE_DATASET_IDS = new Set(["ts-revenue", "ts-expense"]);
 
 /**
  * Dados do Gráfico Cruzado: cada série vem com os próprios filtros (período, empresas e os do App
@@ -72,7 +75,11 @@ export const getCrossSeries = base
           activeOrganizationId: context.org.id,
           requestedOrganizationIds: series.filters.organizationIds,
         });
-        const scope = buildCrossScope(series.dataset, series.filters, organizationIds);
+        // Receita e despesa só das empresas em que a pessoa vê o painel do Financeiro (spec 0165, RF-8).
+        const allowedOrganizationIds = FINANCE_DATASET_IDS.has(series.dataset.id)
+          ? await filterOrgsWithFullFinanceView(context.user, organizationIds)
+          : organizationIds;
+        const scope = buildCrossScope(series.dataset, series.filters, allowedOrganizationIds);
         try {
           if (series.dataset.axis === "period") {
             const loadPeriod = PERIOD_LOADERS[series.dataset.id];

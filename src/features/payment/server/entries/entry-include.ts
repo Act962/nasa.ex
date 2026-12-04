@@ -7,6 +7,8 @@ export const ENTRY_INCLUDE = {
   category: { select: { id: true, name: true, type: true, color: true } },
   contact: { select: { id: true, name: true, contactType: true } },
   account: { select: { id: true, name: true, type: true } },
+  /** Cliente (lead) do lançamento: vira link para "Detalhes do Lead". */
+  lead: { select: { id: true, name: true } },
   approvalRequest: {
     select: {
       id: true,

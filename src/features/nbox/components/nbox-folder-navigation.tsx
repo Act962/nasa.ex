@@ -78,7 +78,7 @@ export function NBoxFolderNavigation({
           />
         ))
       )}
-      <div className="px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Forge</div>
+      <div className="px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Comercial</div>
       <Link href="/forge?tab=contracts" className="flex items-center gap-2 rounded-full px-3 py-2 text-sm transition-colors hover:bg-muted/60">
         <FilePenIcon className="size-4 shrink-0 text-success" /> Contratos
       </Link>

@@ -50,6 +50,7 @@ export const getLead = base
           orgProjectId: true,
           amount: true,
           temperature: true,
+          birthDate: true,
           createdAt: true,
           updatedAt: true,
           responsible: {

@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { ChevronDown, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { useSetMemberPermissions } from "@/features/permissions/hooks/use-member-permissions";
+import { MemberFinanceAccess } from "@/features/payment/components/access/member-finance-access";
 import {
   ALL_APPS,
   EXTENDED_ACTIONS_BY_APP,
@@ -40,6 +41,8 @@ export function MemberPermissionsDialog({ open, onOpenChange, member, rolePermis
   const [overrides, setOverrides] = useState<Record<string, AppPermissions>>(savedOverrides);
   const setMemberPermissions = useSetMemberPermissions();
 
+  // Campos do Financeiro por pessoa (spec 0165): abre o mesmo acesso de Financeiro → Acesso.
+  const [isFinanceDetailOpen, setIsFinanceDetailOpen] = useState(false);
   const effectiveFor = (appKey: string): AppPermissions => overrides[appKey] ?? rolePermissions[appKey];
 
   const toggle = (appKey: string, action: PermissionAction, isEnabled: boolean) => {
@@ -113,6 +116,21 @@ export function MemberPermissionsDialog({ open, onOpenChange, member, rolePermis
                     </label>
                   ))}
                 </div>
+                {app.key === "financeiro" && (
+                  <div className="space-y-2 pt-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 rounded-full text-xs"
+                      onClick={() => setIsFinanceDetailOpen((isOpen) => !isOpen)}
+                    >
+                      Personalizar Financeiro
+                      <ChevronDown className={cn("size-3 transition-transform", isFinanceDetailOpen && "rotate-180")} />
+                    </Button>
+                    {isFinanceDetailOpen && <MemberFinanceAccess userId={member.userId} name={member.name} />}
+                  </div>
+                )}
               </li>
             );
           })}

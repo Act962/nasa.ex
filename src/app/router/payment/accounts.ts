@@ -64,6 +64,27 @@ export const listPaymentAccounts = base
     }
   });
 
+// Contas para escolher num lançamento: só nome e tipo, nunca saldo (spec 0165, RF-3). Quem lança não precisa "ver contas".
+export const listPaymentAccountOptions = base
+  .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
+  .use(requirePaymentAccess("entries", "view"))
+  .route({ method: "GET", summary: "List payment account options (no balances)", tags: ["Payment"] })
+  .input(z.object({}))
+  .output(
+    z.object({
+      accounts: z.array(z.object({ id: z.string(), name: z.string(), type: accountShape.shape.type, isDefault: z.boolean() })),
+    }),
+  )
+  .handler(async ({ context }) => {
+    const accounts = await prisma.paymentBankAccount.findMany({
+      where: { organizationId: context.org.id, isActive: true },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+      select: { id: true, name: true, type: true, isDefault: true },
+    });
+    return { accounts };
+  });
+
 export const createPaymentAccount = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
