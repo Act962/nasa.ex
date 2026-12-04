@@ -78,12 +78,22 @@ import {
   SelectContent,
   SelectGroup,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
+import { useUnifiedChatScope } from "../hooks/use-unified-chat-scope";
+import {
+  ALL_ORGANIZATIONS_TRACKING_ID,
+  ALL_TRACKINGS_TRACKING_ID,
+  isAllOrganizationsSelection,
+  isMultiTrackingSelection,
+  toChatListScope,
+  toSingleTrackingId,
+} from "../lib/unified-chat";
 
 const LAST_TRACKING_STORAGE_KEY = "tracking-chat:last-tracking-id";
 
@@ -136,6 +146,12 @@ export function ConversationsList() {
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const debouncedSearch = useDebouncedValue(search, 500);
   const router = useRouter();
+  // Visões "Todas as empresas" e "Todos os funis" (spec 0160): o seletor guarda um valor especial no lugar do funil.
+  const unifiedScope = useUnifiedChatScope();
+  const isUnifiedView = isAllOrganizationsSelection(selectedTracking);
+  const isMultiTrackingView = isMultiTrackingSelection(selectedTracking);
+  const hasManyTrackings = trackings.length >= 2;
+  const singleTrackingId = toSingleTrackingId(selectedTracking);
 
   const {
     responsibleEmail,
@@ -189,13 +205,9 @@ export function ConversationsList() {
 
   useInfinityConversation(listFilters, conversationId);
 
-  // Realtime das tags na lista de conversas — reflete add/remove de tag
-  // (automação ou webhook do botão Uazapi) sem refresh.
-  useTrackingChatRealtimeSync({ trackingId: selectedTracking });
-
   const infinitiOptions = orpc.conversation.list.infiniteOptions({
     input: (pageParam: ConversationListCursor | undefined) => ({
-      trackingId: selectedTracking,
+      ...toChatListScope(selectedTracking),
       statusId: selectedStatus,
       search: debouncedSearch,
       cursorId: pageParam?.cursorId,
@@ -273,6 +285,8 @@ export function ConversationsList() {
   };
 
   const currentTracking = trackings.find((t) => t.id === selectedTracking);
+  // Lead aberto: na visão unificada o funil dele vem da própria conversa.
+  const openLeadTrackingId = singleTrackingId ?? openLead?.trackingId ?? "";
   const whatsappInstance = currentTracking?.whatsappInstance;
   const noInstance = !whatsappInstance;
   const instanceDisconnected =
@@ -286,7 +300,14 @@ export function ConversationsList() {
     // estiver na lista da org atual.
     const lastUsedId = readLastTrackingId();
     const lastUsed = lastUsedId ? trackings.find((t) => t.id === lastUsedId) : undefined;
-    const id = fromQuery ? fromQuery.id : (lastUsed?.id ?? trackings[0].id);
+    // Visão de vários funis no endereço ou como último uso: a validação vem depois.
+    const multiTrackingId = trackingIdFromQuery || lastUsedId;
+    const wantsMultiTrackingView = isMultiTrackingSelection(multiTrackingId);
+    const id = wantsMultiTrackingView && multiTrackingId
+      ? multiTrackingId
+      : fromQuery
+        ? fromQuery.id
+        : (lastUsed?.id ?? trackings[0].id);
     setSelectedTracking(id);
     if (!trackingIdFromQuery) {
       const params = new URLSearchParams(searchParams.toString());
@@ -310,32 +331,57 @@ export function ConversationsList() {
     const previousId = previousOrganizationId.current;
     previousOrganizationId.current = organizationId;
     if (!previousId || previousId === organizationId) return;
+    // A visão unificada não depende da empresa ativa (spec 0160, CB-6).
+    if (isUnifiedView) return;
     setSelectedTracking("");
     setSelectedStatus(null);
     setSelectedTagIds([]);
     setSearch("");
-  }, [activeOrganization?.id]);
+  }, [activeOrganization?.id, isUnifiedView]);
 
   // Funil do endereço/último usado pode ser de outra empresa (troca de empresa):
   // só vale se estiver na lista da empresa ativa.
   const isSelectedTrackingInOrg = trackings.some((tracking) => tracking.id === selectedTracking);
+  // Visão unificada só vale para quem acompanha 2+ empresas; enquanto o escopo carrega, espera.
+  const isSelectionValid = isUnifiedView
+    ? unifiedScope.isLoading || unifiedScope.isAvailable
+    : isMultiTrackingView
+      ? hasManyTrackings
+      : isSelectedTrackingInOrg;
   useEffect(() => {
-    if (isLoadingTrackings || !selectedTracking || isSelectedTrackingInOrg) return;
+    if (isLoadingTrackings || !selectedTracking || isSelectionValid) return;
     const fallbackId = trackings[0]?.id ?? "";
     setSelectedTracking(fallbackId);
     const params = new URLSearchParams(searchParams.toString());
     if (fallbackId) params.set("trackingId", fallbackId);
     else params.delete("trackingId");
     router.replace(`?${params.toString()}`, { scroll: false });
-  }, [isLoadingTrackings, selectedTracking, isSelectedTrackingInOrg, trackings, searchParams, router]);
+  }, [isLoadingTrackings, selectedTracking, isSelectionValid, trackings, searchParams, router]);
 
   useEffect(() => {
-    if (selectedTracking && isSelectedTrackingInOrg) saveLastTrackingId(selectedTracking);
-  }, [selectedTracking, isSelectedTrackingInOrg]);
+    if (!selectedTracking || !isSelectionValid) return;
+    if (isUnifiedView && unifiedScope.isLoading) return;
+    saveLastTrackingId(selectedTracking);
+  }, [selectedTracking, isSelectionValid, isUnifiedView, unifiedScope.isLoading]);
+
+  // Canais de tempo real: o funil escolhido ou todos os funis da visão unificada (spec 0160, D-4).
+  // Os handlers globais de `useInfinityConversation` recebem os eventos de todos eles.
+  const realtimeTrackingIds = isUnifiedView
+    ? unifiedScope.trackings.map((tracking) => tracking.id)
+    : isMultiTrackingView
+      ? unifiedScope.trackings
+          .filter((tracking) => tracking.organization.id === activeOrganization?.id)
+          .map((tracking) => tracking.id)
+      : singleTrackingId
+      ? [singleTrackingId]
+      : [];
+  const realtimeTrackingKey = realtimeTrackingIds.join(",");
+  // Tags da lista em tempo real (automação ou botão Uazapi), em todos os funis da visão.
+  useTrackingChatRealtimeSync({ trackingIds: realtimeTrackingIds });
 
   useEffect(() => {
-    if (!selectedTracking) return;
-    const channel = pusherClient.subscribe(selectedTracking);
+    if (!realtimeTrackingKey) return;
+    const subscribedTrackingIds = realtimeTrackingKey.split(",");
 
     // Notificação sonora pra mensagens inbound que chegam via in-chat
     // (widget público da page NASA Pages). Funciona mesmo se o atendente
@@ -348,13 +394,14 @@ export function ConversationsList() {
         playIncomingChatBeep();
       }
     };
-    channel.bind("message:new", handler);
+    const channels = subscribedTrackingIds.map((trackingId) => pusherClient.subscribe(trackingId));
+    channels.forEach((channel) => channel.bind("message:new", handler));
 
     return () => {
-      channel.unbind("message:new", handler);
-      pusherClient.unsubscribe(selectedTracking);
+      channels.forEach((channel) => channel.unbind("message:new", handler));
+      subscribedTrackingIds.forEach((trackingId) => pusherClient.unsubscribe(trackingId));
     };
-  }, [selectedTracking]);
+  }, [realtimeTrackingKey]);
 
   const instance: Instance | undefined = whatsappInstance
     ? {
@@ -383,7 +430,7 @@ export function ConversationsList() {
   return (
     <>
       {/* Funil que já tem conversas (ex.: pedidos do catálogo) não está na "primeira entrada"; lista vazia por filtro também não. */}
-      {!isLoadingTrackings && !isLoading && items.length === 0 && !hasAnyFilterActive && (isSelectedTrackingInOrg || trackings.length === 0) && (
+      {!isMultiTrackingView && !isLoadingTrackings && !isLoading && items.length === 0 && !hasAnyFilterActive && (isSelectedTrackingInOrg || trackings.length === 0) && (
         <WhatsAppChannelChooser trackingId={isSelectedTrackingInOrg ? selectedTracking : null} />
       )}
       <aside className="lg:flex w-full px-5 flex flex-col h-full overflow-hidden">
@@ -394,20 +441,22 @@ export function ConversationsList() {
             <div className="min-w-0 text-lg leading-tight font-medium">Chat</div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <LeadTriggersHeaderButton trackingId={selectedTracking} leadId={openLead?.id} leadName={openLead?.name} />
+            <LeadTriggersHeaderButton trackingId={openLeadTrackingId} leadId={openLead?.id} leadName={openLead?.name} />
             {!noInstance && !instanceDisconnected && !isLoadingTrackings && (
               <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
                 <UserRoundPlusIcon className="size-4" />
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => router.push(pageSettings)}
-              data-guide={GUIDE_ANCHORS.chatSettingsButton.id}
-            >
-              <SettingsIcon className="size-4" />
-            </Button>
+            {!isMultiTrackingView && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => router.push(pageSettings)}
+                data-guide={GUIDE_ANCHORS.chatSettingsButton.id}
+              >
+                <SettingsIcon className="size-4" />
+              </Button>
+            )}
           </div>
         </div>
 
@@ -463,7 +512,7 @@ export function ConversationsList() {
             </DropdownMenu>
           </div>
           <div className="flex items-center gap-1">
-            <LeadTriggersHeaderButton trackingId={selectedTracking} leadId={openLead?.id} leadName={openLead?.name} compact />
+            <LeadTriggersHeaderButton trackingId={openLeadTrackingId} leadId={openLead?.id} leadName={openLead?.name} compact />
             <Button
               variant="ghost"
               size="icon-sm"
@@ -507,6 +556,17 @@ export function ConversationsList() {
               <SelectValue placeholder="Selecionar tracking" />
             </SelectTrigger>
             <SelectContent align="start" className="w-(--radix-select-trigger-width)">
+              {(unifiedScope.isAvailable || hasManyTrackings) && (
+                <>
+                  <SelectGroup>
+                    {unifiedScope.isAvailable && (
+                      <SelectItem value={ALL_ORGANIZATIONS_TRACKING_ID}>Todas as empresas</SelectItem>
+                    )}
+                    {hasManyTrackings && <SelectItem value={ALL_TRACKINGS_TRACKING_ID}>Todos os funis</SelectItem>}
+                  </SelectGroup>
+                  <SelectSeparator />
+                </>
+              )}
               <SelectGroup>
                 {trackings.map((tracking) => (
                   <SelectItem key={tracking.id} value={tracking.id}>
@@ -529,7 +589,7 @@ export function ConversationsList() {
               <SearchConversations
                 search={search}
                 onSearchChange={setSearch}
-                trackingId={selectedTracking || null}
+                trackingId={singleTrackingId}
                 onTrackingChange={(id: string | null) =>
                   handleTrackingChange(id ?? "")
                 }
@@ -554,10 +614,10 @@ export function ConversationsList() {
           </div>
 
           {selectedChannel === "IN_CHAT" && (
-            <InChatLinkBar trackingId={selectedTracking || null} />
+            <InChatLinkBar trackingId={singleTrackingId} />
           )}
           {isEmailChannel ? (
-            <LeadEmailPanel trackingId={selectedTracking || null} />
+            <LeadEmailPanel trackingId={singleTrackingId} />
           ) : isLoading || isLoadingTrackings ? (
             <div className="flex-1 flex flex-col gap-2 overflow-y-auto mt-2 min-h-0">
               {Array.from({ length: 10 }).map((_, index) => (
@@ -603,9 +663,11 @@ export function ConversationsList() {
                   </EmptyHeader>
                   <EmptyContent>
                     <div className="flex flex-col gap-2">
-                      <Button variant="default" onClick={() => setOpen(true)}>
-                        Adicionar conversa
-                      </Button>
+                      {!isMultiTrackingView && (
+                        <Button variant="default" onClick={() => setOpen(true)}>
+                          Adicionar conversa
+                        </Button>
+                      )}
                       {/* Importação direta da uazapi — só faz sentido se
                           a instância está conectada. Esconde o botão se
                           tracking não tem instância ou está desconectada. */}
@@ -626,11 +688,20 @@ export function ConversationsList() {
                 data-guide={GUIDE_ANCHORS.chatConversationList.id}
                 className="overflow-y-auto flex flex-col gap-2 flex-1 pb-4 scroll-cols-tracking min-h-0"
               >
-                {orderedItems.map((item) => (
+                {orderedItems.map((item) => {
+                  const originTracking = isMultiTrackingView ? unifiedScope.trackingById.get(item.trackingId) : undefined;
+                  return (
                   <LeadBox
                     instance={instance}
                     key={item.id}
                     item={item}
+                    origin={
+                      originTracking && {
+                        // Em "Todos os funis" a empresa é sempre a ativa: o selo mostra só o funil.
+                        organization: isUnifiedView ? originTracking.organization : null,
+                        trackingName: originTracking.name,
+                      }
+                    }
                     unreadCount={(item as any).unreadCount}
                     highlightAwaitingReply={sortBy === "awaitingReply"}
                     lastMessage={{
@@ -641,7 +712,8 @@ export function ConversationsList() {
                       fromMe: item.lastMessage?.fromMe,
                     }}
                   />
-                ))}
+                  );
+                })}
                 {isFetchingNextPage && (
                   <div className="flex justify-center py-4">
                     <Spinner className="size-4" />
@@ -669,18 +741,18 @@ export function ConversationsList() {
       <ChatMobileFiltersSheet
         open={isMobileFiltersOpen}
         onOpenChange={setIsMobileFiltersOpen}
-        trackingId={selectedTracking || null}
+        trackingId={singleTrackingId}
         selectedTagIds={selectedTagIds}
         onSelectedTagIdsChange={setSelectedTagIds}
       />
       <AddLeadSheet
-        key={selectedTracking || "sem-tracking"}
+        key={singleTrackingId ?? "sem-tracking"}
         open={isAddLeadOpen}
         onOpenChange={setIsAddLeadOpen}
-        defaultTrackingId={selectedTracking || undefined}
+        defaultTrackingId={singleTrackingId ?? undefined}
       />
       <CreateChatDialog
-        trackingId={selectedTracking}
+        trackingId={singleTrackingId ?? ""}
         isOpen={open}
         onOpenChange={setOpen}
         onCreateContact={() => setIsAddLeadOpen(true)}

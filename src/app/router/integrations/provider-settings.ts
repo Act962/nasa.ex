@@ -1,5 +1,6 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
+import { isOrganizationMember } from "@/features/tracking-chat/server/conversation-access";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import { WhatsAppInstanceStatus, WhatsAppProvider } from "@/generated/prisma/enums";
@@ -53,7 +54,6 @@ const metaCredentialsSchema = z
 
 export const getProviderSettings = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "GET",
     path: "/integrations/provider-settings",
@@ -84,7 +84,8 @@ export const getProviderSettings = base
       return null;
     }
 
-    if (instance.organizationId !== context.org.id) {
+    // Leitura usada pelo chat: vale a empresa do número, não a ativa (spec 0160, RF-5).
+    if (!(await isOrganizationMember(instance.organizationId, context.user.id))) {
       throw errors.NOT_FOUND({ message: "Instância não encontrada" });
     }
 

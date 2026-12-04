@@ -1,5 +1,5 @@
+import { isOrganizationMember } from "@/features/tracking-chat/server/conversation-access";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { base } from "@/app/middlewares/base";
 import { MessageStatus } from "@/features/tracking-chat/types";
 import prisma from "@/lib/prisma";
@@ -7,7 +7,6 @@ import z from "zod";
 
 export const markReadMessageHandler = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "POST",
     path: "/message/mark-read",
@@ -34,7 +33,7 @@ export const markReadMessageHandler = base
 
     // Sem o escopo de org qualquer usuário autenticado marcava como lidas as
     // mensagens de uma conversa de outra empresa passando o `conversationId`.
-    if (conversation.tracking.organizationId !== context.org.id) {
+    if (!(await isOrganizationMember(conversation.tracking.organizationId, context.user.id))) {
       throw errors.FORBIDDEN({ message: "Sem permissão" });
     }
 

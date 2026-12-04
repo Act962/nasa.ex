@@ -1,5 +1,6 @@
 import { orpc } from "@/lib/orpc";
 import { useQuery } from "@tanstack/react-query";
+import { toChatListScope } from "../lib/unified-chat";
 
 /** Leads sem resposta por canal, para o contador nos ícones do Tracking Chat. */
 
@@ -9,7 +10,7 @@ const REFRESH_MS = 30_000;
 export function useUnansweredCounts(trackingId: string | null) {
   const query = useQuery({
     ...orpc.conversation.unansweredCounts.queryOptions({
-      input: { trackingId: trackingId ?? "" },
+      input: toChatListScope(trackingId ?? ""),
     }),
     enabled: Boolean(trackingId),
     refetchInterval: REFRESH_MS,

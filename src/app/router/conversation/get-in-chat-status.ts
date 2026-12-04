@@ -1,6 +1,6 @@
+import { isOrganizationMember } from "@/features/tracking-chat/server/conversation-access";
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
 import { z } from "zod";
@@ -21,7 +21,6 @@ import { z } from "zod";
  */
 export const getInChatStatus = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "GET",
     path: "/conversation/get-in-chat-status",
@@ -79,7 +78,7 @@ export const getInChatStatus = base
         },
       },
     });
-    if (!tracking || tracking.organizationId !== context.org.id) {
+    if (!tracking || !(await isOrganizationMember(tracking.organizationId, context.user.id))) {
       throw errors.NOT_FOUND({ message: "Tracking não encontrado" });
     }
 

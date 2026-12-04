@@ -1,4 +1,5 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
+import { requireLeadMemberMiddleware } from "@/app/middlewares/chat-access";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
@@ -15,6 +16,7 @@ export const getTagByLead = base
       leadId: z.string(),
     }),
   )
+  .use(requireLeadMemberMiddleware)
   .handler(async ({ input, errors }) => {
     const lead = await prisma.lead.findUnique({
       where: {

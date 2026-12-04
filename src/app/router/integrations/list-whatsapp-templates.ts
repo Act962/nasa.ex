@@ -1,5 +1,5 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
+import { requireTrackingMemberMiddleware } from "@/app/middlewares/chat-access";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import { WhatsAppProvider } from "@/generated/prisma/enums";
@@ -118,7 +118,6 @@ export async function loadApprovedTemplates(params: { trackingId: string; organi
 
 export const listWhatsAppTemplates = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "GET",
     path: "/integrations/whatsapp-templates",
@@ -126,9 +125,13 @@ export const listWhatsAppTemplates = base
     tags: ["Integrations", "WhatsApp Provider"],
   })
   .input(z.object({ trackingId: z.string() }))
-  .handler(async ({ input, context, errors }) => {
+  .use(requireTrackingMemberMiddleware)
+  .handler(async ({ input, errors }) => {
+    // Empresa do funil, não a ativa: o chat unificado abre conversa de outra empresa (spec 0160).
+    const tracking = await prisma.tracking.findUnique({ where: { id: input.trackingId }, select: { organizationId: true } });
+    if (!tracking) throw errors.NOT_FOUND({ message: "Funil não encontrado" });
     try {
-      return { templates: await loadApprovedTemplates({ trackingId: input.trackingId, organizationId: context.org.id }) };
+      return { templates: await loadApprovedTemplates({ trackingId: input.trackingId, organizationId: tracking.organizationId }) };
     } catch (error) {
       if (!(error instanceof TemplateListError)) throw error;
       if (error.kind === "not_found") throw errors.NOT_FOUND({ message: error.message });

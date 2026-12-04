@@ -112,7 +112,7 @@ export function ConversationFiltersContent({
       {/* `[&>button]:w-full` estica os controles do board, que nascem com
           largura automática pra viver numa toolbar horizontal. */}
       <div className="flex flex-col gap-1 [&>button]:w-full [&>div>button]:w-full">
-        <ParticipantsSwitcher trackingId={trackingId} />
+        {trackingId && <ParticipantsSwitcher trackingId={trackingId} />}
         <TemperatureFilter />
         <StatusFlowFilter />
         {tagSelection && (

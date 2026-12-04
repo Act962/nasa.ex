@@ -1,5 +1,5 @@
+import { isOrganizationMember } from "@/features/tracking-chat/server/conversation-access";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
-import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import { WhatsAppProvider } from "@/generated/prisma/enums";
@@ -17,7 +17,6 @@ import z from "zod";
 
 export const getCustomerWindowState = base
   .use(requiredAuthMiddleware)
-  .use(requireOrgMiddleware)
   .route({
     method: "GET",
     path: "/message/customer-window",
@@ -42,7 +41,7 @@ export const getCustomerWindowState = base
       throw errors.NOT_FOUND({ message: "Conversa não encontrada" });
     }
 
-    if (conversation.tracking.organizationId !== context.org.id) {
+    if (!(await isOrganizationMember(conversation.tracking.organizationId, context.user.id))) {
       throw errors.FORBIDDEN({ message: "Sem permissão" });
     }
 

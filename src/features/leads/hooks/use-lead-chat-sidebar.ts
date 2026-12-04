@@ -3,8 +3,8 @@ import { orpc } from "@/lib/orpc";
 
 // Consultas da lateral "Detalhes do Lead" do chat.
 
-export function useLeadSidebarSummary(leadId: string) {
-  return useQuery(orpc.leads.getChatSidebarSummary.queryOptions({ input: { leadId } }));
+export function useLeadSidebarSummary(leadId: string, enabled = true) {
+  return useQuery({ ...orpc.leads.getChatSidebarSummary.queryOptions({ input: { leadId } }), enabled });
 }
 
 export function useLeadAppointments(leadId: string, enabled = true) {

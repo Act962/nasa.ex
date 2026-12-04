@@ -10,6 +10,7 @@ import { importExistingChats } from "./import-existing-chats";
 import { startFromGroupParticipant } from "./start-from-group-participant";
 import { getUnansweredCounts, getUnansweredTotal } from "./unanswered-counts";
 import { answerAppointmentCheckRoute } from "./answer-appointment-check";
+import { getUnifiedChatScope } from "./unified-scope";
 
 export const conversationRouter = {
   list: listConversation,
@@ -25,4 +26,5 @@ export const conversationRouter = {
   unansweredCounts: getUnansweredCounts,
   unansweredTotal: getUnansweredTotal,
   answerAppointmentCheck: answerAppointmentCheckRoute,
+  unifiedScope: getUnifiedChatScope,
 };

@@ -1,4 +1,5 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
+import { requireConversationMemberMiddleware } from "@/app/middlewares/chat-access";
 import { isCatalogPortalConversation } from "@/features/nerp-catalog/lib/order-channel";
 import { base } from "@/app/middlewares/base";
 import {
@@ -62,6 +63,7 @@ export const createTextMessage = base
       id: z.string().optional(),
     }),
   )
+  .use(requireConversationMemberMiddleware)
   .handler(async ({ input, context, errors }) => {
     try {
       const conversation = await prisma.conversation.findUnique({
