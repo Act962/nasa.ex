@@ -15,7 +15,7 @@ export async function authenticateMcpRequest(authorizationHeader: string | null)
   if (isAccessKeyToken(token)) {
     const keyCaller = await authenticateExternalAiToken(token);
     if (!keyCaller) return null;
-    const access = createMcpAccessContext(keyCaller.userId);
+    const access = createMcpAccessContext(keyCaller.userId, { keyOrganizationIds: keyCaller.organizationIds });
     const [apps, plannerOrganizationIds] = await Promise.all([resolveAvailableApps(access, keyCaller.scopes), access.plannerOrganizationIds()]);
     return {
       caller: {

@@ -37,14 +37,15 @@ function memoize<Value>(load: () => Promise<Value>): () => Promise<Value> {
   return () => (pending ??= load());
 }
 
-export function createMcpAccessContext(userId: string): McpAccessContext {
+/** `keyOrganizationIds`: empresas da chave `orb_live_`; ausente = login OAuth, todas as empresas da pessoa. */
+export function createMcpAccessContext(userId: string, options: { keyOrganizationIds?: string[] } = {}): McpAccessContext {
   return {
     userId,
     plannerOrganizationIds: memoize(async () => (await listPlannerOrganizations(userId, "view")).map((organization) => organization.id)),
     hasAttendanceAccess: memoize(() => hasAnyAttendanceOrganization(userId)),
     hasWorkspaceAccess: memoize(() => hasAnyWorkspaceMembership(userId)),
     hasFinanceAccess: memoize(() => hasAnyFinanceAccess(userId)),
-    hasTrackingAccess: memoize(() => hasAnyTrackingParticipation(userId)),
+    hasTrackingAccess: memoize(() => hasAnyTrackingParticipation(userId, options.keyOrganizationIds)),
     hasAgendaAccess: memoize(() => hasAnyAgendaAccess(userId)),
     hasNboxAccess: memoize(() => hasAnyNboxAccess(userId)),
     hasFormsAccess: memoize(() => hasAnyFormsAccess(userId)),

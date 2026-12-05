@@ -13,7 +13,7 @@ import { awardPoints } from "@/app/router/space-point/utils";
 import { trackLeadEvent } from "@/lib/lead-journey/track";
 
 // Funis, colunas, participantes, encerrar/excluir lead e etiquetas: usados pela tela e pelo MCP (spec 0166, D-1).
-// Quem chama confere permissÃ£o e empresa; aqui ficam sÃ³ a escrita e os efeitos.
+// Quem chama confere permissão e empresa; aqui ficam só a escrita e os efeitos.
 
 export interface TrackingActor {
   id: string;
@@ -22,7 +22,7 @@ export interface TrackingActor {
   image?: string | null;
 }
 
-/** UsuÃ¡rio da sessÃ£o (rotas oRPC) no formato do ator. */
+/** Usuário da sessão (rotas oRPC) no formato do ator. */
 export const toTrackingActor = (user: { id: string; name: string; email: string }): TrackingActor => ({
   id: user.id,
   name: user.name,
@@ -32,7 +32,7 @@ export const toTrackingActor = (user: { id: string; name: string; email: string 
 
 interface ActorContext {
   actor: TrackingActor;
-  /** Nome da IA externa: entra no histÃ³rico de atividades. */
+  /** Nome da IA externa: entra no histórico de atividades. */
   via?: string;
 }
 
@@ -61,21 +61,21 @@ function logTrackingActivity(
 }
 
 const DEFAULT_COLUMNS = [
-  { name: "InÃ­cio", color: "#FF0000" },
+  { name: "Início", color: "#FF0000" },
   { name: "Em andamento", color: "#FFA500" },
   { name: "Fim", color: "#00FF00" },
 ];
 
 const DEFAULT_REASONS = [
   { name: "Atendimento", type: "WIN" as const },
-  { name: "Produto flexÃ­vel", type: "WIN" as const },
-  { name: "PreÃ§o acessÃ­vel", type: "WIN" as const },
+  { name: "Produto flexível", type: "WIN" as const },
+  { name: "Preço acessível", type: "WIN" as const },
   { name: "Atendimento ruim", type: "LOSS" as const },
-  { name: "Produto nÃ£o atendeu", type: "LOSS" as const },
-  { name: "NÃ£o atendeu", type: "LOSS" as const },
+  { name: "Produto não atendeu", type: "LOSS" as const },
+  { name: "Não atendeu", type: "LOSS" as const },
 ];
 
-/** Funil novo jÃ¡ sai com 3 colunas, motivos de ganho/perda, IA e os fluxos-padrÃ£o desligados. */
+/** Funil novo já sai com 3 colunas, motivos de ganho/perda, IA e os fluxos-padrão desligados. */
 export async function createTrackingRecord(context: ActorContext & { organizationId: string; name: string; description?: string }) {
   const { actor, organizationId, name, description } = context;
   const tracking = await prisma.tracking.create({
@@ -89,7 +89,7 @@ export async function createTrackingRecord(context: ActorContext & { organizatio
       aiSettings: {
         create: {
           assistantName: "John",
-          prompt: `VocÃª Ã© a assistente de IA da ${name}`,
+          prompt: `Você é a assistente de IA da ${name}`,
           finishSentence: "Quando o cliente quiser conversar com um consultou ou atendente humano",
         },
       },
@@ -106,7 +106,7 @@ export async function createTrackingRecord(context: ActorContext & { organizatio
   });
   await chargeStarsByAction(organizationId, "lead_tracking_create", { userId: actor.id, description: `Criou tracking "${tracking.name}"`, appSlug: "tracking" });
 
-  // Best-effort: um preset com problema nÃ£o desfaz o funil criado.
+  // Best-effort: um preset com problema não desfaz o funil criado.
   await applyDefaultAgentPresets({ prisma, organizationId, trackingId: tracking.id, userId: actor.id });
   return tracking;
 }
@@ -147,7 +147,7 @@ export async function updateTrackingRecord(context: ActorContext & { organizatio
   return tracking;
 }
 
-/** Arquiva: some da tela e Ã© apagado de vez depois de 30 dias (cron delete-archived-trackings). */
+/** Arquiva: some da tela e é apagado de vez depois de 30 dias (cron delete-archived-trackings). */
 export async function archiveTrackingRecord(context: ActorContext & { organizationId: string; trackingId: string }) {
   const tracking = await prisma.tracking.update({
     where: { id: context.trackingId, organizationId: context.organizationId },
@@ -175,6 +175,19 @@ export async function addTrackingParticipantsRecord(
     data: members.map((member) => ({ trackingId: context.trackingId, userId: member.userId, role: context.role })),
     skipDuplicates: true,
   });
+  if (members.length > 0) {
+    const tracking = await prisma.tracking.findUnique({ where: { id: context.trackingId }, select: { name: true } });
+    const names = members.map((member) => member.user.name).join(", ");
+    await logTrackingActivity(context, {
+      organizationId: context.organizationId,
+      subAppSlug: "tracking-participants",
+      action: "tracking.participant.added",
+      label: `Vinculou ${names} ao tracking "${tracking?.name ?? context.trackingId}" (${context.role})`,
+      resource: names,
+      resourceId: context.trackingId,
+      metadata: { trackingId: context.trackingId, userIds: members.map((member) => member.userId), role: context.role },
+    });
+  }
   return members.map((member) => ({ userId: member.userId, name: member.user.name }));
 }
 
@@ -183,7 +196,7 @@ export async function removeTrackingParticipantRecord(context: ActorContext & { 
     where: { userId_trackingId: { userId: context.userId, trackingId: context.trackingId } },
     select: { role: true, tracking: { select: { name: true, organizationId: true } }, user: { select: { name: true } } },
   });
-  if (!participant) throw new ORPCError("NOT_FOUND", { message: "Participante nÃ£o encontrado" });
+  if (!participant) throw new ORPCError("NOT_FOUND", { message: "Participante não encontrado" });
 
   await prisma.trackingParticipant.delete({ where: { userId_trackingId: { userId: context.userId, trackingId: context.trackingId } } });
   await logTrackingActivity(context, {
@@ -253,14 +266,14 @@ export async function updateStatusRecord(input: { statusId: string; name?: strin
   return status;
 }
 
-/** PÃµe a coluna na posiÃ§Ã£o pedida (1 = primeira), entre as vizinhas, sem renumerar as outras. */
+/** Põe a coluna na posição pedida (1 = primeira), entre as vizinhas, sem renumerar as outras. */
 export async function moveStatusRecord(input: { statusId: string; trackingId: string; position: number }) {
   const columns = await prisma.status.findMany({
     where: { trackingId: input.trackingId },
     orderBy: [{ order: "asc" }, { createdAt: "asc" }],
     select: { id: true, order: true },
   });
-  // Funis antigos nasceram com todas as colunas na ordem 0: sem renumerar, nÃ£o hÃ¡ "entre" para pÃ´r a coluna.
+  // Funis antigos nasceram com todas as colunas na ordem 0: sem renumerar, não há "entre" para pôr a coluna.
   const hasRepeatedOrder = new Set(columns.map((column) => column.order.toString())).size < columns.length;
   if (hasRepeatedOrder) {
     await prisma.$transaction(columns.map((column, index) => prisma.status.update({ where: { id: column.id }, data: { order: new Decimal(index) } })));
@@ -304,14 +317,14 @@ export async function findStatusReferencedWorkflows(statusId: string) {
   }));
 }
 
-/** Coluna com qualquer lead (atÃ© ganho, perdido ou na lixeira) nÃ£o sai: o lead ficaria sem coluna. */
+/** Coluna com qualquer lead (até ganho, perdido ou na lixeira) não sai: o lead ficaria sem coluna. */
 export async function deleteStatusRecord(context: ActorContext & { statusId: string }) {
   const status = await prisma.status.findUnique({
     where: { id: context.statusId },
     select: { name: true, trackingId: true, tracking: { select: { name: true, organizationId: true } }, _count: { select: { leads: true } } },
   });
-  if (!status) throw new ORPCError("NOT_FOUND", { message: "Status nÃ£o encontrado" });
-  if (status._count.leads > 0) throw new ORPCError("BAD_REQUEST", { message: "NÃ£o Ã© possÃ­vel deletar uma coluna que possui leads" });
+  if (!status) throw new ORPCError("NOT_FOUND", { message: "Status não encontrado" });
+  if (status._count.leads > 0) throw new ORPCError("BAD_REQUEST", { message: "Não é possível deletar uma coluna que possui leads" });
 
   const deleted = await prisma.status.delete({ where: { id: context.statusId } });
   await logTrackingActivity(context, {
@@ -326,16 +339,16 @@ export async function deleteStatusRecord(context: ActorContext & { statusId: str
   return deleted;
 }
 
-/** Ganho ou perdido vem do motivo escolhido; ganho tambÃ©m gera a conta a receber no Financeiro. */
+/** Ganho ou perdido vem do motivo escolhido; ganho também gera a conta a receber no Financeiro. */
 export async function closeLeadRecord(context: ActorContext & { leadId: string; reasonId: string; observation?: string }) {
   const { actor, leadId, reasonId, observation } = context;
   const lead = await prisma.lead.findUnique({
     where: { id: leadId },
     select: { id: true, name: true, statusId: true, trackingId: true, tracking: { select: { organizationId: true, name: true } } },
   });
-  if (!lead) throw new ORPCError("NOT_FOUND", { message: "Lead nÃ£o encontrado" });
+  if (!lead) throw new ORPCError("NOT_FOUND", { message: "Lead não encontrado" });
   const reason = await prisma.winLossReason.findFirst({ where: { id: reasonId, trackingId: lead.trackingId }, select: { id: true, name: true, type: true } });
-  if (!reason) throw new ORPCError("NOT_FOUND", { message: "Motivo nÃ£o encontrado neste funil" });
+  if (!reason) throw new ORPCError("NOT_FOUND", { message: "Motivo não encontrado neste funil" });
 
   const leadAction = reason.type === "WIN" ? "WON" : "LOST";
   await prisma.$transaction([
@@ -348,7 +361,7 @@ export async function closeLeadRecord(context: ActorContext & { leadId: string; 
       actor.id,
       lead.tracking.organizationId,
       leadAction === "WON" ? "lead_won" : "penalty_lead_lost_nofollowup",
-      leadAction === "WON" ? "Lead marcado como ganho ðŸŽ‰" : "Lead marcado como perdido âŒ",
+      leadAction === "WON" ? "Lead marcado como ganho 🎉" : "Lead marcado como perdido ❌",
     );
   } catch (pointsError) {
     console.error("[closeLeadRecord] SpacePoint award error:", pointsError);
@@ -372,13 +385,13 @@ export async function closeLeadRecord(context: ActorContext & { leadId: string; 
   return { lead, situation: leadAction, reason };
 }
 
-/** "Excluir" da tela: o lead vai para a lixeira (currentAction DELETED), nÃ£o Ã© apagado do banco. */
+/** "Excluir" da tela: o lead vai para a lixeira (currentAction DELETED), não é apagado do banco. */
 export async function trashLeadRecord(context: ActorContext & { leadId: string }) {
   const lead = await prisma.lead.findUnique({
     where: { id: context.leadId },
     select: { id: true, name: true, statusId: true, trackingId: true, tracking: { select: { organizationId: true, name: true } } },
   });
-  if (!lead) throw new ORPCError("NOT_FOUND", { message: "Lead nÃ£o encontrado" });
+  if (!lead) throw new ORPCError("NOT_FOUND", { message: "Lead não encontrado" });
 
   await prisma.$transaction([
     prisma.leadHistory.create({ data: { leadId: lead.id, notes: withVia("Lead arquivado", context.via), userId: context.actor.id, action: "DELETED" } }),
@@ -415,7 +428,7 @@ export async function createTagRecord(
 ) {
   const trackingId = context.trackingId ?? null;
   if (await findSameNameTag(context.organizationId, context.name, trackingId)) {
-    throw new ORPCError("BAD_REQUEST", { message: "Tag jÃ¡ existe", cause: "TAG_ALREADY_EXISTS" });
+    throw new ORPCError("BAD_REQUEST", { message: "Tag já existe", cause: "TAG_ALREADY_EXISTS" });
   }
   const tag = await prisma.tag.create({
     data: {
@@ -439,16 +452,16 @@ export async function createTagRecord(
   return tag;
 }
 
-/** `restore` tira a tag do arquivo e nÃ£o mexe no resto. */
+/** `restore` tira a tag do arquivo e não mexe no resto. */
 export async function updateTagRecord(
   context: ActorContext & { tagId: string; name?: string; color?: string; description?: string | null; tagGroupId?: string | null; restore?: boolean },
 ) {
   const tag = await prisma.tag.findUnique({ where: { id: context.tagId } });
-  if (!tag) throw new ORPCError("BAD_REQUEST", { message: "Tag nÃ£o encontrada" });
+  if (!tag) throw new ORPCError("BAD_REQUEST", { message: "Tag não encontrada" });
   if (context.restore) return prisma.tag.update({ where: { id: tag.id }, data: { archivedAt: null, archivedById: null } });
 
   if (context.name !== undefined && context.name !== tag.name && (await findSameNameTag(tag.organizationId, context.name, tag.trackingId, tag.id))) {
-    throw new ORPCError("BAD_REQUEST", { message: "JÃ¡ existe uma tag com esse nome", cause: "TAG_ALREADY_EXISTS" });
+    throw new ORPCError("BAD_REQUEST", { message: "Já existe uma tag com esse nome", cause: "TAG_ALREADY_EXISTS" });
   }
   const updated = await prisma.tag.update({
     where: { id: tag.id },
@@ -472,7 +485,7 @@ export async function updateTagRecord(
 
 export async function archiveTagRecord(context: ActorContext & { tagId: string }) {
   const tag = await prisma.tag.findUnique({ where: { id: context.tagId } });
-  if (!tag) throw new ORPCError("BAD_REQUEST", { message: "Tag nÃ£o encontrada" });
+  if (!tag) throw new ORPCError("BAD_REQUEST", { message: "Tag não encontrada" });
 
   const archived = await prisma.tag.update({ where: { id: tag.id }, data: { archivedAt: new Date(), archivedById: context.actor.id } });
   await logTrackingActivity(context, {

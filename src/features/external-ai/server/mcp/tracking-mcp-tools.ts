@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Prisma } from "@/generated/prisma/client";
+import { Decimal } from "@prisma/client/runtime/client";
 import prisma from "@/lib/prisma";
 import { normalizeWhatsappPhoneBr } from "@/utils/format-phone";
 import { moveLeadToStage } from "@/features/leads/lib/move-lead";
@@ -51,12 +52,15 @@ const HEX_COLOR = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor no formato #RRGGBB"
 const confirmInput = z.boolean().optional().describe("true só depois de o usuário confirmar");
 
 /** O app aparece para quem participa de algum funil não arquivado ou gerencia uma empresa (para criar o primeiro funil). */
-export async function hasAnyTrackingParticipation(userId: string): Promise<boolean> {
-  const [participation, managerMembership] = await Promise.all([
-    prisma.trackingParticipant.findFirst({ where: { userId, tracking: { isArchived: false } }, select: { id: true } }),
-    prisma.member.findFirst({ where: { userId, role: { in: ORG_MANAGER_ROLES } }, select: { id: true } }),
-  ]);
-  return participation !== null || managerMembership !== null;
+export async function hasAnyTrackingParticipation(userId: string, keyOrganizationIds?: string[]): Promise<boolean> {
+  const organizationFilter = keyOrganizationIds ? { organizationId: { in: keyOrganizationIds } } : {};
+  const participation = await prisma.trackingParticipant.findFirst({
+    where: { userId, tracking: { isArchived: false, ...organizationFilter } },
+    select: { id: true },
+  });
+  if (participation) return true;
+  const managerMembership = await prisma.member.findFirst({ where: { userId, role: { in: ORG_MANAGER_ROLES }, ...organizationFilter }, select: { id: true } });
+  return managerMembership !== null;
 }
 
 const keyOrganizationFilter = (caller: ExternalAiCaller): Prisma.TrackingWhereInput =>
@@ -119,6 +123,13 @@ async function loadTag(caller: ExternalAiCaller, tagId: string) {
   });
   if (!tag) throw new Error("Etiqueta não encontrada.");
   await assertCanEditOrganizationTags(caller, tag.organizationId);
+  // Etiqueta do modo antigo (de um funil só): precisa mexer naquele funil.
+  if (tag.trackingId) {
+    await loadTracking(caller, tag.trackingId, { forEdit: true }).catch((error: unknown) => {
+      if (error instanceof Error && error.message === NOT_FOUND_TRACKING) throw new Error("Etiqueta não encontrada.");
+      throw error;
+    });
+  }
   return tag;
 }
 
@@ -193,7 +204,7 @@ export function registerTrackingMcpTools(server: McpServer, caller: ExternalAiCa
             name: true,
             organization: { select: { id: true, name: true } },
             status: { select: { id: true, name: true, color: true, slaHours: true }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
-            winLossReasons: { select: { id: true, name: true, type: true }, orderBy: { name: "asc" } },
+            winLossReasons: { where: { isActive: true }, select: { id: true, name: true, type: true }, orderBy: { name: "asc" } },
             participants: { select: { role: true, user: userSummary } },
           },
           orderBy: { name: "asc" },
@@ -454,13 +465,33 @@ export function registerTrackingMcpTools(server: McpServer, caller: ExternalAiCa
           throw error;
         });
         if (destination.organizationId !== tracking.organizationId) throw new Error("Só dá para mover o lead entre funis da mesma empresa.");
-        const { phone } = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id }, select: { phone: true } });
+        const { phone, responsibleId } = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id }, select: { phone: true, responsibleId: true } });
         if (phone) {
           const twin = await prisma.lead.findUnique({ where: { phone_trackingId: { phone, trackingId: destination.id } }, select: { id: true, name: true } });
           if (twin) throw new Error(`O funil "${destination.name}" já tem um lead com este telefone ("${twin.name}", ${twin.id}). Mova ou atualize aquele.`);
         }
-        await updateLeadRecord({ actor, via: caller.label, input: { id: lead.id, trackingId: destination.id, statusId: status.id } });
-        return { leadId: lead.id, tracking: { id: destination.id, name: destination.name }, column: { id: status.id, name: status.name }, changed: true };
+        // Responsável fora do funil de destino perderia o próprio lead: quem move assume.
+        const isResponsibleInDestination =
+          responsibleId !== null &&
+          (await prisma.trackingParticipant.findUnique({ where: { userId_trackingId: { userId: responsibleId, trackingId: destination.id } }, select: { id: true } })) !== null;
+        const lastInColumn = await prisma.lead.findFirst({ where: { statusId: status.id }, orderBy: { order: "desc" }, select: { order: true } });
+        await updateLeadRecord({
+          actor,
+          via: caller.label,
+          input: { id: lead.id, trackingId: destination.id, statusId: status.id, ...(isResponsibleInDestination ? {} : { responsibleId: actor.id }) },
+        });
+        await prisma.lead.update({
+          where: { id: lead.id },
+          data: { order: lastInColumn ? new Decimal(lastInColumn.order).plus(1) : new Decimal(0) },
+          select: { id: true },
+        });
+        return {
+          leadId: lead.id,
+          tracking: { id: destination.id, name: destination.name },
+          column: { id: status.id, name: status.name },
+          changed: true,
+          ...(isResponsibleInDestination ? {} : { responsibleChangedTo: { id: actor.id, name: actor.name } }),
+        };
       }),
   );
 
@@ -527,7 +558,7 @@ function registerLeadLifecycleTools(server: McpServer, caller: ExternalAiCaller)
         const { lead, tracking } = await loadLead(caller, leadId, { forEdit: true });
         const { currentAction } = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id }, select: { currentAction: true } });
         if (currentAction !== "ACTIVE") throw new Error(`Este lead não está em andamento (situação: ${currentAction}).`);
-        const reason = await prisma.winLossReason.findFirst({ where: { id: reasonId, trackingId: tracking.id }, select: { id: true } });
+        const reason = await prisma.winLossReason.findFirst({ where: { id: reasonId, trackingId: tracking.id, isActive: true }, select: { id: true } });
         if (!reason) throw new Error("Motivo não encontrado neste funil. Use um reasonId de tracking_list_trackings.");
         const closed = await closeLeadRecord({ actor: await loadActor(caller), via: caller.label, leadId: lead.id, reasonId: reason.id, observation });
         return { leadId: lead.id, situation: closed.situation === "WON" ? "ganho" : "perdido", reason: closed.reason.name };
@@ -544,6 +575,8 @@ function registerLeadLifecycleTools(server: McpServer, caller: ExternalAiCaller)
     ({ leadId, confirm }) =>
       runTrackingTool(caller, async () => {
         const { lead } = await loadLead(caller, leadId, { forEdit: true });
+        const { currentAction } = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id }, select: { currentAction: true } });
+        if (currentAction === "DELETED") throw new Error("Este lead já está na lixeira.");
         if (confirm !== true) throw new Error(CONFIRM_REQUIRED);
         const trashed = await trashLeadRecord({ actor: await loadActor(caller), via: caller.label, leadId: lead.id });
         return { leadId: trashed.id, name: trashed.name, situation: "lixeira" };
@@ -609,7 +642,7 @@ function registerTrackingStructureTools(server: McpServer, caller: ExternalAiCal
     "tracking_archive_tracking",
     {
       description:
-        "Arquiva o funil: ele some da tela para todos e é apagado de vez, com os leads, depois de 30 dias. Só dono, administrador ou moderador da empresa. Pede confirm: true depois do \"sim\" do usuário.",
+        "Arquiva o funil: ele some da tela para todos. A regra é apagar de vez, com os leads, depois de 30 dias, mas não prometa a data ao usuário. Só dono, administrador ou moderador da empresa. Pede confirm: true depois do \"sim\" do usuário.",
       inputSchema: { trackingId: z.string(), confirm: confirmInput },
     },
     ({ trackingId, confirm }) =>
@@ -632,17 +665,33 @@ function registerTrackingStructureTools(server: McpServer, caller: ExternalAiCal
     "tracking_add_participants",
     {
       description:
-        "Põe pessoas da empresa no funil. Papel: ADMIN (gerencia o funil), MEMBER (mexe nos leads) ou VIEWER (só vê). Quem já participa continua com o papel que tem. Precisa ser dono ou administrador do funil.",
+        "Põe pessoas da empresa no funil. Papel: ADMIN (gerencia o funil), MEMBER (mexe nos leads) ou VIEWER (só vê). Quem já participa continua com o papel que tem (volta em alreadyParticipating, com o papel atual). Precisa ser dono ou administrador do funil.",
       inputSchema: { trackingId: z.string(), userIds: z.array(z.string()).min(1).max(20), role: z.enum(PARTICIPANT_ROLES) },
     },
     ({ trackingId, userIds, role }) =>
       runTrackingTool(caller, async () => {
         const tracking = await loadTracking(caller, trackingId, { access: "manage" });
         const uniqueUserIds = [...new Set(userIds)];
-        const added = await addTrackingParticipantsRecord({ actor: await loadActor(caller), via: caller.label, organizationId: tracking.organizationId, trackingId, userIds: uniqueUserIds, role });
+        const existing = await prisma.trackingParticipant.findMany({
+          where: { trackingId, userId: { in: uniqueUserIds } },
+          select: { userId: true, role: true, user: { select: { name: true } } },
+        });
+        const existingIds = new Set(existing.map((participant) => participant.userId));
+        const newUserIds = uniqueUserIds.filter((userId) => !existingIds.has(userId));
+        const added = newUserIds.length
+          ? await addTrackingParticipantsRecord({ actor: await loadActor(caller), via: caller.label, organizationId: tracking.organizationId, trackingId, userIds: newUserIds, role })
+          : [];
         const addedIds = new Set(added.map((participant) => participant.userId));
-        const notMembers = uniqueUserIds.filter((userId) => !addedIds.has(userId));
-        return { trackingId, role, people: added, ...(notMembers.length ? { notInOrganization: notMembers } : {}) };
+        const notMembers = newUserIds.filter((userId) => !addedIds.has(userId));
+        return {
+          trackingId,
+          role,
+          added,
+          ...(existing.length
+            ? { alreadyParticipating: existing.map((participant) => ({ userId: participant.userId, name: participant.user.name, currentRole: participant.role })) }
+            : {}),
+          ...(notMembers.length ? { notInOrganization: notMembers } : {}),
+        };
       }),
   );
 
