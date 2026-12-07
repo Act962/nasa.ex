@@ -56,7 +56,7 @@ do app Agenda.
 
 ## 5. Decisões
 
-- **D-1 — Extrair em vez de copiar**: como nas specs 0168 a 0171, o MCP usa as funções da tela e soma o escopo da
+- **D-1 — Extrair em vez de copiar**: como nas specs 0170, 0171, 0173 e 0174, o MCP usa as funções da tela e soma o escopo da
   conexão e a permissão do app.
 
 ## 6. Correção no caminho
