@@ -1,5 +1,7 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
+import { requireOrgMiddleware } from "@/app/middlewares/org";
+import { findOrgTagGroup } from "@/features/trackings/server/tracking-org-scope";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 
@@ -9,6 +11,7 @@ const hexColor = z
 
 export const updateTagGroup = base
   .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
   .input(
     z.object({
       id: z.string(),
@@ -17,10 +20,8 @@ export const updateTagGroup = base
       icon: z.string().trim().nullable().optional(),
     }),
   )
-  .handler(async ({ input, errors }) => {
-    const group = await prisma.tagGroup.findUnique({
-      where: { id: input.id },
-    });
+  .handler(async ({ input, context, errors }) => {
+    const group = await findOrgTagGroup(input.id, context.org.id);
     if (!group) {
       throw errors.NOT_FOUND({ message: "Grupo não encontrado" });
     }

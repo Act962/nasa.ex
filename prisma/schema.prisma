@@ -793,7 +793,7 @@ model AiSettings {
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   trackingId String   @unique
-  tracking   Tracking @relation(fields: [trackingId], references: [id])
+  tracking   Tracking @relation(fields: [trackingId], references: [id], onDelete: Cascade)
 
   @@map("ai_setting")
 }
@@ -1000,6 +1000,7 @@ model LeadHistory {
   @@index([action])
   @@index([eventType])
   @@index([createdAt])
+  @@index([reasonId])
   @@map("lead_history")
 }
 
@@ -2794,6 +2795,7 @@ model Message {
   @@index([conversationId, createdAt])
   @@index([status])
   @@index([fromMe])
+  @@index([quotedMessageId])
   @@map("messages")
 }
 

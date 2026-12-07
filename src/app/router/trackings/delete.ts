@@ -3,7 +3,8 @@ import { z } from "zod";
 import { base } from "../../middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
 import { requireOrgMiddleware } from "../../middlewares/org";
-import { logActivity } from "@/features/admin/lib/activity-logger";
+import { archiveTrackingRecord, toTrackingActor } from "@/features/trackings/server/tracking-commands";
+import { findOrgTracking, ORG_MANAGER_ROLES } from "@/features/trackings/server/tracking-org-scope";
 
 export const deleteTracking = base
   .use(requiredAuthMiddleware)
@@ -26,24 +27,11 @@ export const deleteTracking = base
   .handler(async ({ input, errors, context }) => {
     const { user, org } = context;
 
-    const trackingExists = await prisma.tracking.findUnique({
-      where: {
-        id: input.trackingId,
-      },
-      include: {
-        participants: {
-          where: {
-            userId: user.id,
-          },
-        },
-      },
-    });
+    const trackingExists = await findOrgTracking(input.trackingId, org.id);
 
     if (!trackingExists) {
-      throw errors.NOT_FOUND;
+      throw errors.NOT_FOUND();
     }
-
-    // Check if user is owner of tracking or moderator of organization
 
     const member = await prisma.member.findUnique({
       where: {
@@ -54,34 +42,16 @@ export const deleteTracking = base
       },
     });
 
-    if (!member || !["owner", "admin", "moderador"].includes(member.role)) {
+    if (!member || !ORG_MANAGER_ROLES.includes(member.role)) {
       throw errors.FORBIDDEN({
         message: "Você não tem permissão para arquivar este tracking",
       });
     }
 
-    const result = await prisma.tracking.update({
-      where: {
-        id: input.trackingId,
-      },
-      data: {
-        isArchived: true,
-        archivedAt: new Date(),
-      },
-    });
-
-    // Log activity
-    await logActivity({
-      organizationId: org.id,
-      userId: user.id,
-      userName: user.name,
-      userEmail: user.email,
-      userImage: (user as any).image,
-      appSlug: "tracking",
-      action: "tracking.archived",
-      actionLabel: `Arquivou o tracking "${result.name}"`,
-      resource: result.name,
-      resourceId: result.id,
+    const result = await archiveTrackingRecord({
+      actor: toTrackingActor(user),
+      organizationId: trackingExists.organizationId,
+      trackingId: input.trackingId,
     });
 
     return {

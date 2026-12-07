@@ -61,6 +61,11 @@ export function Participants() {
   const currentUser = data.participants.find(
     (participant) => participant.userId === session?.user.id,
   );
+  const canRemoveParticipants =
+    currentUser?.role === "OWNER" || currentUser?.role === "ADMIN";
+  const ownerCount = data.participants.filter(
+    (participant) => participant.role === "OWNER",
+  ).length;
 
   const participantsIds = data.participants.map(
     (participant) => participant.userId,
@@ -106,11 +111,11 @@ export function Participants() {
                   <ItemDescription>{participant.user.email}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  {currentUser?.role !== "MEMBER" && (
+                  {canRemoveParticipants && (
                     <Button
                       variant="ghost"
                       disabled={
-                        participant.role === "OWNER" ||
+                        (participant.role === "OWNER" && ownerCount <= 1) ||
                         session?.user.id === participant.userId
                       }
                       onClick={() => {
@@ -331,8 +336,8 @@ function RemoveParticipantDialog({
         toast.success("Participante removido com sucesso");
         onOpenChange(false);
       },
-      onError: () => {
-        toast.error("Erro ao remover participante");
+      onError: (error) => {
+        toast.error(error.message || "Erro ao remover participante");
       },
     }),
   );

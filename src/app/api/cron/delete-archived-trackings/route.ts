@@ -15,18 +15,24 @@ export async function POST(request: NextRequest) {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
+    const expiredArchive = {
+      isArchived: true,
+      archivedAt: { lte: thirtyDaysAgo },
+    };
+
+    // Funil com número de WhatsApp fica: apagar a linha deixaria a instância viva no
+    // provedor, sem dono. A exclusão do número é feita pela tela de Integrações.
     const deletedTrackings = await prisma.tracking.deleteMany({
-      where: {
-        isArchived: true,
-        archivedAt: {
-          lte: thirtyDaysAgo,
-        },
-      },
+      where: { ...expiredArchive, whatsappInstance: null },
+    });
+    const keptWithWhatsApp = await prisma.tracking.count({
+      where: { ...expiredArchive, whatsappInstance: { isNot: null } },
     });
 
     return NextResponse.json({
       success: true,
       deletedCount: deletedTrackings.count,
+      keptWithWhatsAppCount: keptWithWhatsApp,
     });
   } catch (error) {
     console.error("Error deleting archived trackings:", error);
