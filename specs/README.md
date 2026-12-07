@@ -218,6 +218,8 @@ rascunho ──▶ em-revisao ──▶ aprovada ──▶ implementada
 | [0119](orbita-station/0119-orbita-station-etapa-2-estacao-da-empresa.md) | orbita-station | Órbita Station 3D, etapa 2 — a estação da empresa no banco, avatar no servidor e colegas ao vivo | rascunho |
 | [0120](orbita-station/0120-orbita-station-etapa-3-salas-ligadas-aos-modulos.md) | orbita-station | Órbita Station 3D, etapa 3 — salas ligadas aos módulos, portas trancadas e interação por perto | em-revisao |
 | [0121](orbita-station/0121-orbita-station-etapa-4-dados-reais-nas-salas.md) | orbita-station | Órbita Station 3D, etapa 4 — dados reais nas salas, painel "O que pede atenção" e fila de leads do chat | em-revisao |
+| [0168](comments/0168-avaliacoes-do-google-no-comments.md) | comments | Avaliações do Google (Perfil da Empresa) como canal do Comments e do Chat | rascunho |
+| [0169](comments/0169-comentarios-do-tiktok-no-comments.md) | comments | Comentários do TikTok como canal do Comments e do Chat | rascunho |
 | [0122](trafego/0122-trafego-base-meta-e-desempenho.md) | trafego | Base Meta pelos Satélites, Desempenho com a conta real do cliente e "Corrigir valores" | implementada |
 | [0123](trafego/0123-trafego-cobranca-so-do-servico.md) | trafego | Cobra só o serviço (30%, mín. R$ 150), complemento pelo gasto real e wizard da org logada | implementada |
 | [0124](trafego/0124-trafego-campanha-pelo-painel.md) | trafego | Owner/admin cria, publica e edita campanha de WhatsApp pelo painel | implementada |
