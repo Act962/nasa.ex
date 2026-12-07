@@ -85,22 +85,22 @@ export function StepBlocks({
   // Blur que avança + clique no botão no mesmo toque não pode pular duas etapas.
   const lastAutoAdvanceAtRef = useRef(0);
   const CLICK_AFTER_AUTO_ADVANCE_MS = 500;
+  // Prefill dos blocos chama handleBlur na montagem: isso não é a pessoa
+  // preenchendo e não pode avançar etapa.
+  const hasMountedRef = useRef(false);
+
+  const isRequiredField = (child: FormBlockInstance) => {
+    if (!isFillableBlock(child.blockType, FormBlocks[child.blockType]?.blockCategory)) {
+      return false;
+    }
+    const isSignatureGate =
+      child.blockType === "SignatureUser" && !!child.attributes?.assigneeUserId;
+    return Boolean(child.attributes?.required || isSignatureGate);
+  };
 
   const findMissingRequiredField = (group: FormBlockInstance): string | null => {
     for (const child of group.childblocks ?? []) {
-      if (
-        !isFillableBlock(
-          child.blockType,
-          FormBlocks[child.blockType]?.blockCategory,
-        )
-      )
-        continue;
-
-      const isSignatureGate =
-        child.blockType === "SignatureUser" && !!child.attributes?.assigneeUserId;
-
-      const required = child.attributes?.required || isSignatureGate;
-      if (!required) continue;
+      if (!isRequiredField(child)) continue;
       const fieldValue = formValsRef.current?.[child.id]?.value?.trim();
       if (!fieldValue) return child.id;
     }
@@ -171,11 +171,13 @@ export function StepBlocks({
     if (
       stepMode === "auto" &&
       !freeNavigation &&
+      hasMountedRef.current &&
       activeGroup &&
       activeStep < blocks.length - 1 &&
       activeStep !== autoAdvancePausedStepRef.current &&
       containsBlock(activeGroup, key) &&
-      (activeGroup.childblocks ?? []).length > 0 &&
+      // Etapa só com opcionais não avança sozinha: a pessoa sai pelo "Próximo".
+      (activeGroup.childblocks ?? []).some(isRequiredField) &&
       isGroupComplete(activeGroup)
     ) {
       lastAutoAdvanceAtRef.current = Date.now();
@@ -183,21 +185,30 @@ export function StepBlocks({
     }
   };
 
-  // Retomada de rascunho no modo automático: abre na primeira etapa com
-  // obrigatório em branco (uma vez, na montagem — não a cada render).
+  // Retomada de rascunho no modo automático: volta à etapa mais distante que a
+  // pessoa já viu (`__groupsReached` do rascunho), sem passar da primeira com
+  // obrigatório em branco. Uma vez, na montagem. Prefill de identificação num
+  // form novo não tem `__groupsReached` e não pula nada.
   useEffect(() => {
+    // Efeito do pai roda depois dos efeitos de montagem dos blocos (prefill).
+    hasMountedRef.current = true;
     if (stepMode !== "auto" || freeNavigation) return;
-    const hasRestoredAnswers = blocks
-      .flatMap((block) => block.childblocks ?? [])
-      .some(
-        (child) =>
-          isFillableBlock(child.blockType, FormBlocks[child.blockType]?.blockCategory) &&
-          Boolean(formValsRef.current?.[child.id]?.value?.trim()),
-      );
-    if (!hasRestoredAnswers) return;
+    const groupsReachedValue = formValsRef.current?.["__groupsReached"] as
+      | { meta?: { groups?: unknown } }
+      | undefined;
+    const reachedGroupIds = Array.isArray(groupsReachedValue?.meta?.groups)
+      ? (groupsReachedValue.meta.groups as string[])
+      : [];
+    const furthestReachedStep = blocks.reduce(
+      (furthest, block, index) => (reachedGroupIds.includes(block.id) ? index : furthest),
+      -1,
+    );
+    if (furthestReachedStep <= 0) return;
     const firstIncompleteStep = blocks.findIndex((group) => !isGroupComplete(group));
     const resumeStep =
-      firstIncompleteStep === -1 ? blocks.length - 1 : firstIncompleteStep;
+      firstIncompleteStep === -1
+        ? furthestReachedStep
+        : Math.min(furthestReachedStep, firstIncompleteStep);
     if (resumeStep <= currentStepRef.current) return;
     currentStepRef.current = resumeStep;
     setCurrentStep(resumeStep);
