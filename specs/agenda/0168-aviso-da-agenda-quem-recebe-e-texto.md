@@ -40,6 +40,7 @@ Na aba "Avisos" da agenda, a empresa escolhe quem recebe o aviso e, se quiser, e
 | RF-3 | "Mensagem do aviso" (até 1.000 caracteres, coluna `Agenda.noticeMessage`) com as variáveis `{{lead}}`, `{{telefone}}`, `{{evento}}`, `{{data}}`, `{{hora}}`, `{{data_anterior}}`, `{{hora_anterior}}`, `{{agenda}}` e `{{quem}}`. Em branco, sai o texto padrão da 0167. |
 | RF-4 | Clicar numa variável a coloca no texto, onde está o cursor. Variável desconhecida fica como foi escrita. |
 | RF-5 | O texto vale para todos os canais: sino, push, WhatsApp e e-mail. |
+| RF-6 | O `agenda_list_agendas` do MCP mostra, só para leitura, a coluna do lead a cada mudança e os avisos (eventos, canais, quem recebe, mensagem). |
 
 ## 4. Critérios de aceite
 
@@ -63,3 +64,4 @@ Na aba "Avisos" da agenda, a empresa escolhe quem recebe o aviso e, se quiser, e
 
 - 2026-12-07 — criada e implementada.
 - 2026-12-07 — revisão: só gestores mudam quem recebe (RF-2); duplicar copia a mensagem; inserir variável não corta no limite.
+- 2026-12-07 — lista mostra quem não tem telefone para o WhatsApp; MCP mostra a configuração da agenda (RF-6).
