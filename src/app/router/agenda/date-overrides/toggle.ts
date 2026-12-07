@@ -1,8 +1,8 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import prisma from "@/lib/prisma";
 import z from "zod";
+import { setAgendaDateBlocked } from "@/features/agenda/server/agenda-date-commands";
 
 export const toggleDateOverride = base
   .use(requiredAuthMiddleware)
@@ -19,32 +19,7 @@ export const toggleDateOverride = base
       isBlocked: z.boolean(),
     }),
   )
-  .handler(async ({ input, errors }) => {
-    const agenda = await prisma.agenda.findUnique({
-      where: { id: input.agendaId },
-      select: { id: true },
-    });
-
-    if (!agenda) {
-      throw errors.NOT_FOUND({ message: "Agenda não encontrada" });
-    }
-
-    const dateOverride = await prisma.agendaDateOverride.upsert({
-      where: {
-        agendaId_date: {
-          agendaId: input.agendaId,
-          date: input.date,
-        },
-      },
-      create: {
-        agendaId: input.agendaId,
-        date: input.date,
-        isBlocked: input.isBlocked,
-      },
-      update: {
-        isBlocked: input.isBlocked,
-      },
-    });
-
+  .handler(async ({ input, context }) => {
+    const { dateOverride } = await setAgendaDateBlocked({ organizationId: context.org.id, actor: context.user, ...input });
     return { dateOverride };
   });

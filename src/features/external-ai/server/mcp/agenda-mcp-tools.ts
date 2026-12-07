@@ -8,10 +8,13 @@ import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import { normalizeWhatsappPhoneBr } from "@/utils/format-phone";
 import { computeAgendaTimeSlots, DEFAULT_AGENDA_TIMEZONE } from "@/features/agenda/server/agenda-slots";
+import { isRealCalendarDay, setAgendaDateBlocked } from "@/features/agenda/server/agenda-date-commands";
 import {
   cancelAgendaAppointment,
+  completeAgendaAppointment,
   createAgendaAppointment,
   rescheduleAgendaAppointment,
+  updateAgendaAppointmentDetails,
   type AgendaActor,
 } from "@/features/agenda/server/appointment-commands";
 import { isOrgActionAllowed, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
@@ -34,7 +37,7 @@ const NOT_FOUND_APPOINTMENT = "Compromisso não encontrado.";
 
 type AgendaAction = "view" | "create" | "edit" | "delete";
 
-const ACTION_LABEL: Record<AgendaAction, string> = { view: "ver", create: "marcar", edit: "remarcar", delete: "cancelar" };
+const ACTION_LABEL: Record<AgendaAction, string> = { view: "ver", create: "marcar", edit: "remarcar ou alterar", delete: "cancelar" };
 
 const runAgendaTool = createScopedToolRunner({ scope: AGENDA_SCOPE, appName: "à Agenda", rateLimitKey: "mcp-agenda" });
 
@@ -83,7 +86,7 @@ async function assertAction(caller: ExternalAiCaller, organizationId: string, ac
 async function loadAppointment(caller: ExternalAiCaller, appointmentId: string, action: AgendaAction) {
   const appointment = await prisma.appointment.findFirst({
     where: { id: appointmentId },
-    select: { id: true, status: true, agendaId: true, agenda: { select: { organizationId: true, slotDuration: true, isActive: true } } },
+    select: { id: true, status: true, agendaId: true, startsAt: true, agenda: { select: { organizationId: true, slotDuration: true, isActive: true } } },
   });
   if (!appointment || !(await isAgendaActionAllowed(caller, appointment.agenda.organizationId, "view"))) throw new Error(NOT_FOUND_APPOINTMENT);
   await assertAction(caller, appointment.agenda.organizationId, action);
@@ -95,7 +98,7 @@ async function loadActor(caller: ExternalAiCaller): Promise<AgendaActor> {
 }
 
 function assertDay(value: string, field: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !dayjs.tz(value, "YYYY-MM-DD", TZ).isValid()) throw new Error(`Data inválida em ${field}: use AAAA-MM-DD.`);
+  if (!isRealCalendarDay(value)) throw new Error(`Data inválida em ${field}: use AAAA-MM-DD.`);
 }
 
 function assertTime(value: string) {
@@ -394,6 +397,74 @@ export function registerAgendaMcpTools(server: McpServer, caller: ExternalAiCall
         const appointment = await loadAppointment(caller, appointmentId, "delete");
         const updated = await cancelAgendaAppointment({ organizationId: appointment.agenda.organizationId, actor: await loadActor(caller), via: caller.label, appointmentId });
         return { appointmentId: updated.id, status: updated.status };
+      }),
+  );
+
+  server.registerTool(
+    "agenda_complete_appointment",
+    {
+      description:
+        "Marca o compromisso como realizado. Se a agenda tiver coluna de \"concluído\" (leadColumnOn.done em agenda_list_agendas), o lead vai para ela. Só depois do horário de início do compromisso. Confirme com o usuário antes.",
+      inputSchema: { appointmentId: z.string() },
+    },
+    ({ appointmentId }) =>
+      runAgendaTool(caller, async () => {
+        const appointment = await loadAppointment(caller, appointmentId, "edit");
+        if (appointment.startsAt > new Date()) {
+          throw new Error(`Este compromisso ainda não começou (${toLocal(appointment.startsAt)}). Confira se é o compromisso certo; só dá para concluir depois do início.`);
+        }
+        const updated = await completeAgendaAppointment({ organizationId: appointment.agenda.organizationId, actor: await loadActor(caller), via: caller.label, appointmentId });
+        return { appointmentId: updated.id, status: updated.status };
+      }),
+  );
+
+  server.registerTool(
+    "agenda_update_appointment",
+    {
+      description: "Muda título, observação e tipo (ONLINE ou IN_PERSON) de um compromisso. Mande só o que muda; notes vazio apaga a observação. Para mudar o horário, use agenda_reschedule_appointment.",
+      inputSchema: {
+        appointmentId: z.string(),
+        title: z.string().trim().min(1).max(200).optional(),
+        notes: z.string().max(5000).optional(),
+        meetingType: z.enum(["ONLINE", "IN_PERSON"]).optional(),
+      },
+    },
+    ({ appointmentId, ...changes }) =>
+      runAgendaTool(caller, async () => {
+        if (Object.values(changes).every((value) => value === undefined)) throw new Error("Mande ao menos uma mudança.");
+        const appointment = await loadAppointment(caller, appointmentId, "edit");
+        const updated = await updateAgendaAppointmentDetails({
+          organizationId: appointment.agenda.organizationId,
+          actor: await loadActor(caller),
+          via: caller.label,
+          appointmentId,
+          changes,
+        });
+        return { appointmentId: updated.id, title: updated.title, notes: updated.notes, meetingType: updated.meetingType };
+      }),
+  );
+
+  server.registerTool(
+    "agenda_set_date_blocked",
+    {
+      description:
+        "Bloqueia (blocked=true) ou libera um dia inteiro da agenda: dia bloqueado não oferece horário livre, nem na página pública. Bloquear não cancela o que já está marcado: a resposta lista esses compromissos para você perguntar ao usuário se deve cancelar. Confirme com o usuário antes.",
+      inputSchema: { agendaId: z.string(), date: dayInput("Dia"), blocked: z.boolean() },
+    },
+    ({ agendaId, date, blocked }) =>
+      runAgendaTool(caller, async () => {
+        const agenda = await loadAgenda(caller, agendaId, "edit");
+        assertDay(date, "date");
+        const result = await setAgendaDateBlocked({ organizationId: agenda.organizationId, actor: await loadActor(caller), via: caller.label, agendaId: agenda.id, date, isBlocked: blocked });
+        const stillBooked = result.appointmentsOnDay.map((appointment) => ({ appointmentId: appointment.id, title: appointment.title, startsAt: toLocal(appointment.startsAt) }));
+        return {
+          agendaId: agenda.id,
+          date,
+          blocked: result.dateOverride.isBlocked,
+          ...(blocked && stillBooked.length > 0
+            ? { stillBooked, warning: `${stillBooked.length} compromisso(s) continuam marcados neste dia. Pergunte ao usuário se deve cancelar.` }
+            : {}),
+        };
       }),
   );
 }

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import prisma from "@/lib/prisma";
+import { updateAgendaAppointmentDetails } from "@/features/agenda/server/appointment-commands";
 
 export const renameAppointment = base
   .use(requiredAuthMiddleware)
@@ -18,31 +18,12 @@ export const renameAppointment = base
       title: z.string().min(1, "Título é obrigatório"),
     }),
   )
-  .handler(async ({ context, input, errors }) => {
-    const existing = await prisma.appointment.findFirst({
-      where: {
-        id: input.appointmentId,
-        agenda: { organizationId: context.org.id },
-      },
-      select: { id: true, trackingId: true },
+  .handler(async ({ context, input }) => {
+    const appointment = await updateAgendaAppointmentDetails({
+      organizationId: context.org.id,
+      actor: context.user,
+      appointmentId: input.appointmentId,
+      changes: { title: input.title },
     });
-
-    if (!existing) {
-      throw errors.NOT_FOUND({ message: "Agendamento não encontrado" });
-    }
-
-    const title = input.title.trim();
-
-    await prisma.appointment.update({
-      where: { id: input.appointmentId },
-      data: { title },
-    });
-
-    return {
-      appointment: {
-        id: existing.id,
-        trackingId: existing.trackingId,
-        title,
-      },
-    };
+    return { appointment: { id: appointment.id, trackingId: appointment.trackingId, title: appointment.title ?? "" } };
   });

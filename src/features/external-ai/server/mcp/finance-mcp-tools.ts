@@ -14,6 +14,9 @@ import { loadSettledMovementsByAccount, withComputedBalance } from "@/features/p
 import { loadCashflow } from "@/features/payment/server/cashflow/load-cashflow";
 import { loadPaymentDashboard } from "@/features/payment/server/dashboard/load-dashboard";
 import { createPaymentEntryRecord } from "@/features/payment/server/entries/create-entry";
+import { cancelPaymentEntryRecord } from "@/features/payment/server/entries/cancel-entry";
+import { payPaymentEntryRecord } from "@/features/payment/server/entries/pay-entry";
+import { updatePaymentEntryRecord } from "@/features/payment/server/entries/update-entry";
 import { formatCents } from "@/features/payment/server/entries/entry-include";
 import { queryPaymentEntries } from "@/features/payment/server/entries/query-entries";
 import { paymentEntryScopeWhere } from "@/features/payment/server/access/entry-scope";
@@ -22,7 +25,8 @@ import { loadIncomeStatement, loadOperationalResult } from "@/features/payment/s
 import { FINANCE_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
 
-// Financeiro pelo MCP (spec 0144): a IA da pessoa lê e lança com as permissões que ela tem no Financeiro. Nada que mova dinheiro.
+// Financeiro pelo MCP (specs 0144 e 0173): a IA da pessoa lê, lança, edita, dá baixa e cancela com as permissões que ela
+// tem no Financeiro. Baixa, desfazer, cancelar e arquivar só gravam com `confirm`.
 
 const ENTRIES_LIMIT = 100;
 const CONTACTS_LIMIT = 50;
@@ -72,7 +76,7 @@ async function assertFinanceAccess(
   const permissions = await loadPermissions(caller, organizationId);
   if (!permissions) throw new Error(NO_ACCESS);
   if (!isPaymentActionAllowed(permissions, resource, action)) {
-    throw new Error(`Seu papel no Financeiro (${permissions.role}) não permite ${action === "view" ? "ver" : "criar"} ${RESOURCE_LABEL[resource]}.`);
+    throw new Error(`Seu papel no Financeiro (${permissions.role}) não permite ${ACTION_LABEL[action]} ${RESOURCE_LABEL[resource]}.`);
   }
   if (!options.scopeAware && isEntryScopeRestricted(permissions.entryRules)) {
     throw new Error("Seu acesso ao Financeiro vale só para os seus lançamentos: saldos, relatórios e contas ficam com quem tem acesso completo.");
@@ -88,6 +92,59 @@ const RESOURCE_LABEL: Record<PaymentResource, string> = {
   contacts: "contatos",
   settings: "configurações",
 };
+
+const ACTION_LABEL: Record<PaymentAction, string> = { view: "ver", create: "criar", edit: "editar", delete: "cancelar ou arquivar" };
+
+const ENTRY_NOT_FOUND = "Lançamento não encontrado nesta empresa. Use o entryId de finance_list_entries.";
+const AWAITING_APPROVAL = "Este lançamento aguarda aprovação: a baixa e a mudança de valor ficam para depois da aprovação, na tela.";
+const confirmInput = z.boolean().optional().describe("true só depois que o usuário disse sim ao resumo. Sem ele, a ferramenta devolve o resumo e não grava nada.");
+
+/** Lançamento da empresa e dentro do escopo da pessoa (spec 0165); fora dele, "não encontrado", como a tela. */
+async function loadScopedEntry(caller: ExternalAiCaller, organizationId: string, entryId: string, permissions: ResolvedPaymentPermissions) {
+  const entry = await prisma.paymentEntry.findFirst({
+    where: { id: entryId, organizationId, ...paymentEntryScopeWhere(permissions.entryRules, caller.userId) },
+    select: {
+      id: true,
+      type: true,
+      status: true,
+      description: true,
+      amount: true,
+      paidAmount: true,
+      dueDate: true,
+      paidAt: true,
+      notes: true,
+      pixTxid: true,
+      boletoStatus: true,
+      account: { select: { id: true, name: true } },
+    },
+  });
+  if (!entry) throw new Error(ENTRY_NOT_FOUND);
+  return entry;
+}
+
+type ScopedEntry = Awaited<ReturnType<typeof loadScopedEntry>>;
+
+function assertCanSettle(permissions: ResolvedPaymentPermissions) {
+  if (!permissions.entryRules.canSettle) throw new Error("Seu acesso ao Financeiro não permite dar baixa nem desfazer baixa.");
+}
+
+function hasBankCharge(entry: ScopedEntry) {
+  return entry.pixTxid !== null || entry.boletoStatus !== null;
+}
+
+function describeEntry(entry: ScopedEntry) {
+  return {
+    entryId: entry.id,
+    type: entry.type,
+    status: entry.status,
+    description: entry.description,
+    amount: formatCents(entry.amount),
+    paid: formatCents(entry.paidAmount),
+    remaining: formatCents(Math.max(entry.amount - entry.paidAmount, 0)),
+    dueDate: toDay(entry.dueDate),
+    account: entry.account?.name ?? null,
+  };
+}
 
 /** Data `AAAA-MM-DD`, como a tela (RF-7). */
 function assertDate(value: string | undefined, field: string) {
@@ -130,7 +187,7 @@ export function registerFinanceMcpTools(server: McpServer, caller: ExternalAiCal
   server.registerTool(
     "finance_list_organizations",
     {
-      description: "Empresas em que você tem o Financeiro, com o seu papel e o que pode ver e criar em cada uma. Comece por aqui.",
+      description: "Empresas em que você tem o Financeiro, com o seu papel, o que pode ver, criar, editar e cancelar em cada uma, e se pode dar baixa (canSettle). Comece por aqui.",
       inputSchema: {},
     },
     () =>
@@ -146,10 +203,10 @@ export function registerFinanceMcpTools(server: McpServer, caller: ExternalAiCal
             const allowed = Object.fromEntries(
               PAYMENT_RESOURCES.filter((resource) => resource !== "settings").map((resource) => [
                 resource,
-                PAYMENT_ACTIONS.filter((action) => (action === "view" || action === "create") && isPaymentActionAllowed(permissions, resource, action)),
+                PAYMENT_ACTIONS.filter((action) => isPaymentActionAllowed(permissions, resource, action)),
               ]),
             );
-            return { organizationId: organization.id, name: organization.name, role: permissions.role, allowed };
+            return { organizationId: organization.id, name: organization.name, role: permissions.role, allowed, canSettle: permissions.entryRules.canSettle };
           }),
         );
         return organizations.filter((organization) => organization !== null);
@@ -566,6 +623,343 @@ export function registerFinanceMcpTools(server: McpServer, caller: ExternalAiCal
         });
         await logFinanceActivity(caller, input.organizationId, { action: "payment.contact.created", label: `Criou o contato "${contact.name}"`, resourceId: contact.id, resource: contact.name });
         return { contactId: contact.id, name: contact.name, contactType: contact.contactType, document: contact.document };
+      }),
+  );
+
+  registerEntryWriteTools(server, caller);
+  registerCatalogWriteTools(server, caller);
+}
+
+function registerEntryWriteTools(server: McpServer, caller: ExternalAiCaller) {
+  server.registerTool(
+    "finance_update_entry",
+    {
+      description:
+        "Corrige um lançamento: descrição, valor, vencimento, categoria, contato, conta, documento ou observação. Mande só o que muda; null limpa o campo. Não dá baixa (use finance_settle_entry). Mostre a mudança ao usuário antes.",
+      inputSchema: {
+        organizationId: organizationIdInput,
+        entryId: z.string(),
+        description: z.string().trim().min(1).max(300).optional(),
+        amountCents: z.number().int().positive().max(100_000_000_00).optional().describe("Novo valor total em centavos"),
+        dueDate: dayInput("Novo vencimento").optional(),
+        categoryId: z.string().nullable().optional(),
+        contactId: z.string().nullable().optional(),
+        accountId: z.string().nullable().optional(),
+        documentNumber: z.string().max(100).nullable().optional(),
+        notes: z.string().max(2000).nullable().optional(),
+      },
+    },
+    (input) =>
+      runFinanceTool(caller, async () => {
+        const permissions = await assertFinanceAccess(caller, input.organizationId, "entries", "edit", { scopeAware: true });
+        const entry = await loadScopedEntry(caller, input.organizationId, input.entryId, permissions);
+        if (input.amountCents !== undefined && entry.status === "PENDING_APPROVAL") throw new Error(AWAITING_APPROVAL);
+        assertDate(input.dueDate, "dueDate");
+        await assertSameOrganization(input.organizationId, {
+          categoryId: input.categoryId ?? undefined,
+          accountId: input.accountId ?? undefined,
+          contactId: input.contactId ?? undefined,
+        });
+        const result = await updatePaymentEntryRecord({
+          organizationId: input.organizationId,
+          entryId: entry.id,
+          patch: {
+            description: input.description,
+            amount: input.amountCents,
+            dueDate: input.dueDate,
+            categoryId: input.categoryId,
+            contactId: input.contactId,
+            accountId: input.accountId,
+            documentNumber: input.documentNumber,
+            notes: input.notes,
+          },
+        });
+        if (!result.ok) throw new Error(result.reason === "not_found" ? ENTRY_NOT_FOUND : result.message);
+        await logFinanceActivity(caller, input.organizationId, {
+          action: "payment.entry.updated",
+          label: `Editou "${result.entry.description}"`,
+          resource: result.entry.description,
+          resourceId: result.entry.id,
+        });
+        return {
+          entryId: result.entry.id,
+          status: result.entry.status,
+          description: result.entry.description,
+          amount: formatCents(result.entry.amount),
+          paid: formatCents(result.entry.paidAmount),
+          dueDate: toDay(result.entry.dueDate),
+          category: result.entry.category?.name ?? null,
+          contact: result.entry.contact?.name ?? null,
+          account: result.entry.account?.name ?? null,
+        };
+      }),
+  );
+
+  server.registerTool(
+    "finance_settle_entry",
+    {
+      description:
+        "Dá baixa (pago ou recebido) num lançamento, total ou parcial. Sem confirm, devolve o resumo para você mostrar ao usuário; com confirm: true, grava. Sem accountId vale a conta do lançamento; se ele não tiver conta, pergunte qual usar (finance_list_accounts). Se o lançamento tem PIX ou boleto do banco, a cobrança sai do ar ao quitar.",
+      inputSchema: {
+        organizationId: organizationIdInput,
+        entryId: z.string(),
+        paidAmountCents: z.number().int().positive().optional().describe("Quanto foi pago agora, em centavos. Padrão: tudo o que falta."),
+        paidAt: dayInput("Data do pagamento (padrão: hoje)").optional(),
+        accountId: z.string().optional().describe("Conta onde o dinheiro entrou ou saiu"),
+        paymentNote: z.string().max(300).optional().describe("Como foi pago, ex.: PIX direto"),
+        confirm: confirmInput,
+      },
+    },
+    (input) =>
+      runFinanceTool(caller, async () => {
+        const permissions = await assertFinanceAccess(caller, input.organizationId, "entries", "edit", { scopeAware: true });
+        assertCanSettle(permissions);
+        const entry = await loadScopedEntry(caller, input.organizationId, input.entryId, permissions);
+        if (entry.status === "PENDING_APPROVAL") throw new Error(AWAITING_APPROVAL);
+        if (entry.status === "CANCELLED") throw new Error("Lançamento cancelado não aceita baixa.");
+        const remaining = entry.amount - entry.paidAmount;
+        if (remaining <= 0) throw new Error("Este lançamento já está quitado.");
+        const paidAmountCents = input.paidAmountCents ?? remaining;
+        if (paidAmountCents > remaining) throw new Error(`Valor acima do que falta pagar (${formatCents(remaining)}).`);
+        assertDate(input.paidAt, "paidAt");
+        if (input.accountId) await assertSameOrganization(input.organizationId, { accountId: input.accountId });
+        const account = input.accountId
+          ? await prisma.paymentBankAccount.findFirstOrThrow({ where: { id: input.accountId }, select: { id: true, name: true } })
+          : entry.account;
+        if (!account) throw new Error("Este lançamento não tem conta. Pergunte ao usuário em qual conta o dinheiro entrou ou saiu e mande o accountId (finance_list_accounts).");
+
+        const willSettleFully = paidAmountCents === remaining;
+        if (!input.confirm) {
+          return {
+            needsConfirmation: true,
+            summary: {
+              ...describeEntry(entry),
+              paying: formatCents(paidAmountCents),
+              paidAt: input.paidAt ?? toDay(new Date()),
+              account: account.name,
+              resultStatus: willSettleFully ? "PAID" : "PARTIAL",
+            },
+            warnings: hasBankCharge(entry)
+              ? [willSettleFully ? "O PIX ou boleto do banco deste lançamento sai do ar e não volta se a baixa for desfeita." : "O PIX ou boleto do banco é revisado para o valor que falta."]
+              : [],
+            next: "Mostre o resumo ao usuário e, se ele disser sim, chame de novo com confirm: true.",
+          };
+        }
+
+        const result = await payPaymentEntryRecord({
+          organizationId: input.organizationId,
+          actor: await loadActor(caller),
+          entryId: entry.id,
+          paidAmountCents,
+          paidAt: input.paidAt,
+          accountId: account.id,
+          paymentNote: input.paymentNote ? `${input.paymentNote} (via ${caller.label})` : `Baixa via ${caller.label}`,
+          via: caller.label,
+        });
+        if (!result.ok) throw new Error(result.reason === "not_found" ? ENTRY_NOT_FOUND : result.message);
+        return {
+          entryId: result.entry.id,
+          status: result.status,
+          description: result.entry.description,
+          amount: formatCents(result.entry.amount),
+          paid: formatCents(result.entry.paidAmount),
+          remaining: formatCents(result.entry.amount - result.entry.paidAmount),
+          paidAt: toDay(result.entry.paidAt),
+          account: result.entry.account?.name ?? null,
+        };
+      }),
+  );
+
+  server.registerTool(
+    "finance_undo_settlement",
+    {
+      description:
+        "Desfaz a baixa de um lançamento pago ou parcial: ele volta a pendente, com valor pago zero. Sem confirm, devolve o resumo; com confirm: true, grava. O PIX ou boleto do banco que a baixa tirou do ar não volta.",
+      inputSchema: { organizationId: organizationIdInput, entryId: z.string(), confirm: confirmInput },
+    },
+    (input) =>
+      runFinanceTool(caller, async () => {
+        const permissions = await assertFinanceAccess(caller, input.organizationId, "entries", "edit", { scopeAware: true });
+        assertCanSettle(permissions);
+        const entry = await loadScopedEntry(caller, input.organizationId, input.entryId, permissions);
+        if (entry.paidAmount <= 0 || (entry.status !== "PAID" && entry.status !== "PARTIAL")) {
+          throw new Error("Este lançamento não tem baixa para desfazer.");
+        }
+        if (!input.confirm) {
+          return {
+            needsConfirmation: true,
+            summary: { ...describeEntry(entry), paidAt: toDay(entry.paidAt), resultStatus: "PENDING" },
+            warnings: hasBankCharge(entry) ? ["O PIX ou boleto do banco que a baixa tirou do ar não é recriado."] : [],
+            next: "Mostre o resumo ao usuário e, se ele disser sim, chame de novo com confirm: true.",
+          };
+        }
+        const undoNote = `Baixa de ${formatCents(entry.paidAmount)} desfeita via ${caller.label}`;
+        const result = await updatePaymentEntryRecord({
+          organizationId: input.organizationId,
+          entryId: entry.id,
+          patch: { paidAmount: 0, paidAt: null, notes: [entry.notes, undoNote].filter(Boolean).join("\n") },
+        });
+        if (!result.ok) throw new Error(result.reason === "not_found" ? ENTRY_NOT_FOUND : result.message);
+        await logFinanceActivity(caller, input.organizationId, {
+          action: "payment.entry.settlement_undone",
+          label: `Desfez a baixa de "${entry.description}" (${formatCents(entry.paidAmount)})`,
+          resource: entry.description,
+          resourceId: entry.id,
+        });
+        return { entryId: result.entry.id, status: result.entry.status, paid: formatCents(result.entry.paidAmount) };
+      }),
+  );
+
+  server.registerTool(
+    "finance_cancel_entry",
+    {
+      description:
+        "Cancela um lançamento (status cancelado; dá para reverter na tela). Sem confirm, devolve o resumo; com confirm: true, grava. Excluir de vez só pela tela.",
+      inputSchema: { organizationId: organizationIdInput, entryId: z.string(), confirm: confirmInput },
+    },
+    (input) =>
+      runFinanceTool(caller, async () => {
+        const permissions = await assertFinanceAccess(caller, input.organizationId, "entries", "delete", { scopeAware: true });
+        const entry = await loadScopedEntry(caller, input.organizationId, input.entryId, permissions);
+        if (entry.status === "CANCELLED") throw new Error("Este lançamento já está cancelado.");
+        if (!input.confirm) {
+          const warnings = [
+            ...(entry.paidAmount > 0 ? [`Ele já tem ${formatCents(entry.paidAmount)} de baixa, que deixa de contar no saldo.`] : []),
+            ...(hasBankCharge(entry) ? ["O PIX ou boleto do banco sai do ar."] : []),
+          ];
+          return {
+            needsConfirmation: true,
+            summary: describeEntry(entry),
+            warnings,
+            next: "Mostre o resumo ao usuário e, se ele disser sim, chame de novo com confirm: true.",
+          };
+        }
+        const result = await cancelPaymentEntryRecord({
+          organizationId: input.organizationId,
+          entryId: entry.id,
+          scopeWhere: paymentEntryScopeWhere(permissions.entryRules, caller.userId),
+        });
+        if (!result.ok) throw new Error(result.reason === "not_found" ? ENTRY_NOT_FOUND : result.message);
+        await logFinanceActivity(caller, input.organizationId, {
+          action: "payment.entry.cancelled",
+          label: `Cancelou "${result.entry.description}" (${formatCents(result.entry.amount)})`,
+          resource: result.entry.description,
+          resourceId: result.entry.id,
+        });
+        return { entryId: result.entry.id, status: "CANCELLED" };
+      }),
+  );
+}
+
+function registerCatalogWriteTools(server: McpServer, caller: ExternalAiCaller) {
+  server.registerTool(
+    "finance_update_category",
+    {
+      description: "Edita nome, tipo ou cor de uma categoria. Mande só o que muda.",
+      inputSchema: {
+        organizationId: organizationIdInput,
+        categoryId: z.string(),
+        name: z.string().trim().min(1).max(100).optional(),
+        type: z.enum(CATEGORY_TYPES).optional(),
+        color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+      },
+    },
+    (input) =>
+      runFinanceTool(caller, async () => {
+        await assertFinanceAccess(caller, input.organizationId, "categories", "edit");
+        const existing = await prisma.paymentCategory.findFirst({ where: { id: input.categoryId, organizationId: input.organizationId }, select: { id: true } });
+        if (!existing) throw new Error("Categoria não encontrada nesta empresa. Use o categoryId de finance_list_categories.");
+        const category = await prisma.paymentCategory.update({
+          where: { id: existing.id },
+          data: { name: input.name, type: input.type, color: input.color },
+          select: { id: true, name: true, type: true, color: true },
+        });
+        await logFinanceActivity(caller, input.organizationId, { action: "payment.category.updated", label: `Editou a categoria "${category.name}"`, resourceId: category.id, resource: category.name });
+        return { categoryId: category.id, name: category.name, type: category.type, color: category.color };
+      }),
+  );
+
+  server.registerTool(
+    "finance_archive_category",
+    {
+      description: "Arquiva uma categoria: ela some das listas e dos formulários, e os lançamentos dela continuam como estão. Sem confirm, devolve o resumo; com confirm: true, grava.",
+      inputSchema: { organizationId: organizationIdInput, categoryId: z.string(), confirm: confirmInput },
+    },
+    (input) =>
+      runFinanceTool(caller, async () => {
+        await assertFinanceAccess(caller, input.organizationId, "categories", "delete");
+        const category = await prisma.paymentCategory.findFirst({
+          where: { id: input.categoryId, organizationId: input.organizationId, isActive: true },
+          select: { id: true, name: true, type: true, _count: { select: { entries: true } } },
+        });
+        if (!category) throw new Error("Categoria não encontrada (ou já arquivada) nesta empresa.");
+        if (!input.confirm) {
+          return {
+            needsConfirmation: true,
+            summary: { categoryId: category.id, name: category.name, type: category.type, entries: category._count.entries },
+            next: "Mostre o resumo ao usuário e, se ele disser sim, chame de novo com confirm: true.",
+          };
+        }
+        await prisma.paymentCategory.update({ where: { id: category.id }, data: { isActive: false } });
+        await logFinanceActivity(caller, input.organizationId, { action: "payment.category.archived", label: `Arquivou a categoria "${category.name}"`, resourceId: category.id, resource: category.name });
+        return { categoryId: category.id, archived: true };
+      }),
+  );
+
+  server.registerTool(
+    "finance_update_contact",
+    {
+      description: "Edita um cliente ou fornecedor do Financeiro. Mande só o que muda; null limpa o campo.",
+      inputSchema: {
+        organizationId: organizationIdInput,
+        contactId: z.string(),
+        name: z.string().trim().min(1).max(200).optional(),
+        contactType: z.enum(CONTACT_TYPES).optional(),
+        document: z.string().max(20).nullable().optional().describe("CPF ou CNPJ"),
+        email: z.string().email().max(200).nullable().optional(),
+        phone: z.string().max(30).nullable().optional(),
+        notes: z.string().max(2000).nullable().optional(),
+      },
+    },
+    (input) =>
+      runFinanceTool(caller, async () => {
+        await assertFinanceAccess(caller, input.organizationId, "contacts", "edit");
+        const existing = await prisma.paymentContact.findFirst({ where: { id: input.contactId, organizationId: input.organizationId }, select: { id: true } });
+        if (!existing) throw new Error("Contato não encontrado nesta empresa. Use o contactId de finance_list_contacts.");
+        const contact = await prisma.paymentContact.update({
+          where: { id: existing.id },
+          data: { name: input.name, contactType: input.contactType, document: input.document, email: input.email, phone: input.phone, notes: input.notes },
+          select: { id: true, name: true, contactType: true, document: true, email: true, phone: true },
+        });
+        await logFinanceActivity(caller, input.organizationId, { action: "payment.contact.updated", label: `Editou o contato "${contact.name}"`, resourceId: contact.id, resource: contact.name });
+        return { contactId: contact.id, name: contact.name, contactType: contact.contactType, document: contact.document, email: contact.email, phone: contact.phone };
+      }),
+  );
+
+  server.registerTool(
+    "finance_archive_contact",
+    {
+      description: "Arquiva um cliente ou fornecedor: some das listas, e os lançamentos dele continuam como estão. Sem confirm, devolve o resumo; com confirm: true, grava.",
+      inputSchema: { organizationId: organizationIdInput, contactId: z.string(), confirm: confirmInput },
+    },
+    (input) =>
+      runFinanceTool(caller, async () => {
+        await assertFinanceAccess(caller, input.organizationId, "contacts", "delete");
+        const contact = await prisma.paymentContact.findFirst({
+          where: { id: input.contactId, organizationId: input.organizationId, isActive: true },
+          select: { id: true, name: true, document: true, _count: { select: { entries: true } } },
+        });
+        if (!contact) throw new Error("Contato não encontrado (ou já arquivado) nesta empresa.");
+        if (!input.confirm) {
+          return {
+            needsConfirmation: true,
+            summary: { contactId: contact.id, name: contact.name, document: contact.document, entries: contact._count.entries },
+            next: "Mostre o resumo ao usuário e, se ele disser sim, chame de novo com confirm: true.",
+          };
+        }
+        await prisma.paymentContact.update({ where: { id: contact.id }, data: { isActive: false } });
+        await logFinanceActivity(caller, input.organizationId, { action: "payment.contact.archived", label: `Arquivou o contato "${contact.name}"`, resourceId: contact.id, resource: contact.name });
+        return { contactId: contact.id, archived: true };
       }),
   );
 }
