@@ -43,6 +43,7 @@ import { webSearchExecutor } from "./agent-executors/web-search";
 import { sendEmailExecutor } from "./agent-executors/email";
 import { seiActionAgentExecutor } from "./agent-executors/sei";
 import { notifyTeamExecutor } from "./agent-executors/notify-team";
+import { httpRequestAgentExecutor } from "./agent-executors/http-request";
 import { filterLeadAgentExecutor } from "./agent-executors/filter-lead";
 import { runClassicNodeInAgentMode } from "./agent-executors/classic-node";
 import { ATTENDANCE_EXECUTORS } from "@/features/attendance-flows/server/executors";
@@ -94,6 +95,8 @@ export function getAgentExecutorRegistry(): Map<string, NodeExecutor> {
     // Email transacional (Resend + React Email)
     ["SEND_EMAIL", sendEmailExecutor],
     ["SEI_ACTION", seiActionAgentExecutor],
+    // Requisição HTTP com saída de falha (spec 0168)
+    ["HTTP_REQUEST", httpRequestAgentExecutor],
     // Construtor rápido (spec 0039)
     ["NOTIFY_TEAM", notifyTeamExecutor],
     // Venda guiada pelo catálogo (spec 0104)

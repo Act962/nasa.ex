@@ -10,6 +10,8 @@
  * o toggle "Ativo" considera AMBOS, pq trigger sem config também não dispara.
  */
 
+import { httpRequestProblems } from "./http-request";
+
 export type NodeValidation = {
   valid: boolean;
   /** Mensagens curtas que aparecem no tooltip do node + alerta do workflow. */
@@ -294,8 +296,7 @@ export function validateNode(
     case "HTTP_REQUEST":
       // Executor lê data.endpoint (não data.url) + data.method.
       // HTTP_REQUEST armazena FLAT, não em data.action — unwrap retorna data.
-      if (!hasNonEmptyString(d.endpoint)) errs.push("Informe a URL (endpoint)");
-      if (!hasNonEmptyString(d.method)) errs.push("Escolha o método HTTP");
+      errs.push(...httpRequestProblems(d));
       break;
 
     case "SEI_ACTION":

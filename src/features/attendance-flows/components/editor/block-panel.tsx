@@ -28,6 +28,7 @@ import { AttendanceNodeForm, ReplyDeadlineField } from "../attendance-node-forms
 import { FlowVariablesContext, VariableTextarea } from "./variable-textarea";
 import { PromoEnrollForm, PromoLookupForm, PromoReceiptForm } from "./promo-forms";
 import { NotifyTeamForm } from "./notify-team-form";
+import { HttpRequestForm } from "./http-request-form";
 import { ConditionPanel } from "./condition-panel";
 import { BLOCK_ICONS, TONE_CLASSES } from "./flow-block-node";
 import { TagChips } from "./tag-chips";
@@ -686,6 +687,8 @@ export function BlockPanel({
             officialNumbers={numbers.filter((number) => number.isOfficial).map((number) => ({ trackingId: number.trackingId, name: number.name, wabaId: number.wabaId ?? null }))}
           />
         );
+      case "httpRequest":
+        return <HttpRequestForm data={data} onChange={onChange} />;
       case "promoEnroll":
         return <PromoEnrollForm data={data} onChange={onChange} />;
       case "promoReceipt":

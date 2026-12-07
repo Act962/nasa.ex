@@ -2,6 +2,7 @@
 // das automações (Enviar Mensagem, Esperar, Etiqueta, Conectar fluxo) com o mesmo formato de dados, para o motor ser um só.
 import { buttonOutputId, NO_CLICK_OUTPUT } from "@/features/workflows/lib/button-reply-flow";
 import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
+import { DEFAULT_HTTP_RESPONSE_VARIABLE, HTTP_REQUEST_OUTPUTS } from "@/features/workflows/lib/http-request";
 import { CONDITION_OUTPUTS, conditionOutputLabels, parseCondition } from "./conditions";
 import { attendanceNodeOutputs, NO_REPLY_OUTPUT, resolveReplyDeadline } from "./nodes";
 
@@ -19,6 +20,7 @@ export type BlockKey =
   | "notifyTeam"
   | "tag"
   | "moveColumn"
+  | "httpRequest"
   | "finish"
   | "promoEnroll"
   | "promoReceipt"
@@ -31,7 +33,7 @@ export interface BlockDefinition {
   nodeType: string;
   label: string;
   description: string;
-  category: "Conversa" | "Lógica" | "IA" | "Atendimento" | "Dados" | "Promoção";
+  category: "Conversa" | "Lógica" | "IA" | "Atendimento" | "Dados" | "Integrações" | "Promoção";
   tone: BlockTone;
   defaultData: Record<string, unknown>;
 }
@@ -85,6 +87,16 @@ export const BLOCKS: BlockDefinition[] = [
   { key: "finish", nodeType: "FINISH_ATTENDANCE", label: "Finalizar", description: "Encerra o fluxo do lead", category: "Atendimento", tone: "rose", defaultData: { endFlow: true, columns: {} } },
   { key: "tag", nodeType: "TAG", label: "Etiqueta", description: "Adiciona ou tira etiquetas do lead", category: "Dados", tone: "orange", defaultData: { action: { type: "ADD", tagsIds: [] } } },
   { key: "moveColumn", nodeType: "FINISH_ATTENDANCE", label: "Mover coluna", description: "Move o lead de coluna e segue o fluxo", category: "Dados", tone: "orange", defaultData: { endFlow: false, columns: {} } },
+  // O passo "Requisição HTTP" das automações, com saída de falha (spec 0168).
+  {
+    key: "httpRequest",
+    nodeType: "HTTP_REQUEST",
+    label: "Requisição HTTP",
+    description: "Envia dados para outro sistema, como um webhook do n8n, e segue",
+    category: "Integrações",
+    tone: "teal",
+    defaultData: { method: "POST", endpoint: "", headers: [], body: "", variableName: DEFAULT_HTTP_RESPONSE_VARIABLE },
+  },
   // Promoção STAR FRIENDS (spec 0140): as regras da campanha ficam no código da spec 0102; o fluxo decide o caminho.
   { key: "promoEnroll", nodeType: "PROMO_ENROLL", label: "Inscrever na promoção", description: "Mostra as regras, registra o aceite e inscreve o cliente", category: "Promoção", tone: "amber", defaultData: { nameSource: "ASK", nameVariable: "" } },
   { key: "promoReceipt", nodeType: "PROMO_RECEIPT", label: "Registrar cupom", description: "A IA lê o cupom e a promoção decide se vale e quantos números rende", category: "Promoção", tone: "amber", defaultData: { photoVariable: "", sendDefaultReply: true } },
@@ -152,6 +164,12 @@ export function blockOutputs(nodeType: string, data: unknown): BlockOutput[] {
       ...buttons.map((button) => ({ handleId: buttonOutputId(button.id), label: button.text || "Botão sem nome", isButton: true })),
       { handleId: NO_CLICK_OUTPUT, label: NEXT_STEP_LABEL },
       ...(resolveReplyDeadline(payload.replyTimeoutMinutes).hasDeadline ? [{ handleId: NO_REPLY_OUTPUT, label: "Sem resposta" }] : []),
+    ];
+  }
+  if (nodeType === "HTTP_REQUEST") {
+    return [
+      { handleId: MAIN_HANDLE, label: "Deu certo" },
+      { handleId: HTTP_REQUEST_OUTPUTS.failed, label: "Falhou" },
     ];
   }
   if (nodeType === "IF_CONDITION") {
