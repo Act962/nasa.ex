@@ -153,3 +153,5 @@ permissões que tem no Financeiro. Nada que mova dinheiro, mexa no banco ou mand
   e CA-8 conferidos (aprovação acima do limite, 3 parcelas mensais, VIEWER só lê, categoria de outra empresa recusada,
   pessoa sem acesso sem o app, chave antiga sem as ferramentas, dono ganha o acesso, staff não). CA-7 (comparar com a
   tela) não conferido.
+- 2026-12-07 — D-1 revista pela [spec 0168](0168-financeiro-crud-pelo-mcp.md): editar, dar baixa, desfazer baixa e
+  cancelar passam a valer pelo MCP, com confirmação explícita.

@@ -10,6 +10,7 @@ import { queryPaymentEntries } from "@/features/payment/server/entries/query-ent
 import { createPaymentEntryRecord } from "@/features/payment/server/entries/create-entry";
 import { updatePaymentEntryRecord } from "@/features/payment/server/entries/update-entry";
 import { payPaymentEntryRecord } from "@/features/payment/server/entries/pay-entry";
+import { cancelPaymentEntryRecord } from "@/features/payment/server/entries/cancel-entry";
 import { generateEntryInstallments } from "@/features/payment/server/entries/generate-installments";
 import { MAX_INSTALLMENTS } from "@/features/payment/schemas/entry-form-schema";
 import { formatCents } from "@/features/payment/server/entries/entry-include";
@@ -390,29 +391,22 @@ export const deletePaymentEntry = base
   .input(z.object({ id: z.string() }))
   .output(z.object({ ok: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
-    const existing = await prisma.paymentEntry.findFirst({
-      where: { id: input.id, organizationId: context.org.id, ...paymentEntryScopeWhere(context.paymentEntryRules, context.user.id) },
-      select: { id: true, status: true },
-    });
-    if (!existing) {
-      throw errors.NOT_FOUND({ message: "Lançamento não encontrado" });
-    }
-    if (existing.status === "CANCELLED") {
-      throw errors.BAD_REQUEST({ message: "Lançamento já está cancelado" });
-    }
-
+    let result;
     try {
-      await prisma.paymentEntry.update({
-        where: { id: input.id },
-        data: { status: "CANCELLED" },
+      result = await cancelPaymentEntryRecord({
+        organizationId: context.org.id,
+        entryId: input.id,
+        scopeWhere: paymentEntryScopeWhere(context.paymentEntryRules, context.user.id),
       });
-      await queueJournalSync(context.org.id, [input.id]);
-      await cancelEntryBankPix({ organizationId: context.org.id, entryId: input.id });
-      return { ok: true };
     } catch (err) {
       console.error("[payment/entries cancel]", err);
       throw errors.INTERNAL_SERVER_ERROR;
     }
+    if (!result.ok) {
+      if (result.reason === "not_found") throw errors.NOT_FOUND({ message: result.message });
+      throw errors.BAD_REQUEST({ message: result.message });
+    }
+    return { ok: true };
   });
 
 // Hard delete — remove a entry do banco de vez. As relações filhas
