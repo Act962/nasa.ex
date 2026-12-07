@@ -172,6 +172,9 @@ export function Notifications({ defaultValues }: { defaultValues: AgendaNotifica
                         />
                         <span>{member.user.name}</span>
                         <span className="text-muted-foreground">{member.user.email}</span>
+                        {member.hasWhatsAppPhone === false && (
+                          <span className="text-xs text-warning">· sem telefone para o WhatsApp</span>
+                        )}
                       </label>
                     );
                   })}
