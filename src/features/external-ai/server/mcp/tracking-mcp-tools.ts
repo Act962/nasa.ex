@@ -17,6 +17,7 @@ import {
 import {
   addTrackingParticipantsRecord,
   archiveTagRecord,
+  assertNotLastTrackingOwner,
   archiveTrackingRecord,
   closeLeadRecord,
   createStatusRecord,
@@ -31,6 +32,7 @@ import {
   updateTagRecord,
   updateTrackingRecord,
 } from "@/features/trackings/server/tracking-commands";
+import { ORG_MANAGER_ROLES } from "@/features/trackings/server/tracking-org-scope";
 import { TRACKING_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
 
@@ -46,8 +48,6 @@ const CONFIRM_REQUIRED = "Mostre ao usuário o que vai sair e chame de novo com 
 
 const TEMPERATURES = ["COLD", "WARM", "HOT", "VERY_HOT"] as const;
 const PARTICIPANT_ROLES = ["ADMIN", "MEMBER", "VIEWER"] as const;
-/** Papéis na empresa que gerenciam qualquer funil dela, como na tela (arquivar funil). */
-const ORG_MANAGER_ROLES = ["owner", "admin", "moderador"];
 const HEX_COLOR = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor no formato #RRGGBB");
 const confirmInput = z.boolean().optional().describe("true só depois de o usuário confirmar");
 
@@ -478,12 +478,13 @@ export function registerTrackingMcpTools(server: McpServer, caller: ExternalAiCa
         await updateLeadRecord({
           actor,
           via: caller.label,
-          input: { id: lead.id, trackingId: destination.id, statusId: status.id, ...(isResponsibleInDestination ? {} : { responsibleId: actor.id }) },
-        });
-        await prisma.lead.update({
-          where: { id: lead.id },
-          data: { order: lastInColumn ? new Decimal(lastInColumn.order).plus(1) : new Decimal(0) },
-          select: { id: true },
+          input: {
+            id: lead.id,
+            trackingId: destination.id,
+            statusId: status.id,
+            order: lastInColumn ? new Decimal(lastInColumn.order).plus(1) : new Decimal(0),
+            ...(isResponsibleInDestination ? {} : { responsibleId: actor.id }),
+          },
         });
         return {
           leadId: lead.id,
@@ -706,10 +707,7 @@ function registerTrackingStructureTools(server: McpServer, caller: ExternalAiCal
         await loadTracking(caller, trackingId, { access: "manage" });
         const participant = await prisma.trackingParticipant.findUnique({ where: { userId_trackingId: { userId, trackingId } }, select: { role: true } });
         if (!participant) throw new Error("Esta pessoa não participa do funil.");
-        if (participant.role === "OWNER") {
-          const ownerCount = await prisma.trackingParticipant.count({ where: { trackingId, role: "OWNER" } });
-          if (ownerCount <= 1) throw new Error("Esta pessoa é o único dono do funil: ponha outro dono antes de tirá-la.");
-        }
+        await assertNotLastTrackingOwner(trackingId, participant.role);
         if (confirm !== true) throw new Error(CONFIRM_REQUIRED);
         const removed = await removeTrackingParticipantRecord({ actor: await loadActor(caller), via: caller.label, trackingId, userId });
         return { trackingId, userId, name: removed.participantName, removed: true };

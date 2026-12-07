@@ -8,7 +8,6 @@ import { logActivity } from "@/features/admin/lib/activity-logger";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { applyDefaultAgentPresets } from "@/features/workflows/lib/agent-presets/apply-default-presets";
 import { createReceivableFromWonLead } from "@/features/payment/server/entries/create-receivable-from-won-lead";
-import { computeSlaDeadline } from "@/features/leads/lib/sla";
 import { awardPoints } from "@/app/router/space-point/utils";
 import { trackLeadEvent } from "@/lib/lead-journey/track";
 
@@ -148,7 +147,9 @@ export async function updateTrackingRecord(context: ActorContext & { organizatio
 }
 
 /** Arquiva: some da tela e é apagado de vez depois de 30 dias (cron delete-archived-trackings). */
-export async function archiveTrackingRecord(context: ActorContext & { organizationId: string; trackingId: string }) {
+export async function archiveTrackingRecord(
+  context: ActorContext & { organizationId: string; trackingId: string; metadata?: Record<string, unknown> },
+) {
   const tracking = await prisma.tracking.update({
     where: { id: context.trackingId, organizationId: context.organizationId },
     data: { isArchived: true, archivedAt: new Date() },
@@ -160,6 +161,7 @@ export async function archiveTrackingRecord(context: ActorContext & { organizati
     label: `Arquivou o tracking "${tracking.name}"`,
     resource: tracking.name,
     resourceId: tracking.id,
+    metadata: context.metadata,
   });
   return tracking;
 }
@@ -191,12 +193,20 @@ export async function addTrackingParticipantsRecord(
   return members.map((member) => ({ userId: member.userId, name: member.user.name }));
 }
 
+/** O último dono não sai: o funil ficaria sem ninguém que o gerencie. */
+export async function assertNotLastTrackingOwner(trackingId: string, role: ParticipantRole) {
+  if (role !== "OWNER") return;
+  const ownerCount = await prisma.trackingParticipant.count({ where: { trackingId, role: "OWNER" } });
+  if (ownerCount <= 1) throw new ORPCError("FORBIDDEN", { message: "Esta pessoa é o único dono do funil: ponha outro dono antes de tirá-la." });
+}
+
 export async function removeTrackingParticipantRecord(context: ActorContext & { trackingId: string; userId: string }) {
   const participant = await prisma.trackingParticipant.findUnique({
     where: { userId_trackingId: { userId: context.userId, trackingId: context.trackingId } },
     select: { role: true, tracking: { select: { name: true, organizationId: true } }, user: { select: { name: true } } },
   });
   if (!participant) throw new ORPCError("NOT_FOUND", { message: "Participante não encontrado" });
+  await assertNotLastTrackingOwner(context.trackingId, participant.role);
 
   await prisma.trackingParticipant.delete({ where: { userId_trackingId: { userId: context.userId, trackingId: context.trackingId } } });
   await logTrackingActivity(context, {
@@ -249,19 +259,12 @@ export async function updateStatusRecord(input: { statusId: string; name?: strin
   if (input.slaHours === null) {
     await prisma.lead.updateMany({ where: { statusId: input.statusId, currentAction: "ACTIVE" }, data: { slaDeadline: null } });
   } else if (input.slaHours !== undefined) {
-    const leads = await prisma.lead.findMany({
-      where: { statusId: input.statusId, currentAction: "ACTIVE" },
-      select: { id: true, statusEnteredAt: true, createdAt: true },
-    });
-    await Promise.all(
-      leads.map((lead) =>
-        prisma.lead.update({
-          where: { id: lead.id },
-          data: { slaDeadline: computeSlaDeadline({ slaHours: input.slaHours }, lead.statusEnteredAt ?? lead.createdAt) },
-          select: { id: true },
-        }),
-      ),
-    );
+    // Uma escrita só, mesma conta do computeSlaDeadline: entrada na coluna (ou criação) + horas de SLA.
+    await prisma.$executeRaw`
+      UPDATE leads
+      SET sla_deadline = COALESCE(status_entered_at, created_at) + make_interval(hours => ${input.slaHours}::int), updated_at = NOW()
+      WHERE status_id = ${input.statusId} AND current_action = 'ACTIVE'
+    `;
   }
   return status;
 }

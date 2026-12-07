@@ -72,6 +72,7 @@ export const archiveTrackingAction: AstroAction<typeof inputSchema> = {
       via: "Astro",
       organizationId: ctx.organizationId,
       trackingId: tracking.id,
+      metadata: { leadCount },
     });
 
     return {

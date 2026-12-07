@@ -1,4 +1,4 @@
-import { findOrgTracking } from "@/features/trackings/server/tracking-org-scope";
+import { findOrgTracking , canEditTracking, TRACKING_VIEW_ONLY_MESSAGE } from "@/features/trackings/server/tracking-org-scope";
 import { z } from "zod";
 import { base } from "../../middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
@@ -49,6 +49,7 @@ export const updateTracking = base
     if (!trackingExists) {
       throw errors.NOT_FOUND({ message: "Tracking não encontrado" });
     }
+    if (!(await canEditTracking(trackingExists.id, context.user.id, context.org.id))) throw errors.FORBIDDEN({ message: TRACKING_VIEW_ONLY_MESSAGE });
 
     const { trackingId, ...data } = input;
     const tracking = await updateTrackingRecord({

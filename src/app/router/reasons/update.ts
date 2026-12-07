@@ -2,7 +2,7 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
-import { findOrgReason } from "@/features/trackings/server/tracking-org-scope";
+import { findOrgReason , canEditTracking, TRACKING_VIEW_ONLY_MESSAGE } from "@/features/trackings/server/tracking-org-scope";
 import { z } from "zod";
 
 export const updateReason = base
@@ -26,6 +26,7 @@ export const updateReason = base
     if (!reasonExists) {
       throw errors.NOT_FOUND();
     }
+    if (!(await canEditTracking(reasonExists.trackingId, context.user.id, context.org.id))) throw errors.FORBIDDEN({ message: TRACKING_VIEW_ONLY_MESSAGE });
 
     const reason = await prisma.winLossReason.update({
       where: {
