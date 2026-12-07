@@ -1,5 +1,5 @@
 ---
-id: 0168
+id: 0173
 titulo: Editar, dar baixa e cancelar no Financeiro pelo MCP do ÓRBITA
 dominio: external-ai
 status: em implementação
@@ -11,7 +11,7 @@ pr:
 peso: leve
 ---
 
-# 0168 — Editar, dar baixa e cancelar no Financeiro pelo MCP do ÓRBITA
+# 0173 — Editar, dar baixa e cancelar no Financeiro pelo MCP do ÓRBITA
 
 ## 1. Contexto
 
@@ -85,3 +85,4 @@ com as mesmas permissões e os mesmos serviços da tela.
 - 2026-12-07 — testada de ponta a ponta no banco local pelo `/api/mcp` com chaves (dono e perfil Lançador), numa empresa
   descartável: CA-1 a CA-8 conferidos. A rota da tela de cancelar passou a chamar `cancelPaymentEntryRecord`; ela não foi
   exercitada pela tela, só o serviço (pelo MCP).
+- 2026-12-07 — renumerada de 0168 para 0173: o número 0168 já tinha sido usado por outras specs na main.

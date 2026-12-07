@@ -25,7 +25,7 @@ import { loadIncomeStatement, loadOperationalResult } from "@/features/payment/s
 import { FINANCE_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
 
-// Financeiro pelo MCP (specs 0144 e 0168): a IA da pessoa lê, lança, edita, dá baixa e cancela com as permissões que ela
+// Financeiro pelo MCP (specs 0144 e 0173): a IA da pessoa lê, lança, edita, dá baixa e cancela com as permissões que ela
 // tem no Financeiro. Baixa, desfazer, cancelar e arquivar só gravam com `confirm`.
 
 const ENTRIES_LIMIT = 100;
