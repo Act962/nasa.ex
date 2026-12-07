@@ -46,6 +46,8 @@ export async function payPaymentEntryRecord(params: {
   accountId?: string;
   /** Como foi pago (ex.: "PIX direto — cliente pagou por fora"); vai para as observações. */
   paymentNote?: string;
+  /** Nome da IA externa que deu a baixa; aparece no histórico como "(via X)". */
+  via?: string;
 }): Promise<PayEntryResult> {
   const { organizationId, actor, entryId } = params;
 
@@ -99,10 +101,11 @@ export async function payPaymentEntryRecord(params: {
     subAppSlug: "payment-entries",
     featureKey: status === "PAID" ? "payment.entry.paid" : "payment.entry.partial",
     action: status === "PAID" ? "payment.entry.paid" : "payment.entry.partial",
-    actionLabel:
+    actionLabel: `${
       status === "PAID"
         ? `Quitou "${entry.description}" (${formatCents(params.paidAmountCents)})`
-        : `Recebeu parcial em "${entry.description}" (${formatCents(params.paidAmountCents)})`,
+        : `Recebeu parcial em "${entry.description}" (${formatCents(params.paidAmountCents)})`
+    }${params.via ? ` (via ${params.via})` : ""}`,
     resource: entry.description,
     resourceId: entry.id,
     metadata: {
@@ -111,6 +114,7 @@ export async function payPaymentEntryRecord(params: {
       totalAmount: existing.amount,
       type: existing.type,
       ...(paymentNote ? { paymentNote } : {}),
+      ...(params.via ? { via: params.via } : {}),
     },
   });
 
