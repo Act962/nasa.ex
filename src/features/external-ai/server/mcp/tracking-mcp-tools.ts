@@ -49,7 +49,7 @@ const CONFIRM_REQUIRED = "Mostre ao usuário o que vai sair e chame de novo com 
 
 const TEMPERATURES = ["COLD", "WARM", "HOT", "VERY_HOT"] as const;
 // Estado de atendimento da conversa (spec 0113): é o `Lead.statusFlow`, o mesmo das abas do chat.
-const ATTENDANCE_STATES = ["WAITING", "ACTIVE", "FINISHED"] as const;
+const ATTENDANCE_STATES = ["NEW", "WAITING", "ACTIVE", "FINISHED"] as const;
 const PARTICIPANT_ROLES = ["ADMIN", "MEMBER", "VIEWER"] as const;
 const HEX_COLOR = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor no formato #RRGGBB");
 const confirmInput = z.boolean().optional().describe("true só depois de o usuário confirmar");
@@ -250,7 +250,7 @@ export function registerTrackingMcpTools(server: McpServer, caller: ExternalAiCa
         attendanceState: z
           .enum(ATTENDANCE_STATES)
           .optional()
-          .describe("Estado do atendimento da conversa: WAITING = aguardando atendimento, ACTIVE = em atendimento, FINISHED = finalizado"),
+          .describe("Estado do atendimento da conversa: NEW = novo lead (ainda sem atendimento), WAITING = aguardando atendimento, ACTIVE = em atendimento, FINISHED = finalizado"),
         staleDays: z.number().int().min(1).max(3650).optional().describe("Só leads que entraram na coluna atual há mais de N dias"),
         includeClosed: z.boolean().optional().describe("Incluir ganhos e perdidos"),
         limit: z.number().int().min(1).max(LEADS_LIMIT).optional(),
