@@ -74,3 +74,6 @@ do app Agenda.
 - 2026-12-07 — criada.
 - 2026-12-07 — implementada. Renomear e mudar o tipo pela tela passam a entrar no histórico (antes não entravam).
   Teste ponta a ponta no banco local: CA-1 a CA-5 passando, inclusive o lead indo para a coluna de "concluído".
+- 2026-12-07 — ajustes da revisão: concluir só grava se o status ainda permitir (duas chamadas juntas não movem o lead
+  duas vezes); o histórico só registra bloqueio e edição quando algo muda; data que não existe (2026-02-31) é recusada;
+  pelo MCP, compromisso que ainda não começou não pode ser concluído (a tela continua permitindo).

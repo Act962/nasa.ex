@@ -8,7 +8,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import { normalizeWhatsappPhoneBr } from "@/utils/format-phone";
 import { computeAgendaTimeSlots, DEFAULT_AGENDA_TIMEZONE } from "@/features/agenda/server/agenda-slots";
-import { setAgendaDateBlocked } from "@/features/agenda/server/agenda-date-commands";
+import { isRealCalendarDay, setAgendaDateBlocked } from "@/features/agenda/server/agenda-date-commands";
 import {
   cancelAgendaAppointment,
   completeAgendaAppointment,
@@ -86,7 +86,7 @@ async function assertAction(caller: ExternalAiCaller, organizationId: string, ac
 async function loadAppointment(caller: ExternalAiCaller, appointmentId: string, action: AgendaAction) {
   const appointment = await prisma.appointment.findFirst({
     where: { id: appointmentId },
-    select: { id: true, status: true, agendaId: true, agenda: { select: { organizationId: true, slotDuration: true, isActive: true } } },
+    select: { id: true, status: true, agendaId: true, startsAt: true, agenda: { select: { organizationId: true, slotDuration: true, isActive: true } } },
   });
   if (!appointment || !(await isAgendaActionAllowed(caller, appointment.agenda.organizationId, "view"))) throw new Error(NOT_FOUND_APPOINTMENT);
   await assertAction(caller, appointment.agenda.organizationId, action);
@@ -98,7 +98,7 @@ async function loadActor(caller: ExternalAiCaller): Promise<AgendaActor> {
 }
 
 function assertDay(value: string, field: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !dayjs.tz(value, "YYYY-MM-DD", TZ).isValid()) throw new Error(`Data inválida em ${field}: use AAAA-MM-DD.`);
+  if (!isRealCalendarDay(value)) throw new Error(`Data inválida em ${field}: use AAAA-MM-DD.`);
 }
 
 function assertTime(value: string) {
@@ -404,12 +404,15 @@ export function registerAgendaMcpTools(server: McpServer, caller: ExternalAiCall
     "agenda_complete_appointment",
     {
       description:
-        "Marca o compromisso como realizado. Se a agenda tiver coluna de \"concluído\" (leadColumnOn.done em agenda_list_agendas), o lead vai para ela. Confirme com o usuário antes.",
+        "Marca o compromisso como realizado. Se a agenda tiver coluna de \"concluído\" (leadColumnOn.done em agenda_list_agendas), o lead vai para ela. Só depois do horário de início do compromisso. Confirme com o usuário antes.",
       inputSchema: { appointmentId: z.string() },
     },
     ({ appointmentId }) =>
       runAgendaTool(caller, async () => {
         const appointment = await loadAppointment(caller, appointmentId, "edit");
+        if (appointment.startsAt > new Date()) {
+          throw new Error(`Este compromisso ainda não começou (${toLocal(appointment.startsAt)}). Confira se é o compromisso certo; só dá para concluir depois do início.`);
+        }
         const updated = await completeAgendaAppointment({ organizationId: appointment.agenda.organizationId, actor: await loadActor(caller), via: caller.label, appointmentId });
         return { appointmentId: updated.id, status: updated.status };
       }),

@@ -280,7 +280,13 @@ export async function completeAgendaAppointment({ organizationId, actor, via, ap
   if (appointment.status === "DONE") throw new ORPCError("BAD_REQUEST", { message: "Este agendamento já foi concluído." });
   if (appointment.status === "CANCELLED") throw new ORPCError("BAD_REQUEST", { message: "Agendamento cancelado não pode ser concluído." });
 
-  const updated = await prisma.appointment.update({ where: { id: appointmentId }, data: { status: "DONE" } });
+  // Só quem muda o status roda os efeitos: duas chamadas ao mesmo tempo não movem o lead duas vezes.
+  const { count } = await prisma.appointment.updateMany({
+    where: { id: appointmentId, status: { notIn: ["DONE", "CANCELLED"] } },
+    data: { status: "DONE" },
+  });
+  if (count === 0) throw new ORPCError("BAD_REQUEST", { message: "Este agendamento acabou de ser concluído ou cancelado." });
+  const updated = await prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
 
   await logActivity({
     organizationId,
@@ -314,19 +320,20 @@ export async function updateAgendaAppointmentDetails({
   appointmentId,
   changes,
 }: ActorContext & { appointmentId: string; changes: { title?: string; notes?: string | null; meetingType?: MeetingType } }) {
-  const existing = await prisma.appointment.findFirst({ where: { id: appointmentId, agenda: { organizationId } }, select: { id: true, title: true } });
+  const existing = await prisma.appointment.findFirst({ where: { id: appointmentId, agenda: { organizationId } } });
   if (!existing) throw new ORPCError("NOT_FOUND", { message: "Agendamento não encontrado" });
   const title = changes.title?.trim();
   if (changes.title !== undefined && !title) throw new ORPCError("BAD_REQUEST", { message: "Título é obrigatório" });
 
-  const updated = await prisma.appointment.update({
-    where: { id: appointmentId },
-    data: {
-      ...(title ? { title } : {}),
-      ...(changes.notes !== undefined ? { notes: changes.notes?.trim() || null } : {}),
-      ...(changes.meetingType ? { meetingType: changes.meetingType } : {}),
-    },
-  });
+  const requested = {
+    ...(title ? { title } : {}),
+    ...(changes.notes !== undefined ? { notes: changes.notes?.trim() || null } : {}),
+    ...(changes.meetingType ? { meetingType: changes.meetingType } : {}),
+  };
+  const changedFields = Object.fromEntries(Object.entries(requested).filter(([field, value]) => existing[field as keyof typeof requested] !== value));
+  if (Object.keys(changedFields).length === 0) return existing;
+
+  const updated = await prisma.appointment.update({ where: { id: appointmentId }, data: changedFields });
 
   await logActivity({
     organizationId,
@@ -338,7 +345,7 @@ export async function updateAgendaAppointmentDetails({
     action: "appointment.updated",
     actionLabel: withVia(`Editou o agendamento "${updated.title ?? existing.title ?? appointmentId}"`, via),
     resourceId: appointmentId,
-    metadata: { changed: Object.keys(changes).filter((key) => changes[key as keyof typeof changes] !== undefined), ...viaMetadata(via) },
+    metadata: { changed: Object.keys(changedFields), ...viaMetadata(via) },
   });
 
   return updated;
