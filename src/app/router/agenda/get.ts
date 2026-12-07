@@ -36,6 +36,7 @@ export const getAgenda = base
           },
         },
         status: true,
+        responsibles: { select: { userId: true } },
         tags: {
           select: {
             id: true,

@@ -38,6 +38,9 @@ export const updateAgenda = base
       notifyOnCancelled: z.boolean().optional(),
       notifyByWhatsApp: z.boolean().optional(),
       notifyByEmail: z.boolean().optional(),
+      // Quem recebe o aviso e o texto dele (spec 0168). Lista vazia = cai no responsável pelo lead ou nos admins.
+      responsibleIds: z.array(z.string()).max(50).optional(),
+      noticeMessage: z.string().max(1000).nullable().optional(),
     }),
   )
   .handler(async ({ input, context, errors }) => {
@@ -120,6 +123,17 @@ export const updateAgenda = base
     const ruleStatusValue = (value: string | null | undefined) =>
       value !== undefined ? value : trackingChanged ? null : undefined;
 
+    // Quem recebe o aviso precisa ser membro da empresa.
+    const responsibleIds = input.responsibleIds ? [...new Set(input.responsibleIds)] : undefined;
+    if (responsibleIds && responsibleIds.length > 0) {
+      const memberCount = await prisma.member.count({
+        where: { organizationId: context.org.id, userId: { in: responsibleIds } },
+      });
+      if (memberCount !== responsibleIds.length) {
+        throw errors.BAD_REQUEST({ message: "Quem recebe o aviso precisa ser membro da empresa." });
+      }
+    }
+
     // Tags precisam ser da organização.
     if (input.tagIds && input.tagIds.length > 0) {
       const tags = await prisma.tag.findMany({
@@ -158,6 +172,7 @@ export const updateAgenda = base
           notifyOnCancelled: input.notifyOnCancelled,
           notifyByWhatsApp: input.notifyByWhatsApp,
           notifyByEmail: input.notifyByEmail,
+          ...(input.noticeMessage !== undefined ? { noticeMessage: input.noticeMessage?.trim() || null } : {}),
           // Se trackingId mudou, força reset do status (mesmo se o cliente
           // não enviou statusId). Caso contrário, só aplica se foi enviado.
           ...(trackingChanged
@@ -167,6 +182,14 @@ export const updateAgenda = base
               : {}),
         },
       });
+
+      if (responsibleIds !== undefined) {
+        await tx.agendaResponsible.deleteMany({ where: { agendaId: input.agendaId, userId: { notIn: responsibleIds } } });
+        await tx.agendaResponsible.createMany({
+          data: responsibleIds.map((userId) => ({ agendaId: input.agendaId, userId })),
+          skipDuplicates: true,
+        });
+      }
 
       // Se o tracking mudou, desvincula todas as tags da agenda antiga antes
       // de aplicar a nova lista. Tags do tracking antigo não fazem sentido.

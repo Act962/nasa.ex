@@ -119,6 +119,14 @@ export const GUIDE_ANCHORS = {
     id: "agenda.notice-events",
     description: "Toggles \"Avisar a equipe\" na aba Avisos de uma agenda: cliente marcou, remarcou e cancelou (spec 0167)",
   },
+  agendaNoticeRecipients: {
+    id: "agenda.notice-recipients",
+    description: "Lista \"Quem recebe\" o aviso à equipe, na aba Avisos de uma agenda (spec 0168)",
+  },
+  agendaNoticeMessage: {
+    id: "agenda.notice-message",
+    description: "Campo \"Mensagem do aviso\" com as variáveis, na aba Avisos de uma agenda (spec 0168)",
+  },
   agendaNoticeChannels: {
     id: "agenda.notice-channels",
     description: "Toggles de WhatsApp e e-mail do aviso à equipe, na aba Avisos de uma agenda (spec 0167)",
