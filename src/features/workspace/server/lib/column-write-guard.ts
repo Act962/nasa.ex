@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { resolveWorkspaceWriteAccess } from "@/features/workspace/server/lib/workspace-access";
+import { resolveWorkspaceWriteAccess } from "./workspace-access";
 
 export async function assertCanEditWorkspaceColumns(
   workspaceId: string,

@@ -5,7 +5,7 @@ import { logActivity } from "@/features/admin/lib/activity-logger";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { findColumnInOrg } from "@/features/workspace/server/lib/workspace-access";
-import { assertCanEditWorkspaceColumns } from "./column-access";
+import { assertCanEditWorkspaceColumns } from "@/features/workspace/server/lib/column-write-guard";
 
 export const updateColumn = base
   .use(requiredAuthMiddleware)

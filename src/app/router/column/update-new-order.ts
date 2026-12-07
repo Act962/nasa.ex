@@ -5,7 +5,7 @@ import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { Decimal } from "@prisma/client/runtime/client";
 import { findColumnInOrg } from "@/features/workspace/server/lib/workspace-access";
-import { assertCanEditWorkspaceColumns } from "./column-access";
+import { assertCanEditWorkspaceColumns } from "@/features/workspace/server/lib/column-write-guard";
 
 export const updateNewOrder = base
   .use(requiredAuthMiddleware)
@@ -44,8 +44,8 @@ export const updateNewOrder = base
     const result = await prisma.$transaction(async (tx) => {
       let newOrder: Decimal;
 
-      // Vizinhas só valem se forem do mesmo quadro: id de outro workspace
-      // não pode influenciar (nem revelar) a ordem.
+      // Vizinhas precisam ser do mesmo quadro: id de outro workspace não pode
+      // influenciar (nem revelar) a ordem.
       const [before, after] = await Promise.all([
         beforeId
           ? tx.workspaceColumn.findFirst({
@@ -60,6 +60,12 @@ export const updateNewOrder = base
             })
           : null,
       ]);
+
+      if ((beforeId && !before) || (afterId && !after)) {
+        throw errors.BAD_REQUEST({
+          message: "Coluna vizinha não pertence a este quadro",
+        });
+      }
 
       if (before && after) {
         newOrder = Decimal.add(before.order, after.order).div(2);

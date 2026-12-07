@@ -9,7 +9,7 @@ import prismaDefault from "@/lib/prisma";
 
 type PrismaLike = Prisma.TransactionClient;
 
-const PRIVILEGED_ORG_ROLES = ["owner", "admin", "moderador"] as const;
+export const PRIVILEGED_ORG_ROLES = ["owner", "admin", "moderador"] as const;
 
 type OrgLike = { id: string; members: unknown };
 
