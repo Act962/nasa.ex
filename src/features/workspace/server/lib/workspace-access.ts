@@ -31,6 +31,24 @@ export function findColumnInOrg(
   });
 }
 
+// Mexer na estrutura do quadro (colunas) exige ser membro do workspace com
+// papel diferente de VIEWER — mesma regra do MCP (`loadWritableWorkspace`).
+// `null` = workspace de outra org ou sem a pessoa como membro.
+export async function resolveWorkspaceWriteAccess(
+  workspaceId: string,
+  organizationId: string,
+  userId: string,
+  prisma: PrismaLike = prismaDefault,
+): Promise<"writable" | "read-only" | null> {
+  const membership = await prisma.workspaceMember.findFirst({
+    where: { workspaceId, userId, workspace: { organizationId } },
+    select: { role: true },
+  });
+
+  if (!membership) return null;
+  return membership.role === "VIEWER" ? "read-only" : "writable";
+}
+
 export function findTagInOrg(
   tagId: string,
   organizationId: string,

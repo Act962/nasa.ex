@@ -1,11 +1,15 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
+import { requireOrgMiddleware } from "../../middlewares/org";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
+import { findColumnInOrg } from "@/features/workspace/server/lib/workspace-access";
+import { assertCanEditWorkspaceColumns } from "./column-access";
 
 export const updateColumn = base
   .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
   .route({
     method: "PATCH",
     summary: "Update a column",
@@ -24,7 +28,17 @@ export const updateColumn = base
       workspaceId: z.string(),
     }),
   )
-  .handler(async ({ input, context }) => {
+  .handler(async ({ input, context, errors }) => {
+    const existing = await findColumnInOrg(input.id, context.org.id);
+    if (!existing) {
+      throw errors.NOT_FOUND({ message: "Coluna não encontrada" });
+    }
+    await assertCanEditWorkspaceColumns(
+      existing.workspaceId,
+      context.org.id,
+      context.user.id,
+    );
+
     const column = await prisma.workspaceColumn.update({
       where: {
         id: input.id,

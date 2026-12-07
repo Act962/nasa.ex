@@ -1,12 +1,15 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
+import { requireOrgMiddleware } from "../../middlewares/org";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { Decimal } from "@prisma/client/runtime/client";
+import { assertCanEditWorkspaceColumns } from "./column-access";
 
 export const createColumn = base
   .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
   .route({
     method: "POST",
     summary: "Create a column",
@@ -26,6 +29,12 @@ export const createColumn = base
     }),
   )
   .handler(async ({ input, context }) => {
+    await assertCanEditWorkspaceColumns(
+      input.workspaceId,
+      context.org.id,
+      context.user.id,
+    );
+
     const lastColumn = await prisma.workspaceColumn.findFirst({
       where: {
         workspaceId: input.workspaceId,

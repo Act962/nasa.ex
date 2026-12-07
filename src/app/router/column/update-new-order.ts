@@ -1,11 +1,15 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
+import { requireOrgMiddleware } from "../../middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { Decimal } from "@prisma/client/runtime/client";
+import { findColumnInOrg } from "@/features/workspace/server/lib/workspace-access";
+import { assertCanEditWorkspaceColumns } from "./column-access";
 
 export const updateNewOrder = base
   .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
   .route({
     method: "PATCH",
     summary: "Update column order",
@@ -24,28 +28,34 @@ export const updateNewOrder = base
       workspaceId: z.string(),
     }),
   )
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, context, errors }) => {
     const { id, beforeId, afterId } = input;
 
+    const current = await findColumnInOrg(id, context.org.id);
+    if (!current) {
+      throw errors.NOT_FOUND({ message: "Coluna não encontrada" });
+    }
+    await assertCanEditWorkspaceColumns(
+      current.workspaceId,
+      context.org.id,
+      context.user.id,
+    );
+
     const result = await prisma.$transaction(async (tx) => {
-      const current = await tx.workspaceColumn.findUnique({
-        where: { id },
-      });
-
-      if (!current) throw errors.NOT_FOUND;
-
       let newOrder: Decimal;
 
+      // Vizinhas só valem se forem do mesmo quadro: id de outro workspace
+      // não pode influenciar (nem revelar) a ordem.
       const [before, after] = await Promise.all([
         beforeId
-          ? tx.workspaceColumn.findUnique({
-              where: { id: beforeId },
+          ? tx.workspaceColumn.findFirst({
+              where: { id: beforeId, workspaceId: current.workspaceId },
               select: { order: true },
             })
           : null,
         afterId
-          ? tx.workspaceColumn.findUnique({
-              where: { id: afterId },
+          ? tx.workspaceColumn.findFirst({
+              where: { id: afterId, workspaceId: current.workspaceId },
               select: { order: true },
             })
           : null,
