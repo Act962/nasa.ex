@@ -52,17 +52,29 @@ const PLACEHOLDER_KEY: Record<string, string> = { TextField: "placeHolder", Text
 type LabeledOption = { id?: string; label?: string };
 type ValuedOption = { value?: string; tagId?: string | null };
 
+/** Fila de opções atuais por texto: textos repetidos reaproveitam cada opção uma vez só, na ordem. */
+function queueOptionsByText<Option>(options: Option[], textOf: (option: Option) => string | undefined) {
+  const queues = new Map<string, Option[]>();
+  for (const option of options) {
+    const text = textOf(option)?.trim();
+    if (!text) continue;
+    queues.set(text, [...(queues.get(text) ?? []), option]);
+  }
+  return (text: string) => queues.get(text)?.shift();
+}
+
 /** Opções novas mantendo o id (e a etiqueta, na escolha única) das que não mudaram de texto. */
 function rebuildOptions(blockType: string, current: unknown, labels: string[]): unknown[] {
   const cleanLabels = labels.map((label) => label.trim()).filter(Boolean);
   if (cleanLabels.length === 0) throw new Error("Mande ao menos uma opção.");
   const currentOptions = Array.isArray(current) ? current : [];
   if (blockType === "RadioSelect") {
-    const byValue = new Map((currentOptions as ValuedOption[]).map((option) => [option.value?.trim(), option]));
-    return cleanLabels.map((value) => ({ value, tagId: byValue.get(value)?.tagId ?? null }));
+    const takeByValue = queueOptionsByText(currentOptions as ValuedOption[], (option) => option.value);
+    return cleanLabels.map((value) => ({ value, tagId: takeByValue(value)?.tagId ?? null }));
   }
-  const byLabel = new Map((currentOptions as LabeledOption[]).map((option) => [option.label?.trim(), option]));
-  return cleanLabels.map((label) => ({ id: byLabel.get(label)?.id ?? randomUUID(), label }));
+  // Respostas de caixa de seleção guardam o id da opção: rótulo repetido não pode herdar o mesmo id duas vezes.
+  const takeByLabel = queueOptionsByText(currentOptions as LabeledOption[], (option) => option.label);
+  return cleanLabels.map((label) => ({ id: takeByLabel(label)?.id ?? randomUUID(), label }));
 }
 
 export function updateFieldInBlocks(blocks: FormBlockInstance[], fieldId: string, patch: FieldPatch): FormBlockInstance[] {

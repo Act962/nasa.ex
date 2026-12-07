@@ -83,3 +83,5 @@ ainda não recebeu nenhuma resposta, com a permissão do app Formulários na tel
 - 2026-12-07 — implementada. Apagar também recusa formulário com ficha, fechamento de período ou onboarding (todos
   apagariam junto ou perderiam o vínculo). `forms_update_form` ganhou `title` (título do topo). Teste ponta a ponta no
   banco local: CA-1 a CA-7 passando.
+- 2026-12-07 — revisão da PR: opções com o mesmo texto mantêm cada uma o seu id (e a etiqueta, na escolha única). Antes
+  as repetidas herdavam o mesmo id, e respostas de caixa de seleção que marcavam a primeira deixavam de bater.
