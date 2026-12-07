@@ -5,7 +5,17 @@ import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { buildFieldBlocks, buildFormBlocks, FORM_FIELD_CATALOG, MASKED_FORMATS, type FormFieldSpec } from "@/features/form/lib/build-form-blocks";
+import {
+  countGroupSiblings,
+  moveFieldInBlocks,
+  parseFormBlocks,
+  removeFieldFromBlocks,
+  setHeaderTitle,
+  updateFieldInBlocks,
+} from "@/features/form/lib/edit-form-blocks";
+import { resolveGenerateActionsConfig } from "@/features/form/lib/generate-actions-config";
 import { listFillableFields } from "@/features/form/lib/list-fillable-fields";
+import type { FormBlockInstance } from "@/features/form/types";
 import { buildPublicFormUrl } from "@/features/form/lib/public-form-url";
 import { createFormRecord, setFormPublished, type FormActor } from "@/features/form/server/form-commands";
 import { flattenBlocks, parseResponse, type RecordBlock } from "@/features/form-records/lib/response-values";
@@ -22,8 +32,9 @@ const FIELDS_PER_CALL = 60;
 const NOT_FOUND_FORM = "Formulário não encontrado, ou você não tem acesso ao app Formulários nesta empresa.";
 const FILE_BLOCK_TYPES = new Set(["FileUpload", "ImageUpload", "SignatureUser", "SignatureClient", "ImageMarker", "VehicleDiagram"]);
 
-type FormAction = "view" | "create" | "edit";
-const ACTION_LABEL: Record<FormAction, string> = { view: "ver", create: "criar", edit: "editar ou publicar" };
+type FormAction = "view" | "create" | "edit" | "delete";
+const ACTION_LABEL: Record<FormAction, string> = { view: "ver", create: "criar", edit: "editar ou publicar", delete: "apagar" };
+const RELOAD_EDITOR_NOTE = "Se o formulário estiver aberto no editor, peça ao usuário para recarregar a página antes de mexer nele (senão o editor grava a versão antiga por cima).";
 
 const runFormsTool = createScopedToolRunner({ scope: FORMS_SCOPE, appName: "aos Formulários", rateLimitKey: "mcp-forms" });
 
@@ -133,7 +144,13 @@ function describeFields(jsonBlock: string) {
   });
 }
 
-async function logFormActivity(caller: ExternalAiCaller, organizationId: string, form: { id: string; name: string }, label: string) {
+async function logFormActivity(
+  caller: ExternalAiCaller,
+  organizationId: string,
+  form: { id: string; name: string },
+  label: string,
+  activityKey: "forms.form.updated" | "forms.form.deleted" = "forms.form.updated",
+) {
   const actor = await loadActor(caller);
   await logActivity({
     organizationId,
@@ -143,8 +160,8 @@ async function logFormActivity(caller: ExternalAiCaller, organizationId: string,
     userImage: actor.image,
     appSlug: "forms",
     subAppSlug: "forms-builder",
-    featureKey: "forms.form.updated",
-    action: "forms.form.updated",
+    featureKey: activityKey,
+    action: activityKey,
     actionLabel: `${label} (via ${caller.label})`,
     resource: form.name,
     resourceId: form.id,
@@ -212,6 +229,25 @@ function toFieldSpec(field: FieldInput, position: number): FormFieldSpec {
 }
 
 const editorPath = (formId: string) => `/form/builder/${formId}`;
+
+async function saveFormBlocks(formId: string, blocks: FormBlockInstance[]): Promise<string> {
+  const jsonBlock = JSON.stringify(blocks);
+  await prisma.form.update({ where: { id: formId }, data: { jsonBlock, content: jsonBlock } });
+  return jsonBlock;
+}
+
+/** Onde o campo é usado na tarefa gerada pelo formulário (título ou capa); vazio = em nenhum lugar. */
+async function findFieldUsages(formId: string, fieldId: string): Promise<string[]> {
+  const settings = await prisma.formSettings.findUnique({ where: { formId }, select: { generateActionsConfig: true } });
+  const template = resolveGenerateActionsConfig(settings?.generateActionsConfig).template;
+  if (!template) return [];
+  const usages: string[] = [];
+  if (template.title.some((token) => token.type === "field" && token.blockId === fieldId)) usages.push("título da tarefa gerada pelo formulário");
+  if (template.coverImage?.blockId === fieldId) usages.push("capa da tarefa gerada pelo formulário");
+  return usages;
+}
+
+const confirmInput = z.boolean().optional().describe("true só depois de mostrar o resumo ao usuário e ele confirmar");
 
 export function registerFormsMcpTools(server: McpServer, caller: ExternalAiCaller) {
   server.registerTool(
@@ -458,6 +494,182 @@ export function registerFormsMcpTools(server: McpServer, caller: ExternalAiCalle
         if (published && listFillableFields(form.jsonBlock).length === 0) throw new Error("O formulário não tem nenhuma pergunta: acrescente campos antes de publicar.");
         const updated = await setFormPublished({ formId: form.id, published, actor: await loadActor(caller), via: caller.label });
         return { formId: updated.id, published: updated.published, publicUrl: updated.published ? buildPublicFormUrl({ formId: updated.id }) : null };
+      }),
+  );
+
+  server.registerTool(
+    "forms_update_form",
+    {
+      description: `Muda nome, título do topo, descrição e o funil/coluna onde os leads caem. Mande só o que muda. ${RELOAD_EDITOR_NOTE}`,
+      inputSchema: {
+        formId: z.string(),
+        name: z.string().trim().min(1).max(150).optional(),
+        title: z.string().trim().min(1).max(200).optional().describe("Título no topo do formulário"),
+        description: z.string().max(1000).optional(),
+        trackingId: z.string().nullable().optional().describe("Funil onde os leads caem; null tira o funil"),
+        statusId: z.string().optional().describe("Coluna do funil; sem ela, a primeira"),
+      },
+    },
+    (input) =>
+      runFormsTool(caller, async () => {
+        const form = await loadForm(caller, input.formId, "edit");
+        if (input.statusId && input.trackingId === undefined) throw new Error("Mande o trackingId junto com a coluna.");
+
+        let leadsDestination: { trackingId: string | null; statusId: string | null } | undefined;
+        if (input.trackingId === null) {
+          leadsDestination = { trackingId: null, statusId: null };
+        } else if (input.trackingId) {
+          const tracking = await prisma.tracking.findFirst({
+            where: { id: input.trackingId, organizationId: form.organizationId },
+            select: { status: { select: { id: true }, orderBy: { order: "asc" } } },
+          });
+          if (!tracking) throw new Error("Funil não encontrado nesta empresa.");
+          if (input.statusId && !tracking.status.some((status) => status.id === input.statusId)) throw new Error("Coluna não encontrada neste funil.");
+          leadsDestination = { trackingId: input.trackingId, statusId: input.statusId ?? tracking.status[0]?.id ?? null };
+        }
+        if (leadsDestination && !(await prisma.formSettings.count({ where: { formId: form.id } }))) {
+          throw new Error("Este formulário ainda não tem configurações salvas: escolha o funil uma vez pelo editor.");
+        }
+
+        const jsonBlock = input.title ? JSON.stringify(setHeaderTitle(parseFormBlocks(form.jsonBlock), input.title)) : undefined;
+        await prisma.form.update({
+          where: { id: form.id },
+          data: {
+            ...(input.name ? { name: input.name } : {}),
+            ...(input.description !== undefined ? { description: input.description } : {}),
+            ...(jsonBlock ? { jsonBlock, content: jsonBlock } : {}),
+            ...(leadsDestination ? { settings: { update: leadsDestination } } : {}),
+          },
+        });
+        await logFormActivity(caller, form.organizationId, { id: form.id, name: input.name ?? form.name }, `Editou o formulário "${input.name ?? form.name}"`);
+        const updated = await prisma.form.findUniqueOrThrow({
+          where: { id: form.id },
+          select: { name: true, description: true, settings: { select: { tracking: { select: { id: true, name: true } }, status: { select: { id: true, name: true } } } } },
+        });
+        return {
+          formId: form.id,
+          name: updated.name,
+          description: updated.description,
+          leadsGoTo: updated.settings?.tracking ? { tracking: updated.settings.tracking, column: updated.settings.status } : null,
+        };
+      }),
+  );
+
+  server.registerTool(
+    "forms_update_field",
+    {
+      description: `Edita um campo (fieldId de forms_get_form): pergunta, obrigatório, placeholder, texto de ajuda e opções. Mande só o que muda; opções substituem a lista inteira, e as que mantêm o texto continuam com a etiqueta ligada a elas. O id do campo não muda, então as respostas antigas continuam ligadas à pergunta. ${RELOAD_EDITOR_NOTE}`,
+      inputSchema: {
+        formId: z.string(),
+        fieldId: z.string(),
+        label: z.string().trim().min(1).max(300).optional(),
+        required: z.boolean().optional(),
+        placeholder: z.string().max(200).optional(),
+        helperText: z.string().max(300).optional(),
+        options: z.array(z.string().trim().max(200)).min(1).max(50).optional(),
+      },
+    },
+    ({ formId, fieldId, ...patch }) =>
+      runFormsTool(caller, async () => {
+        if (Object.values(patch).every((value) => value === undefined)) throw new Error("Mande ao menos uma mudança.");
+        const form = await loadForm(caller, formId, "edit");
+        const jsonBlock = await saveFormBlocks(form.id, updateFieldInBlocks(parseFormBlocks(form.jsonBlock), fieldId, patch));
+        await logFormActivity(caller, form.organizationId, form, `Editou um campo do formulário "${form.name}"`);
+        return { formId: form.id, field: describeFields(jsonBlock).find((field) => field.fieldId === fieldId) ?? null };
+      }),
+  );
+
+  server.registerTool(
+    "forms_move_field",
+    {
+      description: `Muda a posição de um campo: logo depois de afterFieldId, ou no começo (afterFieldId null), abaixo do título. Campos lado a lado no editor se movem juntos. ${RELOAD_EDITOR_NOTE}`,
+      inputSchema: { formId: z.string(), fieldId: z.string(), afterFieldId: z.string().nullable() },
+    },
+    ({ formId, fieldId, afterFieldId }) =>
+      runFormsTool(caller, async () => {
+        const form = await loadForm(caller, formId, "edit");
+        const blocks = parseFormBlocks(form.jsonBlock);
+        const jsonBlock = await saveFormBlocks(form.id, moveFieldInBlocks(blocks, fieldId, afterFieldId));
+        await logFormActivity(caller, form.organizationId, form, `Mudou a ordem dos campos do formulário "${form.name}"`);
+        const movedAlong = countGroupSiblings(blocks, fieldId);
+        return {
+          formId: form.id,
+          fields: describeFields(jsonBlock),
+          ...(movedAlong > 0 ? { note: `${movedAlong} campo(s) lado a lado com este foram junto.` } : {}),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "forms_remove_field",
+    {
+      description: `Remove um campo. Sem confirm, devolve o resumo (respostas que já existem) e não grava: mostre ao usuário e só chame de novo com confirm=true depois do sim. As respostas antigas guardam o valor, mostrado como "campo removido". ${RELOAD_EDITOR_NOTE}`,
+      inputSchema: { formId: z.string(), fieldId: z.string(), confirm: confirmInput },
+    },
+    ({ formId, fieldId, confirm }) =>
+      runFormsTool(caller, async () => {
+        const form = await loadForm(caller, formId, "edit");
+        const blocks = parseFormBlocks(form.jsonBlock);
+        const nextBlocks = removeFieldFromBlocks(blocks, fieldId);
+        const usages = await findFieldUsages(form.id, fieldId);
+        if (usages.length > 0) throw new Error(`Este campo é usado no ${usages.join(" e na ")}: troque isso no editor antes de remover.`);
+
+        const field = describeFields(form.jsonBlock).find((candidate) => candidate.fieldId === fieldId);
+        const fieldName = field?.question ?? fieldId;
+        if (!confirm) {
+          const responseCount = await prisma.formResponses.count({ where: { formId: form.id } });
+          return {
+            needsConfirmation: true,
+            summary: `Remover o campo "${fieldName}" do formulário "${form.name}".`,
+            warnings: [
+              ...(responseCount > 0 ? [`O formulário tem ${responseCount} resposta(s): elas guardam o que foi respondido, mostrado como "campo removido".`] : []),
+              ...(form.published ? ["O formulário está publicado: quem abrir o link já não vê o campo."] : []),
+            ],
+            next: "Mostre isto ao usuário e chame de novo com confirm=true se ele confirmar.",
+          };
+        }
+
+        const jsonBlock = await saveFormBlocks(form.id, nextBlocks);
+        await logFormActivity(caller, form.organizationId, form, `Removeu o campo "${fieldName}" do formulário "${form.name}"`);
+        return { formId: form.id, removed: fieldId, fields: describeFields(jsonBlock) };
+      }),
+  );
+
+  server.registerTool(
+    "forms_delete_form",
+    {
+      description:
+        "Apaga um formulário que nunca recebeu resposta, está despublicado e não está em nenhuma tarefa ou onboarding. Para tirar do ar um formulário com respostas, use forms_set_published(false). Sem confirm devolve o resumo e não apaga: só chame com confirm=true depois do sim do usuário.",
+      inputSchema: { formId: z.string(), confirm: confirmInput },
+    },
+    ({ formId, confirm }) =>
+      runFormsTool(caller, async () => {
+        const form = await loadForm(caller, formId, "delete");
+        const usage = await prisma.form.findUniqueOrThrow({
+          where: { id: form.id },
+          select: { _count: { select: { formSubmissions: true, records: true, closings: true, actionForms: true, onboardingBrandForms: true, onboardingOnboardingForms: true } } },
+        });
+        const counts = usage._count;
+        const blockers = [
+          ...(form.published ? ["está publicado (despublique antes)"] : []),
+          ...(counts.formSubmissions + counts.records > 0 ? [`tem ${counts.formSubmissions + counts.records} resposta(s) ou ficha(s), que seriam apagadas junto`] : []),
+          ...(counts.closings > 0 ? ["tem fechamento de período"] : []),
+          ...(counts.actionForms > 0 ? [`está na pauta de ${counts.actionForms} tarefa(s)`] : []),
+          ...(counts.onboardingBrandForms + counts.onboardingOnboardingForms > 0 ? ["é usado num onboarding de cliente"] : []),
+        ];
+        if (blockers.length > 0) throw new Error(`Não dá para apagar "${form.name}": ${blockers.join("; ")}. Para tirar do ar, use forms_set_published(false).`);
+
+        if (!confirm) {
+          return {
+            needsConfirmation: true,
+            summary: `Apagar o formulário "${form.name}" (${listFillableFields(form.jsonBlock).length} pergunta(s), nenhuma resposta). Não tem volta.`,
+            next: "Mostre isto ao usuário e chame de novo com confirm=true se ele confirmar.",
+          };
+        }
+
+        await prisma.form.delete({ where: { id: form.id } });
+        await logFormActivity(caller, form.organizationId, form, `Apagou o formulário "${form.name}"`, "forms.form.deleted");
+        return { deleted: true, formId: form.id, name: form.name };
       }),
   );
 }
