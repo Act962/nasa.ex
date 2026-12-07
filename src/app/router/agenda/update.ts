@@ -4,6 +4,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import z from "zod";
+import { isAgendaManagerRole } from "@/features/agenda/lib/agenda-roles";
 
 export const updateAgenda = base
   .use(requiredAuthMiddleware)
@@ -38,6 +39,9 @@ export const updateAgenda = base
       notifyOnCancelled: z.boolean().optional(),
       notifyByWhatsApp: z.boolean().optional(),
       notifyByEmail: z.boolean().optional(),
+      // Quem recebe o aviso e o texto dele (spec 0168). Lista vazia = cai no responsável pelo lead ou nos admins.
+      responsibleIds: z.array(z.string()).max(50).optional(),
+      noticeMessage: z.string().max(1000).nullable().optional(),
     }),
   )
   .handler(async ({ input, context, errors }) => {
@@ -120,6 +124,35 @@ export const updateAgenda = base
     const ruleStatusValue = (value: string | null | undefined) =>
       value !== undefined ? value : trackingChanged ? null : undefined;
 
+    // Quem recebe o aviso precisa ser membro da empresa.
+    const requestedResponsibleIds = input.responsibleIds ? [...new Set(input.responsibleIds)] : undefined;
+    let responsibleIds: string[] | undefined;
+    if (requestedResponsibleIds) {
+      const current = await prisma.agendaResponsible.findMany({ where: { agendaId: agenda.id }, select: { userId: true } });
+      const currentIds = new Set(current.map((responsible) => responsible.userId));
+      const isUnchanged =
+        currentIds.size === requestedResponsibleIds.length && requestedResponsibleIds.every((userId) => currentIds.has(userId));
+      if (!isUnchanged) {
+        // Responsável também pode apagar agendamentos da agenda: só quem gerencia a empresa muda a lista.
+        const actorMember = await prisma.member.findFirst({
+          where: { organizationId: context.org.id, userId: context.user.id },
+          select: { role: true },
+        });
+        if (!isAgendaManagerRole(actorMember?.role)) {
+          throw errors.FORBIDDEN({ message: "Só dono, administrador ou moderador muda quem recebe o aviso." });
+        }
+        responsibleIds = requestedResponsibleIds;
+      }
+    }
+    if (responsibleIds && responsibleIds.length > 0) {
+      const memberCount = await prisma.member.count({
+        where: { organizationId: context.org.id, userId: { in: responsibleIds } },
+      });
+      if (memberCount !== responsibleIds.length) {
+        throw errors.BAD_REQUEST({ message: "Quem recebe o aviso precisa ser membro da empresa." });
+      }
+    }
+
     // Tags precisam ser da organização.
     if (input.tagIds && input.tagIds.length > 0) {
       const tags = await prisma.tag.findMany({
@@ -158,6 +191,7 @@ export const updateAgenda = base
           notifyOnCancelled: input.notifyOnCancelled,
           notifyByWhatsApp: input.notifyByWhatsApp,
           notifyByEmail: input.notifyByEmail,
+          ...(input.noticeMessage !== undefined ? { noticeMessage: input.noticeMessage?.trim() || null } : {}),
           // Se trackingId mudou, força reset do status (mesmo se o cliente
           // não enviou statusId). Caso contrário, só aplica se foi enviado.
           ...(trackingChanged
@@ -167,6 +201,14 @@ export const updateAgenda = base
               : {}),
         },
       });
+
+      if (responsibleIds !== undefined) {
+        await tx.agendaResponsible.deleteMany({ where: { agendaId: input.agendaId, userId: { notIn: responsibleIds } } });
+        await tx.agendaResponsible.createMany({
+          data: responsibleIds.map((userId) => ({ agendaId: input.agendaId, userId })),
+          skipDuplicates: true,
+        });
+      }
 
       // Se o tracking mudou, desvincula todas as tags da agenda antiga antes
       // de aplicar a nova lista. Tags do tracking antigo não fazem sentido.

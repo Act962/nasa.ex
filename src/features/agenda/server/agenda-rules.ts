@@ -8,6 +8,7 @@ import { moveLeadToStage } from "@/features/leads/lib/move-lead";
 import { resolveOutboundProvider } from "@/features/tracking-chat/lib/providers";
 import { sendTeamNoticeWhatsApp } from "@/features/workflows/lib/team-notice-whatsapp";
 import { leadPhoneVariants } from "@/utils/format-phone";
+import { renderNoticeMessage } from "../lib/notice-message";
 import { DEFAULT_AGENDA_TIMEZONE } from "./agenda-slots";
 
 // Regras opcionais de cada agenda (spec 0167): para qual coluna o lead vai a cada mudança do horário e quem da equipe é
@@ -23,6 +24,20 @@ const NOTICE_TITLES: Record<Exclude<AgendaRuleChange, "done">, string> = {
   rescheduled: "Agendamento remarcado",
   cancelled: "Agendamento cancelado",
 };
+
+const NOTICE_EVENTS: Record<Exclude<AgendaRuleChange, "done">, string> = {
+  scheduled: "marcou",
+  rescheduled: "remarcou",
+  cancelled: "cancelou",
+};
+
+function formatDate(date: Date): string {
+  return date.toLocaleDateString("pt-BR", { timeZone: DEFAULT_AGENDA_TIMEZONE, day: "2-digit", month: "2-digit" });
+}
+
+function formatTime(date: Date): string {
+  return date.toLocaleTimeString("pt-BR", { timeZone: DEFAULT_AGENDA_TIMEZONE, hour: "2-digit", minute: "2-digit" });
+}
 
 function formatDateTime(date: Date): string {
   return date.toLocaleString("pt-BR", {
@@ -57,6 +72,7 @@ async function loadRuleContext(appointmentId: string) {
           notifyOnCancelled: true,
           notifyByWhatsApp: true,
           notifyByEmail: true,
+          noticeMessage: true,
           responsibles: { select: { userId: true } },
         },
       },
@@ -153,9 +169,21 @@ async function notifyTeam(params: {
       : change === "cancelled"
         ? `${leadLabel} cancelou o horário de ${when}.`
         : `${leadLabel} marcou para ${when}.`;
-  const lines = [summary, `Agenda: ${agenda.name}`];
   const title = `${NOTICE_TITLES[change]} · ${leadLabel}`;
-  const body = lines.join("\n");
+  // Texto escrito pela empresa (spec 0168); sem ele, o padrão.
+  const body = agenda.noticeMessage
+    ? renderNoticeMessage(agenda.noticeMessage, {
+        lead: leadLabel,
+        telefone: lead.phone ?? "",
+        evento: NOTICE_EVENTS[change],
+        data: formatDate(context.startsAt),
+        hora: formatTime(context.startsAt),
+        data_anterior: params.previousStartsAt ? formatDate(params.previousStartsAt) : "",
+        hora_anterior: params.previousStartsAt ? formatTime(params.previousStartsAt) : "",
+        agenda: agenda.name,
+        quem: actor?.name ?? leadLabel,
+      })
+    : [summary, `Agenda: ${agenda.name}`].join("\n");
   const conversation = await prisma.conversation.findFirst({
     where: { leadId: lead.id, trackingId: lead.trackingId },
     select: { id: true },

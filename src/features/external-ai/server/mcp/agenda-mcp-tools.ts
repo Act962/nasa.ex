@@ -153,7 +153,8 @@ export function registerAgendaMcpTools(server: McpServer, caller: ExternalAiCall
   server.registerTool(
     "agenda_list_agendas",
     {
-      description: "Agendas ativas das suas empresas: duração de cada horário, responsáveis e o funil onde caem os leads. Comece por aqui.",
+      description:
+        "Agendas ativas das suas empresas: duração de cada horário, responsáveis, o funil onde caem os leads, para qual coluna o lead vai ao marcar, remarcar, cancelar ou concluir (leadColumnOn) e quem da equipe é avisado e por onde (teamNotice). Comece por aqui.",
       inputSchema: {},
     },
     () =>
@@ -171,6 +172,16 @@ export function registerAgendaMcpTools(server: McpServer, caller: ExternalAiCall
             organization: { select: { id: true, name: true } },
             tracking: { select: { id: true, name: true } },
             responsibles: { select: { user: { select: { id: true, name: true } } } },
+            bookedStatus: { select: { id: true, name: true } },
+            rescheduledStatus: { select: { id: true, name: true } },
+            cancelledStatus: { select: { id: true, name: true } },
+            doneStatus: { select: { id: true, name: true } },
+            notifyOnBooked: true,
+            notifyOnRescheduled: true,
+            notifyOnCancelled: true,
+            notifyByWhatsApp: true,
+            notifyByEmail: true,
+            noticeMessage: true,
           },
           orderBy: { name: "asc" },
         });
@@ -183,6 +194,19 @@ export function registerAgendaMcpTools(server: McpServer, caller: ExternalAiCall
           organization: agenda.organization,
           tracking: agenda.tracking,
           responsibles: agenda.responsibles.map((responsible) => responsible.user),
+          // Regras da agenda (specs 0167 e 0168): coluna do lead a cada mudança e avisos à equipe. Só leitura.
+          leadColumnOn: {
+            booked: agenda.bookedStatus,
+            rescheduled: agenda.rescheduledStatus,
+            cancelled: agenda.cancelledStatus,
+            done: agenda.doneStatus,
+          },
+          teamNotice: {
+            on: { booked: agenda.notifyOnBooked, rescheduled: agenda.notifyOnRescheduled, cancelled: agenda.notifyOnCancelled },
+            channels: { bellAndPush: true, whatsApp: agenda.notifyByWhatsApp, email: agenda.notifyByEmail },
+            recipients: agenda.responsibles.length > 0 ? "responsibles" : "lead_responsible_or_admins",
+            customMessage: agenda.noticeMessage,
+          },
         }));
       }),
   );

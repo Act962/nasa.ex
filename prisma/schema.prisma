@@ -3254,6 +3254,8 @@ model Agenda {
   notifyOnCancelled   Boolean @default(false) @map("notify_on_cancelled")
   notifyByWhatsApp    Boolean @default(false) @map("notify_by_whatsapp")
   notifyByEmail       Boolean @default(false) @map("notify_by_email")
+  // Texto do aviso com variáveis ({{lead}}, {{data}}...); nulo = texto padrão (spec 0168).
+  noticeMessage       String? @map("notice_message")
 
   tracking     Tracking     @relation(fields: [trackingId], references: [id], onDelete: Cascade)
   status       Status?      @relation("AgendaInitialStatus", fields: [statusId], references: [id], onDelete: SetNull)

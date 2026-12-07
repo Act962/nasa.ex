@@ -19,7 +19,14 @@ export const listMembersDetailed = base
         createdAt: true,
         userId: true,
         user: {
-          select: { id: true, name: true, email: true, image: true, phone: true },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            phone: true,
+            whatsappBindings: { where: { organizationId: context.org.id, isActive: true }, select: { id: true }, take: 1 },
+          },
         },
       },
       orderBy: { createdAt: "asc" },
@@ -29,9 +36,11 @@ export const listMembersDetailed = base
     const canSeePhones = !!actorRole && PHONE_VISIBLE_ROLES.includes(actorRole);
 
     return {
-      members: members.map((member) => ({
+      members: members.map(({ user: { whatsappBindings, ...user }, ...member }) => ({
         ...member,
-        user: { ...member.user, phone: canSeePhones ? member.user.phone : null },
+        user: { ...user, phone: canSeePhones ? user.phone : null },
+        // Sem expor o número: diz só se avisos por WhatsApp chegam a ele (mesma regra do envio, spec 0168).
+        hasWhatsAppPhone: Boolean(user.phone) || whatsappBindings.length > 0,
       })),
       canEditPhones: canSeePhones,
     };

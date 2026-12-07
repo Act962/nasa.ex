@@ -57,6 +57,7 @@ export const duplicateAgenda = base
         notifyOnCancelled: agenda.notifyOnCancelled,
         notifyByWhatsApp: agenda.notifyByWhatsApp,
         notifyByEmail: agenda.notifyByEmail,
+        noticeMessage: agenda.noticeMessage,
         responsibles: {
           create: {
             userId: context.user.id,
