@@ -7,6 +7,7 @@ import { Prisma } from "@/generated/prisma/client";
 import type { AppointmentStatus, MeetingType } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import { logActivity } from "@/features/admin/lib/activity-logger";
+import { trackLeadEvent } from "@/lib/lead-journey/track";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { addAgendaTags } from "./agenda-tags";
@@ -16,7 +17,7 @@ import { DEFAULT_AGENDA_TIMEZONE } from "./agenda-slots";
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-// Marcar, remarcar e cancelar: o núcleo de gravar compromisso é o mesmo para todos os caminhos de agendamento
+// Marcar, remarcar, cancelar, concluir e editar (spec 0172): o núcleo de gravar compromisso é o mesmo para todos os caminhos de agendamento
 // (tela, página pública, chat de agendamento, IA do WhatsApp, Astro, barra de comandos e MCP). Specs 0146 e 0147.
 
 export interface AgendaActor {
@@ -268,6 +269,77 @@ export async function cancelAgendaAppointment({ organizationId, actor, via, appo
   await recordAppointmentChange({ appointmentId, change: "cancelled", actorId: actor.id }).catch((error: unknown) =>
     console.warn("[agenda.cancel] atendimento do agendamento falhou", error),
   );
+
+  return updated;
+}
+
+/** Marca como realizado; a regra da agenda (coluna de "concluído") roda pelo `recordAppointmentChange`. */
+export async function completeAgendaAppointment({ organizationId, actor, via, appointmentId }: ActorContext & { appointmentId: string }) {
+  const appointment = await prisma.appointment.findFirst({ where: { id: appointmentId, agenda: { organizationId } } });
+  if (!appointment) throw new ORPCError("NOT_FOUND", { message: "Agendamento não encontrado" });
+  if (appointment.status === "DONE") throw new ORPCError("BAD_REQUEST", { message: "Este agendamento já foi concluído." });
+  if (appointment.status === "CANCELLED") throw new ORPCError("BAD_REQUEST", { message: "Agendamento cancelado não pode ser concluído." });
+
+  const updated = await prisma.appointment.update({ where: { id: appointmentId }, data: { status: "DONE" } });
+
+  await logActivity({
+    organizationId,
+    userId: actor.id,
+    userName: actor.name,
+    userEmail: actor.email,
+    userImage: actor.image,
+    appSlug: "spacetime",
+    action: "appointment.completed",
+    actionLabel: withVia(`Concluiu agendamento "${appointment.title ?? appointmentId}"`, via),
+    resourceId: appointmentId,
+    metadata: { previousStatus: appointment.status, ...viaMetadata(via) },
+  });
+
+  if (appointment.leadId) {
+    await trackLeadEvent({ leadId: appointment.leadId, kind: "appointment_done", actorId: actor.id, metadata: { appointmentId, title: appointment.title } });
+  }
+
+  await recordAppointmentChange({ appointmentId, change: "done", actorId: actor.id }).catch((error: unknown) =>
+    console.warn("[agenda.complete] atendimento do agendamento falhou", error),
+  );
+
+  return updated;
+}
+
+/** Título, observação e tipo (online ou presencial). Não mexe em horário nem status. */
+export async function updateAgendaAppointmentDetails({
+  organizationId,
+  actor,
+  via,
+  appointmentId,
+  changes,
+}: ActorContext & { appointmentId: string; changes: { title?: string; notes?: string | null; meetingType?: MeetingType } }) {
+  const existing = await prisma.appointment.findFirst({ where: { id: appointmentId, agenda: { organizationId } }, select: { id: true, title: true } });
+  if (!existing) throw new ORPCError("NOT_FOUND", { message: "Agendamento não encontrado" });
+  const title = changes.title?.trim();
+  if (changes.title !== undefined && !title) throw new ORPCError("BAD_REQUEST", { message: "Título é obrigatório" });
+
+  const updated = await prisma.appointment.update({
+    where: { id: appointmentId },
+    data: {
+      ...(title ? { title } : {}),
+      ...(changes.notes !== undefined ? { notes: changes.notes?.trim() || null } : {}),
+      ...(changes.meetingType ? { meetingType: changes.meetingType } : {}),
+    },
+  });
+
+  await logActivity({
+    organizationId,
+    userId: actor.id,
+    userName: actor.name,
+    userEmail: actor.email,
+    userImage: actor.image,
+    appSlug: "spacetime",
+    action: "appointment.updated",
+    actionLabel: withVia(`Editou o agendamento "${updated.title ?? existing.title ?? appointmentId}"`, via),
+    resourceId: appointmentId,
+    metadata: { changed: Object.keys(changes).filter((key) => changes[key as keyof typeof changes] !== undefined), ...viaMetadata(via) },
+  });
 
   return updated;
 }

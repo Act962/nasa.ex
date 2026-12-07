@@ -2,7 +2,7 @@ import { z } from "zod";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import prisma from "@/lib/prisma";
+import { updateAgendaAppointmentDetails } from "@/features/agenda/server/appointment-commands";
 
 export const meetingTypeSchema = z.enum(["ONLINE", "IN_PERSON"]);
 
@@ -15,30 +15,12 @@ export const setAppointmentMeetingType = base
       meetingType: meetingTypeSchema,
     }),
   )
-  .handler(async ({ context, input, errors }) => {
-    // Garante que o agendamento pertence à organização do usuário.
-    const existing = await prisma.appointment.findFirst({
-      where: {
-        id: input.appointmentId,
-        agenda: { organizationId: context.org.id },
-      },
-      select: { id: true, trackingId: true },
+  .handler(async ({ context, input }) => {
+    const appointment = await updateAgendaAppointmentDetails({
+      organizationId: context.org.id,
+      actor: context.user,
+      appointmentId: input.appointmentId,
+      changes: { meetingType: input.meetingType },
     });
-
-    if (!existing) {
-      throw errors.NOT_FOUND({ message: "Agendamento não encontrado" });
-    }
-
-    await prisma.appointment.update({
-      where: { id: input.appointmentId },
-      data: { meetingType: input.meetingType },
-    });
-
-    return {
-      appointment: {
-        id: existing.id,
-        trackingId: existing.trackingId,
-        meetingType: input.meetingType,
-      },
-    };
+    return { appointment: { id: appointment.id, trackingId: appointment.trackingId, meetingType: input.meetingType } };
   });
