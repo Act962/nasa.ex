@@ -36,7 +36,7 @@ Na aba "Avisos" da agenda, a empresa escolhe quem recebe o aviso e, se quiser, e
 | ID | Requisito |
 | --- | --- |
 | RF-1 | "Quem recebe" lista os membros da empresa; os marcados são gravados em `AgendaResponsible` (a tabela que já existe). Nenhum marcado: vale a regra da 0167 (responsável pelo lead, depois administradores). |
-| RF-2 | O servidor recusa quem não é membro da empresa. |
+| RF-2 | O servidor recusa quem não é membro da empresa. Só dono, administrador ou moderador muda a lista (ela também libera apagar agendamentos); para os outros, ela aparece só para leitura. |
 | RF-3 | "Mensagem do aviso" (até 1.000 caracteres, coluna `Agenda.noticeMessage`) com as variáveis `{{lead}}`, `{{telefone}}`, `{{evento}}`, `{{data}}`, `{{hora}}`, `{{data_anterior}}`, `{{hora_anterior}}`, `{{agenda}}` e `{{quem}}`. Em branco, sai o texto padrão da 0167. |
 | RF-4 | Clicar numa variável a coloca no texto, onde está o cursor. Variável desconhecida fica como foi escrita. |
 | RF-5 | O texto vale para todos os canais: sino, push, WhatsApp e e-mail. |
@@ -56,9 +56,10 @@ Na aba "Avisos" da agenda, a empresa escolhe quem recebe o aviso e, se quiser, e
 
 ## 9. Riscos e rollback
 
-- **Responsáveis da agenda passam a ser editáveis:** `AgendaResponsible` também libera apagar agendamentos da agenda (`appointments/delete.ts` e o botão em `view-appointment.tsx`). Marcar alguém dá essa permissão; desmarcar quem criou tira. A tela avisa. Editar a agenda continua aberto a qualquer membro, como já era.
+- **Responsáveis da agenda passam a ser editáveis:** `AgendaResponsible` também libera apagar agendamentos da agenda (`appointments/delete.ts` e o botão em `view-appointment.tsx`). Marcar alguém dá essa permissão; desmarcar quem criou tira. A tela avisa, e só gestores (dono, administrador, moderador) mudam a lista.
 - **Rollback:** reverter o PR. A migration só adiciona a coluna `notice_message`.
 
 ## 10. Changelog da spec
 
 - 2026-12-07 — criada e implementada.
+- 2026-12-07 — revisão: só gestores mudam quem recebe (RF-2); duplicar copia a mensagem; inserir variável não corta no limite.

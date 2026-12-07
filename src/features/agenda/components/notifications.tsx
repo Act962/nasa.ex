@@ -9,7 +9,9 @@ import { useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { useOrgMembersDetailed } from "@/features/settings/hooks/use-org-members";
+import { authClient } from "@/lib/auth-client";
 import { NOTICE_MESSAGE_VARIABLES } from "../lib/notice-message";
+import { isAgendaManagerRole } from "../lib/agenda-roles";
 import { useUpdateAgenda } from "../hooks/use-agenda";
 
 // Aviso à equipe quando o horário muda (specs 0167 e 0168). Tudo desligado por padrão.
@@ -80,15 +82,24 @@ export function Notifications({ defaultValues }: { defaultValues: AgendaNotifica
   });
   const { data: membersData, isLoading: isLoadingMembers } = useOrgMembersDetailed();
   const members = membersData?.members ?? [];
+  const { data: session } = authClient.useSession();
+  // Responsável também pode apagar agendamentos: só quem gerencia a empresa muda a lista (o servidor confere).
+  const canEditRecipients = isAgendaManagerRole(members.find((member) => member.userId === session?.user?.id)?.role);
   const messageRef = useRef<HTMLTextAreaElement | null>(null);
 
   const insertVariable = (key: string) => {
     const current = form.getValues("noticeMessage");
+    const token = `{{${key}}}`;
+    // Cortar no limite quebraria a variável no meio.
+    if (current.length + token.length > NOTICE_MESSAGE_MAX) return;
     const textarea = messageRef.current;
     const position = textarea?.selectionStart ?? current.length;
-    const next = `${current.slice(0, position)}{{${key}}}${current.slice(position)}`;
-    form.setValue("noticeMessage", next.slice(0, NOTICE_MESSAGE_MAX), { shouldDirty: true });
-    textarea?.focus();
+    form.setValue("noticeMessage", `${current.slice(0, position)}${token}${current.slice(position)}`, { shouldDirty: true });
+    const caret = position + token.length;
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(caret, caret);
+    });
   };
   const isSubmitting = updateAgenda.isPending;
   const isAnyEventOn = form.watch(["notifyOnBooked", "notifyOnRescheduled", "notifyOnCancelled"]).some(Boolean);
@@ -99,7 +110,8 @@ export function Notifications({ defaultValues }: { defaultValues: AgendaNotifica
     updateAgenda.mutate({
       agendaId: defaultValues.id,
       ...data,
-      responsibleIds: membersData ? data.responsibleIds.filter((userId) => memberIds.has(userId)) : undefined,
+      responsibleIds:
+        membersData && canEditRecipients ? data.responsibleIds.filter((userId) => memberIds.has(userId)) : undefined,
       noticeMessage: data.noticeMessage.trim() || null,
     });
   };
@@ -132,8 +144,9 @@ export function Notifications({ defaultValues }: { defaultValues: AgendaNotifica
           <div>
             <p className="font-medium">Quem recebe (responsáveis da agenda)</p>
             <p className="text-sm text-muted-foreground">
-              Os marcados recebem o aviso e também podem apagar agendamentos desta agenda. Ninguém marcado: vai para o
-              responsável pelo lead ou, sem ele, para os administradores.
+              Os marcados recebem o aviso e também podem apagar agendamentos desta agenda. Ninguém marcado: o aviso vai
+              para o responsável pelo lead ou, sem ele, para os administradores, e só os gestores apagam agendamentos.
+              {!canEditRecipients && " Só dono, administrador ou moderador muda esta lista."}
             </p>
           </div>
           {isLoadingMembers ? (
@@ -150,7 +163,7 @@ export function Notifications({ defaultValues }: { defaultValues: AgendaNotifica
                       <label key={member.userId} className="flex items-center gap-2 text-sm">
                         <Checkbox
                           checked={isChecked}
-                          disabled={isSubmitting}
+                          disabled={isSubmitting || !canEditRecipients}
                           onCheckedChange={(checked) =>
                             field.onChange(
                               checked ? [...field.value, member.userId] : field.value.filter((userId) => userId !== member.userId),
