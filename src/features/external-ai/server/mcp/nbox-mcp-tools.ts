@@ -8,6 +8,14 @@ import { isOrgActionAllowed, resolveOrgPermissions } from "@/features/permission
 import { NBOX_MAX_FILE_BYTES, NBOX_TRANSFER_DEFAULT_DAYS, NBOX_TRANSFER_MAX_DAYS } from "@/features/nbox/lib/storage-limits";
 import { UNRESTRICTED_ITEM_FILTER, canViewRestrictedNBox } from "@/features/nbox/server/can-view-restricted-nbox";
 import { NBOX_TREE_ITEM_FILTER, assertFolderWritable, registerUploadedNboxFile, toNboxItemDto, type NboxActor } from "@/features/nbox/server/items";
+import {
+  createNboxFolderRecord,
+  deleteNboxFolderRecord,
+  deleteNboxItemRecord,
+  describeNboxFolderDeletion,
+  updateNboxFolderRecord,
+  updateNboxItemRecord,
+} from "@/features/nbox/server/folder-item-commands";
 import { createDownloadUrl } from "@/features/nbox/server/storage-objects";
 import { getNboxStorageUsage } from "@/features/nbox/server/storage-usage";
 import { createNboxTransfer } from "@/features/nbox/server/transfers";
@@ -22,7 +30,10 @@ const ITEMS_PAGE_SIZE = 50;
 const DOWNLOAD_URL_TTL_SECONDS = 15 * 60;
 const NOT_FOUND_ITEM = "Arquivo não encontrado, ou você não tem acesso a ele.";
 
-type NboxAction = "view" | "create";
+type NboxAction = "view" | "create" | "edit" | "delete";
+const ACTION_LABEL: Record<NboxAction, string> = { view: "ver", create: "criar", edit: "editar", delete: "apagar" };
+const confirmInput = z.boolean().optional().describe("true só depois de mostrar o resumo ao usuário e ele confirmar");
+const CONFIRM_NEXT = "Mostre isto ao usuário e chame de novo com confirm=true se ele confirmar.";
 
 const runNboxTool = createScopedToolRunner({ scope: NBOX_SCOPE, appName: "ao Nbox", rateLimitKey: "mcp-nbox" });
 
@@ -39,9 +50,23 @@ async function isNboxActionAllowed(caller: ExternalAiCaller, organizationId: str
 }
 
 async function assertNboxAccess(caller: ExternalAiCaller, organizationId: string, action: NboxAction) {
-  if (!(await isNboxActionAllowed(caller, organizationId, action))) {
+  if (!(await isNboxActionAllowed(caller, organizationId, "view"))) {
     throw new Error("Empresa não liberada para esta conexão, ou você não tem acesso ao Nbox nela.");
   }
+  if (action !== "view" && !(await isNboxActionAllowed(caller, organizationId, action))) {
+    throw new Error(`Seu papel nesta empresa não permite ${ACTION_LABEL[action]} no Nbox.`);
+  }
+}
+
+/** Item da árvore que a pessoa enxerga; restrito sem acesso conta como inexistente. */
+async function loadVisibleItem(caller: ExternalAiCaller, organizationId: string, itemId: string) {
+  const item = await prisma.nBoxItem.findFirst({
+    where: { id: itemId, organizationId, AND: [NBOX_TREE_ITEM_FILTER] },
+    select: { id: true, name: true, type: true, folderId: true, isPublic: true, folder: { select: { name: true, isRestricted: true } } },
+  });
+  if (!item) throw new Error(NOT_FOUND_ITEM);
+  if (item.folder?.isRestricted && !(await canViewRestrictedNBox(await loadActor(caller), organizationId))) throw new Error(NOT_FOUND_ITEM);
+  return item;
 }
 
 /** O app aparece para quem é membro de alguma empresa com o Nbox liberado. Para no primeiro "sim". */
@@ -240,6 +265,107 @@ export function registerNboxMcpTools(server: McpServer, caller: ExternalAiCaller
           existingItemIds: itemIds,
         });
         return { transferId: transfer.transferId, name: transfer.name, expiresAt: transfer.expiresAt, url: `${resolvePublicOrigin()}${transfer.path}` };
+      }),
+  );
+
+  server.registerTool(
+    "nbox_create_folder",
+    {
+      description: "Cria uma pasta na raiz ou dentro de outra (parentId de nbox_list_folders). Subpasta de pasta restrita nasce restrita.",
+      inputSchema: { organizationId: z.string(), name: z.string().trim().min(1).max(100), parentId: z.string().nullable().optional() },
+    },
+    ({ organizationId, name, parentId }) =>
+      runNboxTool(caller, async () => {
+        await assertNboxAccess(caller, organizationId, "create");
+        const folder = await createNboxFolderRecord({ organizationId, actor: await loadActor(caller), via: caller.label, name, parentId: parentId ?? null });
+        return { folderId: folder.id, name: folder.name, parentId: folder.parentId, isRestricted: folder.isRestricted };
+      }),
+  );
+
+  server.registerTool(
+    "nbox_update_folder",
+    {
+      description: "Renomeia uma pasta. Pastas do sistema e transferências não mudam por aqui.",
+      inputSchema: { organizationId: z.string(), folderId: z.string(), name: z.string().trim().min(1).max(100) },
+    },
+    ({ organizationId, folderId, name }) =>
+      runNboxTool(caller, async () => {
+        await assertNboxAccess(caller, organizationId, "edit");
+        const folder = await updateNboxFolderRecord({ organizationId, actor: await loadActor(caller), via: caller.label, folderId, name });
+        return { folderId: folder.id, name: folder.name };
+      }),
+  );
+
+  server.registerTool(
+    "nbox_delete_folder",
+    {
+      description:
+        "Apaga uma pasta sem subpastas. Os arquivos de uma pasta comum vão para a raiz (não são apagados); pasta restrita precisa estar vazia. Sem confirm devolve o resumo e não apaga: só chame com confirm=true depois do sim do usuário.",
+      inputSchema: { organizationId: z.string(), folderId: z.string(), confirm: confirmInput },
+    },
+    ({ organizationId, folderId, confirm }) =>
+      runNboxTool(caller, async () => {
+        await assertNboxAccess(caller, organizationId, "delete");
+        const actor = await loadActor(caller);
+        const folder = await describeNboxFolderDeletion(organizationId, folderId);
+        if (folder.isRestricted && !(await canViewRestrictedNBox(actor, organizationId))) throw new Error("Pasta não encontrada.");
+        if (!confirm) {
+          return {
+            needsConfirmation: true,
+            summary: `Apagar a pasta "${folder.name}".`,
+            warnings: folder.itemCount > 0 && !folder.isRestricted ? [`Os ${folder.itemCount} arquivo(s) dela vão para a raiz do Nbox.`] : [],
+            next: CONFIRM_NEXT,
+          };
+        }
+        const deleted = await deleteNboxFolderRecord({ organizationId, actor, via: caller.label, folderId });
+        return { deleted: true, folderId: deleted.id, name: deleted.name, itemsMovedToRoot: deleted.itemsMovedToRoot };
+      }),
+  );
+
+  server.registerTool(
+    "nbox_update_item",
+    {
+      description:
+        "Renomeia um arquivo ou link, muda descrição e etiquetas, ou move de pasta (folderId null = raiz). Mande só o que muda; etiquetas substituem a lista. Mover para pasta restrita desliga o link público do arquivo.",
+      inputSchema: {
+        organizationId: z.string(),
+        itemId: z.string(),
+        name: z.string().trim().min(1).max(255).optional(),
+        description: z.string().max(1000).optional(),
+        tags: z.array(z.string().trim().min(1).max(50)).max(30).optional(),
+        folderId: z.string().nullable().optional(),
+      },
+    },
+    ({ organizationId, itemId, ...changes }) =>
+      runNboxTool(caller, async () => {
+        if (Object.values(changes).every((value) => value === undefined)) throw new Error("Mande ao menos uma mudança.");
+        await assertNboxAccess(caller, organizationId, "edit");
+        await loadVisibleItem(caller, organizationId, itemId);
+        const item = await updateNboxItemRecord({ organizationId, actor: await loadActor(caller), via: caller.label, itemId, ...changes });
+        return { itemId: item.id, name: item.name, description: item.description, tags: item.tags, folderId: item.folderId, isPublic: item.isPublic };
+      }),
+  );
+
+  server.registerTool(
+    "nbox_delete_item",
+    {
+      description: "Apaga um arquivo ou link do Nbox. Não tem lixeira: sem confirm devolve o resumo e não apaga; só chame com confirm=true depois do sim do usuário.",
+      inputSchema: { organizationId: z.string(), itemId: z.string(), confirm: confirmInput },
+    },
+    ({ organizationId, itemId, confirm }) =>
+      runNboxTool(caller, async () => {
+        await assertNboxAccess(caller, organizationId, "delete");
+        const item = await loadVisibleItem(caller, organizationId, itemId);
+        if (!confirm) {
+          return {
+            needsConfirmation: true,
+            summary: `Apagar "${item.name}"${item.folder ? ` da pasta "${item.folder.name}"` : " da raiz"}. Não tem volta.`,
+            warnings: item.isPublic ? ["O arquivo tem link público: quem tiver o link deixa de conseguir abrir."] : [],
+            next: CONFIRM_NEXT,
+          };
+        }
+        const deleted = await deleteNboxItemRecord({ organizationId, actor: await loadActor(caller), via: caller.label, itemId });
+        return { deleted: true, itemId: deleted.id, name: deleted.name };
       }),
   );
 }
