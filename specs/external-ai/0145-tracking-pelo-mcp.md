@@ -134,3 +134,8 @@ coluna, troca o responsável, põe e tira etiquetas e anota no lead, com as regr
   parado há 10 dias aparece com `staleDays: 7`, VIEWER só lê, quem não participa não vê o app, etiqueta de outra empresa
   recusada, chave antiga sem as ferramentas, histórico do lead e de atividades com o nome da IA). CA-3 (gatilho de
   verdade) e CA-9 (tela) não conferidos.
+- 2026-12-07 — `tracking_list_leads` ganhou o filtro `attendanceState` (WAITING, ACTIVE, FINISHED): é o
+  `Lead.statusFlow` da spec 0113, o mesmo das abas do chat. Cada lead traz o próprio estado, e a resposta diz se a
+  empresa usa o estado automático (`isAttendanceStateAutomatic`, do `ATTENDANCE_STATE_ORGS`); sem ele, leads antigos
+  ficam em ACTIVE e o número só reflete as abas do chat. Testado no banco local: total certo por estado, mesmo acima do
+  limite da lista.

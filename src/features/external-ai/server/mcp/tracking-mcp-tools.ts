@@ -33,6 +33,7 @@ import {
   updateTrackingRecord,
 } from "@/features/trackings/server/tracking-commands";
 import { ORG_MANAGER_ROLES } from "@/features/trackings/server/tracking-org-scope";
+import { isAttendanceStateEnabled } from "@/features/org-defaults/lib/attendance/flag";
 import { TRACKING_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
 
@@ -47,6 +48,8 @@ const NOT_FOUND_TRACKING = "Funil não encontrado, ou você não participa dele.
 const CONFIRM_REQUIRED = "Mostre ao usuário o que vai sair e chame de novo com confirm: true depois do \"sim\" dele.";
 
 const TEMPERATURES = ["COLD", "WARM", "HOT", "VERY_HOT"] as const;
+// Estado de atendimento da conversa (spec 0113): é o `Lead.statusFlow`, o mesmo das abas do chat.
+const ATTENDANCE_STATES = ["WAITING", "ACTIVE", "FINISHED"] as const;
 const PARTICIPANT_ROLES = ["ADMIN", "MEMBER", "VIEWER"] as const;
 const HEX_COLOR = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor no formato #RRGGBB");
 const confirmInput = z.boolean().optional().describe("true só depois de o usuário confirmar");
@@ -236,7 +239,7 @@ export function registerTrackingMcpTools(server: McpServer, caller: ExternalAiCa
   server.registerTool(
     "tracking_list_leads",
     {
-      description: `Leads de um funil, com filtros, até ${LEADS_LIMIT}. Por padrão só os em andamento (não ganhos, perdidos nem arquivados), os parados há mais tempo primeiro.`,
+      description: `Leads de um funil, com filtros, até ${LEADS_LIMIT}. Por padrão só os em andamento (não ganhos, perdidos nem arquivados), os parados há mais tempo primeiro. \`total\` é a contagem de todos que batem com os filtros, mesmo acima do limite: use para responder "quantos". Com isAttendanceStateAutomatic=false, a empresa não usa o estado de atendimento automático e attendanceState só reflete as abas do chat (leads antigos ficam em ACTIVE).`,
       inputSchema: {
         trackingId: z.string(),
         statusId: z.string().optional().describe("Só esta coluna"),
@@ -244,6 +247,10 @@ export function registerTrackingMcpTools(server: McpServer, caller: ExternalAiCa
         tagIds: z.array(z.string()).max(TAGS_PER_CALL).optional().describe("Leads com qualquer uma destas etiquetas"),
         responsibleId: z.string().optional(),
         temperature: z.enum(TEMPERATURES).optional(),
+        attendanceState: z
+          .enum(ATTENDANCE_STATES)
+          .optional()
+          .describe("Estado do atendimento da conversa: WAITING = aguardando atendimento, ACTIVE = em atendimento, FINISHED = finalizado"),
         staleDays: z.number().int().min(1).max(3650).optional().describe("Só leads que entraram na coluna atual há mais de N dias"),
         includeClosed: z.boolean().optional().describe("Incluir ganhos e perdidos"),
         limit: z.number().int().min(1).max(LEADS_LIMIT).optional(),
@@ -261,6 +268,7 @@ export function registerTrackingMcpTools(server: McpServer, caller: ExternalAiCa
           ...(input.statusId ? { statusId: input.statusId } : {}),
           ...(input.responsibleId ? { responsibleId: input.responsibleId } : {}),
           ...(input.temperature ? { temperature: input.temperature } : {}),
+          ...(input.attendanceState ? { statusFlow: input.attendanceState } : {}),
           ...(input.tagIds?.length ? { leadTags: { some: { tagId: { in: input.tagIds } } } } : {}),
           AND: [
             ...(input.search
@@ -294,6 +302,7 @@ export function registerTrackingMcpTools(server: McpServer, caller: ExternalAiCa
               amount: true,
               temperature: true,
               currentAction: true,
+              statusFlow: true,
               statusEnteredAt: true,
               createdAt: true,
               status: { select: { id: true, name: true } },
@@ -305,6 +314,7 @@ export function registerTrackingMcpTools(server: McpServer, caller: ExternalAiCa
         const now = Date.now();
         return {
           total,
+          isAttendanceStateAutomatic: isAttendanceStateEnabled(tracking.organizationId),
           leads: leads.map((lead) => {
             const enteredAt = lead.statusEnteredAt ?? lead.createdAt;
             return {
@@ -315,6 +325,7 @@ export function registerTrackingMcpTools(server: McpServer, caller: ExternalAiCa
               amount: Number(lead.amount),
               temperature: lead.temperature,
               situation: lead.currentAction,
+              attendanceState: lead.statusFlow,
               column: lead.status,
               daysInColumn: Math.floor((now - enteredAt.getTime()) / DAY_MS),
               responsible: lead.responsible,
