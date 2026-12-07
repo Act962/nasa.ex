@@ -119,7 +119,9 @@ function buildHeaders(input: HttpRequestInput, bodyBytes: number): Record<string
 
 /** O passo pede o resumo da IA em algum campo? Só então ele é gerado e cobrado (RF-7). */
 export function needsAiSummary(config: HttpRequestConfig): boolean {
-  return [config.endpoint, config.body, ...config.headers.map((header) => header.value)].some((text) => text.includes(AI_SUMMARY_PLACEHOLDER));
+  // Corpo de GET não vai no pedido (buildHttpRequestInput descarta): não gera nem cobra o resumo por ele.
+  const sentBody = hasHttpBody(config.method) ? config.body : "";
+  return [config.endpoint, sentBody, ...config.headers.map((header) => header.value)].some((text) => text.includes(AI_SUMMARY_PLACEHOLDER));
 }
 
 /** Resumo da conversa do lead no funil dele; vazio quando não há conversa, Stars ou a IA falha. */
@@ -145,13 +147,24 @@ export function buildHttpRequestInput(config: HttpRequestConfig, valueOf: (place
   return { url, method: config.method, headers, body, isJsonBody };
 }
 
+type ResolvedTarget = { url: URL; resolved: ResolvedAddress };
+
+/** A busca do endereço (DNS) também conta nos 10 s: DNS lento não pode segurar o passo além do prazo. */
+function resolveTargetBefore(rawUrl: string, deadlineAt: number): Promise<ResolvedTarget | HttpRequestOutcome> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(failure("timeout")), Math.max(0, deadlineAt - Date.now()));
+    resolveTarget(rawUrl)
+      .then((target) => resolve(target))
+      .catch((error: unknown) => resolve(failure(error instanceof UnsafeSiteAddressError ? error.message : "invalid_url")))
+      .finally(() => clearTimeout(timer));
+  });
+}
+
 export async function sendHttpRequest(input: HttpRequestInput): Promise<HttpRequestOutcome> {
-  let target: { url: URL; resolved: ResolvedAddress };
-  try {
-    target = await resolveTarget(input.url);
-  } catch (error) {
-    return failure(error instanceof UnsafeSiteAddressError ? error.message : "invalid_url");
-  }
+  const deadlineAt = Date.now() + HTTP_TIMEOUT_MS;
+  const resolution = await resolveTargetBefore(input.url, deadlineAt);
+  if (!("resolved" in resolution)) return resolution;
+  const target = resolution;
   const bodyBuffer = input.body !== null ? Buffer.from(input.body, "utf8") : null;
   if (bodyBuffer && bodyBuffer.length > MAX_HTTP_REQUEST_BODY_BYTES) return failure("body_too_large");
 
@@ -207,7 +220,7 @@ export async function sendHttpRequest(input: HttpRequestInput): Promise<HttpRequ
     deadline = setTimeout(() => {
       outgoing.destroy();
       settle(failure("timeout"));
-    }, HTTP_TIMEOUT_MS);
+    }, Math.max(0, deadlineAt - Date.now()));
     outgoing.on("error", (error) => settle(failure(error.message)));
     if (bodyBuffer) outgoing.write(bodyBuffer);
     outgoing.end();
