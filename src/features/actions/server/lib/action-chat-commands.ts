@@ -5,7 +5,7 @@ import { pusherServer } from "@/lib/pusher";
 import { createNotification } from "@/features/admin/lib/notification-service";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 
-// Mensagem de texto no chat do card, usada pela tela e pelo MCP (spec 0169). O chamador já conferiu o acesso ao chat.
+// Mensagem de texto no chat do card, usada pela tela e pelo MCP (spec 0174). O chamador já conferiu o acesso ao chat.
 
 const NOTIFICATION_PREVIEW_LENGTH = 120;
 

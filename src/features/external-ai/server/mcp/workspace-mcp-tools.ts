@@ -26,7 +26,7 @@ import { createWorkspaceColumnRecord, createWorkspaceRecord } from "@/features/w
 import { WORKSPACE_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
 
-// Workspace pelo MCP (specs 0143 e 0169): a IA da pessoa lê e mexe nos cards com as permissões que ela tem na tela.
+// Workspace pelo MCP (specs 0143 e 0174): a IA da pessoa lê e mexe nos cards com as permissões que ela tem na tela.
 
 const ACTIONS_PER_COLUMN = 50;
 const SEARCH_LIMIT = 50;
@@ -681,7 +681,7 @@ const COMMENTS_LIMIT = 50;
 const CONFIRM_NEXT = "Mostre o resumo ao usuário e, se ele disser sim, chame de novo com confirm: true.";
 const confirmInput = z.boolean().optional().describe("true só depois que o usuário disse sim ao resumo. Sem ele, a ferramenta devolve o resumo e não grava nada.");
 
-/** Item do checklist de um card que a pessoa pode editar (spec 0169, RF-1). */
+/** Item do checklist de um card que a pessoa pode editar (spec 0174, RF-1). */
 async function loadChecklistItem(caller: ExternalAiCaller, itemId: string) {
   const item = await prisma.subActions.findUnique({ where: { id: itemId }, select: { id: true, title: true, actionId: true } });
   if (!item) throw new Error("Item do checklist não encontrado.");

@@ -1,5 +1,5 @@
 ---
-id: 0169
+id: 0174
 titulo: Arquivar, checklist, colunas e comentários do Workspace pelo MCP do ÓRBITA
 dominio: external-ai
 status: em implementação
@@ -11,7 +11,7 @@ pr:
 peso: leve
 ---
 
-# 0169 — Arquivar, checklist, colunas e comentários do Workspace pelo MCP do ÓRBITA
+# 0174 — Arquivar, checklist, colunas e comentários do Workspace pelo MCP do ÓRBITA
 
 ## 1. Contexto
 
@@ -79,3 +79,4 @@ do card, com as mesmas permissões da tela.
   do card): CA-1 a CA-7 conferidos. O teste mostrou que uma falha do Pusher depois de salvar a mensagem derrubava o
   envio (erro para quem mandou, sem aviso aos participantes nem histórico); o tempo real virou best-effort em
   `postActionChatMessage`, o que vale também para a tela.
+- 2026-12-07 — renumerada de 0169 para 0174: o número 0169 já tinha sido usado por outra spec na main.
