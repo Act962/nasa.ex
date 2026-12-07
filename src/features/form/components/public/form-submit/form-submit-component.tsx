@@ -48,7 +48,12 @@ type FormSubmitProps = {
   settings?: FormSettings | FormSettingsTyped | null;
   initialLead?: { name?: string; email?: string; phone?: string };
   initialResponseValues?: Record<string, FieldValue>;
-  onSubmitOverride?: (responseJson: string) => Promise<void> | void;
+  onSubmitOverride?: (
+    responseJson: string,
+    submission: { isComplete: boolean },
+  ) => Promise<void> | void;
+  /** Equipe salvando pelo lead: grava mesmo com obrigatório em branco (os campos ficam destacados). */
+  allowIncompleteSave?: boolean;
   submitLabel?: string;
   readOnly?: boolean;
   onPartialSave?: (
@@ -64,6 +69,7 @@ export function FormSubmitComponent({
   initialLead,
   initialResponseValues,
   onSubmitOverride,
+  allowIncompleteSave = false,
   submitLabel,
   readOnly,
   onPartialSave,
@@ -84,6 +90,10 @@ export function FormSubmitComponent({
   const [resumeLoading, setResumeLoading] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
+  const [fieldToReveal, setFieldToReveal] = useState<{
+    blockId: string;
+    requestedAt: number;
+  } | null>(null);
   const [isSubmitted, setSubmitted] = useState(false);
 
   const [prefillMap, setPrefillMap] = useState<PrefillFieldMap>(() => {
@@ -299,13 +309,12 @@ export function FormSubmitComponent({
     };
     blocks.forEach(walkBlock);
     setFormErrors(errors);
-    return Object.keys(errors);
-  };
-
-  const scrollToField = (blockId: string) => {
-    document
-      .querySelector(`[data-form-field-id="${CSS.escape(blockId)}"]`)
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const invalidBlockIds = Object.keys(errors);
+    // Erro de formato (CPF/CEP) é dado errado, não campo em branco: nunca é gravado.
+    const formatErrorBlockIds = invalidBlockIds.filter(
+      (blockId) => errors[blockId] !== "Este campo é obrigatório",
+    );
+    return { invalidBlockIds, formatErrorBlockIds };
   };
 
   const persistPartial = async () => {
@@ -382,10 +391,17 @@ export function FormSubmitComponent({
   };
 
   const handleSubmit = async () => {
-    const invalidBlockIds = validateFormBlocks();
-    if (invalidBlockIds.length > 0) {
+    const { invalidBlockIds, formatErrorBlockIds } = validateFormBlocks();
+    const isComplete = invalidBlockIds.length === 0;
+    if (formatErrorBlockIds.length > 0) {
+      toast.error("Corrija os campos destacados");
+      setFieldToReveal({ blockId: formatErrorBlockIds[0], requestedAt: Date.now() });
+      return;
+    }
+    const canSaveIncomplete = allowIncompleteSave && !!onSubmitOverride;
+    if (!isComplete && !canSaveIncomplete) {
       toast.error("Preencha os campos obrigatórios destacados");
-      scrollToField(invalidBlockIds[0]);
+      setFieldToReveal({ blockId: invalidBlockIds[0], requestedAt: Date.now() });
       return;
     }
     setIsLoading(true);
@@ -403,7 +419,7 @@ export function FormSubmitComponent({
 
     if (onSubmitOverride) {
       try {
-        await onSubmitOverride(responseJson);
+        await onSubmitOverride(responseJson, { isComplete });
       } catch {
         // Override já mostra toast de erro; só liberamos o botão
       } finally {
@@ -685,6 +701,8 @@ export function FormSubmitComponent({
                         submitLabel={submitLabel}
                         onStepAdvance={persistPartial}
                         readOnly={readOnly}
+                        fieldToReveal={fieldToReveal}
+                        freeNavigation={!!initialResponseValues}
                       />
                     )}
                   </div>
