@@ -303,17 +303,23 @@ export default function Page() {
             initialResponseValues={initialResponseValues}
             submitLabel="Salvar"
             readOnly={!canEdit}
-            onSubmitOverride={async (responseJson) => {
+            allowIncompleteSave
+            onSubmitOverride={async (responseJson, { isComplete }) => {
               try {
-                // `isFinal: true` aciona o "Direcionamento" do form —
-                // move o lead pro tracking/status configurado quando
-                // o consultor finaliza/salva a resposta nessa página.
+                // `isFinal` aciona o "Direcionamento" do form (move o lead) e
+                // finaliza a ficha — só quando nenhum obrigatório ficou em branco.
                 await updateMutation.mutateAsync({
                   id: response.id,
                   response: responseJson,
-                  isFinal: true,
+                  isFinal: isComplete,
                 });
-                toast.success("Resposta atualizada");
+                if (isComplete) {
+                  toast.success("Resposta atualizada");
+                } else {
+                  toast.success("Resposta salva", {
+                    description: "Ainda há campos obrigatórios em branco.",
+                  });
+                }
               } catch (err) {
                 toast.error("Falha ao atualizar a resposta");
                 throw err;
