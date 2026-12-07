@@ -174,6 +174,8 @@ export type UpdateLeadInput = {
   trackingId?: string;
   orgProjectId?: string | null;
   temperature?: "COLD" | "WARM" | "HOT" | "VERY_HOT";
+  /** Posição na coluna: quem troca de funil manda junto, para entrar no fim numa escrita só. */
+  order?: Decimal;
 } & Partial<Record<LeadAddressField, string | null>>;
 
 export async function updateLeadRecord({ actor, via, input }: ActorContext & { input: UpdateLeadInput }) {
@@ -219,6 +221,7 @@ export async function updateLeadRecord({ actor, via, input }: ActorContext & { i
         description: input.description,
         statusId: input.statusId,
         trackingId: input.trackingId,
+        order: input.order,
         orgProjectId: input.orgProjectId,
         responsibleId: input.responsibleId,
         isActive: input.active,

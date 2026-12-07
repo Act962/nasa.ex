@@ -68,6 +68,8 @@ const DATA_GUIDE: Record<BlockKey, string> = {
   distribute: "Sem campos: escolhe o atendente pelo rodízio do número. Saídas main (atendente escolhido) e no_attendant.",
   notifyTeam:
     'Avisa quem não é o cliente e segue. recipients: {responsible: true avisa o responsável pelo lead (o da Distribuição), userIds: ids de membros (flowastro_list_numbers traz os membros e hasPhone), até 10, phones: números de WhatsApp (\"86 99999-0000\" ou variável como \"{{vars.telefone}}\"), até 5}. message: o aviso, com variáveis ({{nome}}, {{vars.ramo}}). Membro recebe no sino da plataforma e, com sendWhatsApp (padrão true), também no WhatsApp do cadastro; os phones recebem só no WhatsApp, sem link da plataforma. O WhatsApp sai pelo número do próprio fluxo: em número oficial, fora da janela de 24h do destino, só com fallbackTemplate (mesmo formato do bloco message); sem ele, aquele destino fica sem WhatsApp e o fluxo segue. includeAiSummary (padrão false): junta um resumo da conversa feito pela IA, 2★ por aviso.',
+  httpRequest:
+    'Chama outro sistema (ex.: webhook do n8n) e segue. method: GET, POST, PUT, PATCH ou DELETE. endpoint: URL https:// ou http:// pública (endereço interno é recusado), aceita variáveis. headers: [{key, value}] até 10 (ex.: {key: "Authorization", value: "Bearer ..."}). body: texto; se for JSON, vai com Content-Type application/json e as variáveis entram escapadas ({"nome": "{{nome}}", "lead": "{{lead_id}}", "escolha": "{{vars.ramo}}"}). {{resumo_ia}} manda o resumo da conversa feito pela IA (2★, cobrado só quando sai). variableName (padrão httpResponse): a resposta fica em {{vars.<nome>}} com ok, status e data. Limite de 10 s; sem nova tentativa.',
   tag: 'action: {type: "ADD" | "REMOVE", tagsIds: [ids das etiquetas]} (flowastro_list_numbers traz as etiquetas).',
   moveColumn: "columns: {<id do número>: <id da coluna>} (flowastro_list_numbers traz as colunas de cada número). Move e segue.",
   finish: "columns (opcional): {<id do número>: <id da coluna>}. Encerra o fluxo do lead; não tem saída.",
@@ -89,6 +91,7 @@ const OUTPUT_GUIDE: Record<BlockKey, string> = {
   aiAgent: "intent:<id> de cada intenção, objective_done, wants_human, max_replies, error e no_reply com prazo.",
   distribute: "main e no_attendant.",
   notifyTeam: "main",
+  httpRequest: "main (resposta 2xx) e failed (erro, 10 s sem resposta ou status fora de 2xx).",
   tag: "main",
   moveColumn: "main",
   finish: "Nenhuma.",
@@ -102,7 +105,7 @@ export function buildBlockCatalog() {
     format:
       'Um fluxo é uma lista de blocos {id, type, data, next}. id: apelido seu, único (letras, números, _ e -). type: a chave abaixo. next: {"<saída>": "<id do bloco seguinte>"}, uma ligação por saída. O servidor posiciona os blocos e devolve warnings para você corrigir.',
     variables:
-      "Textos aceitam {{nome}}, {{primeiro_nome}}, {{phone}}, {{email}}, {{status}} (coluna), {{track}} (funil), {{responsavel}}, {{data}} e as variáveis do fluxo {{vars.<nome>}} (gravadas por Pergunta, Agente de IA, Distribuição, blocos da promoção e o saveReplyAs da mensagem com botões).",
+      "Textos aceitam {{nome}}, {{primeiro_nome}}, {{phone}}, {{email}}, {{status}} (coluna), {{track}} (funil), {{responsavel}}, {{data}} e as variáveis do fluxo {{vars.<nome>}} (gravadas por Pergunta, Agente de IA, Distribuição, Requisição HTTP, blocos da promoção e o saveReplyAs da mensagem com botões).",
     entryRules:
       "Num mesmo número ligado, só um fluxo de Boas-vindas, só um de Resposta padrão e nenhuma palavra-chave repetida. Quem já está num fluxo fica nele até terminar.",
     blocks: BLOCKS.map((block) => ({

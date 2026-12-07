@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { logActivity } from "@/features/admin/lib/activity-logger";
+import { archiveTrackingRecord } from "@/features/trackings/server/tracking-commands";
 import type { AstroAction, AstroActionResult } from "../types";
 import { resolveSingleTracking } from "./resolve-tracking";
 import { TRACKING_FIELD_STEP } from "../leads/lead-steps";
@@ -60,30 +60,19 @@ export const archiveTrackingAction: AstroAction<typeof inputSchema> = {
       };
     }
 
-    await prisma.tracking.update({
-      where: { id: tracking.id },
-      data: { archivedAt: new Date() },
-    });
-
     const actor = await prisma.user.findUnique({
       where: { id: ctx.userId },
-      select: { name: true, email: true, image: true },
+      select: { id: true, name: true, email: true, image: true },
     });
+    if (!actor) return { status: "error", title: "Arquivar tracking", description: "Usuário não encontrado.", appName: "Tracking" };
 
-    await logActivity({
+    // Mesmo comando da tela: sem isArchived o funil seguia na lista e o cron nunca o apagava.
+    await archiveTrackingRecord({
+      actor,
+      via: "Astro",
       organizationId: ctx.organizationId,
-      userId: ctx.userId,
-      userName: actor?.name ?? "—",
-      userEmail: actor?.email ?? "—",
-      userImage: actor?.image,
-      appSlug: "tracking",
-      subAppSlug: "tracking-pipeline",
-      featureKey: "tracking.archived",
-      action: "tracking.archived",
-      actionLabel: `Arquivou o tracking "${tracking.name}" pelo Astro`,
-      resource: tracking.name,
-      resourceId: tracking.id,
-      metadata: { via: "astro", leadCount },
+      trackingId: tracking.id,
+      metadata: { leadCount },
     });
 
     return {

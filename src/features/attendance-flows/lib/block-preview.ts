@@ -5,6 +5,7 @@ import { savedReplyVariableOf } from "@/features/workflows/lib/button-reply-flow
 import { hasInvalidTypedPhone, parseNotifyRecipients, parseNotifyTeamOptions } from "@/features/workflows/lib/notify-team-recipients";
 import { LINK_BUTTON_TYPE, linkButtonUrlProblem, parseMessageHeader } from "./interactive-message";
 import { findTemplateProblems } from "@/features/workflows/lib/validate-node";
+import { httpRequestProblems, parseHttpRequest } from "@/features/workflows/lib/http-request";
 import { ANSWER_TYPE_LABELS, parseAiAgent, parseAskQuestion, parseColumnMove, parsePromoLookup, parsePromoReceipt, parseRandomizerPaths } from "./nodes";
 
 export interface PreviewLine {
@@ -131,6 +132,14 @@ export function blockPreview(nodeType: string, data: unknown): PreviewLine[] {
       return [{ text: "Rodízio de atendentes do número" }];
     case "NOTIFY_TEAM":
       return notifyTeamLines(data);
+    case "HTTP_REQUEST": {
+      const config = parseHttpRequest(data);
+      const problem = httpRequestProblems(data)[0];
+      return [
+        problem ? { text: problem, isEmpty: true } : { text: `${config.method} ${config.endpoint}` },
+        { text: `Resposta em {{vars.${config.variableName}}}` },
+      ];
+    }
     case "TAG": {
       const action = asFields(fields.action);
       const count = Array.isArray(action.tagsIds) ? action.tagsIds.length : 0;

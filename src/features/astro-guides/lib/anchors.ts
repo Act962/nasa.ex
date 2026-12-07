@@ -107,6 +107,10 @@ export const GUIDE_ANCHORS = {
     id: "flowastro.notify-team",
     description: "Configuração do bloco \"Avisar a equipe\" no FlowAstro: para quem (responsável, membros ou número de WhatsApp), o texto do aviso com variáveis e o resumo da IA",
   },
+  flowAstroHttpRequest: {
+    id: "flowastro.http-request",
+    description: "Configuração do bloco \"Requisição HTTP\" no FlowAstro: método, URL, cabeçalhos, corpo com variáveis e a variável que guarda a resposta",
+  },
   workflowMenuOptionOutputs: {
     id: "workflows.menu-option-outputs",
     description: "Lista de opções do menu salvo dentro do quadro Enviar Mensagem, no editor de um fluxo: cada pergunta tem um ponto de saída à direita para ligar um passo",
@@ -118,6 +122,14 @@ export const GUIDE_ANCHORS = {
   agendaNoticeEvents: {
     id: "agenda.notice-events",
     description: "Toggles \"Avisar a equipe\" na aba Avisos de uma agenda: cliente marcou, remarcou e cancelou (spec 0167)",
+  },
+  agendaNoticeRecipients: {
+    id: "agenda.notice-recipients",
+    description: "Lista \"Quem recebe\" o aviso à equipe, na aba Avisos de uma agenda (spec 0168)",
+  },
+  agendaNoticeMessage: {
+    id: "agenda.notice-message",
+    description: "Campo \"Mensagem do aviso\" com as variáveis, na aba Avisos de uma agenda (spec 0168)",
   },
   agendaNoticeChannels: {
     id: "agenda.notice-channels",

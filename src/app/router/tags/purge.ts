@@ -1,6 +1,8 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { logActivity } from "@/features/admin/lib/activity-logger";
+import { requireOrgMiddleware } from "@/app/middlewares/org";
+import { findOrgTag } from "@/features/trackings/server/tracking-org-scope";
 import prisma from "@/lib/prisma";
 import z from "zod";
 
@@ -23,15 +25,14 @@ import z from "zod";
  */
 export const purgeTag = base
   .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
   .input(
     z.object({
       tagId: z.string(),
     }),
   )
   .handler(async ({ input, errors, context }) => {
-    const tag = await prisma.tag.findUnique({
-      where: { id: input.tagId },
-    });
+    const tag = await findOrgTag(input.tagId, context.org.id);
 
     if (!tag) {
       throw errors.NOT_FOUND({ message: "Tag não encontrada" });
@@ -53,7 +54,7 @@ export const purgeTag = base
       userId: context.user.id,
       userName: context.user.name,
       userEmail: context.user.email,
-      userImage: (context.user as any).image,
+      userImage: (context.user as { image?: string | null }).image,
       appSlug: "tracking",
       subAppSlug: "tracking-tags",
       featureKey: "tag.purged",

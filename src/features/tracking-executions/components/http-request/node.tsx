@@ -9,11 +9,7 @@ import { useNodeStatus } from "../../hook/use-node-status";
 import { HTTP_REQUEST_CHANNEL_NAME } from "@/inngest/channels/http-request";
 import { fetchHttpRequestRealtimeToken } from "./actions";
 
-type HttpRequestNodeData = {
-  endpoint?: string;
-  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  body?: string;
-};
+type HttpRequestNodeData = Partial<HttpRequestFormValues>;
 
 type HttpRequestNodeType = Node<HttpRequestNodeData>;
 
@@ -51,7 +47,7 @@ export const HttpRequestNode = memo((props: NodeProps<HttpRequestNodeType>) => {
   const nodeData = props.data;
   const description = nodeData?.endpoint
     ? `${nodeData.method || "GET"}: ${nodeData.endpoint}`
-    : "Not configured";
+    : "Não configurado";
 
   return (
     <>
@@ -65,7 +61,7 @@ export const HttpRequestNode = memo((props: NodeProps<HttpRequestNodeType>) => {
         {...props}
         id={props.id}
         icon={GlobeIcon}
-        name="HTTP Request"
+        name="Requisição HTTP"
         status={nodeStatus}
         description={description}
         onSettings={handleOpenSettings}

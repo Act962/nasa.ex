@@ -1,11 +1,13 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
-import prisma from "@/lib/prisma";
+import { requireOrgMiddleware } from "@/app/middlewares/org";
+import { findOrgTracking , canEditTracking, TRACKING_VIEW_ONLY_MESSAGE } from "@/features/trackings/server/tracking-org-scope";
 import { z } from "zod";
-import { Decimal } from "@prisma/client/runtime/client";
+import { createStatusRecord, toTrackingActor } from "@/features/trackings/server/tracking-commands";
 
 export const createStatus = base
   .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
   .route({
     method: "POST",
     summary: "Create a status",
@@ -24,29 +26,17 @@ export const createStatus = base
       statusName: z.string(),
     }),
   )
-  .handler(async ({ input }) => {
-    const lastStatus = await prisma.status.findFirst({
-      where: {
-        trackingId: input.trackingId,
-      },
-      orderBy: {
-        order: "desc",
-      },
-    });
+  .handler(async ({ input, context, errors }) => {
+    const tracking = await findOrgTracking(input.trackingId, context.org.id);
+    if (!tracking) throw errors.NOT_FOUND();
+    if (!(await canEditTracking(tracking.id, context.user.id, context.org.id))) throw errors.FORBIDDEN({ message: TRACKING_VIEW_ONLY_MESSAGE });
 
-    let newOrder: Decimal;
-
-    newOrder = lastStatus
-      ? new Decimal(lastStatus.order).plus(1)
-      : new Decimal(0);
-
-    const status = await prisma.status.create({
-      data: {
-        name: input.name,
-        color: input.color,
-        trackingId: input.trackingId,
-        order: newOrder,
-      },
+    const status = await createStatusRecord({
+      actor: toTrackingActor(context.user),
+      organizationId: tracking.organizationId,
+      trackingId: input.trackingId,
+      name: input.name,
+      color: input.color,
     });
 
     return {

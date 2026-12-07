@@ -1,11 +1,13 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
-import prisma from "@/lib/prisma";
+import { toTrackingActor, updateTagRecord } from "@/features/trackings/server/tracking-commands";
+import { requireOrgMiddleware } from "@/app/middlewares/org";
+import { findOrgTag, findOrgTagGroup } from "@/features/trackings/server/tracking-org-scope";
 import { z } from "zod";
-import { slugify } from "@/lib/utils";
 
 export const updateTag = base
   .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
   .input(
     z.object({
       tagId: z.string(),
@@ -14,45 +16,14 @@ export const updateTag = base
       description: z.string().trim().nullable().optional(),
       /** Mover tag pra um grupo (id) ou tirá-la (null = "Sem categoria"). */
       tagGroupId: z.string().nullable().optional(),
-      /** Restaura tag arquivada (zera archivedAt). Quando true, ignora os
-       *  outros campos editáveis e só faz a restauração. */
+      /** Restaura tag arquivada; com true, ignora os outros campos. */
       restore: z.boolean().optional(),
     }),
   )
-  .handler(async ({ input, errors }) => {
-    const tag = await prisma.tag.findUnique({
-      where: {
-        id: input.tagId,
-      },
-    });
-
-    if (!tag) {
-      throw errors.BAD_REQUEST({
-        message: "Tag não encontrada",
-      });
+  .handler(async ({ input, context, errors }) => {
+    if (!(await findOrgTag(input.tagId, context.org.id))) throw errors.NOT_FOUND();
+    if (input.tagGroupId && !(await findOrgTagGroup(input.tagGroupId, context.org.id))) {
+      throw errors.NOT_FOUND({ message: "Grupo não encontrado" });
     }
-
-    // Modo "restaurar": zera archivedAt + archivedById e sai. Não toca em
-    // name/color — preserva o estado da tag antes do arquivamento.
-    if (input.restore) {
-      return await prisma.tag.update({
-        where: { id: input.tagId },
-        data: { archivedAt: null, archivedById: null },
-      });
-    }
-
-    const slug = slugify(input.name);
-
-    return await prisma.tag.update({
-      where: {
-        id: input.tagId,
-      },
-      data: {
-        name: input.name,
-        slug: slug,
-        color: input.color,
-        ...(input.description !== undefined && { description: input.description }),
-        ...(input.tagGroupId !== undefined && { tagGroupId: input.tagGroupId }),
-      },
-    });
+    return updateTagRecord({ actor: toTrackingActor(context.user), ...input });
   });
