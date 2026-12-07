@@ -4,6 +4,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
+import { assertCanEditWorkspaceColumns } from "../lib/column-write-guard";
 import { findColumnInOrg } from "../lib/workspace-access";
 
 export const deleteColumn = base
@@ -19,6 +20,11 @@ export const deleteColumn = base
     if (!existing) {
       throw errors.NOT_FOUND({ message: "Coluna não encontrada" });
     }
+    await assertCanEditWorkspaceColumns(
+      existing.workspaceId,
+      context.org.id,
+      context.user.id,
+    );
 
     // Check for actions
     const hasActions = await prisma.action.findFirst({

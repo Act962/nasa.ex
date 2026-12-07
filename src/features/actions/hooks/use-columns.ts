@@ -39,8 +39,8 @@ export const useUpdateColumn = () => {
           }),
         );
       },
-      onError: () => {
-        toast.error("Erro ao atualizar coluna!");
+      onError: (error) => {
+        toast.error(error.message || "Erro ao atualizar coluna!");
       },
     }),
   );
@@ -80,8 +80,8 @@ export const useUpdateColumnOrder = () => {
           }),
         );
       },
-      onError: () => {
-        toast.error("Erro ao reordenar coluna!");
+      onError: (error) => {
+        toast.error(error.message || "Erro ao reordenar coluna!");
       },
     }),
   );

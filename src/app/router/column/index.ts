@@ -1,15 +1,12 @@
 import { createColumn } from "./create";
-import { deleteColumn } from "./delete";
-import { getMany } from "./get-many";
-import { listColumnSimple } from "./list-simple";
 import { updateNewOrder } from "./update-new-order";
 import { updateColumn } from "./update";
 
+// Apagar e listar colunas ficam no router do workspace
+// (`workspace.deleteColumn`, `workspace.getColumnsByWorkspace`), já com
+// escopo de empresa.
 export const columnRoutes = {
-  getMany,
-  listSimple: listColumnSimple,
   create: createColumn,
   update: updateColumn,
   updateNewOrder,
-  delete: deleteColumn,
 };

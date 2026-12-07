@@ -3,6 +3,7 @@ import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
+import { assertCanEditWorkspaceColumns } from "../lib/column-write-guard";
 import { findColumnInOrg } from "../lib/workspace-access";
 
 export const updateColumn = base
@@ -21,6 +22,11 @@ export const updateColumn = base
     if (!existing) {
       throw errors.NOT_FOUND({ message: "Coluna não encontrada" });
     }
+    await assertCanEditWorkspaceColumns(
+      existing.workspaceId,
+      context.org.id,
+      context.user.id,
+    );
 
     const column = await prisma.workspaceColumn.update({
       where: { id: input.columnId },

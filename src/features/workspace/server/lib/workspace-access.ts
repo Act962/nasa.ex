@@ -6,6 +6,7 @@
 
 import type { Prisma } from "@/generated/prisma/client";
 import prismaDefault from "@/lib/prisma";
+import { PRIVILEGED_ORG_ROLES } from "@/features/actions/server/lib/can-edit-action";
 
 type PrismaLike = Prisma.TransactionClient;
 
@@ -29,6 +30,38 @@ export function findColumnInOrg(
     where: { id: columnId, workspace: { organizationId } },
     select: { id: true, workspaceId: true, name: true, color: true },
   });
+}
+
+// Mexer na estrutura do quadro (colunas) exige ser membro do workspace com
+// papel diferente de VIEWER — mesma regra do MCP (`loadWritableWorkspace`) —
+// ou ter cargo privilegiado na empresa, que abre qualquer workspace dela.
+// `null` = workspace de outra org, arquivado ou sem acesso da pessoa.
+export async function resolveWorkspaceWriteAccess(
+  workspaceId: string,
+  organizationId: string,
+  userId: string,
+  prisma: PrismaLike = prismaDefault,
+): Promise<"writable" | "read-only" | null> {
+  const workspace = await prisma.workspace.findFirst({
+    where: { id: workspaceId, organizationId, isArchived: false },
+    select: {
+      members: { where: { userId }, select: { role: true } },
+      organization: {
+        select: { members: { where: { userId }, select: { role: true } } },
+      },
+    },
+  });
+  if (!workspace) return null;
+
+  const orgRole = workspace.organization.members[0]?.role;
+  const isPrivileged = orgRole
+    ? (PRIVILEGED_ORG_ROLES as readonly string[]).includes(orgRole)
+    : false;
+  if (isPrivileged) return "writable";
+
+  const workspaceRole = workspace.members[0]?.role;
+  if (!workspaceRole) return null;
+  return workspaceRole === "VIEWER" ? "read-only" : "writable";
 }
 
 export function findTagInOrg(

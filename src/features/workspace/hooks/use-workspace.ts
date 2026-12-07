@@ -213,8 +213,8 @@ export const useUpdateColumnOrder = () => {
           }),
         );
       },
-      onError: () => {
-        toast.error("Erro ao reordenar coluna!");
+      onError: (error) => {
+        toast.error(error.message || "Erro ao reordenar coluna!");
       },
     }),
   );
