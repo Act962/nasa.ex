@@ -675,6 +675,7 @@ export function registerWorkspaceMcpTools(server: McpServer, caller: ExternalAiC
 
   registerLifecycleTools(server, caller);
   registerCommentTools(server, caller);
+  registerTagTools(server, caller);
 }
 
 const COMMENTS_LIMIT = 50;
@@ -865,6 +866,126 @@ function registerCommentTools(server: McpServer, caller: ExternalAiCaller) {
           via: caller.label,
         });
         return { commentId: message.id, actionId, createdAt: message.createdAt, notified: participantUserIds.filter((userId) => userId !== caller.userId).length };
+      }),
+  );
+}
+
+const TAGS_PER_WORKSPACE = 100;
+const TAG_NAME_MAX = 50;
+const DEFAULT_TAG_COLOR = "#7C3AED";
+const tagSummary = { id: true, name: true, color: true, _count: { select: { actions: true } } } as const;
+
+function toTagResult(tag: { id: string; name: string; color: string; _count: { actions: number } }) {
+  return { tagId: tag.id, name: tag.name, color: tag.color, cards: tag._count.actions };
+}
+
+/** Etiqueta de um workspace em que a pessoa pode editar. */
+async function loadWritableTag(caller: ExternalAiCaller, tagId: string) {
+  const tag = await prisma.workspaceTag.findUnique({ where: { id: tagId }, select: { ...tagSummary, workspaceId: true } });
+  if (!tag) throw new Error("Etiqueta não encontrada.");
+  const loaded = await loadWritableWorkspace(caller, tag.workspaceId);
+  return { tag, ...loaded };
+}
+
+/** Nome repetido vira duas etiquetas iguais no seletor: a IA pode repetir a chamada. */
+async function assertTagNameAvailable(workspaceId: string, name: string, exceptTagId?: string) {
+  const duplicate = await prisma.workspaceTag.findFirst({
+    where: { workspaceId, name: { equals: name, mode: "insensitive" }, ...(exceptTagId ? { id: { not: exceptTagId } } : {}) },
+    select: { id: true },
+  });
+  if (duplicate) throw new Error(`Já existe a etiqueta "${name}" neste workspace (tagId ${duplicate.id}).`);
+}
+
+function registerTagTools(server: McpServer, caller: ExternalAiCaller) {
+  server.registerTool(
+    "workspace_list_tags",
+    {
+      description: "Etiquetas do workspace, com a cor e quantos cards usam cada uma. Para pôr ou tirar etiqueta de um card, use workspace_update_tags.",
+      inputSchema: { workspaceId: z.string() },
+    },
+    ({ workspaceId }) =>
+      runWorkspaceTool(caller, async () => {
+        const { workspace } = await loadWorkspace(caller, workspaceId);
+        const tags = await prisma.workspaceTag.findMany({ where: { workspaceId: workspace.id }, orderBy: { name: "asc" }, select: tagSummary });
+        return { workspaceId: workspace.id, tags: tags.map(toTagResult) };
+      }),
+  );
+
+  server.registerTool(
+    "workspace_create_tag",
+    {
+      description:
+        "Cria uma etiqueta no workspace. Depois, ponha nos cards com workspace_update_tags. Antes de criar várias de uma vez, mostre a lista ao usuário e espere a confirmação.",
+      inputSchema: {
+        workspaceId: z.string(),
+        name: z.string().trim().min(1).max(TAG_NAME_MAX),
+        color: hexColor.optional(),
+      },
+    },
+    ({ workspaceId, name, color }) =>
+      runWorkspaceTool(caller, async () => {
+        const { workspace, organization } = await loadWritableWorkspace(caller, workspaceId);
+        const total = await prisma.workspaceTag.count({ where: { workspaceId: workspace.id } });
+        if (total >= TAGS_PER_WORKSPACE) throw new Error(`O workspace já tem ${total} etiquetas: o limite pelo MCP é ${TAGS_PER_WORKSPACE}.`);
+        await assertTagNameAvailable(workspace.id, name);
+        const tag = await prisma.workspaceTag.create({ data: { workspaceId: workspace.id, name, color: color ?? DEFAULT_TAG_COLOR }, select: tagSummary });
+        await logWorkspaceActivity(caller, organization.id, {
+          action: "workspace.tag.created",
+          label: `Criou a etiqueta "${tag.name}" no workspace "${workspace.name}"`,
+          resource: tag.name,
+          resourceId: tag.id,
+        });
+        return toTagResult(tag);
+      }),
+  );
+
+  server.registerTool(
+    "workspace_update_tag",
+    {
+      description: "Renomeia ou muda a cor de uma etiqueta. Os cards que já usam a etiqueta continuam com ela.",
+      inputSchema: {
+        tagId: z.string(),
+        name: z.string().trim().min(1).max(TAG_NAME_MAX).optional(),
+        color: hexColor.optional(),
+      },
+    },
+    ({ tagId, name, color }) =>
+      runWorkspaceTool(caller, async () => {
+        if (name === undefined && color === undefined) throw new Error("Nada para mudar: mande name ou color.");
+        const { tag, workspace, organization } = await loadWritableTag(caller, tagId);
+        if (name !== undefined) await assertTagNameAvailable(workspace.id, name, tag.id);
+        const updated = await prisma.workspaceTag.update({ where: { id: tag.id }, data: { name, color }, select: tagSummary });
+        await logWorkspaceActivity(caller, organization.id, {
+          action: "workspace.tag.updated",
+          label: `Editou a etiqueta "${updated.name}" do workspace "${workspace.name}"`,
+          resource: updated.name,
+          resourceId: updated.id,
+        });
+        return toTagResult(updated);
+      }),
+  );
+
+  server.registerTool(
+    "workspace_delete_tag",
+    {
+      description:
+        "Apaga uma etiqueta do workspace e a tira de todos os cards que a usam. Sem confirm, devolve o resumo (com quantos cards perdem a etiqueta); com confirm: true, apaga.",
+      inputSchema: { tagId: z.string(), confirm: confirmInput },
+    },
+    ({ tagId, confirm }) =>
+      runWorkspaceTool(caller, async () => {
+        const { tag, workspace, organization } = await loadWritableTag(caller, tagId);
+        if (!confirm) {
+          return { needsConfirmation: true, summary: { ...toTagResult(tag), workspace: workspace.name }, next: CONFIRM_NEXT };
+        }
+        await prisma.workspaceTag.delete({ where: { id: tag.id } });
+        await logWorkspaceActivity(caller, organization.id, {
+          action: "workspace.tag.deleted",
+          label: `Excluiu a etiqueta "${tag.name}" do workspace "${workspace.name}"`,
+          resource: tag.name,
+          resourceId: tag.id,
+        });
+        return { deletedTagId: tag.id, removedFromCards: tag._count.actions };
       }),
   );
 }

@@ -42,10 +42,14 @@ do card, com as mesmas permissões da tela.
   | `workspace_delete_column` | Apaga coluna sem cards | membro não VIEWER do workspace |
   | `workspace_list_comments` | Últimos comentários do chat do card | quem pode ver o chat na tela |
   | `workspace_add_comment` | Escreve no chat do card, com aviso aos participantes | quem pode ver o chat na tela |
+  | `workspace_list_tags` | Etiquetas do workspace, com cor e quantos cards usam | membro do workspace |
+  | `workspace_create_tag` | Cria etiqueta (nome único no workspace, até 100) | membro não VIEWER do workspace |
+  | `workspace_update_tag` | Renomeia ou muda a cor | membro não VIEWER do workspace |
+  | `workspace_delete_tag` | Apaga e tira de todos os cards | membro não VIEWER do workspace |
 
 - **RF-2 — Mesmo código da tela**: o envio de comentário sai da rota do chat para `postActionChatMessage`, usado pela
   rota e pelo MCP (mensagem, tempo real, aviso aos participantes e histórico).
-- **RF-3 — Confirmação**: arquivar e apagar coluna só gravam com `confirm: true`; sem ele devolvem o resumo.
+- **RF-3 — Confirmação**: arquivar, apagar coluna e apagar etiqueta só gravam com `confirm: true`; sem ele devolvem o resumo.
 - **RF-4 — Coluna com cards**: recusada, com a contagem. Apagar coluna com cards deixa os cards sem coluna, fora do quadro.
 - **RF-5 — Registro**: toda ação entra no histórico com `(via <nome da IA>)`; o comentário leva o nome da IA na mensagem.
 
@@ -59,12 +63,19 @@ do card, com as mesmas permissões da tela.
 - **CA-5**: coluna com cards é recusada; coluna vazia é apagada com `confirm`.
 - **CA-6**: comentário aparece em `workspace_list_comments` e gera aviso para os outros participantes.
 - **CA-7**: pessoa de papel `member` que não participa do card não lê nem escreve comentário.
+- **CA-8**: etiqueta criada aparece em `workspace_list_tags` e pode ser posta no card com `workspace_update_tags`;
+  nome repetido (sem diferenciar maiúsculas) é recusado com o id da que já existe.
+- **CA-9**: apagar etiqueta sem `confirm` devolve o resumo com a contagem de cards; com `confirm`, ela some dos cards.
+- **CA-10**: VIEWER do workspace, ou quem não é membro dele, não cria, edita nem apaga etiqueta.
 
 ## 5. Decisões
 
 - **D-1 — Arquivar exige `canDelete`**: arquivar é o primeiro passo da exclusão na tela; participante não exclui.
 - **D-2 — Coluna só vazia**: a relação do card com a coluna é `SetNull`; o card ficaria órfão e sumiria do quadro.
 - **D-3 — Comentário pelo chat do card**: é onde a equipe conversa; não há outro tipo de comentário no card.
+- **D-4 — Etiquetas no MCP mais restritas que na tela**: a tela deixa qualquer membro da empresa mexer nas etiquetas
+  de qualquer workspace dela; o MCP exige ser membro não VIEWER do workspace, como nas colunas. Nome repetido é
+  recusado porque a IA pode repetir a chamada e criar duas etiquetas iguais.
 
 ## 6. Dívida e pendências
 
@@ -80,3 +91,5 @@ do card, com as mesmas permissões da tela.
   envio (erro para quem mandou, sem aviso aos participantes nem histórico); o tempo real virou best-effort em
   `postActionChatMessage`, o que vale também para a tela.
 - 2026-12-07 — renumerada de 0169 para 0174: o número 0169 já tinha sido usado por outra spec na main.
+- 2026-12-08 — CRUD de etiquetas (`workspace_list_tags`, `workspace_create_tag`, `workspace_update_tag`,
+  `workspace_delete_tag`), CA-8 a CA-10 e D-4. Motivo: organizar a carteira de clientes pelo MCP sem depender da tela.
