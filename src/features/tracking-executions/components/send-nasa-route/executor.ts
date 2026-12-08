@@ -1,5 +1,6 @@
 import { NodeExecutor } from "@/features/tracking-executions/types";
 import prisma from "@/lib/prisma";
+import { resolvePublicOrigin } from "@/lib/public-origin";
 import { NonRetriableError } from "inngest";
 import { LeadContext } from "../../schemas";
 import { sendLinkToLead } from "../../lib/send-link-to-lead";
@@ -15,9 +16,8 @@ import { flowOriginOf } from "@/features/workflows/lib/flow-origin";
  * pagos, lead vê checkout Stripe ao abrir; pra cursos free, acesso
  * direto.
  *
- * Por simplicidade, sempre envia o link PÚBLICO do curso (`/cursos/<slug>`).
- * Lead clica → flow normal de matrícula/checkout. Pra atribuição,
- * `?ref=<leadId>` na URL.
+ * Por simplicidade, sempre envia o link PÚBLICO do curso (`/c/<empresa>/<curso>`).
+ * Lead clica → flow normal de matrícula/checkout.
  *
  * Ownership: curso precisa ter `creatorOrgId` = org do lead (org dona
  * do tracking enviando = org que criou o curso). Cursos de outras orgs
@@ -82,6 +82,7 @@ export const sendNasaRouteExecutor: NodeExecutor<SendNasaRouteData> = async ({
           slug: true,
           title: true,
           priceStars: true,
+          creatorOrg: { select: { slug: true } },
         },
       });
       if (!course) {
@@ -90,8 +91,8 @@ export const sendNasaRouteExecutor: NodeExecutor<SendNasaRouteData> = async ({
         );
       }
 
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-      const url = `${baseUrl}/cursos/${course.slug}?ref=${lead.id}`;
+      // Sem `?ref=`: em `/c/*` o proxy lê `ref` como código do programa de parceria.
+      const url = `${resolvePublicOrigin()}/c/${course.creatorOrg.slug}/${course.slug}`;
 
       // Free: priceStars === 0 → "Acessar agora". Pago: mostra preço em
       // Stars (sistema atual de cobrança do NASA Route).

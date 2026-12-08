@@ -1,5 +1,7 @@
 import { NodeExecutor } from "@/features/tracking-executions/types";
 import prisma from "@/lib/prisma";
+import { buildPublicFormUrl } from "@/features/form/lib/public-form-url";
+import { ensureLeadPublicToken } from "@/features/leads/lib/public-token";
 import { NonRetriableError } from "inngest";
 import { LeadContext } from "../../schemas";
 import { sendLinkToLead } from "../../lib/send-link-to-lead";
@@ -82,7 +84,7 @@ export const sendFormExecutor: NodeExecutor<SendFormData> = async ({
       }
 
       // 2. Cria FormResponses vinculada ao lead (em branco)
-      const response = await prisma.formResponses.create({
+      await prisma.formResponses.create({
         data: {
           formId: form.id,
           leadId: lead.id,
@@ -95,9 +97,14 @@ export const sendFormExecutor: NodeExecutor<SendFormData> = async ({
         select: { id: true },
       });
 
-      // 3. Monta URL pública
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-      const url = `${baseUrl}/formulario/${form.id}/${response.id}`;
+      // 3. Monta URL pública (o token só preenche nome, e-mail e telefone)
+      const leadPublicToken =
+        lead.publicToken ??
+        (await ensureLeadPublicToken({
+          leadId: lead.id,
+          organizationId: lead.tracking.organizationId,
+        }));
+      const url = buildPublicFormUrl({ formId: form.id, leadPublicToken });
 
       // 4. Interpola template (default ou custom)
       const template = data.messageTemplate?.trim() || DEFAULT_TEMPLATE;

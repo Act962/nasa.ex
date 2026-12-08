@@ -1,5 +1,6 @@
 import { NodeExecutor } from "@/features/tracking-executions/types";
 import prisma from "@/lib/prisma";
+import { resolvePublicOrigin } from "@/lib/public-origin";
 import { NonRetriableError } from "inngest";
 import { LeadContext } from "../../schemas";
 import { sendLinkToLead } from "../../lib/send-link-to-lead";
@@ -99,8 +100,7 @@ export const sendNboxExecutor: NodeExecutor<SendNboxData> = async ({
         });
       }
 
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-      const url = `${baseUrl}/api/nbox/public/${publicToken}`;
+      const url = `${resolvePublicOrigin()}/api/nbox/public/${publicToken}`;
 
       const template = data.messageTemplate?.trim() || DEFAULT_TEMPLATE;
       const variables = {
