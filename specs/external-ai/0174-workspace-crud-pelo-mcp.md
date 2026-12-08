@@ -93,3 +93,6 @@ do card, com as mesmas permissões da tela.
 - 2026-12-07 — renumerada de 0169 para 0174: o número 0169 já tinha sido usado por outra spec na main.
 - 2026-12-08 — CRUD de etiquetas (`workspace_list_tags`, `workspace_create_tag`, `workspace_update_tag`,
   `workspace_delete_tag`), CA-8 a CA-10 e D-4. Motivo: organizar a carteira de clientes pelo MCP sem depender da tela.
+- 2026-12-08 — checagem de nome e gravação da etiqueta na mesma transação, com trava por workspace
+  (`pg_advisory_xact_lock`): duas criações iguais ao mesmo tempo não passam juntas (revisão do PR #567). Sem índice
+  único no banco: etiquetas já criadas pela tela podem ter nome repetido e quebrariam a migration.

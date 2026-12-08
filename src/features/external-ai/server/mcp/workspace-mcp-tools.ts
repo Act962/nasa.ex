@@ -887,9 +887,14 @@ async function loadWritableTag(caller: ExternalAiCaller, tagId: string) {
   return { tag, ...loaded };
 }
 
+/** Trava por workspace até o fim da transação: duas chamadas iguais ao mesmo tempo não passam juntas pela checagem de nome. */
+async function lockWorkspaceTags(tx: Prisma.TransactionClient, workspaceId: string) {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`workspace-tags:${workspaceId}`}))::text AS locked`;
+}
+
 /** Nome repetido vira duas etiquetas iguais no seletor: a IA pode repetir a chamada. */
-async function assertTagNameAvailable(workspaceId: string, name: string, exceptTagId?: string) {
-  const duplicate = await prisma.workspaceTag.findFirst({
+async function assertTagNameAvailable(tx: Prisma.TransactionClient, workspaceId: string, name: string, exceptTagId?: string) {
+  const duplicate = await tx.workspaceTag.findFirst({
     where: { workspaceId, name: { equals: name, mode: "insensitive" }, ...(exceptTagId ? { id: { not: exceptTagId } } : {}) },
     select: { id: true },
   });
@@ -925,10 +930,13 @@ function registerTagTools(server: McpServer, caller: ExternalAiCaller) {
     ({ workspaceId, name, color }) =>
       runWorkspaceTool(caller, async () => {
         const { workspace, organization } = await loadWritableWorkspace(caller, workspaceId);
-        const total = await prisma.workspaceTag.count({ where: { workspaceId: workspace.id } });
-        if (total >= TAGS_PER_WORKSPACE) throw new Error(`O workspace já tem ${total} etiquetas: o limite pelo MCP é ${TAGS_PER_WORKSPACE}.`);
-        await assertTagNameAvailable(workspace.id, name);
-        const tag = await prisma.workspaceTag.create({ data: { workspaceId: workspace.id, name, color: color ?? DEFAULT_TAG_COLOR }, select: tagSummary });
+        const tag = await prisma.$transaction(async (tx) => {
+          await lockWorkspaceTags(tx, workspace.id);
+          const total = await tx.workspaceTag.count({ where: { workspaceId: workspace.id } });
+          if (total >= TAGS_PER_WORKSPACE) throw new Error(`O workspace já tem ${total} etiquetas: o limite pelo MCP é ${TAGS_PER_WORKSPACE}.`);
+          await assertTagNameAvailable(tx, workspace.id, name);
+          return tx.workspaceTag.create({ data: { workspaceId: workspace.id, name, color: color ?? DEFAULT_TAG_COLOR }, select: tagSummary });
+        });
         await logWorkspaceActivity(caller, organization.id, {
           action: "workspace.tag.created",
           label: `Criou a etiqueta "${tag.name}" no workspace "${workspace.name}"`,
@@ -953,8 +961,13 @@ function registerTagTools(server: McpServer, caller: ExternalAiCaller) {
       runWorkspaceTool(caller, async () => {
         if (name === undefined && color === undefined) throw new Error("Nada para mudar: mande name ou color.");
         const { tag, workspace, organization } = await loadWritableTag(caller, tagId);
-        if (name !== undefined) await assertTagNameAvailable(workspace.id, name, tag.id);
-        const updated = await prisma.workspaceTag.update({ where: { id: tag.id }, data: { name, color }, select: tagSummary });
+        const updated = await prisma.$transaction(async (tx) => {
+          if (name !== undefined) {
+            await lockWorkspaceTags(tx, workspace.id);
+            await assertTagNameAvailable(tx, workspace.id, name, tag.id);
+          }
+          return tx.workspaceTag.update({ where: { id: tag.id }, data: { name, color }, select: tagSummary });
+        });
         await logWorkspaceActivity(caller, organization.id, {
           action: "workspace.tag.updated",
           label: `Editou a etiqueta "${updated.name}" do workspace "${workspace.name}"`,
