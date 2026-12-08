@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -19,6 +19,7 @@ import { Separator } from "@/components/ui/separator";
 import { Plus, Trash2, UserCheck, Download } from "lucide-react";
 import { toast } from "sonner";
 import { AVAILABLE_VARIABLES } from "../../utils/render-template";
+import { QuoteClientPicker, type QuoteClient } from "../quotes/quote-client-picker";
 
 const schema = z
   .object({
@@ -98,6 +99,8 @@ export function ContractForm({
   });
 
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "signers" });
+  // undefined = ninguém mexeu: vale o cliente salvo no contrato ou, sem ele, o da proposta vinculada.
+  const [chosenClient, setClient] = useState<QuoteClient | null | undefined>(undefined);
 
   const selectedTemplate = form.watch("templateId");
   const templates = templatesData?.templates ?? [];
@@ -198,6 +201,24 @@ export function ContractForm({
     }
   }, [proposalIdWatch, proposalsData]);
 
+  const savedLead = existingData?.lead ?? null;
+  const proposalClient = proposalsData?.proposals.find((proposal) => proposal.id === proposalIdWatch)?.client ?? null;
+  const client: QuoteClient | null =
+    chosenClient !== undefined
+      ? chosenClient
+      : savedLead
+        ? {
+            id: savedLead.id,
+            name: savedLead.name,
+            phone: savedLead.phone,
+            profile: savedLead.profile,
+            trackingName: savedLead.tracking.name,
+            statusName: savedLead.status.name,
+          }
+        : proposalClient
+          ? { id: proposalClient.id, name: proposalClient.name, phone: proposalClient.phone }
+          : null;
+
   const importFromProposal = () => {
     const pid = form.getValues("proposalId");
     if (!pid) {
@@ -223,10 +244,10 @@ export function ContractForm({
   const onSubmit = async (data: FormData) => {
     try {
       if (contractId) {
-        await update.mutateAsync({ id: contractId, ...data });
+        await update.mutateAsync({ id: contractId, ...data, leadId: client?.id ?? null });
         toast.success("Contrato atualizado");
       } else {
-        await create.mutateAsync(data);
+        await create.mutateAsync({ ...data, leadId: client?.id ?? null });
         toast.success("Contrato criado");
       }
       onClose();
@@ -376,6 +397,14 @@ export function ContractForm({
                   <p className="text-xs text-destructive">{form.formState.errors.value.message}</p>
                 )}
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Para quem é o contrato?</Label>
+              <QuoteClientPicker
+                value={client}
+                onChange={setClient}
+                emptyHint="Com o cliente escolhido, os avisos da aba Automação funcionam neste contrato."
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Proposta vinculada {initialProposalId ? "" : "(opcional)"}</Label>

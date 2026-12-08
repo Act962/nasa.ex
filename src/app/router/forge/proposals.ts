@@ -2,8 +2,10 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
+import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { createForgeProposalRecord, updateForgeProposalRecord } from "@/features/forge/server/proposal-commands";
+import { applyProposalEvent } from "@/features/forge/server/proposal-event-rules";
 import { canSeeForgeCost, toMoneyStringOrNull } from "@/features/forge/server/cost-visibility";
 import { CLIENT_PROPOSAL_LINES_SELECT, toClientProposalLines } from "@/features/forge/server/client-proposal-lines";
 import { PRODUCT_KINDS } from "@/features/forge/lib/quote-margin";
@@ -80,6 +82,9 @@ const proposalShape = z.object({
       email: z.string().nullable(),
       phone: z.string().nullable(),
       document: z.string().nullable(),
+      profile: z.string().nullable().optional(),
+      tracking: z.object({ name: z.string() }).optional(),
+      status: z.object({ name: z.string() }).optional(),
     })
     .nullable(),
   responsible: z.object({
@@ -158,7 +163,16 @@ export const getForgeProposal = base
         where: { id: input.id, organizationId: context.org.id },
         include: {
           client: {
-            select: { id: true, name: true, email: true, phone: true, document: true },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+              document: true,
+              profile: true,
+              tracking: { select: { name: true } },
+              status: { select: { name: true } },
+            },
           },
           responsible: { select: { id: true, name: true, email: true } },
           serviceOrderAction: { select: { id: true, workspaceId: true } },
@@ -365,7 +379,7 @@ export const trackProposalView = base
   })
   .input(z.object({ token: z.string() }))
   .output(z.object({ success: z.boolean() }))
-  .handler(async ({ input }) => {
+  .handler(async ({ input, context }) => {
     try {
       const proposal = await prisma.forgeProposal.findUnique({
         where: { publicToken: input.token },
@@ -382,6 +396,22 @@ export const trackProposalView = base
         proposal.organizationId,
         "proposal_viewed",
       );
+
+      // Abertura de alguém da equipe logado não é o cliente abrindo (spec 0175, D-4).
+      const viewerSession = await auth.api.getSession({ headers: context.headers }).catch(() => null);
+      const isTeamViewer = viewerSession?.user
+        ? (await prisma.member.count({ where: { organizationId: proposal.organizationId, userId: viewerSession.user.id } })) > 0
+        : false;
+      if (isTeamViewer) return { success: true };
+
+      // Só a primeira abertura conta (spec 0175, D-4): o `where` com data vazia deixa uma requisição só ganhar.
+      const firstView = await prisma.forgeProposal.updateMany({
+        where: { id: proposal.id, firstViewedAt: null },
+        data: { firstViewedAt: new Date() },
+      });
+      if (firstView.count === 1) {
+        await applyProposalEvent({ proposalId: proposal.id, event: "VIEWED" });
+      }
 
       return { success: true };
     } catch (err) {

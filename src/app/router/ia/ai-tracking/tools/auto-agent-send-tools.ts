@@ -8,6 +8,7 @@ import {
   buildLeadVariables,
 } from "@/features/tracking-executions/lib/interpolate-message";
 import { buildPublicFormUrl } from "@/features/form/lib/public-form-url";
+import { applyContractEvent } from "@/features/forge/server/proposal-event-rules";
 import { ensureLeadPublicToken } from "@/features/leads/lib/public-token";
 
 /**
@@ -392,6 +393,7 @@ export const sendContractTool = (userId: string) =>
         const contract = await prisma.forgeContract.create({
           data: {
             organizationId: lead.tracking.organizationId,
+            leadId: lead.id,
             number,
             startDate: template.startDate,
             endDate: template.endDate,
@@ -427,6 +429,8 @@ export const sendContractTool = (userId: string) =>
           trackingId: lead.trackingId,
           body,
         });
+        // O link já foi: a mensagem de "Contrato gerado" ao cliente não sai de novo.
+        await applyContractEvent({ contractId: contract.id, event: "CONTRACT_CREATED", actorId: userId, isLinkAlreadySentToLead: true });
 
         return {
           success: true,

@@ -10,13 +10,14 @@ import {
 import { sendAppActionChannel } from "@/inngest/channels/send-app-action";
 import { randomUUID } from "crypto";
 import { flowOriginOf } from "@/features/workflows/lib/flow-origin";
+import { applyContractEvent } from "@/features/forge/server/proposal-event-rules";
 
 /**
  * SEND_CONTRACT — clona um `ForgeContractTemplate` num novo `ForgeContract`
  * com o lead como primeiro signer, e envia link de assinatura via WhatsApp.
  *
  * Cada signer recebe um `token` UUID único embutido no JSON `signers`.
- * URL: `/contratos/assinar/{token}` — lead acessa sem autenticação.
+ * URL: `/contrato/{token}` — lead acessa sem autenticação.
  *
  * `value` do contrato vem do template (se houver) OU 0 — owner edita
  * depois no Forge se precisar.
@@ -129,6 +130,7 @@ export const sendContractExecutor: NodeExecutor<SendContractData> = async ({
         return tx.forgeContract.create({
           data: {
             organizationId: lead.tracking.organizationId,
+            leadId: lead.id,
             number,
             startDate,
             endDate,
@@ -144,7 +146,7 @@ export const sendContractExecutor: NodeExecutor<SendContractData> = async ({
 
       // 5. URL + interpolação
       const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-      const url = `${baseUrl}/contratos/assinar/${leadToken}`;
+      const url = `${baseUrl}/contrato/${leadToken}`;
       const templateStr = data.messageTemplate?.trim() || DEFAULT_TEMPLATE;
       const variables = {
         ...buildLeadVariables(lead),
@@ -164,6 +166,8 @@ export const sendContractExecutor: NodeExecutor<SendContractData> = async ({
         body,
         origin: flowOriginOf(context, nodeId),
       });
+      // O fluxo já mandou o link: a mensagem de "Contrato gerado" ao cliente não sai de novo.
+      await applyContractEvent({ contractId: contract.id, event: "CONTRACT_CREATED", isLinkAlreadySentToLead: true });
 
       if (realTime) {
         await publish(

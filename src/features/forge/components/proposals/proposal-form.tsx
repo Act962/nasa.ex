@@ -44,6 +44,7 @@ import {
 } from "@/utils/mask-number";
 import { maskMoney, formatDecimalToMoney } from "@/utils/mask-money";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
+import { QuoteClientPicker, type QuoteClient } from "../quotes/quote-client-picker";
 import { emitTourResult } from "@/features/tour/store";
 import { GUIDE_RESULT_KINDS } from "@/features/astro-guides/lib/result-kinds";
 
@@ -63,7 +64,6 @@ const DEFAULT_TEMPLATE_OPTION = "default";
 
 const schema = z.object({
   title: z.string().min(1, "Título obrigatório"),
-  clientId: z.string().optional(),
   responsibleId: z.string().min(1, "Responsável obrigatório"),
   validUntil: z.string().optional(),
   description: z.string().optional(),
@@ -99,6 +99,7 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
   const create = useCreateForgeProposal();
   const update = useUpdateForgeProposal();
   const [generatingLink, setGeneratingLink] = useState(false);
+  const [client, setClient] = useState<QuoteClient | null>(null);
   const { data: productsData } = useForgeProducts();
   const { data: contractTemplatesData } = useForgeTemplates();
   // Load existing proposal if editing
@@ -150,9 +151,20 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
       const discountType =
         (p.discountType as "PERCENTUAL" | "FIXO") ?? "PERCENTUAL";
 
+      setClient(
+        p.client
+          ? {
+              id: p.client.id,
+              name: p.client.name,
+              phone: p.client.phone,
+              profile: p.client.profile,
+              trackingName: p.client.tracking?.name,
+              statusName: p.client.status?.name,
+            }
+          : null,
+      );
       form.reset({
         title: p.title,
-        clientId: p.clientId ?? undefined,
         responsibleId: p.responsibleId,
         validUntil: p.validUntil
           ? new Date(p.validUntil).toISOString().split("T")[0]
@@ -240,11 +252,11 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
         })),
       };
       if (proposalId) {
-        await update.mutateAsync({ id: proposalId, ...sanitized });
+        await update.mutateAsync({ id: proposalId, ...sanitized, clientId: client?.id ?? null });
         toast.success("Proposta atualizada");
       } else {
         await create.mutateAsync(
-          sanitized as Parameters<typeof create.mutateAsync>[0],
+          { ...sanitized, clientId: client?.id } as Parameters<typeof create.mutateAsync>[0],
         );
         toast.success("Proposta criada");
         emitTourResult({ kind: GUIDE_RESULT_KINDS.proposalCreated });
@@ -347,6 +359,10 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
             <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
               Identificação
             </h3>
+            <div className="space-y-1.5">
+              <Label>Para quem é a proposta?</Label>
+              <QuoteClientPicker value={client} onChange={setClient} />
+            </div>
             <div className="space-y-1.5">
               <Label>Título *</Label>
               <Input

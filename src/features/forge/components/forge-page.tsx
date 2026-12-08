@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { CalculatorIcon, ClipboardList, FileSignatureIcon, Flame, LayoutDashboardIcon, PackageIcon, ScrollTextIcon, Settings } from "lucide-react";
+import { CalculatorIcon, ChevronRight, ClipboardList, FileSignatureIcon, Flame, LayoutDashboardIcon, PackageIcon, ScrollTextIcon, Settings, Zap } from "lucide-react";
 import { useRegisterOrbitDock } from "@/components/orbit-dock/orbit-dock-store";
 import { ToastProvider } from "@/contexts/toast-context";
 import { ForgeDashboard } from "./dashboard/forge-dashboard";
@@ -13,9 +13,10 @@ import { ContractsTab } from "./contracts/contracts-tab";
 import { SimulatorTab } from "./simulator/simulator-tab";
 import { ForgeSettingsPanel } from "./settings/forge-settings";
 import { QuotesTab } from "./quotes/quotes-tab";
+import { NoticeNumbersCard } from "./automation/notice-numbers-card";
 import { QuoteSettingsCard } from "./quotes/quote-settings-card";
 import { useForgeSettings } from "../hooks/use-forge";
-import { ClosingSettingsCard } from "./settings/closing-settings-card";
+import { ProposalAutomationTab } from "./automation/proposal-automation-tab";
 import {
   Sheet,
   SheetContent,
@@ -38,6 +39,7 @@ const FORGE_SECTION_META: Record<string, { title: string; subtitle: string }> = 
   contracts: { title: "Contratos", subtitle: "Assinaturas e vigências" },
   products: { title: "Produtos", subtitle: "Catálogo para as propostas" },
   simulator: { title: "Simulador", subtitle: "Monte simulações de preço" },
+  automation: { title: "Automação", subtitle: "O que acontece a cada passo da proposta" },
 };
 
 export function ForgePage({ initialTab, initialQuoteId }: { initialTab?: string; initialQuoteId?: string } = {}) {
@@ -133,6 +135,9 @@ export function ForgePage({ initialTab, initialQuoteId }: { initialTab?: string;
             <TabsTrigger value="products" className="gap-1.5 text-xs" data-guide={GUIDE_ANCHORS.forgeProductsTab.id}>
               <PackageIcon className="size-3.5" /> Produtos
             </TabsTrigger>
+            <TabsTrigger value="automation" className="gap-1.5 text-xs" data-guide={GUIDE_ANCHORS.forgeAutomationTab.id}>
+              <Zap className="size-3.5" /> Automação
+            </TabsTrigger>
             {isSystemAdmin && (
               <TabsTrigger value="simulator" className="gap-1.5 text-xs">
                 <CalculatorIcon className="size-3.5" /> Simulador
@@ -159,6 +164,9 @@ export function ForgePage({ initialTab, initialQuoteId }: { initialTab?: string;
           <TabsContent value="contracts" className="mt-0 px-4 pt-1 pb-6 md:px-6 md:py-6">
             <ContractsTab />
           </TabsContent>
+          <TabsContent value="automation" className="mt-0 px-4 pt-1 pb-6 md:px-6 md:py-6">
+            <ProposalAutomationTab onOpenProposals={() => setActiveTab("proposals")} />
+          </TabsContent>
           {isSystemAdmin && (
             <TabsContent value="simulator" className="mt-0 px-4 pt-1 pb-6 md:px-6 md:py-6">
               <SimulatorTab />
@@ -178,9 +186,30 @@ export function ForgePage({ initialTab, initialQuoteId }: { initialTab?: string;
             <AppReportButton appModule="forge" />
           </SheetHeader>
           <QuoteSettingsCard />
+          <NoticeNumbersCard />
           <ForgeSettingsPanel />
           <div className="min-w-0 px-4 pb-4">
-            <ClosingSettingsCard />
+            {/* A automação mora numa aba própria; o atalho fica aqui para quem procura na engrenagem e para o celular. */}
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto w-full justify-between gap-3 py-3 text-left"
+              onClick={() => {
+                setSettingsOpen(false);
+                setActiveTab("automation");
+              }}
+            >
+              <span className="flex items-center gap-2">
+                <Zap className="size-4 text-info" />
+                <span>
+                  <span className="block text-sm font-medium">Automação da proposta</span>
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    Coluna, tag, avisos à equipe e ao cliente, modelo de contrato
+                  </span>
+                </span>
+              </span>
+              <ChevronRight className="size-4 shrink-0" />
+            </Button>
           </div>
         </SheetContent>
       </Sheet>

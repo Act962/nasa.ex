@@ -9,20 +9,20 @@ datasource db {
 }
 
 model User {
-  id                    String    @id @default(cuid())
+  id                    String              @id @default(cuid())
   name                  String
   email                 String
-  emailVerified         Boolean   @default(false)
+  emailVerified         Boolean             @default(false)
   nickname              String?
   phone                 String?
   image                 String?
-  isSystemAdmin         Boolean   @default(false) @map("is_system_admin")
-  isActive              Boolean   @default(true) @map("is_active")
-  onboardingCompletedAt DateTime? @map("onboarding_completed_at")
+  isSystemAdmin         Boolean             @default(false) @map("is_system_admin")
+  isActive              Boolean             @default(true) @map("is_active")
+  onboardingCompletedAt DateTime?           @map("onboarding_completed_at")
   /// Visual do personagem na Órbita Station 3D (spec 0119, D-2). Validado com Zod em `src/features/orbita-station/lib/avatar-look.ts`.
-  orbitaAvatar          Json?     @map("orbita_avatar")
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @default(now()) @updatedAt
+  orbitaAvatar          Json?               @map("orbita_avatar")
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @default(now()) @updatedAt
   sessions              Session[]
   accounts              Account[]
   // OAuth das IAs externas no MCP (spec 0135)
@@ -345,6 +345,7 @@ model Organization {
   forgeContracts         ForgeContract[]
   forgeTemplates         ForgeContractTemplate[]
   forgeSettings          ForgeSettings?
+  forgeEventRules        ForgeEventRule[]
   forgePriceItems        ForgePriceItem[]
   forgePriceSuggestions  ForgePriceSuggestion[]
   forgeSimulations       ForgeSimulation[]
@@ -435,7 +436,7 @@ model Organization {
   spaceStation SpaceStation?
 
   // Órbita Station 3D (spec 0119)
-  orbitaStation OrbitaStation?
+  orbitaStation      OrbitaStation?
   orbitaStationItems OrbitaStationItem[]
 
   // NASA Planner 2.0: templates de post brandeáveis por-org
@@ -554,6 +555,7 @@ model Organization {
   timeClockProfiles TimeClockProfile[]
   timeClockRules    TimeClockRule[]
   timeClockPunches  TimeClockPunch[]
+
   @@unique([slug])
   @@map("organization")
 }
@@ -663,33 +665,36 @@ model Tracking {
   updatedAt                     DateTime  @updatedAt @map("updated_at")
 
   // Relacionamentos
-  organization            Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  orgProject              OrgProject?              @relation(fields: [orgProjectId], references: [id], onDelete: SetNull)
-  participants            TrackingParticipant[]
-  status                  Status[]
-  leads                   Lead[]
-  tags                    Tag[]
-  winLossReasons          WinLossReason[]
-  actions                 Action[]
-  workflows               Workflow[]
-  workflowFolders         WorkflowFolder[]
-  forms                   FormSettings[]
-  whatsappInstance        WhatsAppInstance?
-  whatsAppConnectProgress WhatsAppConnectProgress?
-  broadcasts              Broadcast[]
-  conversations           Conversation[]
-  agendas                 Agenda[]
-  appointments            Appointment[]
-  aiSettings              AiSettings?
-  aiButtonPresets         AiButtonPreset[]
-  trackingConsultants     TrackingConsultant[]
-  workspaces              Workspace[]
-  scripts                 Script[]
-  reminders               Reminder[]
-  paymentEntries          PaymentEntry[]
-  cardConfig              TrackingCardConfig?
-  idleAutomation          TrackingIdleAutomation?
-  aiChatRuns              AiChatRun[]
+  organization              Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  orgProject                OrgProject?              @relation(fields: [orgProjectId], references: [id], onDelete: SetNull)
+  participants              TrackingParticipant[]
+  status                    Status[]
+  leads                     Lead[]
+  tags                      Tag[]
+  winLossReasons            WinLossReason[]
+  actions                   Action[]
+  workflows                 Workflow[]
+  workflowFolders           WorkflowFolder[]
+  forms                     FormSettings[]
+  whatsappInstance          WhatsAppInstance?
+  whatsAppConnectProgress   WhatsAppConnectProgress?
+  broadcasts                Broadcast[]
+  conversations             Conversation[]
+  agendas                   Agenda[]
+  forgeEventRules           ForgeEventRule[]
+  forgeTeamNoticeSettings   ForgeSettings[]          @relation("ForgeSettingsTeamNoticeTracking")
+  forgeClientNoticeSettings ForgeSettings[]          @relation("ForgeSettingsClientNoticeTracking")
+  appointments              Appointment[]
+  aiSettings                AiSettings?
+  aiButtonPresets           AiButtonPreset[]
+  trackingConsultants       TrackingConsultant[]
+  workspaces                Workspace[]
+  scripts                   Script[]
+  reminders                 Reminder[]
+  paymentEntries            PaymentEntry[]
+  cardConfig                TrackingCardConfig?
+  idleAutomation            TrackingIdleAutomation?
+  aiChatRuns                AiChatRun[]
 
   // Tracking Presets — quais aplicações deste preset originaram este tracking
   presetApplications TrackingPresetApplication[]
@@ -705,6 +710,7 @@ model Tracking {
   paymentMessagingFor PaymentGovernanceConfig[]
 
   attendanceFlowLinks WorkflowTrackingLink[] @relation("TrackingAttendanceFlowLinks")
+
   @@map("tracking")
 }
 
@@ -939,14 +945,15 @@ model Status {
   updatedAt            DateTime @updatedAt @map("updated_at")
 
   // Relacionamentos
-  tracking     Tracking       @relation(fields: [trackingId], references: [id], onDelete: Cascade)
-  leads        Lead[]
-  FormSettings FormSettings[]
-  agendas      Agenda[] @relation("AgendaInitialStatus")
-  agendasOnBooked      Agenda[] @relation("AgendaBookedStatus")
-  agendasOnRescheduled Agenda[] @relation("AgendaRescheduledStatus")
-  agendasOnCancelled   Agenda[] @relation("AgendaCancelledStatus")
-  agendasOnDone        Agenda[] @relation("AgendaDoneStatus")
+  tracking             Tracking         @relation(fields: [trackingId], references: [id], onDelete: Cascade)
+  leads                Lead[]
+  FormSettings         FormSettings[]
+  agendas              Agenda[]         @relation("AgendaInitialStatus")
+  agendasOnBooked      Agenda[]         @relation("AgendaBookedStatus")
+  agendasOnRescheduled Agenda[]         @relation("AgendaRescheduledStatus")
+  agendasOnCancelled   Agenda[]         @relation("AgendaCancelledStatus")
+  agendasOnDone        Agenda[]         @relation("AgendaDoneStatus")
+  forgeEventRules      ForgeEventRule[]
 
   @@unique([trackingId, systemKey])
   @@index([trackingId, order])
@@ -1252,10 +1259,11 @@ model Lead {
   orgProject  OrgProject? @relation(fields: [orgProjectId], references: [id], onDelete: SetNull)
 
   conversation    Conversation?
+  forgeContracts  ForgeContract[]
   /// Métricas de comportamento e atendimento (spec 0035, "Auditar Lead").
   metrics         LeadMetrics?
   triggers        LeadTrigger[]
-  scopedWorkflows Workflow[]    @relation("WorkflowLeadScope")
+  scopedWorkflows Workflow[]      @relation("WorkflowLeadScope")
   reminders       Reminder[]
 
   leadTags                  LeadTag[]
@@ -1330,15 +1338,16 @@ model Tag {
   /// o grupo só adiciona contexto/badge visual ao redor.
   tagGroupId String? @map("tag_group_id")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  tracking     Tracking?    @relation(fields: [trackingId], references: [id], onDelete: Cascade)
-  agenda       Agenda?      @relation(fields: [agendaId], references: [id], onDelete: SetNull)
-  archivedBy   User?        @relation("TagArchiver", fields: [archivedById], references: [id], onDelete: SetNull)
-  tagGroup     TagGroup?    @relation(fields: [tagGroupId], references: [id], onDelete: SetNull)
-  leadTags     LeadTag[]
-  forgeAcceptedFor ForgeSettings[] @relation("ForgeSettingsProposalAcceptedTag")
-  forgeRejectedFor ForgeSettings[] @relation("ForgeSettingsProposalRejectedTag")
-  forgeSignedFor   ForgeSettings[] @relation("ForgeSettingsContractSignedTag")
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tracking         Tracking?        @relation(fields: [trackingId], references: [id], onDelete: Cascade)
+  agenda           Agenda?          @relation(fields: [agendaId], references: [id], onDelete: SetNull)
+  archivedBy       User?            @relation("TagArchiver", fields: [archivedById], references: [id], onDelete: SetNull)
+  tagGroup         TagGroup?        @relation(fields: [tagGroupId], references: [id], onDelete: SetNull)
+  leadTags         LeadTag[]
+  forgeAcceptedFor ForgeSettings[]  @relation("ForgeSettingsProposalAcceptedTag")
+  forgeRejectedFor ForgeSettings[]  @relation("ForgeSettingsProposalRejectedTag")
+  forgeSignedFor   ForgeSettings[]  @relation("ForgeSettingsContractSignedTag")
+  forgeEventRules  ForgeEventRule[]
 
   // 👈 Importante: nome único por contexto
   @@unique([slug, organizationId, trackingId])
@@ -1652,11 +1661,11 @@ model Action {
   publicShares PublicActionShare[]
   reminders    ActionReminder[]
 
-  chatMessages  ActionChatMessage[]
-  chatReads     ActionChatRead[]
-  chatReminders Reminder[]          @relation("ActionReminders")
+  chatMessages              ActionChatMessage[]
+  chatReads                 ActionChatRead[]
+  chatReminders             Reminder[]          @relation("ActionReminders")
   /// Orçamento do Forge que gerou esta tarefa como O.S. (spec 0162).
-  forgeProposalServiceOrder ForgeProposal? @relation("ForgeProposalServiceOrder")
+  forgeProposalServiceOrder ForgeProposal?      @relation("ForgeProposalServiceOrder")
 
   @@index([workspaceId])
   @@index([columnId])
@@ -1946,44 +1955,44 @@ model SubActionGroup {
 // ─────────────────────────────────────────────
 
 model Workflow {
-  id             String   @id @default(cuid())
+  id             String       @id @default(cuid())
   name           String
   description    String?
-  userId         String?  @map("user_id")
-  trackingId     String?  @map("tracking_id")
+  userId         String?      @map("user_id")
+  trackingId     String?      @map("tracking_id")
   /// Escopo por lead (spec 0039): só dispara para este lead. Nulo = tracking inteiro.
-  leadId         String?  @map("lead_id")
-  workspaceId    String?  @map("workspace_id")
-  folderId       String?  @map("folder_id")
-  isActive       Boolean  @default(true) @map("is_active")
+  leadId         String?      @map("lead_id")
+  workspaceId    String?      @map("workspace_id")
+  folderId       String?      @map("folder_id")
+  isActive       Boolean      @default(true) @map("is_active")
   /// Modo Agente IA — habilita multi-gatilhos, branches condicionais (IF/SWITCH),
   /// loops, AI Decision nodes, wait-for-event, sub-workflows e conexão de volta
   /// pro gatilho. Quando false, mantém comportamento clássico (1 trigger + N
   /// ações lineares via topo-sort no workspace-workflow-executor). Quando true,
   /// engine delega pro run-workflow.ts (DAG executor com fan-out por
   /// Connection.fromOutput).
-  agentMode      Boolean  @default(false) @map("agent_mode")
+  agentMode      Boolean      @default(false) @map("agent_mode")
   /// Rate limit de execuções por hora pra evitar loop infinito. Cap aplicado
   /// pelo workflow-rate-limiter Inngest function. Default 60 (1/min médio).
-  maxRunsPerHour Int      @default(60) @map("max_runs_per_hour")
+  maxRunsPerHour Int          @default(60) @map("max_runs_per_hour")
   /// Linkado opcionalmente ao Agent (Auto Agent). null = workflow comum.
   /// Quando setado, o Agent delega execução pra este workflow em vez da
   /// spec linear em Agent.spec.goals[].
-  agentId        String?  @map("agent_id")
+  agentId        String?      @map("agent_id")
   /// Fluxo de Atendimento (spec 0139) ou automação de funil. Muda a tela e quem responde a mensagem do cliente.
   kind           WorkflowKind @default(AUTOMATION)
   /// Dona do fluxo quando ele é da empresa e não de um funil (FlowAstro, spec 0139 D-11). Só fluxos de atendimento.
   organizationId String?      @map("organization_id")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
 
-  user       User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
-  tracking   Tracking?       @relation(fields: [trackingId], references: [id], onDelete: Cascade)
-  scopedLead Lead?           @relation("WorkflowLeadScope", fields: [leadId], references: [id], onDelete: SetNull)
-  workspace  Workspace?      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  folder     WorkflowFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
-  agent      Agent?          @relation("AgentWorkflow", fields: [agentId], references: [id], onDelete: SetNull)
-  organization Organization? @relation("OrganizationAttendanceFlows", fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  tracking     Tracking?       @relation(fields: [trackingId], references: [id], onDelete: Cascade)
+  scopedLead   Lead?           @relation("WorkflowLeadScope", fields: [leadId], references: [id], onDelete: SetNull)
+  workspace    Workspace?      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  folder       WorkflowFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  agent        Agent?          @relation("AgentWorkflow", fields: [agentId], references: [id], onDelete: SetNull)
+  organization Organization?   @relation("OrganizationAttendanceFlows", fields: [organizationId], references: [id], onDelete: Cascade)
 
   nodes              Node[]
   trackingLinks      WorkflowTrackingLink[]
@@ -2033,30 +2042,30 @@ enum WorkflowRunWaitKind {
 /// no canvas pra mostrar histórico ("Workflow rodou 47x; última decisão IA
 /// foi pra branch 'true'"). Cap absoluto: 100 node-executions por run.
 model WorkflowRun {
-  id             String    @id @default(cuid())
-  workflowId     String    @map("workflow_id")
+  id               String               @id @default(cuid())
+  workflowId       String               @map("workflow_id")
   /// Lead/contexto que disparou (se aplicável). Workflows org-wide podem ter null.
-  leadId         String?   @map("lead_id")
+  leadId           String?              @map("lead_id")
   /// Trigger que iniciou ("NEW_LEAD", "LEAD_TAGGED", "PAYMENT_RECEIVED", "DRY_RUN").
-  triggerType    String    @map("trigger_type")
+  triggerType      String               @map("trigger_type")
   /// Snapshot do contexto inicial (lead, vars, payload do evento).
-  initialContext Json      @default("{}") @map("initial_context")
+  initialContext   Json                 @default("{}") @map("initial_context")
   /// Status: RUNNING | SUCCESS | FAILED | RATE_LIMITED | MAX_EXECUTIONS_HIT | DRY_RUN
-  status         String    @default("RUNNING")
+  status           String               @default("RUNNING")
   /// Total de nodes executados (cap 100).
-  nodesExecuted  Int       @default(0) @map("nodes_executed")
+  nodesExecuted    Int                  @default(0) @map("nodes_executed")
   /// Stars cobrados nesta run.
-  starsSpent     Int       @default(0) @map("stars_spent")
+  starsSpent       Int                  @default(0) @map("stars_spent")
   /// Mensagem de erro / motivo da parada.
-  errorMessage   String?   @map("error_message")
-  startedAt      DateTime  @default(now()) @map("started_at")
-  finishedAt     DateTime? @map("finished_at")
+  errorMessage     String?              @map("error_message")
+  startedAt        DateTime             @default(now()) @map("started_at")
+  finishedAt       DateTime?            @map("finished_at")
   /// Fluxo de Atendimento (spec 0139, D-3): preenchido enquanto o lead está dentro do fluxo. Único = um fluxo por lead.
-  attendanceLeadId String?   @unique @map("attendance_lead_id")
+  attendanceLeadId String?              @unique @map("attendance_lead_id")
   /// Bloco em que o lead está parado esperando resposta (contador por bloco).
-  currentNodeId    String?   @map("current_node_id")
+  currentNodeId    String?              @map("current_node_id")
   /// Validade da trava: vencida, a trava é tratada como solta (CB-4).
-  waitingUntil     DateTime? @map("waiting_until")
+  waitingUntil     DateTime?            @map("waiting_until")
   /// O que a execução parada espera: resposta do cliente (evento) ou tempo (agendamento). Nunca os dois (spec 0139, D-13).
   waitingFor       WorkflowRunWaitKind? @map("waiting_for")
 
@@ -3259,13 +3268,13 @@ model Agenda {
   // Texto do aviso com variáveis ({{lead}}, {{data}}...); nulo = texto padrão (spec 0168).
   noticeMessage       String? @map("notice_message")
 
-  tracking     Tracking     @relation(fields: [trackingId], references: [id], onDelete: Cascade)
-  status       Status?      @relation("AgendaInitialStatus", fields: [statusId], references: [id], onDelete: SetNull)
-  bookedStatus      Status? @relation("AgendaBookedStatus", fields: [bookedStatusId], references: [id], onDelete: SetNull)
-  rescheduledStatus Status? @relation("AgendaRescheduledStatus", fields: [rescheduledStatusId], references: [id], onDelete: SetNull)
-  cancelledStatus   Status? @relation("AgendaCancelledStatus", fields: [cancelledStatusId], references: [id], onDelete: SetNull)
-  doneStatus        Status? @relation("AgendaDoneStatus", fields: [doneStatusId], references: [id], onDelete: SetNull)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tracking          Tracking     @relation(fields: [trackingId], references: [id], onDelete: Cascade)
+  status            Status?      @relation("AgendaInitialStatus", fields: [statusId], references: [id], onDelete: SetNull)
+  bookedStatus      Status?      @relation("AgendaBookedStatus", fields: [bookedStatusId], references: [id], onDelete: SetNull)
+  rescheduledStatus Status?      @relation("AgendaRescheduledStatus", fields: [rescheduledStatusId], references: [id], onDelete: SetNull)
+  cancelledStatus   Status?      @relation("AgendaCancelledStatus", fields: [cancelledStatusId], references: [id], onDelete: SetNull)
+  doneStatus        Status?      @relation("AgendaDoneStatus", fields: [doneStatusId], references: [id], onDelete: SetNull)
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   responsibles       AgendaResponsible[]
   availabilities     AgendaAvailability[]
@@ -3757,26 +3766,26 @@ enum LoyaltyRedemptionChannel {
 }
 
 model LoyaltyProgram {
-  id                  String   @id @default(cuid())
-  organizationId      String   @unique @map("organization_id")
-  isActive            Boolean  @default(true) @map("is_active")
-  name                String   @default("STAR FRIENDS")
-  starsPerPurchase    Int      @default(1) @map("stars_per_purchase")
-  minPurchaseAmount   Decimal  @default(0) @map("min_purchase_amount") @db.Decimal(12, 2)
-  starsExpireDays     Int?     @map("stars_expire_days")
-  countCatalogOrders  Boolean  @default(true) @map("count_catalog_orders")
-  countForgeProposals Boolean  @default(true) @map("count_forge_proposals")
-  rules               String?
-  moonMinStars        Int      @default(10) @map("moon_min_stars")
-  galaxyMinStars      Int      @default(30) @map("galaxy_min_stars")
-  earthPerks          String?  @map("earth_perks")
-  moonPerks           String?  @map("moon_perks")
-  galaxyPerks         String?  @map("galaxy_perks")
+  id                      String   @id @default(cuid())
+  organizationId          String   @unique @map("organization_id")
+  isActive                Boolean  @default(true) @map("is_active")
+  name                    String   @default("STAR FRIENDS")
+  starsPerPurchase        Int      @default(1) @map("stars_per_purchase")
+  minPurchaseAmount       Decimal  @default(0) @map("min_purchase_amount") @db.Decimal(12, 2)
+  starsExpireDays         Int?     @map("stars_expire_days")
+  countCatalogOrders      Boolean  @default(true) @map("count_catalog_orders")
+  countForgeProposals     Boolean  @default(true) @map("count_forge_proposals")
+  rules                   String?
+  moonMinStars            Int      @default(10) @map("moon_min_stars")
+  galaxyMinStars          Int      @default(30) @map("galaxy_min_stars")
+  earthPerks              String?  @map("earth_perks")
+  moonPerks               String?  @map("moon_perks")
+  galaxyPerks             String?  @map("galaxy_perks")
   /// Desconto de aniversário (spec 0163): % e dias de validade a partir do aniversário. Nulo = sem desconto.
-  birthdayDiscountPercent Int? @map("birthday_discount_percent")
-  birthdayDiscountDays    Int  @default(30) @map("birthday_discount_days")
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  birthdayDiscountPercent Int?     @map("birthday_discount_percent")
+  birthdayDiscountDays    Int      @default(30) @map("birthday_discount_days")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -3906,28 +3915,28 @@ enum LoyaltyCampaignMode {
 }
 
 model LoyaltyCampaign {
-  id                    String    @id @default(cuid())
-  organizationId        String    @map("organization_id")
-  trackingId            String?   @map("tracking_id")
-  name                  String
-  mode                  LoyaltyCampaignMode @default(RAFFLE)
-  isActive              Boolean   @default(false) @map("is_active")
-  startsAt              DateTime  @map("starts_at")
-  endsAt                DateTime  @map("ends_at")
-  amountPerNumberCents  Int       @default(10000) @map("amount_per_number_cents")
-  issuerDocuments       String[]  @default([]) @map("issuer_documents")
-  rulesSummary          String    @map("rules_summary")
-  rulesUrl              String?   @map("rules_url")
-  rulesVersion          String    @map("rules_version")
-  maxReceiptsPerDay     Int       @default(5) @map("max_receipts_per_day")
-  prizeCount            Int       @default(1) @map("prize_count")
-  prizeNames            String[]  @default([]) @map("prize_names")
-  lastSweepAt           DateTime? @map("last_sweep_at")
-  drawnAt               DateTime? @map("drawn_at")
-  drawSeed              String?   @map("draw_seed")
-  winnerNumberId        String?   @map("winner_number_id")
-  createdAt             DateTime  @default(now()) @map("created_at")
-  updatedAt             DateTime  @updatedAt @map("updated_at")
+  id                   String              @id @default(cuid())
+  organizationId       String              @map("organization_id")
+  trackingId           String?             @map("tracking_id")
+  name                 String
+  mode                 LoyaltyCampaignMode @default(RAFFLE)
+  isActive             Boolean             @default(false) @map("is_active")
+  startsAt             DateTime            @map("starts_at")
+  endsAt               DateTime            @map("ends_at")
+  amountPerNumberCents Int                 @default(10000) @map("amount_per_number_cents")
+  issuerDocuments      String[]            @default([]) @map("issuer_documents")
+  rulesSummary         String              @map("rules_summary")
+  rulesUrl             String?             @map("rules_url")
+  rulesVersion         String              @map("rules_version")
+  maxReceiptsPerDay    Int                 @default(5) @map("max_receipts_per_day")
+  prizeCount           Int                 @default(1) @map("prize_count")
+  prizeNames           String[]            @default([]) @map("prize_names")
+  lastSweepAt          DateTime?           @map("last_sweep_at")
+  drawnAt              DateTime?           @map("drawn_at")
+  drawSeed             String?             @map("draw_seed")
+  winnerNumberId       String?             @map("winner_number_id")
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
 
   organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   entries      LoyaltyCampaignEntry[]
@@ -4001,19 +4010,19 @@ model LoyaltyReceipt {
 }
 
 model LoyaltyLuckyNumber {
-  id         String                   @id @default(cuid())
-  campaignId String                   @map("campaign_id")
-  memberId   String                   @map("member_id")
-  receiptId  String                   @map("receipt_id")
-  code       String
-  status     LoyaltyLuckyNumberStatus @default(VALID)
-  voidReason String?                  @map("void_reason")
-  drawPosition Int?                   @map("draw_position")
-  createdAt  DateTime                 @default(now()) @map("created_at")
+  id           String                   @id @default(cuid())
+  campaignId   String                   @map("campaign_id")
+  memberId     String                   @map("member_id")
+  receiptId    String                   @map("receipt_id")
+  code         String
+  status       LoyaltyLuckyNumberStatus @default(VALID)
+  voidReason   String?                  @map("void_reason")
+  drawPosition Int?                     @map("draw_position")
+  createdAt    DateTime                 @default(now()) @map("created_at")
 
-  campaign LoyaltyCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  member   LoyaltyMember   @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  receipt  LoyaltyReceipt  @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  campaign LoyaltyCampaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  member   LoyaltyMember         @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  receipt  LoyaltyReceipt        @relation(fields: [receiptId], references: [id], onDelete: Cascade)
   draws    LoyaltyCampaignDraw[]
 
   @@unique([campaignId, code])
@@ -4025,22 +4034,22 @@ model LoyaltyLuckyNumber {
 // Cada número tirado no sorteio ao vivo (spec 0134), inclusive os revogados. Código, nome e
 // telefone ficam copiados: o registro continua legível mesmo se o participante for excluído.
 model LoyaltyCampaignDraw {
-  id            String    @id @default(cuid())
-  campaignId    String    @map("campaign_id")
-  luckyNumberId String?   @map("lucky_number_id")
-  memberId      String?   @map("member_id")
-  position      Int
-  code          String
-  memberName    String    @map("member_name")
-  memberPhone   String    @map("member_phone")
-  seed          String
-  poolSize      Int       @map("pool_size")
-  actorUserId   String?   @map("actor_user_id")
-  actorName     String    @map("actor_name")
-  drawnAt       DateTime  @default(now()) @map("drawn_at")
-  revokedAt     DateTime? @map("revoked_at")
-  revokedByName String?   @map("revoked_by_name")
-  revokeReason  String?   @map("revoke_reason")
+  id              String    @id @default(cuid())
+  campaignId      String    @map("campaign_id")
+  luckyNumberId   String?   @map("lucky_number_id")
+  memberId        String?   @map("member_id")
+  position        Int
+  code            String
+  memberName      String    @map("member_name")
+  memberPhone     String    @map("member_phone")
+  seed            String
+  poolSize        Int       @map("pool_size")
+  actorUserId     String?   @map("actor_user_id")
+  actorName       String    @map("actor_name")
+  drawnAt         DateTime  @default(now()) @map("drawn_at")
+  revokedAt       DateTime? @map("revoked_at")
+  revokedByName   String?   @map("revoked_by_name")
+  revokeReason    String?   @map("revoke_reason")
   notifiedAt      DateTime? @map("notified_at")
   notifyMessageId String?   @map("notify_message_id")
   notifyError     String?   @map("notify_error")
@@ -4241,19 +4250,19 @@ enum ForgeSecurityLevel {
 }
 
 model ForgeProduct {
-  id                  String   @id @default(cuid())
-  organizationId      String   @map("organization_id")
+  id                  String           @id @default(cuid())
+  organizationId      String           @map("organization_id")
   name                String
   sku                 String
-  imageUrl            String?  @map("image_url")
-  unit                String   @default("un")
+  imageUrl            String?          @map("image_url")
+  unit                String           @default("un")
   description         String?
-  value               Decimal  @db.Decimal(15, 2)
-  createdById         String   @map("created_by")
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  value               Decimal          @db.Decimal(15, 2)
+  createdById         String           @map("created_by")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
   /// Classificação tributária (NCM/NBS/cClassTrib) — spec 0051.
-  taxClassificationId String?  @map("tax_classification_id")
+  taxClassificationId String?          @map("tax_classification_id")
   /// Orçamento com custo e margem (spec 0161): tipo, custo por unidade e margem padrão (bps, 3000 = 30%).
   kind                ForgeProductKind @default(SERVICE)
   costValue           Decimal?         @map("cost_value") @db.Decimal(15, 2)
@@ -4290,6 +4299,10 @@ model ForgeProposal {
   installments              Int?
   /// Quando a proposta virou PAGA (spec 0148): data do recibo e vendas do mês.
   paidAt                    DateTime?            @map("paid_at")
+  /// Primeira vez que o cliente abriu o link (spec 0175): marca o aviso "cliente abriu" uma vez só.
+  firstViewedAt             DateTime?            @map("first_viewed_at")
+  /// Primeiro envio ao cliente (spec 0175): o aviso "proposta enviada" sai uma vez só, mesmo se voltar a rascunho.
+  firstSentAt               DateTime?            @map("first_sent_at")
   publicToken               String               @unique @default(cuid()) @map("public_token")
   headerConfig              Json                 @default("{}") @map("header_config")
   /// Imposto embutido no preço, estruturado (spec 0051): alíquota, base, fonte.
@@ -4334,16 +4347,16 @@ model ForgeProposal {
 }
 
 model ForgeProposalProduct {
-  id          String   @id @default(cuid())
-  proposalId  String   @map("proposal_id")
-  productId   String   @map("product_id")
-  quantity    Decimal  @default(1) @db.Decimal(15, 4)
-  unitValue   Decimal  @map("unit_value") @db.Decimal(15, 2)
-  discount    Decimal? @db.Decimal(15, 2)
+  id          String    @id @default(cuid())
+  proposalId  String    @map("proposal_id")
+  productId   String    @map("product_id")
+  quantity    Decimal   @default(1) @db.Decimal(15, 4)
+  unitValue   Decimal   @map("unit_value") @db.Decimal(15, 2)
+  discount    Decimal?  @db.Decimal(15, 2)
   description String?
-  order       Int      @default(0)
+  order       Int       @default(0)
   /// Custo por unidade no momento em que o item entrou (spec 0161, D-4). Nunca vai ao cliente.
-  unitCost    Decimal? @map("unit_cost") @db.Decimal(15, 2)
+  unitCost    Decimal?  @map("unit_cost") @db.Decimal(15, 2)
   /// Prazo de conclusão deste item: vira a data da subtarefa da O.S. (spec 0162).
   dueDate     DateTime? @map("due_date")
 
@@ -4357,6 +4370,8 @@ model ForgeProposalProduct {
 model ForgeContract {
   id                        String              @id @default(cuid())
   proposalId                String?             @map("proposal_id")
+  /// Cliente (lead) do contrato: vem da proposta, do fluxo "Enviar contrato" ou da escolha ao criar à mão (spec 0175).
+  leadId                    String?             @map("lead_id")
   organizationId            String              @map("organization_id")
   number                    Int
   startDate                 DateTime            @map("start_date")
@@ -4374,6 +4389,7 @@ model ForgeContract {
 
   organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   proposal     ForgeProposal?         @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  lead         Lead?                  @relation(fields: [leadId], references: [id], onDelete: SetNull)
   template     ForgeContractTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   createdBy    User                   @relation("ForgeContractCreatedBy", fields: [createdById], references: [id])
 
@@ -4381,6 +4397,7 @@ model ForgeContract {
 
   @@index([organizationId])
   @@index([proposalId])
+  @@index([leadId])
   @@index([status])
   @@map("forge_contracts")
 }
@@ -4407,50 +4424,99 @@ model ForgeContractTemplate {
 }
 
 model ForgeSettings {
-  id                    String             @id @default(cuid())
-  organizationId        String             @unique @map("organization_id")
-  commissionPercentage  Decimal            @default(0) @map("commission_percentage") @db.Decimal(5, 2)
-  letterheadHeader      String?            @map("letterhead_header")
-  letterheadFooter      String?            @map("letterhead_footer")
-  letterheadHeaderImage String?            @map("letterhead_header_image")
-  letterheadFooterImage String?            @map("letterhead_footer_image")
-  logoUrl               String?            @map("logo_url")
-  proposalBgColor       String             @default("#ffffff") @map("proposal_bg_color")
-  proposalBgImage       String?            @map("proposal_bg_image")
-  typographyColor       String             @default("#111111") @map("typography_color")
+  id                           String             @id @default(cuid())
+  organizationId               String             @unique @map("organization_id")
+  commissionPercentage         Decimal            @default(0) @map("commission_percentage") @db.Decimal(5, 2)
+  letterheadHeader             String?            @map("letterhead_header")
+  letterheadFooter             String?            @map("letterhead_footer")
+  letterheadHeaderImage        String?            @map("letterhead_header_image")
+  letterheadFooterImage        String?            @map("letterhead_footer_image")
+  logoUrl                      String?            @map("logo_url")
+  proposalBgColor              String             @default("#ffffff") @map("proposal_bg_color")
+  proposalBgImage              String?            @map("proposal_bg_image")
+  typographyColor              String             @default("#111111") @map("typography_color")
   /// Visual da proposta pública (spec 0150): modelo pronto, cores da marca, ordem das seções.
-  proposalTemplate      String             @default("modern") @map("proposal_template")
-  brandColor            String?            @map("brand_color")
-  accentColor           String?            @map("accent_color")
+  proposalTemplate             String             @default("modern") @map("proposal_template")
+  brandColor                   String?            @map("brand_color")
+  accentColor                  String?            @map("accent_color")
   /// Lista ordenada [{ id, enabled }] das seções da proposta. Configuração livre da empresa, nunca filtrada.
-  proposalSections      Json?              @map("proposal_sections")
+  proposalSections             Json?              @map("proposal_sections")
   /// Formas de pagamento aceitas [{ method, installments?, note? }], só para exibir na proposta.
-  paymentMethods        Json?              @map("payment_methods")
-  commercialTerms       String?            @map("commercial_terms")
-  securityLevel         ForgeSecurityLevel @default(PUBLICO) @map("security_level")
-  reminderDaysBefore    Int                @default(3) @map("reminder_days_before")
+  paymentMethods               Json?              @map("payment_methods")
+  commercialTerms              String?            @map("commercial_terms")
+  securityLevel                ForgeSecurityLevel @default(PUBLICO) @map("security_level")
+  reminderDaysBefore           Int                @default(3) @map("reminder_days_before")
   /// Destaque "O.S. e Orçamentos" no Forge e margem padrão por tipo, em bps (spec 0161).
-  isServiceOrdersEnabled Boolean           @default(false) @map("is_service_orders_enabled")
-  laborMarginBps        Int                @default(0) @map("labor_margin_bps")
-  materialMarginBps     Int                @default(0) @map("material_margin_bps")
-  partMarginBps         Int                @default(0) @map("part_margin_bps")
-  serviceMarginBps      Int                @default(0) @map("service_margin_bps")
-  paymentGatewayConfigs Json               @default("{}") @map("payment_gateway_configs")
+  isServiceOrdersEnabled       Boolean            @default(false) @map("is_service_orders_enabled")
+  laborMarginBps               Int                @default(0) @map("labor_margin_bps")
+  materialMarginBps            Int                @default(0) @map("material_margin_bps")
+  partMarginBps                Int                @default(0) @map("part_margin_bps")
+  serviceMarginBps             Int                @default(0) @map("service_margin_bps")
+  paymentGatewayConfigs        Json               @default("{}") @map("payment_gateway_configs")
   /// Fechamento da proposta (spec 0159): modelo de contrato do aceite e tags aplicadas ao lead.
-  defaultContractTemplateId String?        @map("default_contract_template_id")
-  proposalAcceptedTagId     String?        @map("proposal_accepted_tag_id")
-  proposalRejectedTagId     String?        @map("proposal_rejected_tag_id")
-  contractSignedTagId       String?        @map("contract_signed_tag_id")
-  createdAt             DateTime           @default(now()) @map("created_at")
-  updatedAt             DateTime           @updatedAt @map("updated_at")
+  defaultContractTemplateId    String?            @map("default_contract_template_id")
+  proposalAcceptedTagId        String?            @map("proposal_accepted_tag_id")
+  proposalRejectedTagId        String?            @map("proposal_rejected_tag_id")
+  contractSignedTagId          String?            @map("contract_signed_tag_id")
+  /// Número (funil com WhatsApp) que manda os avisos à equipe da proposta e do contrato (spec 0175, RF-16). Vazio = número do funil do lead.
+  teamNoticeTrackingId         String?            @map("team_notice_tracking_id")
+  /// Número que abre conversa com o cliente que ainda não tem nenhuma (RF-16). Vazio = número do funil do lead.
+  clientNoticeTrackingId       String?            @map("client_notice_tracking_id")
+  createdAt                    DateTime           @default(now()) @map("created_at")
+  updatedAt                    DateTime           @updatedAt @map("updated_at")
 
   organization            Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   defaultContractTemplate ForgeContractTemplate? @relation("ForgeSettingsDefaultContractTemplate", fields: [defaultContractTemplateId], references: [id], onDelete: SetNull)
   proposalAcceptedTag     Tag?                   @relation("ForgeSettingsProposalAcceptedTag", fields: [proposalAcceptedTagId], references: [id], onDelete: SetNull)
   proposalRejectedTag     Tag?                   @relation("ForgeSettingsProposalRejectedTag", fields: [proposalRejectedTagId], references: [id], onDelete: SetNull)
   contractSignedTag       Tag?                   @relation("ForgeSettingsContractSignedTag", fields: [contractSignedTagId], references: [id], onDelete: SetNull)
+  teamNoticeTracking      Tracking?              @relation("ForgeSettingsTeamNoticeTracking", fields: [teamNoticeTrackingId], references: [id], onDelete: SetNull)
+  clientNoticeTracking    Tracking?              @relation("ForgeSettingsClientNoticeTracking", fields: [clientNoticeTrackingId], references: [id], onDelete: SetNull)
 
   @@map("forge_settings")
+}
+
+/// Acontecimentos da proposta que a empresa pode configurar (spec 0175).
+enum ForgeEvent {
+  SENT
+  VIEWED
+  ACCEPTED
+  REJECTED
+  SIGNED
+  CONTRACT_CREATED
+  CONTRACT_CANCELED
+}
+
+/// O que acontece quando a proposta muda (spec 0175): coluna e tag do lead, aviso à equipe e mensagem ao cliente.
+/// Uma linha por empresa e acontecimento; tudo desligado por padrão.
+model ForgeEventRule {
+  id               String     @id @default(cuid())
+  organizationId   String     @map("organization_id")
+  event            ForgeEvent
+  /// O lead só muda de coluna se estiver neste funil.
+  trackingId       String?    @map("tracking_id")
+  statusId         String?    @map("status_id")
+  tagId            String?    @map("tag_id")
+  notifyTeam       Boolean    @default(false) @map("notify_team")
+  notifyByWhatsApp Boolean    @default(false) @map("notify_by_whatsapp")
+  notifyByEmail    Boolean    @default(false) @map("notify_by_email")
+  /// Membros que recebem; vazio = responsável da proposta. Conferidos como membros ao salvar e ao enviar.
+  recipientUserIds String[]   @default([]) @map("recipient_user_ids")
+  teamMessage      String?    @map("team_message")
+  notifyLead       Boolean    @default(false) @map("notify_lead")
+  leadMessage      String?    @map("lead_message")
+  /// Template aprovado para o número oficial com a janela fechada, no formato do FlowAstro (payload opaco).
+  leadTemplate     Json?      @map("lead_template")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tracking     Tracking?    @relation(fields: [trackingId], references: [id], onDelete: SetNull)
+  status       Status?      @relation(fields: [statusId], references: [id], onDelete: SetNull)
+  tag          Tag?         @relation(fields: [tagId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, event])
+  @@map("forge_event_rules")
 }
 
 // ─────────────────────────────────────────────
@@ -4965,22 +5031,22 @@ enum NBoxItemType {
 }
 
 model NBoxFolder {
-  id             String   @id @default(cuid())
-  organizationId String   @map("organization_id")
-  name           String
-  color          String?
-  parentId       String?  @map("parent_id")
-  createdById    String   @map("created_by_id")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id              String    @id @default(cuid())
+  organizationId  String    @map("organization_id")
+  name            String
+  color           String?
+  parentId        String?   @map("parent_id")
+  createdById     String    @map("created_by_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
   /// Pasta criada pelo sistema (ex.: "company_documents"). Não pode ser apagada.
-  systemKey      String?  @map("system_key")
+  systemKey       String?   @map("system_key")
   /// Pasta restrita: só quem é ADMIN/OWNER do financeiro vê (spec 0051).
-  isRestricted   Boolean  @default(false) @map("is_restricted")
+  isRestricted    Boolean   @default(false) @map("is_restricted")
   /// Transferência com prazo (spec 0148): pasta fora da árvore que some depois desta data.
-  expiresAt      DateTime? @map("expires_at")
+  expiresAt       DateTime? @map("expires_at")
   /// Token do link público da transferência (`/t/<token>`).
-  shareToken     String?   @unique @map("share_token")
+  shareToken      String?   @unique @map("share_token")
   /// Link para cliente sem conta enviar arquivos para esta pasta (`/enviar/<token>`, spec 0149).
   uploadToken     String?   @unique @map("upload_token")
   /// Até quando o link de envio aceita arquivos. A pasta e os arquivos ficam depois disso.
@@ -6687,47 +6753,47 @@ enum PaymentBoletoStatus {
 /// segredos nunca saírem nas consultas que já leem a conta inteira. Segredos (`*Enc`)
 /// cifrados com `BANK_SECRETS_KEY`, presos à empresa. Desconectar apaga a linha.
 model PaymentBankConnection {
-  id                   String              @id @default(cuid())
-  organizationId       String              @map("organization_id")
-  accountId            String              @unique @map("account_id")
-  provider             PaymentBankProvider
+  id                        String                  @id @default(cuid())
+  organizationId            String                  @map("organization_id")
+  accountId                 String                  @unique @map("account_id")
+  provider                  PaymentBankProvider
   // "production" | "sandbox"
-  environment          String
-  clientId             String              @map("client_id")
-  clientSecretEnc      String              @map("client_secret_enc")
-  certificateEnc       String?             @map("certificate_enc")
-  privateKeyEnc        String?             @map("private_key_enc")
-  certificateValidTo   DateTime?           @map("certificate_valid_to")
+  environment               String
+  clientId                  String                  @map("client_id")
+  clientSecretEnc           String                  @map("client_secret_enc")
+  certificateEnc            String?                 @map("certificate_enc")
+  privateKeyEnc             String?                 @map("private_key_enc")
+  certificateValidTo        DateTime?               @map("certificate_valid_to")
   // Escopos concedidos pelo banco, separados por espaço.
-  scopes               String
-  pixKey               String              @map("pix_key")
+  scopes                    String
+  pixKey                    String                  @map("pix_key")
   // Conta corrente com dígito, para o cabeçalho `x-conta-corrente` do Inter.
-  accountNumber        String?             @map("account_number")
+  accountNumber             String?                 @map("account_number")
   // Token OAuth guardado para não estourar o limite de pedidos do banco (D-6).
-  accessTokenEnc       String?             @map("access_token_enc")
-  accessTokenExpiresAt DateTime?           @map("access_token_expires_at")
+  accessTokenEnc            String?                 @map("access_token_enc")
+  accessTokenExpiresAt      DateTime?               @map("access_token_expires_at")
   // Segredo da URL do aviso de pagamento (≥ 128 bits).
-  webhookToken         String              @map("webhook_token")
-  webhookRegisteredAt  DateTime?           @map("webhook_registered_at")
-  isDefaultForCharges  Boolean             @default(false) @map("is_default_for_charges")
-  lastErrorMessage     String?             @map("last_error_message")
-  lastErrorAt          DateTime?           @map("last_error_at")
+  webhookToken              String                  @map("webhook_token")
+  webhookRegisteredAt       DateTime?               @map("webhook_registered_at")
+  isDefaultForCharges       Boolean                 @default(false) @map("is_default_for_charges")
+  lastErrorMessage          String?                 @map("last_error_message")
+  lastErrorAt               DateTime?               @map("last_error_at")
   // Último aviso de certificado vencendo já enviado (90, 30 ou 7 dias).
-  certificateAlertDays Int?                @map("certificate_alert_days")
+  certificateAlertDays      Int?                    @map("certificate_alert_days")
   // Permissões conferidas chamando a API (o token repete qualquer escopo pedido): `scopes`
   // guarda só as confirmadas. Spec 0133.
-  permissionsCheckedAt DateTime?                @map("permissions_checked_at")
+  permissionsCheckedAt      DateTime?               @map("permissions_checked_at")
   // Como as cobranças saem por esta conexão (spec 0133, D-2).
-  chargeMethod             PaymentBankChargeMethod @default(PIX) @map("charge_method")
+  chargeMethod              PaymentBankChargeMethod @default(PIX) @map("charge_method")
   // Multa, juros ao mês e desconto do boleto em centésimos de ponto percentual (200 = 2%).
-  boletoFineBps            Int?                    @map("boleto_fine_bps")
-  boletoInterestMonthlyBps Int?                    @map("boleto_interest_monthly_bps")
-  boletoDiscountBps        Int?                    @map("boleto_discount_bps")
-  boletoDiscountDays       Int?                    @map("boleto_discount_days")
-  boletoWebhookRegisteredAt DateTime?              @map("boleto_webhook_registered_at")
-  connectedById        String?             @map("connected_by_id")
-  createdAt            DateTime            @default(now()) @map("created_at")
-  updatedAt            DateTime            @updatedAt @map("updated_at")
+  boletoFineBps             Int?                    @map("boleto_fine_bps")
+  boletoInterestMonthlyBps  Int?                    @map("boleto_interest_monthly_bps")
+  boletoDiscountBps         Int?                    @map("boleto_discount_bps")
+  boletoDiscountDays        Int?                    @map("boleto_discount_days")
+  boletoWebhookRegisteredAt DateTime?               @map("boleto_webhook_registered_at")
+  connectedById             String?                 @map("connected_by_id")
+  createdAt                 DateTime                @default(now()) @map("created_at")
+  updatedAt                 DateTime                @updatedAt @map("updated_at")
 
   organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   account      PaymentBankAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
@@ -6777,29 +6843,29 @@ model PaymentCostCenter {
 }
 
 model PaymentContact {
-  id                String     @id @default(cuid())
-  organizationId    String     @map("organization_id")
-  name              String
-  document          String? // CPF ou CNPJ
-  email             String?
-  phone             String?
-  contactType       String     @default("BOTH") @map("contact_type") // CUSTOMER, SUPPLIER, BOTH
-  notes             String?
-  isActive          Boolean    @default(true) @map("is_active")
-  creditLimit       Int        @default(0) @map("credit_limit") // em centavos
+  id                  String     @id @default(cuid())
+  organizationId      String     @map("organization_id")
+  name                String
+  document            String? // CPF ou CNPJ
+  email               String?
+  phone               String?
+  contactType         String     @default("BOTH") @map("contact_type") // CUSTOMER, SUPPLIER, BOTH
+  notes               String?
+  isActive            Boolean    @default(true) @map("is_active")
+  creditLimit         Int        @default(0) @map("credit_limit") // em centavos
   /// Regime do fornecedor: Simples transfere crédito de IBS/CBS diferente (spec 0051).
-  taxRegime         TaxRegime? @map("tax_regime")
-  stateRegistration String?    @map("state_registration")
+  taxRegime           TaxRegime? @map("tax_regime")
+  stateRegistration   String?    @map("state_registration")
   // Endereço de cobrança: o boleto exige (spec 0133, D-7).
-  addressZipCode      String? @map("address_zip_code")
-  addressStreet       String? @map("address_street")
-  addressNumber       String? @map("address_number")
-  addressComplement   String? @map("address_complement")
-  addressNeighborhood String? @map("address_neighborhood")
-  addressCity         String? @map("address_city")
-  addressState        String? @map("address_state")
-  createdAt         DateTime   @default(now()) @map("created_at")
-  updatedAt         DateTime   @updatedAt @map("updated_at")
+  addressZipCode      String?    @map("address_zip_code")
+  addressStreet       String?    @map("address_street")
+  addressNumber       String?    @map("address_number")
+  addressComplement   String?    @map("address_complement")
+  addressNeighborhood String?    @map("address_neighborhood")
+  addressCity         String?    @map("address_city")
+  addressState        String?    @map("address_state")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
 
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   entries      PaymentEntry[]
@@ -6895,7 +6961,7 @@ model PaymentEntry {
   // ── Régua de cobrança (Fase 2) ─────────────────────────────
   // Régua atribuída a esta entry (só faz sentido em RECEIVABLE). Quando setado,
   // o cron `payment-dunning-runner` dispara steps conforme `dueDate + step.daysOffset`.
-  dunningRuleId String? @map("dunning_rule_id")
+  dunningRuleId      String?   @map("dunning_rule_id")
   // Avisos pausados até esta data (cliente prometeu pagar). Os avisos que caírem na pausa
   // saem no fim dela — no máximo um por dia ao cliente.
   dunningPausedUntil DateTime? @map("dunning_paused_until")
@@ -6903,12 +6969,12 @@ model PaymentEntry {
   // ── PIX gerado no banco (spec 0130) ────────────────────────
   // Copia e cola e o "carimbo" (valor + vencimento) do PIX criado na API do banco. Carimbo
   // diferente da conta = o PIX é revisado no banco antes de ser mostrado de novo.
-  pixTxid          String?              @unique @map("pix_txid")
-  pixCopyPaste     String?              @map("pix_copy_paste")
-  pixProvider      PaymentBankProvider? @map("pix_provider")
-  pixConnectionId  String?              @map("pix_connection_id")
-  pixAmountCents   Int?                 @map("pix_amount_cents")
-  pixDueDate       DateTime?            @map("pix_due_date")
+  pixTxid             String?              @unique @map("pix_txid")
+  pixCopyPaste        String?              @map("pix_copy_paste")
+  pixProvider         PaymentBankProvider? @map("pix_provider")
+  pixConnectionId     String?              @map("pix_connection_id")
+  pixAmountCents      Int?                 @map("pix_amount_cents")
+  pixDueDate          DateTime?            @map("pix_due_date")
   // Boleto com PIX emitido no banco (spec 0133). `pixConnectionId` diz por qual conexão; o
   // copia e cola do PIX do boleto fica em `pixCopyPaste`. Carimbo = valor + vencimento.
   boletoRequestId     String?              @unique @map("boleto_request_id")
@@ -7165,21 +7231,21 @@ model PaymentDunningRule {
 // positivo = após. `templateBody` aceita placeholders: {{contato}}, {{valor}},
 // {{vencimento}}, {{boleto_link}} (interpolados em runtime).
 model PaymentDunningStep {
-  id              String                @id @default(cuid())
-  ruleId          String                @map("rule_id")
-  order           Int                   @default(0)
-  daysOffset      Int                   @map("days_offset")
-  channel         PaymentDunningChannel
-  templateSubject String?               @map("template_subject")
-  templateBody    String                @map("template_body")
-  enabled         Boolean               @default(true)
+  id                       String                @id @default(cuid())
+  ruleId                   String                @map("rule_id")
+  order                    Int                   @default(0)
+  daysOffset               Int                   @map("days_offset")
+  channel                  PaymentDunningChannel
+  templateSubject          String?               @map("template_subject")
+  templateBody             String                @map("template_body")
+  enabled                  Boolean               @default(true)
   // Modelo aprovado da Meta usado fora da janela de 24h no número oficial (spec 0115, RF-13).
   // `whatsappTemplateParams[i]` é a variável da régua (ex.: "{{valor}}") que preenche o {{i+1}} do corpo.
-  whatsappTemplateName     String?  @map("whatsapp_template_name")
-  whatsappTemplateLanguage String?  @map("whatsapp_template_language")
-  whatsappTemplateParams   String[] @default([]) @map("whatsapp_template_params")
-  createdAt       DateTime              @default(now()) @map("created_at")
-  updatedAt       DateTime              @updatedAt @map("updated_at")
+  whatsappTemplateName     String?               @map("whatsapp_template_name")
+  whatsappTemplateLanguage String?               @map("whatsapp_template_language")
+  whatsappTemplateParams   String[]              @default([]) @map("whatsapp_template_params")
+  createdAt                DateTime              @default(now()) @map("created_at")
+  updatedAt                DateTime              @updatedAt @map("updated_at")
 
   rule       PaymentDunningRule        @relation(fields: [ruleId], references: [id], onDelete: Cascade)
   executions PaymentDunningExecution[]
@@ -7191,24 +7257,24 @@ model PaymentDunningStep {
 // Execução de 1 step pra 1 entry. Constraint `@@unique([entryId, stepId])`
 // garante idempotência — cron pode rodar várias vezes/dia sem duplicar envio.
 model PaymentDunningExecution {
-  id           String                        @id @default(cuid())
-  entryId      String                        @map("entry_id")
-  stepId       String                        @map("step_id")
-  scheduledFor DateTime                      @map("scheduled_for")
-  executedAt   DateTime?                     @map("executed_at")
-  status       PaymentDunningExecutionStatus @default(PENDING)
-  channel      PaymentDunningChannel
-  errorMessage String?                       @map("error_message")
-  messageId    String?                       @map("message_id") // id retornado pelo provider (email message-id, WA msg id)
+  id             String                        @id @default(cuid())
+  entryId        String                        @map("entry_id")
+  stepId         String                        @map("step_id")
+  scheduledFor   DateTime                      @map("scheduled_for")
+  executedAt     DateTime?                     @map("executed_at")
+  status         PaymentDunningExecutionStatus @default(PENDING)
+  channel        PaymentDunningChannel
+  errorMessage   String?                       @map("error_message")
+  messageId      String?                       @map("message_id") // id retornado pelo provider (email message-id, WA msg id)
   // Confirmações do WhatsApp oficial (webhook de status da Meta). Uazapi não manda.
-  deliveredAt  DateTime?                     @map("delivered_at")
-  readAt       DateTime?                     @map("read_at")
+  deliveredAt    DateTime?                     @map("delivered_at")
+  readAt         DateTime?                     @map("read_at")
   // "Enviar cobrança agora": id do envio manual, um registro por envio. Vazio = aviso da régua,
   // um só por conta e etapa (é o que impede o mesmo aviso agendado de sair duas vezes).
-  manualKey    String                        @default("") @map("manual_key")
-  manualByUserId String?                     @map("manual_by_user_id")
-  createdAt    DateTime                      @default(now()) @map("created_at")
-  updatedAt    DateTime                      @updatedAt @map("updated_at")
+  manualKey      String                        @default("") @map("manual_key")
+  manualByUserId String?                       @map("manual_by_user_id")
+  createdAt      DateTime                      @default(now()) @map("created_at")
+  updatedAt      DateTime                      @updatedAt @map("updated_at")
 
   entry PaymentEntry       @relation(fields: [entryId], references: [id], onDelete: Cascade)
   step  PaymentDunningStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
@@ -10935,13 +11001,13 @@ model TrafegoPendingPurchase {
   acceptedTermsAt      DateTime? @map("accepted_terms_at")
   acceptedTermsVersion String?   @map("accepted_terms_version")
 
-  adBudgetBrlCents   Int @map("ad_budget_brl_cents")
+  adBudgetBrlCents   Int     @map("ad_budget_brl_cents")
   /// Percentual da faixa no momento da compra — a tabela pode mudar depois.
-  serviceFeePercent  Int @default(50) @map("service_fee_percent")
-  serviceFeeBrlCents Int @map("service_fee_brl_cents")
+  serviceFeePercent  Int     @default(50) @map("service_fee_percent")
+  serviceFeeBrlCents Int     @map("service_fee_brl_cents")
   /// Setup da BM, cobrado uma única vez de quem não tem conta de anúncios.
-  setupFeeBrlCents   Int @default(0) @map("setup_fee_brl_cents")
-  amountBrlCents     Int @map("amount_brl_cents")
+  setupFeeBrlCents   Int     @default(0) @map("setup_fee_brl_cents")
+  amountBrlCents     Int     @map("amount_brl_cents")
   /// Spec 0123: verba paga pelo cliente direto à Meta; `amountBrlCents` é só o serviço. false = modelo antigo.
   adBudgetPaidToMeta Boolean @default(false) @map("ad_budget_paid_to_meta")
 
@@ -11065,21 +11131,21 @@ model TrafegoOrder {
   maxCopies        Int                 @map("max_copies")
 
   // ── Snapshot financeiro (bate com o que o Stripe cobrou) ──
-  adBudgetBrlCents      Int       @map("ad_budget_brl_cents")
-  serviceFeePercent     Int       @default(50) @map("service_fee_percent")
-  serviceFeeBrlCents    Int       @map("service_fee_brl_cents")
-  setupFeeBrlCents      Int       @default(0) @map("setup_fee_brl_cents")
-  totalBrlCents         Int       @map("total_brl_cents")
+  adBudgetBrlCents              Int       @map("ad_budget_brl_cents")
+  serviceFeePercent             Int       @default(50) @map("service_fee_percent")
+  serviceFeeBrlCents            Int       @map("service_fee_brl_cents")
+  setupFeeBrlCents              Int       @default(0) @map("setup_fee_brl_cents")
+  totalBrlCents                 Int       @map("total_brl_cents")
   /// Spec 0123: verba paga pelo cliente direto à Meta; o total é só o que a Órbita cobrou. false = modelo antigo (verba + taxa).
-  adBudgetPaidToMeta    Boolean   @default(false) @map("ad_budget_paid_to_meta")
+  adBudgetPaidToMeta            Boolean   @default(false) @map("ad_budget_paid_to_meta")
   /// Spec 0123: campanhas da conta que a equipe tirou da base do complemento (não são do trafeGO).
-  metaCampaignIdsOutsideService String[] @default([]) @map("meta_campaign_ids_outside_service")
+  metaCampaignIdsOutsideService String[]  @default([]) @map("meta_campaign_ids_outside_service")
   /// null = cliente não soube responder no wizard.
-  hasBusinessManager    Boolean?  @map("has_business_manager")
-  acceptedTermsAt       DateTime? @map("accepted_terms_at")
-  acceptedTermsVersion  String?   @map("accepted_terms_version")
-  stripeSessionId       String?   @map("stripe_session_id")
-  stripePaymentIntentId String?   @map("stripe_payment_intent_id")
+  hasBusinessManager            Boolean?  @map("has_business_manager")
+  acceptedTermsAt               DateTime? @map("accepted_terms_at")
+  acceptedTermsVersion          String?   @map("accepted_terms_version")
+  stripeSessionId               String?   @map("stripe_session_id")
+  stripePaymentIntentId         String?   @map("stripe_payment_intent_id")
 
   // ── Briefing do cliente ──
   businessName   String? @map("business_name")
@@ -11097,9 +11163,9 @@ model TrafegoOrder {
   completedAt DateTime?          @map("completed_at")
 
   // ── Vínculo com a execução real (preenchido pela equipe) ──
-  metaAdCampaignId       String? @map("meta_ad_campaign_id")
+  metaAdCampaignId       String?   @map("meta_ad_campaign_id")
   /// ID Meta da campanha = MetaAdsKpiSnapshot.entityId com level=CAMPAIGN.
-  metaCampaignExternalId String? @map("meta_campaign_external_id")
+  metaCampaignExternalId String?   @map("meta_campaign_external_id")
   /// Avaliação do Claude antes de publicar (spec 0132, D-2). Entrada na fila de avaliação.
   reviewRequestedAt      DateTime? @map("review_requested_at")
   /// Impressão digital da versão aprovada: o que muda depois volta para a fila (RF-6).
@@ -11109,8 +11175,8 @@ model TrafegoOrder {
   reviewNotes            String[]  @default([]) @map("review_notes")
   /// Org dona dos snapshots — a da AGÊNCIA, que detém a PlatformIntegration(META).
   /// Sem isto o dashboard do cliente volta vazio: os KPIs não nascem na org dele.
-  metricsOrganizationId  String? @map("metrics_organization_id")
-  broadcastId            String? @unique @map("broadcast_id")
+  metricsOrganizationId  String?   @map("metrics_organization_id")
+  broadcastId            String?   @unique @map("broadcast_id")
 
   /// Card no tracking de operação (TrafegoSettings.operationsTrackingId).
   /// NÃO é único: cliente recorrente tem N pedidos no mesmo lead — o card
@@ -12472,7 +12538,7 @@ model OrbitaStation {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   items        OrbitaStationItem[]
 
   @@map("orbita_stations")

@@ -2,12 +2,12 @@
 id: 0175
 titulo: A proposta move o lead e avisa a equipe e o cliente, por opção
 dominio: forge
-status: rascunho
+status: implementada
 autor: João Gabriel (com Claude)
 criada: 2026-12-08
 atualizada: 2026-12-08
 branch: feature/forge-avisos-proposta-spec-20261208
-pr:
+pr: 565
 peso: completa
 ---
 
@@ -50,11 +50,11 @@ Os acontecimentos são: **proposta enviada**, **cliente abriu**, **cliente aceit
 
 | ID | Requisito |
 | --- | --- |
-| RF-1 | Nova seção **"Quando a proposta muda"** nas configurações do Forge, com um bloco por acontecimento: enviada, aberta, aceita, recusada, assinada. Cada bloco começa desligado. |
+| RF-1 | Nova aba **"Automação"** no Comercial: à esquerda a jornada da proposta (enviada, aberta, aceita, recusada, assinada e Fechamento), cada passo com o resumo do que está ligado; à direita os cartões "No funil", "Aviso à equipe" e "Mensagem ao cliente" do passo escolhido. Tudo começa desligado. A engrenagem só tem um atalho para a aba. No topo, aviso de quantas propostas em aberto estão sem cliente. |
 | RF-2 | **Funil:** em cada bloco, escolher um funil e uma coluna (opcional) e uma tag (opcional). O lead só muda de coluna se estiver nesse funil (mesma regra da agenda, 0167 RF-3). Mover usa `moveLeadToStage`, que dispara os gatilhos da coluna como no arraste. |
 | RF-3 | **As 3 tags da 0159 passam para os blocos** aceita, recusada e assinada (migration copia os valores). O card "Fechamento" deixa de mostrar as tags; o modelo de contrato padrão continua lá. |
 | RF-4 | **Aviso à equipe:** ligar/desligar; quem recebe (o **responsável da proposta**, por padrão, ou membros escolhidos); canais extras **WhatsApp** e **e-mail** além do sino e do push; texto (até 1.000 caracteres) com variáveis. Em branco, sai o texto padrão do acontecimento. |
-| RF-5 | **Mensagem ao cliente** (só aceita, recusada e assinada): ligar/desligar; texto com variáveis; **template aprovado** opcional para o número oficial. Sai pelo número do funil do lead e fica na conversa dele no chat. |
+| RF-5 | **Mensagem ao cliente** (em todos os passos): ligar/desligar; texto com variáveis; **template aprovado** opcional para o número oficial. Sai pelo número do funil do lead e fica na conversa dele no chat. |
 | RF-6 | **Regra do envio ao cliente:** número não oficial → texto. Número oficial com janela de 24h aberta → texto. Janela fechada → template, se escolhido; sem template, não envia e grava na linha do tempo "Mensagem ao cliente não enviada: janela de 24h fechada". |
 | RF-7 | **Variáveis** (iguais no aviso à equipe e na mensagem ao cliente): `{{lead}}`, `{{primeiro_nome}}`, `{{telefone}}`, `{{proposta}}` (título), `{{numero}}`, `{{valor}}`, `{{evento}}`, `{{motivo}}` (recusa), `{{responsavel}}`, `{{empresa}}`, `{{link_proposta}}` e `{{link_contrato}}` (aceita e assinada). Clicar numa variável a coloca no texto, como na agenda. Variável desconhecida fica como foi escrita. Nos parâmetros do template, cada um aceita texto fixo ou variável. |
 | RF-8 | **Linha do tempo do lead:** os 5 acontecimentos viram `LeadJourneyEvent` (`proposal_sent`, `proposal_viewed`, `proposal_accepted`, `proposal_rejected`, `contract_signed`) com número e título da proposta, **mesmo com todos os blocos desligados**. |
@@ -62,6 +62,10 @@ Os acontecimentos são: **proposta enviada**, **cliente abriu**, **cliente aceit
 | RF-10 | **Enviada:** quando a proposta passa de RASCUNHO para ENVIADA pela primeira vez, no ponto central `updateForgeProposalRecord`. Voltar a ENVIADA não repete. |
 | RF-11 | **Assinada:** só quando todos os signatários assinaram (como a tag hoje, CA-7 da 0159). |
 | RF-12 | Proposta **sem lead**: nada de funil, linha do tempo ou mensagem ao cliente; o aviso à equipe ainda sai (sem link do lead). |
+| RF-13 | **Passos do contrato**, num grupo próprio da aba: **Contrato gerado** (aceite da proposta, fluxo "Enviar contrato", Astro, criação à mão ou MCP), **Contrato assinado** (todos assinaram) e **Contrato cancelado** (alguém da equipe muda a situação para Cancelado). Valem para qualquer contrato com lead, venha de proposta ou não. |
+| RF-14 | **Contrato ligado ao lead** (`ForgeContract.leadId`): preenchido pela proposta, pelo fluxo "Enviar contrato", pelo Astro ou pela escolha "Para quem é o contrato?" no formulário do contrato. Contratos antigos recebem o lead da proposta na migration. A aba avisa quantos contratos pendentes ou ativos estão sem cliente. |
+| RF-15 | Onde o link do contrato já foi ao cliente (fluxo "Enviar contrato", Astro, ou aceite com a mensagem de "Cliente aceitou" ligada), a mensagem de "Contrato gerado" ao cliente não sai de novo. |
+| RF-16 | **Números dos avisos** (engrenagem do Comercial): a empresa escolhe o número que manda os avisos à equipe e o que abre conversa com o cliente (o mesmo para os dois, ou um para cada). Vazio = número do funil do lead, como antes. Como o lead tem uma conversa só (`Conversation.leadId` é único), a mensagem ao cliente sai sempre pela conversa que ele já tem, mesmo que tenha mudado de funil; o número escolhido para o cliente só abre conversa com quem ainda não tem nenhuma. Número desconectado, desativado ou em modo In-Chat é ignorado. Colunas `ForgeSettings.teamNoticeTrackingId` e `clientNoticeTrackingId`. |
 
 ### Não-funcionais
 
@@ -132,14 +136,26 @@ Os acontecimentos são: **proposta enviada**, **cliente abriu**, **cliente aceit
 - **Descartado**: mudar o status para VISUALIZADA (D-3 da 0159: ~28 arquivos filtram por status) e registrar toda abertura (avisaria a cada F5).
 - **Atenção**: `trackProposalView` é público e aceita qualquer token. Com `firstViewedAt`, repetir a chamada não gera novo aviso; os Space Points repetidos já existem hoje e ficam fora (dívida a registrar no PR).
 
-### D-5 — Sem mensagem ao cliente em "enviada" e "aberta"
+### D-5 — Mensagem ao cliente em todos os passos (revista)
 
-- **Escolha**: o bloco do cliente só existe em aceita, recusada e assinada.
-- **Por que**: em "enviada", quem envia a proposta já manda o link (chat, Astro, Gatilhos). Em "aberta", avisar o cliente que ele foi visto é invasivo.
+- **Escolha original**: o bloco do cliente só existia em aceita, recusada e assinada.
+- **Revisão (2026-12-08)**: o time pediu o mesmo controle para cliente e equipe em todo passo. A mensagem ao cliente passa a existir também em "enviada" e "aberta", desligada por padrão.
+- **Risco aceito**: em "enviada", quem já manda o link pelo "Enviar ao cliente" faria o cliente receber duas vezes; a dica do passo avisa para deixar desligado nesse caso.
+
+### D-6 — Lead obrigatório para enviar, não para criar
+
+- **Problema**: 32 de 39 propostas da ÓRBITA HUB estavam sem lead, e sem lead nada desta spec roda (exceto o aviso à equipe).
+- **Escolha**: o formulário de Propostas ganha o campo "Cliente" (mesma busca dos Orçamentos). O rascunho pode ficar sem cliente (há propostas de cálculo interno); `updateForgeProposalRecord` recusa o primeiro envio (`ENVIADA`) sem lead, venha da tela, do MCP ou dos Orçamentos. O cartão da proposta sem cliente mostra o aviso.
+
+### D-7 — Contrato guarda o lead; avisos do contrato pelas mesmas regras
+
+- **Problema**: o contrato só guardava uma cópia dos dados digitados (assinantes e `clientData`); o caminho até o lead passava pela proposta. Contrato feito à mão ou pelo fluxo "Enviar contrato" não tinha lead, então a assinatura não disparava aviso nem acordava os fluxos que esperam `contract-signed`.
+- **Escolha**: coluna `ForgeContract.leadId` (relação opcional, `onDelete: SetNull`, com índice), e não uma tabela nova. Os passos do contrato são valores novos do enum `ForgeEvent` e usam a mesma `ForgeEventRule`. O motor monta um "assunto" (proposta, contrato ou os dois) e aplica a mesma regra; `applyContractEvent` fica ao lado de `applyProposalEvent`.
+- **Aba simplificada**: cada bloco virou uma linha com chave (o conteúdo só aparece ligado); quem recebe virou chips de pessoa; canais viraram botões; variáveis foram para "Inserir dado"; a mensagem ao cliente mostra prévia com dados de exemplo.
 
 ## 7. Impacto
 
-- [x] Schema / migration: model `ForgeEventRule` + enum `ForgeEvent`; coluna `ForgeProposal.firstViewedAt`; migration copia as 3 tags de `ForgeSettings` para as regras. **Remoção das 3 colunas antigas em migration separada**, depois do deploy que para de lê-las (S9).
+- [x] Schema / migration: model `ForgeEventRule` + enum `ForgeEvent` (com `CONTRACT_CREATED` e `CONTRACT_CANCELED`); colunas `ForgeProposal.firstViewedAt`, `ForgeProposal.firstSentAt` e `ForgeContract.leadId`; migration copia as 3 tags de `ForgeSettings` para as regras. **Remoção das 3 colunas antigas em migration separada**, depois do deploy que para de lê-las (S9).
 - [x] Procedures oRPC: `forge.eventRules.list` e `forge.eventRules.save` (gestores); ganchos em `updateForgeProposalRecord`, `trackProposalView`, `acceptProposal`, `rejectProposal` e `api/forge/sign-contract`.
 - [ ] Automações (Inngest): nada novo (RNF-2). `proposal-accepted`, `proposal-rejected` e `contract-signed` continuam saindo para quem espera.
 - [ ] Env vars: nenhuma.
@@ -172,3 +188,7 @@ Não há runner de testes instalado (regra 20): plano manual, registrado em "Dí
 | Data | Autor | Mudança |
 | --- | --- | --- |
 | 2026-12-08 | João Gabriel (com Claude) | Criada a partir da conversa sobre integrar lead, proposta, avisos e automações |
+| 2026-12-08 | João Gabriel (com Claude) | Implementada. Ajustes no caminho: a assinatura passou a marcar o contrato como ATIVO com `updateMany where status != ATIVO`, para duas assinaturas ao mesmo tempo não dispararem dois avisos (RNF-5); o modelo de contrato padrão continua no card "Fechamento"; o aviso à equipe sem lead usa o número do funil escolhido na regra, e sem funil sai só no sino e no e-mail. |
+| 2026-12-08 | João Gabriel (com Claude) | Configuração saiu da engrenagem para a aba "Automação" (RF-1); mensagem ao cliente em todos os passos (D-5 revista); lead obrigatório para enviar e campo "Cliente" no formulário de Propostas (D-6). |
+| 2026-12-08 | João Gabriel (com Claude) | Passos do contrato (gerado, assinado, cancelado) e contrato ligado ao lead (RF-13 a RF-15, D-7); aba Automação simplificada; escolha do cliente em cartão com conversas recentes e cadastro rápido. |
+| 2026-12-08 | João Gabriel (com Claude) | Números dos avisos (RF-16): número da equipe e do cliente escolhidos na engrenagem, com a conversa do cliente como preferência. Ícones de canal saíram do menu da aba Automação. |

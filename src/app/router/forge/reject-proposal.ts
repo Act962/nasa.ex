@@ -5,11 +5,11 @@ import { ORPCError } from "@orpc/server";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { broadcastAgentWorkflowEvent } from "@/inngest/utils";
 import { addLeadNoteRecord } from "@/features/leads/server/lead-commands";
-import { applyClosingTag } from "@/features/forge/lib/proposal-closing";
+import { applyProposalEvent } from "@/features/forge/server/proposal-event-rules";
 
 /**
  * Cliente recusa a proposta pelo link público (spec 0159, RF-7). Não muda o status da proposta (D-3): o cliente
- * ainda pode aceitar depois. O funil fica sabendo pela tag, pela nota no lead e pelo evento `proposal-rejected`.
+ * ainda pode aceitar depois. O funil fica sabendo pela nota no lead, pelo evento `proposal-rejected` e pela regra "Cliente recusou" (spec 0175).
  */
 export const rejectPublicProposal = base
   .route({
@@ -85,13 +85,6 @@ export const rejectPublicProposal = base
         console.error("[forge/reject-proposal] falha ao anotar no lead", error);
       }
 
-      await applyClosingTag({
-        organizationId: proposal.organizationId,
-        leadId,
-        kind: "rejected",
-        actor: proposal.responsible,
-      });
-
       await broadcastAgentWorkflowEvent({
         event: "proposal-rejected",
         leadId,
@@ -100,6 +93,8 @@ export const rejectPublicProposal = base
         extra: { proposalId: proposal.id, reason },
       });
     }
+
+    await applyProposalEvent({ proposalId: proposal.id, event: "REJECTED", rejectReason: reason });
 
     return { ok: true as const };
   });
