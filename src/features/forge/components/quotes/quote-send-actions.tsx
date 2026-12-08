@@ -75,7 +75,9 @@ export function QuoteSendActions({
   const handleCopy = async () => {
     await navigator.clipboard.writeText(publicUrl());
     toast.success("Link da proposta copiado.");
-    if (!SENT_STATUSES.has(status)) markSent.mutate({ id: proposalId, status: "ENVIADA" });
+    if (!SENT_STATUSES.has(status)) {
+      markSent.mutate({ id: proposalId, status: "ENVIADA" }, { onError: (error) => toast.warning(error.message || "Não foi possível marcar como enviada.") });
+    }
   };
 
   const handleDownload = () => window.open(`/proposta/${publicToken}?print=1`, "_blank");

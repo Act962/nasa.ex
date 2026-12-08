@@ -50,6 +50,9 @@ e efeitos, e lê as configurações comerciais.
   | Contrato | `forge_list_contracts`, `forge_get_contract` | `forge_create_contract` | `forge_update_contract` | `forge_delete_contract` |
   | Modelo de contrato | `forge_list_contract_templates` | `forge_create_contract_template` | `forge_update_contract_template` | `forge_delete_contract_template` |
   | Configurações | `forge_get_settings` | — | — | — |
+  | Automação (spec 0175) | `forge_get_automation` | — | `forge_update_automation_step`, `forge_set_notice_numbers`, `forge_set_default_contract_template` | — |
+
+  Contrato tem cliente (`leadId`) em `forge_create_contract` e `forge_update_contract`. A automação só muda com dono, administrador ou moderador, com as mesmas regras da tela (`features/forge/server/event-rule-commands.ts`).
 
 - **RF-4 — Regra de apagar (vale para todos os apps do MCP daqui para frente)**: apagar pede `confirm: true`; a
   instrução manda mostrar o item ao usuário e esperar o "sim". Bloqueios:
@@ -122,3 +125,4 @@ e efeitos, e lê as configurações comerciais.
   a partir da proposta com o cliente como assinante e link, travas de contrato com assinatura parcial e total, apagar
   sem confirm recusado, produto em uso não se apaga, referências de fora recusadas, membro só com ver recusado em
   criar e apagar, chave antiga sem as ferramentas). A página pública abriu a proposta criada pela IA.
+| 2026-12-08 | João Gabriel (com Claude) | Automação da proposta e do contrato pelo MCP (spec 0175): `forge_get_automation`, `forge_update_automation_step`, `forge_set_notice_numbers`, `forge_set_default_contract_template`; cliente (`leadId`) nos contratos. |

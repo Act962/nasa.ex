@@ -36,7 +36,17 @@ export type LeadJourneyEventKind =
   /** Conferência interna no horário do agendamento: Sim / Não / Cancelou (spec 0113, RF-18). */
   | "appointment_check"
   /** De onde o lead veio de verdade, gravado uma vez na criação (spec 0114). */
-  | "lead_origin";
+  | "lead_origin"
+  /** Acontecimentos da proposta do Forge, com número e título no metadata (spec 0175). */
+  | "proposal_sent"
+  | "proposal_viewed"
+  | "proposal_accepted"
+  | "proposal_rejected"
+  | "contract_created"
+  | "contract_signed"
+  | "contract_canceled"
+  /** Mensagem ao cliente configurada na proposta que não saiu, com o motivo (spec 0175, RF-6). */
+  | "proposal_message_skipped";
 
 /** Eventos só da equipe: nunca entram na página pública do lead, que mostra o metadata. */
 export const TEAM_ONLY_JOURNEY_KINDS: LeadJourneyEventKind[] = [
@@ -44,6 +54,7 @@ export const TEAM_ONLY_JOURNEY_KINDS: LeadJourneyEventKind[] = [
   "attendance_score",
   "appointment_check",
   "lead_origin",
+  "proposal_message_skipped",
 ];
 
 export interface TrackLeadEventInput {

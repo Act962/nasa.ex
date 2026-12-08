@@ -1,12 +1,9 @@
 import "server-only";
 import prisma from "@/lib/prisma";
-import { resend } from "@/lib/email/resend";
-import { createNotification, NOTIF_TYPES } from "@/features/admin/lib/notification-service";
+import { NOTIF_TYPES } from "@/features/admin/lib/notification-service";
 import { resolveOrgAdmins } from "@/features/alerts/lib/audience-resolver";
-import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";
 import { moveLeadToStage } from "@/features/leads/lib/move-lead";
-import { resolveOutboundProvider } from "@/features/tracking-chat/lib/providers";
-import { sendTeamNoticeWhatsApp } from "@/features/workflows/lib/team-notice-whatsapp";
+import { sendTeamNotice } from "@/features/workflows/lib/team-notice";
 import { leadPhoneVariants } from "@/utils/format-phone";
 import { renderNoticeMessage } from "../lib/notice-message";
 import { DEFAULT_AGENDA_TIMEZONE } from "./agenda-slots";
@@ -16,7 +13,6 @@ import { DEFAULT_AGENDA_TIMEZONE } from "./agenda-slots";
 
 export type AgendaRuleChange = "scheduled" | "rescheduled" | "cancelled" | "done";
 
-const EMAIL_FROM = "Nasaex <noreply@notifications.nasaex.com>";
 const ACTIVE_STATUSES = ["PENDING", "CONFIRMED"] as const;
 
 const NOTICE_TITLES: Record<Exclude<AgendaRuleChange, "done">, string> = {
@@ -189,57 +185,26 @@ async function notifyTeam(params: {
     select: { id: true },
   });
   const actionUrl = conversation ? `/tracking-chat/${conversation.id}` : `/contatos/${lead.id}`;
-  const link = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}${actionUrl}`;
-
-  const users = await prisma.user.findMany({ where: { id: { in: recipientIds } }, select: { id: true, email: true } });
-  const phonesByUser = agenda.notifyByWhatsApp
-    ? await loadMemberPhones({ organizationId: agenda.organizationId, userIds: recipientIds })
-    : new Map<string, string[]>();
-  const resolved = agenda.notifyByWhatsApp
-    ? await resolveOutboundProvider(agenda.trackingId).catch((error: unknown) => {
-        console.warn("[agenda-rules] número da agenda indisponível", error);
-        return null;
-      })
-    : null;
-  const leadPhones = new Set(lead.phone ? leadPhoneVariants(lead.phone) : []);
-
-  const notifyUser = async (user: (typeof users)[number]) => {
-    await createNotification({
-      userId: user.id,
-      organizationId: agenda.organizationId,
-      type: NOTIF_TYPES.AGENDA_APPOINTMENT_CHANGE,
-      title,
-      body,
-      appKey: "spacetime",
-      actionUrl,
-      metadata: { appointmentId: context.id, leadId: lead.id, change },
-      severity: change === "cancelled" ? "warning" : "info",
-      skipWhatsApp: true,
-    }).catch((error: unknown) => console.warn("[agenda-rules] aviso no sino falhou", error));
-
-    const memberPhone = phonesByUser.get(user.id)?.[0];
-    // Nunca para o próprio cliente, mesmo que o número dele esteja no cadastro de um membro.
-    if (resolved && memberPhone && !leadPhones.has(memberPhone)) {
-      await sendTeamNoticeWhatsApp({
-        resolved,
-        trackingId: agenda.trackingId,
-        organizationId: agenda.organizationId,
-        phone: memberPhone,
-        text: `*${title}*\n\n${body}\n\nAbrir: ${link}`,
-        chargeDescription: "Agenda — Avisar a equipe",
-      });
-    }
-
-    if (agenda.notifyByEmail && user.email) {
-      // O Resend devolve `error` em vez de lançar.
-      const sent = await resend.emails
-        .send({ from: EMAIL_FROM, to: user.email, subject: title, text: `${body}\n\nAbrir: ${link}` })
-        .catch((error: unknown) => ({ error }));
-      if (sent.error) console.warn("[agenda-rules] aviso por e-mail falhou", sent.error);
-    }
-  };
-  // Em paralelo: a página pública espera os avisos antes de responder ao cliente.
-  await Promise.allSettled(users.map(notifyUser));
+  await sendTeamNotice({
+    organizationId: agenda.organizationId,
+    recipientIds,
+    type: NOTIF_TYPES.AGENDA_APPOINTMENT_CHANGE,
+    appKey: "spacetime",
+    title,
+    body,
+    actionUrl,
+    metadata: { appointmentId: context.id, leadId: lead.id, change },
+    severity: change === "cancelled" ? "warning" : "info",
+    whatsApp: agenda.notifyByWhatsApp
+      ? {
+          trackingId: agenda.trackingId,
+          chargeDescription: "Agenda — Avisar a equipe",
+          blockedPhones: new Set(lead.phone ? leadPhoneVariants(lead.phone) : []),
+        }
+      : null,
+    byEmail: agenda.notifyByEmail,
+    logTag: "agenda-rules",
+  });
 }
 
 /** Move o lead e avisa a equipe conforme a configuração da agenda. Chamar depois de gravar a mudança. */
