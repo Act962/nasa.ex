@@ -75,7 +75,7 @@ export async function notifyCampaignWinners(params: {
 
   const template = await findApprovedTemplate(campaign.trackingId, params.templateName, params.languageCode).catch(() => null);
   if (!template) return { ok: false as const, reason: "template_not_found" as NotifyWinnersFailure, missingPositions: [] };
-  if (!template.sendable || template.headerVariableCount > 0 || template.bodyVariableCount !== params.variables.length) {
+  if (!template.flowSendable || template.headerVariableCount > 0 || template.bodyVariableCount !== params.variables.length) {
     return { ok: false as const, reason: "template_mismatch" as NotifyWinnersFailure, missingPositions: [] };
   }
 
@@ -107,6 +107,8 @@ export async function notifyCampaignWinners(params: {
   const provider = resolved.provider;
   const templateBody = template.bodyText;
   const templateHeader = template.headerText;
+  // Botões fixos (resposta rápida, link e telefone sem variável) não pedem nada no envio; a Meta só exige o índice da resposta rápida.
+  const buttonParameters = template.quickReplies.map((button) => ({ index: button.index, subType: "quick_reply" as const, value: button.text }));
 
   async function notifyOne(draw: (typeof pendingDraws)[number]): Promise<WinnerNoticeResult> {
     // Reserva: só um envio por ganhador, e nunca para um sorteio revogado nesse meio-tempo.
@@ -140,6 +142,7 @@ export async function notifyCampaignWinners(params: {
         templateName: params.templateName,
         languageCode: params.languageCode,
         bodyParameters: values,
+        buttonParameters: buttonParameters.length > 0 ? buttonParameters : undefined,
       });
       externalMessageId = response.externalMessageId;
     } catch (error) {

@@ -1,5 +1,6 @@
 import { NodeExecutor } from "@/features/tracking-executions/types";
 import prisma from "@/lib/prisma";
+import { resolvePublicOrigin } from "@/lib/public-origin";
 import { NonRetriableError } from "inngest";
 import { LeadContext } from "../../schemas";
 import { sendLinkToLead } from "../../lib/send-link-to-lead";
@@ -145,8 +146,7 @@ export const sendContractExecutor: NodeExecutor<SendContractData> = async ({
       });
 
       // 5. URL + interpolação
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-      const url = `${baseUrl}/contrato/${leadToken}`;
+      const url = `${resolvePublicOrigin()}/contrato/${leadToken}`;
       const templateStr = data.messageTemplate?.trim() || DEFAULT_TEMPLATE;
       const variables = {
         ...buildLeadVariables(lead),

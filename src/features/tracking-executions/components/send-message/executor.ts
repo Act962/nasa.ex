@@ -5,6 +5,7 @@ import { sendText } from "@/http/uazapi/send-text";
 import { formatNumberedMenu, isButtonsOfficialOnly, numberedMenuMetadata } from "@/features/tracking-chat/lib/numbered-menu";
 import { NodeExecutor } from "@/features/tracking-executions/types";
 import prisma from "@/lib/prisma";
+import { resolvePublicOrigin } from "@/lib/public-origin";
 import { NonRetriableError } from "inngest";
 import { SendMessageFormValues } from "./dialog";
 import { LeadContext } from "../../schemas";
@@ -96,11 +97,8 @@ export const sendMessageExecutor: NodeExecutor<SendMessageNodeData> = async ({
       "{{track}}": lead.tracking.name,
       "{{status}}": lead.status.name,
       "{{public_link}}": (() => {
-        const token = (lead as unknown as { publicToken?: string | null })
-          .publicToken;
-        if (!token) return "";
-        const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-        return `${baseUrl}/public/lead/${token}`;
+        if (!lead.publicToken) return "";
+        return `${resolvePublicOrigin()}/lead/${lead.publicToken}`;
       })(),
       "{{sei_protocolo}}": String(
         (context.sei as Record<string, unknown> | undefined)?.protocolo ?? "",

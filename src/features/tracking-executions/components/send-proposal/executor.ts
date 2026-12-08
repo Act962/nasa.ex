@@ -1,5 +1,6 @@
 import { NodeExecutor } from "@/features/tracking-executions/types";
 import prisma from "@/lib/prisma";
+import { resolvePublicOrigin } from "@/lib/public-origin";
 import { NonRetriableError } from "inngest";
 import { LeadContext } from "../../schemas";
 import { sendLinkToLead } from "../../lib/send-link-to-lead";
@@ -149,8 +150,7 @@ export const sendProposalExecutor: NodeExecutor<SendProposalData> = async ({
       });
 
       // 6. URL + interpolação
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-      const url = `${baseUrl}/propostas/public/${proposal.publicToken}`;
+      const url = `${resolvePublicOrigin()}/proposta/${proposal.publicToken}`;
       const template = data.messageTemplate?.trim() || DEFAULT_TEMPLATE;
       const variables = {
         ...buildLeadVariables(lead),

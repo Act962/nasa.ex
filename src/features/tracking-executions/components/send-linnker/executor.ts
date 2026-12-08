@@ -1,5 +1,6 @@
 import { NodeExecutor } from "@/features/tracking-executions/types";
 import prisma from "@/lib/prisma";
+import { resolvePublicOrigin } from "@/lib/public-origin";
 import { NonRetriableError } from "inngest";
 import { LeadContext } from "../../schemas";
 import { sendLinkToLead } from "../../lib/send-link-to-lead";
@@ -14,7 +15,7 @@ import { flowOriginOf } from "@/features/workflows/lib/flow-origin";
  * SEND_LINNKER — envia link público de página Linnker pro lead via
  * WhatsApp. Não cria recurso novo, só monta URL.
  *
- * URL: `/linnker/{slug}` (slug é unique global na LinnkerPage).
+ * URL: `/l/{slug}` (slug é unique global na LinnkerPage).
  */
 
 export type SendLinnkerData = {
@@ -74,8 +75,7 @@ export const sendLinnkerExecutor: NodeExecutor<SendLinnkerData> = async ({
         );
       }
 
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-      const url = `${baseUrl}/linnker/${page.slug}`;
+      const url = `${resolvePublicOrigin()}/l/${page.slug}`;
 
       const template = data.messageTemplate?.trim() || DEFAULT_TEMPLATE;
       const variables = {
