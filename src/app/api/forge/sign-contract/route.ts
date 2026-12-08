@@ -62,18 +62,18 @@ export async function POST(req: NextRequest) {
       // For manual: update the name; for govbr: keep the existing name
       if (name?.trim()) lockedSigners[signerIndex].name = name.trim();
 
+      // Este signatário ainda não tinha assinado e o contrato está travado: se agora todos assinaram, foi esta
+      // requisição que completou, mesmo que alguém já tenha marcado o contrato como ATIVO antes.
       const hasAllSigned = lockedSigners.every((lockedSigner) => !!lockedSigner.signed_at);
-      const becomesActive = hasAllSigned && locked?.status !== "ATIVO";
       await tx.forgeContract.update({
         where: { id: contractId },
-        data: { signers: lockedSigners, ...(becomesActive ? { status: "ATIVO" as const } : {}) },
+        data: { signers: lockedSigners, ...(hasAllSigned && locked?.status !== "ATIVO" ? { status: "ATIVO" as const } : {}) },
       });
-      return { outcome: "signed" as const, signers: lockedSigners, signerIndex, allSigned: hasAllSigned, becomesActive };
+      return { outcome: "signed" as const, signers: lockedSigners, signerIndex, allSigned: hasAllSigned };
     });
     if (signing.outcome === "signer_not_found") return NextResponse.json({ error: "Signer not found" }, { status: 404 });
     if (signing.outcome === "already_signed") return NextResponse.json({ error: "Already signed" }, { status: 409 });
     const { signers, signerIndex, allSigned } = signing;
-    const isFirstToCompleteSigning = signing.becomesActive;
 
     const signer = signers[signerIndex];
     const posthog = getPostHogClient();
@@ -106,7 +106,7 @@ export async function POST(req: NextRequest) {
         },
       });
     }
-    if (isFirstToCompleteSigning) {
+    if (allSigned) {
       await applyContractEvent({ contractId, event: "SIGNED" });
     }
 
