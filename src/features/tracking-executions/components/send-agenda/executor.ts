@@ -1,5 +1,6 @@
 import { NodeExecutor } from "@/features/tracking-executions/types";
 import prisma from "@/lib/prisma";
+import { resolvePublicOrigin } from "@/lib/public-origin";
 import { NonRetriableError } from "inngest";
 import { LeadContext } from "../../schemas";
 import { sendLinkToLead } from "../../lib/send-link-to-lead";
@@ -63,7 +64,13 @@ export const sendAgendaExecutor: NodeExecutor<SendAgendaData> = async ({
           id: data.agendaId,
           organizationId: lead.tracking.organizationId,
         },
-        select: { id: true, name: true, slug: true, slotDuration: true },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          slotDuration: true,
+          organization: { select: { slug: true } },
+        },
       });
       if (!agenda) {
         throw new NonRetriableError(
@@ -71,10 +78,9 @@ export const sendAgendaExecutor: NodeExecutor<SendAgendaData> = async ({
         );
       }
 
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-      // Link público da agenda — slug é cosmético; lead identifica
-      // depois via phone.
-      const url = `${baseUrl}/agendamento/${agenda.slug}?lead=${lead.id}`;
+      // A página pública não lê nada da URL além dos slugs: o lead é
+      // identificado depois pelo telefone informado no agendamento.
+      const url = `${resolvePublicOrigin()}/agenda/${agenda.organization.slug}/${agenda.slug}`;
 
       const template = data.messageTemplate?.trim() || DEFAULT_TEMPLATE;
       const variables = {
