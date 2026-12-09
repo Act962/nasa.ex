@@ -358,7 +358,8 @@ export function registerWebhooksMcpTools(server: McpServer, caller: ExternalAiCa
     },
     ({ endpointId }) =>
       runWebhooksTool(caller, async () => {
-        const endpoint = await loadEndpoint(caller, endpointId, "edit");
+        // Mesma ação da tela: `sendTestEvent` cai em "criar" na matriz de Permissões.
+        const endpoint = await loadEndpoint(caller, endpointId, "create");
         const organization = await prisma.organization.findUniqueOrThrow({ where: { id: endpoint.organizationId }, select: { id: true, name: true } });
         return sendWebhookTestEvent({ organization, endpointId });
       }),
