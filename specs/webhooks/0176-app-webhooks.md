@@ -78,6 +78,18 @@ com histórico de entregas, reenvio e evento de teste — no estilo do painel de
 - **RF-12 (etapa 2)** Formulários: `form.submitted` passa a sair também para resposta sem lead; novo
   `form.response_updated` (resposta editada pela equipe). `data.form.answers` (lista com id e tipo do campo) e
   `data.form.answersByField` (mapa "pergunta → resposta").
+- **RF-12b** Mais eventos de Formulários: `form.response_signed` (cliente assinou pelo link; `change.signedFieldIds`),
+  `form.response_cancelled` (resposta apagada pela equipe; o corpo é montado antes de apagar e só sai se a exclusão der certo), `form.published` e
+  `form.unpublished` (`data.form` com link público e a lista de perguntas, para o destino saber o que vai chegar).
+- **RF-12c** A ordem de chegada entre eventos não é garantida (ex.: na venda registrada, `proposal.created` e
+  `proposal.paid` saem juntos). Todo corpo traz o registro inteiro: o destino deve gravar por `data.<assunto>.id`
+  (upsert) e usar `createdAt` do envelope para ordenar.
+- **RF-14** App Webhooks no MCP do ÓRBITA (escopo `webhooks`, só chave criada depois dele; mesma matriz de
+  Permissões), CRUD completo: listar eventos e destinos, criar, ver, editar, ligar/desligar, apagar, trocar o
+  segredo, listar entregas com filtro, abrir uma entrega (corpo e resposta), testar e reenviar. Criar destino,
+  trocar o endereço, incluir eventos, ampliar o escopo para a empresa toda, trocar o segredo e apagar pedem
+  `confirm=true`. O segredo só vem para quem pode editar. Tela e MCP
+  usam os mesmos comandos (`features/webhooks/server/endpoint-commands.ts`).
 - **RF-13 (etapa 2)** Registro sem funil (proposta sem cliente, formulário solto) só vai para destinos "Toda a empresa".
 
 ### Não funcionais
@@ -179,6 +191,10 @@ Volume esperado: uma entrega por evento por destino. Empresa com 500 leads/dia e
   (evento repetido) e cadastro numa tela só, em vez dos 3 passos do mock (o teste fica na tela do destino).
 - 2026-12-08 — etapa 2: Agenda, Forge e Formulários (RF-10 a RF-13), módulo `src/modules/webhooks/` (D-9 a D-12),
   correção do `form.submitted` repetido ao editar resposta (agora é `form.response_updated`).
+- 2026-12-09 — MCP do ÓRBITA (RF-14).
+- 2026-12-09 — Formulários: assinada pelo cliente, cancelada, publicado e despublicado (RF-12b). Correções da revisão:
+  entrega não fica presa em "tentando de novo", recusa repetida pelo link não avisa de novo, deduplicação na virada da
+  janela, venda emite `proposal.created`.
 - 2026-12-09 — renumerada de 0175 para 0176 (a 0175 é do Forge). Eventos do Forge com aviso passam a sair do ponto
   central do Forge; novo `proposal.viewed`; contrato traz o lead direto.
 - 2026-12-08 — cadastro e edição voltam a ter 3 passos em tela cheia (eventos, destino, revisão), no estilo do Stripe,

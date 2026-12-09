@@ -11,7 +11,7 @@ export interface WebhookRetryEventData {
 
 export class InngestRetryScheduler implements WebhookRetryScheduler {
   async schedule(deliveryId: string, endpointId: string): Promise<void> {
-    const data: WebhookRetryEventData = { deliveryId, endpointId };
-    await inngest.send({ name: WEBHOOK_RETRY_EVENT, data });
+    const retryEventData: WebhookRetryEventData = { deliveryId, endpointId };
+    await inngest.send({ name: WEBHOOK_RETRY_EVENT, data: retryEventData });
   }
 }

@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
@@ -6,9 +5,13 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { WEBHOOK_EVENT_TYPES } from "@/features/webhooks/lib/events";
-import { buildTestEnvelope } from "@/features/webhooks/server/test-envelope";
-import { generateWebhookSecret, webhookDeliveries } from "@/modules/webhooks";
-import { validateWebhookUrl } from "@/features/webhooks/server/url";
+import { generateWebhookSecret } from "@/modules/webhooks";
+import {
+  createWebhookEndpoint,
+  resendWebhookDelivery,
+  sendWebhookTestEvent,
+  updateWebhookEndpoint,
+} from "@/features/webhooks/server/endpoint-commands";
 
 // App Webhooks (spec 0176). A matriz de Permissões (`webhooks`) é aplicada no router raiz pelo nome de cada
 // procedure; aqui toda consulta filtra pela empresa ativa (CA-3).
@@ -36,12 +39,6 @@ const endpointSummarySelect = {
 
 async function findOrgEndpoint(organizationId: string, endpointId: string) {
   return prisma.webhookEndpoint.findFirst({ where: { id: endpointId, organizationId }, select: endpointSummarySelect });
-}
-
-async function assertTrackingInOrg(organizationId: string, trackingId: string | null | undefined): Promise<boolean> {
-  if (!trackingId) return true;
-  const tracking = await prisma.tracking.findFirst({ where: { id: trackingId, organizationId }, select: { id: true } });
-  return Boolean(tracking);
 }
 
 type DailyStatRow = { endpoint_id: string; day: Date; total: number; failed: number; avg_ms: number | null };
@@ -134,22 +131,9 @@ const createEndpoint = orgProcedure
       trackingId: z.string().nullable(),
     }),
   )
-  .handler(async ({ context, input, errors }) => {
-    const validated = await validateWebhookUrl(input.url);
-    if ("error" in validated) throw errors.BAD_REQUEST({ message: validated.error });
-    if (!(await assertTrackingInOrg(context.org.id, input.trackingId))) throw errors.NOT_FOUND({ message: "Funil não encontrado" });
-    return prisma.webhookEndpoint.create({
-      data: {
-        organizationId: context.org.id,
-        name: input.name,
-        url: validated.url,
-        events: input.events,
-        trackingId: input.trackingId,
-        secret: generateWebhookSecret(),
-        createdById: context.user.id,
-      },
-      select: { id: true },
-    });
+  .handler(async ({ context, input }) => {
+    const endpoint = await createWebhookEndpoint({ organizationId: context.org.id, userId: context.user.id, ...input });
+    return { id: endpoint.id };
   });
 
 const updateEndpoint = orgProcedure
@@ -163,32 +147,7 @@ const updateEndpoint = orgProcedure
       isActive: z.boolean().optional(),
     }),
   )
-  .handler(async ({ context, input, errors }) => {
-    const endpoint = await findOrgEndpoint(context.org.id, input.endpointId);
-    if (!endpoint) throw errors.NOT_FOUND({ message: "Destino não encontrado" });
-    const data: Prisma.WebhookEndpointUpdateInput = {};
-    if (input.name !== undefined) data.name = input.name;
-    if (input.events !== undefined) data.events = input.events;
-    if (input.url !== undefined) {
-      const validated = await validateWebhookUrl(input.url);
-      if ("error" in validated) throw errors.BAD_REQUEST({ message: validated.error });
-      data.url = validated.url;
-    }
-    if (input.trackingId !== undefined) {
-      if (!(await assertTrackingInOrg(context.org.id, input.trackingId))) throw errors.NOT_FOUND({ message: "Funil não encontrado" });
-      data.tracking = input.trackingId ? { connect: { id: input.trackingId } } : { disconnect: true };
-    }
-    if (input.isActive !== undefined) {
-      data.isActive = input.isActive;
-      // Religar dá uma chance nova ao destino desligado por falhas (RF-7).
-      if (input.isActive) {
-        data.disabledReason = null;
-        data.consecutiveFailures = 0;
-      }
-    }
-    await prisma.webhookEndpoint.update({ where: { id: endpoint.id }, data });
-    return { id: endpoint.id };
-  });
+  .handler(({ context, input }) => updateWebhookEndpoint({ organizationId: context.org.id, ...input }));
 
 const rotateSecret = orgProcedure
   .input(z.object({ endpointId: z.string() }))
@@ -222,7 +181,7 @@ const listDeliveries = orgProcedure
   .handler(async ({ context, input }) => {
     const where: Prisma.WebhookDeliveryWhereInput = { endpointId: input.endpointId, organizationId: context.org.id };
     if (input.outcome === "succeeded") where.status = "SUCCEEDED";
-    if (input.outcome === "failed") where.status = { in: ["FAILED", "RETRYING", "PENDING"] };
+    if (input.outcome === "failed") where.status = { in: ["FAILED", "RETRYING"] };
     if (input.eventType) where.eventType = input.eventType;
     if (input.search) where.OR = [{ id: input.search }, { eventId: input.search }];
     const deliveries = await prisma.webhookDelivery.findMany({
@@ -273,48 +232,15 @@ const getDelivery = orgProcedure
     return delivery;
   });
 
-async function attemptManually(deliveryId: string) {
-  const result = await webhookDeliveries.attempt(deliveryId);
-  if (!result.isDelivered) {
-    // Falha manual não interrompe as tentativas que o Inngest ainda vai fazer.
-    await prisma.webhookDelivery.updateMany({ where: { id: deliveryId, status: { not: "RETRYING" } }, data: { status: "FAILED" } });
-  }
-  return prisma.webhookDelivery.findUniqueOrThrow({
-    where: { id: deliveryId },
-    select: { id: true, status: true, responseStatus: true, error: true, durationMs: true },
-  });
-}
-
 const resendDelivery = orgProcedure
   .input(z.object({ deliveryId: z.string() }))
-  .handler(async ({ context, input, errors }) => {
-    const delivery = await prisma.webhookDelivery.findFirst({
-      where: { id: input.deliveryId, organizationId: context.org.id },
-      select: { id: true },
-    });
-    if (!delivery) throw errors.NOT_FOUND({ message: "Entrega não encontrada" });
-    return attemptManually(delivery.id);
-  });
+  .handler(({ context, input }) => resendWebhookDelivery({ organizationId: context.org.id, deliveryId: input.deliveryId }));
 
 const sendTestEvent = orgProcedure
   .input(z.object({ endpointId: z.string() }))
-  .handler(async ({ context, input, errors }) => {
-    const endpoint = await findOrgEndpoint(context.org.id, input.endpointId);
-    if (!endpoint) throw errors.NOT_FOUND({ message: "Destino não encontrado" });
-    const eventId = `evt_test_${randomBytes(9).toString("base64url")}`;
-    const envelope = buildTestEnvelope(eventId, { id: context.org.id, name: context.org.name });
-    const delivery = await prisma.webhookDelivery.create({
-      data: {
-        endpointId: endpoint.id,
-        organizationId: context.org.id,
-        eventId,
-        eventType: envelope.type,
-        payload: envelope as unknown as Prisma.InputJsonValue,
-      },
-      select: { id: true },
-    });
-    return attemptManually(delivery.id);
-  });
+  .handler(({ context, input }) =>
+    sendWebhookTestEvent({ organization: { id: context.org.id, name: context.org.name }, endpointId: input.endpointId }),
+  );
 
 export const webhooksRouter = {
   listEndpoints,

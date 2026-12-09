@@ -181,6 +181,8 @@ export async function recordAppointmentChange(params: {
       subjectId: params.appointmentId,
       actorUserId: params.actorId ?? null,
       change: params.change === "rescheduled" ? { previousStartsAt: params.previousStartsAt?.toISOString() ?? null } : undefined,
+      // Dois reagendamentos seguidos são fatos diferentes: o horário de antes os separa na deduplicação.
+      discriminator: params.change === "rescheduled" ? (params.previousStartsAt?.toISOString() ?? null) : null,
     });
   }
   const appointment = params.snapshot ?? (await loadAppointmentSnapshot(params.appointmentId));

@@ -517,6 +517,15 @@ const SAMPLE_DATA_BY_SUBJECT: Record<WebhookSubject, Record<string, unknown>> = 
     },
     lead: SAMPLE_LEAD,
   },
+  form: {
+    form: {
+      id: "frm_…",
+      name: "Pré-cadastro",
+      published: true,
+      publicUrl: "https://…/submit-form/frm_…",
+      fields: [{ id: "blk_…", label: "Qual seu objetivo?", type: "TextField" }],
+    },
+  },
 };
 
 function PayloadPreview({ eventType }: { eventType: string }) {

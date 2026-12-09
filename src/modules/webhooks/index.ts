@@ -1,7 +1,7 @@
 import "server-only";
 import { createConsoleLogger, systemClock } from "@/modules/shared/infra";
 import { attemptDelivery, attemptRetry, giveUpDelivery, type DeliveryDeps } from "./application/deliver";
-import { publishWebhookEvent, type PublishDeps } from "./application/publish-event";
+import { dispatchPreparedEvent, prepareWebhookEvent, publishWebhookEvent, type PublishDeps } from "./application/publish-event";
 import { INLINE_CONCURRENCY_PER_ENDPOINT, INLINE_QUEUE_LIMIT_PER_ENDPOINT } from "./domain/delivery-policy";
 import type { WebhookEventInput } from "./domain/webhook-event";
 import { InngestRetryScheduler } from "./infra/inngest-retry-scheduler";
@@ -13,6 +13,7 @@ import { sha256EventIds } from "./infra/sha256-event-id";
 import { SignedHttpTransport } from "./infra/signed-http-transport";
 import { AppointmentSubjectLoader } from "./infra/subjects/appointment";
 import { ContractSubjectLoader } from "./infra/subjects/contract";
+import { FormSubjectLoader } from "./infra/subjects/form";
 import { FormResponseSubjectLoader } from "./infra/subjects/form-response";
 import { LeadSubjectLoader } from "./infra/subjects/lead";
 import { ProposalSubjectLoader } from "./infra/subjects/proposal";
@@ -49,6 +50,7 @@ const publishDeps: PublishDeps = {
     proposal: new ProposalSubjectLoader(),
     contract: new ContractSubjectLoader(),
     form_response: new FormResponseSubjectLoader(),
+    form: new FormSubjectLoader(),
   },
 };
 
@@ -60,6 +62,24 @@ export function emitWebhookEvent(event: WebhookEventInput): void {
   void publishWebhookEvent(publishDeps, event).catch((error: unknown) => {
     logger.error("emissão falhou", { type: event.type, subjectId: event.subjectId, error: error instanceof Error ? error.message : String(error) });
   });
+}
+
+/**
+ * Para exclusão: monta o corpo enquanto o registro existe e só grava e envia em `send()`, chamado depois de a
+ * exclusão dar certo. Nunca lança.
+ */
+export async function prepareWebhookEventForDelete(event: WebhookEventInput): Promise<{ send: () => void }> {
+  const logFailure = (error: unknown) =>
+    logger.error("emissão de exclusão falhou", { type: event.type, subjectId: event.subjectId, error: error instanceof Error ? error.message : String(error) });
+  const prepared = await prepareWebhookEvent(publishDeps, event).catch((error: unknown) => {
+    logFailure(error);
+    return null;
+  });
+  return {
+    send: () => {
+      if (prepared) void dispatchPreparedEvent(publishDeps, prepared).catch(logFailure);
+    },
+  };
 }
 
 /** Chamado por `trackLeadEvent` depois de gravar a Jornada. */

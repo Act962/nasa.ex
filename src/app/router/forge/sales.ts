@@ -310,6 +310,8 @@ export const registerSale = base
         description: `Registrou venda para "${leadName}"`,
         appSlug: "forge",
       });
+      // A ordem de chegada entre os dois não é garantida (spec 0176, RF-12c): os dois levam a proposta inteira.
+      emitWebhookEvent({ type: "proposal.created", subjectId: proposal.id, actorUserId: context.user.id });
       emitWebhookEvent({ type: "proposal.paid", subjectId: proposal.id, actorUserId: context.user.id, change: { fromStatus: null, toStatus: "PAGA" } });
       await eventBus.publish("forge.proposal_status_changed", {
         proposalId: proposal.id,

@@ -22,7 +22,7 @@ export class PrismaEndpointRepository implements WebhookEndpointRepository {
 
   async incrementFailures(endpointId: string) {
     const [endpoint] = await prisma.webhookEndpoint.updateManyAndReturn({
-      where: { id: endpointId },
+      where: { id: endpointId, isActive: true },
       data: { consecutiveFailures: { increment: 1 } },
       select: { consecutiveFailures: true, isActive: true },
     });

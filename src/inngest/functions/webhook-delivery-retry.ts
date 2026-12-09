@@ -18,7 +18,10 @@ export const webhookDeliveryRetry = inngest.createFunction(
 
     for (const [index, delay] of WEBHOOK_RETRY_DELAYS.entries()) {
       await step.sleep(`wait-${index + 1}`, delay);
-      const result = await step.run(`attempt-${index + 1}`, () => webhookDeliveries.retry(deliveryId, index));
+      // Erro inesperado (banco fora) vira tentativa falha: com `retries: 0`, lançar encerraria a execução sem o give-up.
+      const result = await step.run(`attempt-${index + 1}`, () =>
+        webhookDeliveries.retry(deliveryId, index).catch(() => ({ isDelivered: false, shouldStop: false })),
+      );
       if (result.isDelivered) return { delivered: true, attempts: index + 2 };
       if (result.shouldStop) break;
     }

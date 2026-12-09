@@ -5,7 +5,7 @@
  * adaptador monta o corpo completo (ver `infra/subjects/`).
  */
 
-export const WEBHOOK_SUBJECTS = ["lead", "appointment", "proposal", "contract", "form_response"] as const;
+export const WEBHOOK_SUBJECTS = ["lead", "appointment", "proposal", "contract", "form_response", "form"] as const;
 export type WebhookSubject = (typeof WEBHOOK_SUBJECTS)[number];
 
 interface EventDefinitionShape {
@@ -45,6 +45,10 @@ const EVENT_DEFINITIONS = {
 
   "form.submitted": { subject: "form_response", module: "Formulários", label: "Formulário respondido (com as respostas)" },
   "form.response_updated": { subject: "form_response", module: "Formulários", label: "Resposta editada pela equipe" },
+  "form.response_signed": { subject: "form_response", module: "Formulários", label: "Cliente assinou a resposta pelo link" },
+  "form.response_cancelled": { subject: "form_response", module: "Formulários", label: "Resposta cancelada (apagada) pela equipe" },
+  "form.published": { subject: "form", module: "Formulários", label: "Formulário publicado" },
+  "form.unpublished": { subject: "form", module: "Formulários", label: "Formulário despublicado" },
 } as const satisfies Record<string, EventDefinitionShape>;
 
 export type WebhookEventType = keyof typeof EVENT_DEFINITIONS;

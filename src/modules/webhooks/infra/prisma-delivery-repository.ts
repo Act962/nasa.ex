@@ -19,6 +19,14 @@ export class PrismaDeliveryRepository implements WebhookDeliveryRepository {
     });
   }
 
+  async findEndpointsWithEvent(params: { eventId: string; endpointIds: string[]; since: Date }): Promise<string[]> {
+    const deliveries = await prisma.webhookDelivery.findMany({
+      where: { eventId: params.eventId, endpointId: { in: params.endpointIds }, createdAt: { gte: params.since } },
+      select: { endpointId: true },
+    });
+    return deliveries.map((delivery) => delivery.endpointId);
+  }
+
   findForAttempt(deliveryId: string) {
     return prisma.webhookDelivery.findUnique({
       where: { id: deliveryId },
@@ -51,7 +59,7 @@ export class PrismaDeliveryRepository implements WebhookDeliveryRepository {
   }
 
   async markRetrying(deliveryId: string, nextRetryAt: Date): Promise<void> {
-    await prisma.webhookDelivery.updateMany({ where: { id: deliveryId, status: { not: "SUCCEEDED" } }, data: { status: "RETRYING", nextRetryAt } });
+    await prisma.webhookDelivery.updateMany({ where: { id: deliveryId, status: "PENDING" }, data: { status: "RETRYING", nextRetryAt } });
   }
 
   async setNextRetry(deliveryId: string, nextRetryAt: Date): Promise<void> {

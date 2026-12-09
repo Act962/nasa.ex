@@ -63,8 +63,15 @@ export async function deliverNow(deps: DeliveryDeps, delivery: { id: string; end
 /** Vai direto para as novas tentativas, sem tentar agora (fila do destino cheia ou primeira falha). */
 export async function deferToRetries(deps: DeliveryDeps, delivery: { id: string; endpointId: string }): Promise<void> {
   const nextRetryAt = new Date(deps.clock.now().getTime() + RETRY_DELAY_MS[WEBHOOK_RETRY_DELAYS[0]]);
+  try {
+    await deps.retryScheduler.schedule(delivery.id, delivery.endpointId);
+  } catch (error) {
+    // Sem novas tentativas agendadas, "tentando de novo" ficaria para sempre: vira falha, reenviável na tela.
+    deps.logger.error("agendar novas tentativas falhou", { deliveryId: delivery.id, error: error instanceof Error ? error.message : String(error) });
+    await deps.deliveries.markFailed(delivery.id);
+    return;
+  }
   await deps.deliveries.markRetrying(delivery.id, nextRetryAt);
-  await deps.retryScheduler.schedule(delivery.id, delivery.endpointId);
 }
 
 /** Uma das novas tentativas, chamada pelo Inngest. `retryIndex` é o índice do atraso que acabou de passar. */
@@ -83,8 +90,9 @@ export async function attemptRetry(deps: DeliveryDeps, deliveryId: string, retry
 export async function giveUpDelivery(deps: DeliveryDeps, deliveryId: string, endpointId: string): Promise<void> {
   const wasPending = await deps.deliveries.markFailed(deliveryId);
   if (!wasPending) return;
+  // Só conta em destino ligado: desligar à mão encerra as tentativas em curso sem que isso seja falha do destino.
   const endpoint = await deps.endpoints.incrementFailures(endpointId);
-  if (endpoint?.isActive && shouldDisableEndpoint(endpoint.consecutiveFailures)) {
+  if (endpoint && shouldDisableEndpoint(endpoint.consecutiveFailures)) {
     await deps.endpoints.disable(endpointId, disabledReasonText(deps.clock.now()));
     deps.logger.warn("destino desligado por falhas seguidas", { endpointId });
   }

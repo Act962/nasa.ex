@@ -44,6 +44,8 @@ export interface AttemptRecord {
 export interface WebhookDeliveryRepository {
   /** Cria uma entrega por destino; o mesmo evento no mesmo destino é ignorado (índice único). */
   createPending(params: { organizationId: string; envelope: WebhookEnvelope; endpointIds: string[] }): Promise<{ id: string; endpointId: string }[]>;
+  /** Destinos que já receberam este evento desde `since` (deduplicação na virada da janela). */
+  findEndpointsWithEvent(params: { eventId: string; endpointIds: string[]; since: Date }): Promise<string[]>;
   findForAttempt(deliveryId: string): Promise<DeliveryForAttempt | null>;
   isFinished(deliveryId: string): Promise<boolean>;
   recordAttempt(deliveryId: string, attempt: AttemptRecord): Promise<void>;
