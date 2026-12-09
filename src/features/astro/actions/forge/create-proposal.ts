@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import type { AstroAction, AstroActionResult } from "../types";
 import { parseCalendarDate } from "../parse-when";
 import { rememberProposal } from "./proposal-context";
@@ -332,6 +333,7 @@ export const createProposalAction: AstroAction<typeof inputSchema> = {
       },
       select: { id: true, number: true, publicToken: true },
     });
+    emitWebhookEvent({ type: "proposal.created", subjectId: proposal.id, actorUserId: ctx.userId });
 
     await notifyForgeProposalsChanged(organizationId);
     // A conversa passa a falar desta proposta: "adiciona o Setup nela" (RF-6).

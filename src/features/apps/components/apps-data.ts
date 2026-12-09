@@ -21,6 +21,7 @@ import {
   Sparkles,
   Store,
   TrendingUp,
+  Webhook,
   Workflow,
   Zap,
 } from "lucide-react";
@@ -46,6 +47,7 @@ import {
   GatilhosIcon,
   FlowAstroIcon,
   PontoIcon,
+  WebhooksIcon,
 } from "./app-icons";
 
 export type AppStatus = "installed" | "development" | "available";
@@ -499,6 +501,23 @@ export const APPS: AppDef[] = [
     activeUsers: null,
     theme: "purple",
     sidebarKey: "tracking",
+  },
+  {
+    id: "webhooks",
+    name: "Webhooks",
+    byline: "by ÓRBITA®",
+    status: "installed",
+    icon: WebhooksIcon,
+    lineIcon: Webhook,
+    shortDesc: "Envie os eventos da empresa para n8n, Make e outros sistemas",
+    fullDesc:
+      "Cadastre um endereço e escolha os eventos: a cada lead novo, mudança de etapa, tag ou formulário respondido, a ÓRBITA manda um POST assinado com os dados. Histórico de entregas, reenvio e evento de teste para montar automações particulares fora da plataforma.",
+    category: "Automação",
+    integration: "n8n · Make · Zapier · qualquer sistema com webhook",
+    action: "internal",
+    href: "/webhooks",
+    activeUsers: null,
+    theme: "purple",
   },
   {
     id: "demand",

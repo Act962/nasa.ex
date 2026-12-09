@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { ClientGroupError, createClientGroup, readClientGroupConfig } from "@/features/orbita-internal/lib/client-group";
 
-// Endereço interno da ÓRBITA HUB (spec 0159, RF-11): o passo "Requisição HTTP" de um fluxo chama com { "leadId": "..." }
+// Endereço interno da ÓRBITA HUB (spec 0159, RF-11): chamado com { "leadId": "...", "groupName"?: "..." }
 // e o grupo do WhatsApp com o cliente é criado. O segredo vai no caminho porque o passo HTTP não manda cabeçalho (D-7).
 
 export const dynamic = "force-dynamic";
@@ -26,8 +26,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
   // O passo HTTP pode mandar o JSON como texto puro: lê o texto e interpreta.
   let leadId: unknown;
+  let groupName: unknown;
   try {
-    leadId = (JSON.parse(await request.text()) as { leadId?: unknown }).leadId;
+    ({ leadId, groupName } = JSON.parse(await request.text()) as { leadId?: unknown; groupName?: unknown });
   } catch {
     return NextResponse.json({ error: "Corpo precisa ser JSON com leadId" }, { status: 400 });
   }
@@ -36,7 +37,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   }
 
   try {
-    const result = await createClientGroup({ config, leadId: leadId.trim() });
+    const result = await createClientGroup({
+      config,
+      leadId: leadId.trim(),
+      groupName: typeof groupName === "string" ? groupName : null,
+    });
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof ClientGroupError) {

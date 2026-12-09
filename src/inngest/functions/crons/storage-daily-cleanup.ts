@@ -6,6 +6,7 @@
  *    STARs NÃO são reembolsadas no v1 — mesmo comportamento do abort manual.
  * 2. Transferências do Nbox vencidas: apaga arquivos e registros (o link já parou no vencimento).
  * 3. Envios em partes do Nbox abandonados há 1 dia.
+ * 4. Entregas do App Webhooks com mais de 30 dias (spec 0175, RNF-4).
  *
  * Um cron só, para não somar execução no plano do Inngest (CLAUDE.md, S11). Cada passo é independente:
  * falta de bucket de um não impede o outro.
@@ -17,6 +18,7 @@ import { AbortMultipartUploadCommand } from "@aws-sdk/client-s3";
 import { S3 } from "@/lib/s3-client";
 import { purgeExpiredNboxTransfers } from "@/features/nbox/server/transfers";
 import { abortStaleNboxMultipartUploads } from "@/features/nbox/server/storage-objects";
+import { purgeOldWebhookDeliveries } from "@/features/webhooks/server/retention";
 
 const ROUTE_VIDEO_EXPIRATION_DAYS = 7;
 const VIDEO_BUCKET_ENV = "R2_NASA_ROUTE_BUCKET";
@@ -52,6 +54,7 @@ export const storageDailyCleanup = inngest.createFunction(
     const routeVideos = await step.run("nasa-route-stale-video-uploads", cleanupStaleRouteVideoUploads);
     const nboxTransfers = await step.run("nbox-expired-transfers", purgeExpiredNboxTransfers);
     const nboxMultipart = await step.run("nbox-stale-multipart-uploads", abortStaleNboxMultipartUploads);
-    return { routeVideos, nboxTransfers, nboxMultipart };
+    const webhookDeliveries = await step.run("webhook-old-deliveries", purgeOldWebhookDeliveries);
+    return { routeVideos, nboxTransfers, nboxMultipart, webhookDeliveries };
   },
 );

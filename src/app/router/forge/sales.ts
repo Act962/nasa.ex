@@ -2,6 +2,7 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import { z } from "zod";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { eventBus } from "@/features/alerts/lib/event-bus";
@@ -309,6 +310,9 @@ export const registerSale = base
         description: `Registrou venda para "${leadName}"`,
         appSlug: "forge",
       });
+      // A ordem de chegada entre os dois não é garantida (spec 0176, RF-12c): os dois levam a proposta inteira.
+      emitWebhookEvent({ type: "proposal.created", subjectId: proposal.id, actorUserId: context.user.id });
+      emitWebhookEvent({ type: "proposal.paid", subjectId: proposal.id, actorUserId: context.user.id, change: { fromStatus: null, toStatus: "PAGA" } });
       await eventBus.publish("forge.proposal_status_changed", {
         proposalId: proposal.id,
         fromStatus: "RASCUNHO",

@@ -3,6 +3,8 @@ import prisma from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
 import { pusherServer } from "@/lib/pusher";
 import { trackLeadEvent } from "@/lib/lead-journey/track";
+import { emitWebhookEvent } from "@/modules/webhooks";
+import type { WebhookEventType } from "@/modules/webhooks/domain/event-catalog";
 import { createNotification } from "@/features/admin/lib/notification-service";
 import { resolveOrgAdmins } from "@/features/alerts/lib/audience-resolver";
 import type { AppointmentStatus } from "@/generated/prisma/enums";
@@ -26,6 +28,14 @@ const ACTIVE_APPOINTMENT_STATUSES: AppointmentStatus[] = ["PENDING", "CONFIRMED"
 const MINUTE_MS = 60_000;
 
 export type AppointmentChange = "scheduled" | "rescheduled" | "cancelled" | "deleted" | "done";
+
+// Excluído não sai: o registro some antes do corpo ser montado (spec 0176, etapa 2).
+const WEBHOOK_EVENT_BY_CHANGE: Partial<Record<AppointmentChange, WebhookEventType>> = {
+  scheduled: "appointment.created",
+  rescheduled: "appointment.rescheduled",
+  cancelled: "appointment.cancelled",
+  done: "appointment.completed",
+};
 export type AppointmentCheckStatus = "pending" | "not_yet" | "attended" | "cancelled" | "unanswered" | "rescheduled";
 export type AppointmentCheckAnswer = "attended" | "not_yet" | "cancelled";
 
@@ -163,6 +173,18 @@ export async function recordAppointmentChange(params: {
   previousStartsAt?: Date | null;
   snapshot?: AppointmentSnapshot | null;
 }): Promise<void> {
+  const webhookType = WEBHOOK_EVENT_BY_CHANGE[params.change];
+  if (webhookType) {
+    // Antes do corte por lead: agendamento sem lead também avisa os destinos.
+    emitWebhookEvent({
+      type: webhookType,
+      subjectId: params.appointmentId,
+      actorUserId: params.actorId ?? null,
+      change: params.change === "rescheduled" ? { previousStartsAt: params.previousStartsAt?.toISOString() ?? null } : undefined,
+      // Dois reagendamentos seguidos são fatos diferentes: o horário de antes os separa na deduplicação.
+      discriminator: params.change === "rescheduled" ? (params.previousStartsAt?.toISOString() ?? null) : null,
+    });
+  }
   const appointment = params.snapshot ?? (await loadAppointmentSnapshot(params.appointmentId));
   if (!appointment?.leadId) return;
   const leadId = appointment.leadId;
@@ -412,18 +434,20 @@ export async function answerAppointmentCheck(params: {
 
   const section = await findOpenSection(leadId);
   if (params.answer === "attended") {
-    await prisma.appointment.updateMany({
+    const { count: completedCount } = await prisma.appointment.updateMany({
       where: { id: appointment.id, status: { in: ACTIVE_APPOINTMENT_STATUSES } },
       data: { status: "DONE" },
     });
+    if (completedCount > 0) emitWebhookEvent({ type: "appointment.completed", subjectId: appointment.id, actorUserId: params.userId });
     await recordAttendanceScore({ leadId, reason: "commitment_fulfilled", actorId: params.userId, sectionId: section?.id });
     await releaseScheduledTag({ organizationId: appointment.organizationId, leadId, appointmentId: appointment.id, reason: "finished" });
     await applyFinishedAttendance({ leadId, outcome: "FINISHED" });
   } else {
-    await prisma.appointment.updateMany({
+    const { count: noShowCount } = await prisma.appointment.updateMany({
       where: { id: appointment.id, status: { in: ACTIVE_APPOINTMENT_STATUSES } },
       data: { status: "NO_SHOW" },
     });
+    if (noShowCount > 0) emitWebhookEvent({ type: "appointment.no_show", subjectId: appointment.id, actorUserId: params.userId });
     await recordAttendanceScore({ leadId, reason: "no_show", actorId: params.userId, sectionId: section?.id });
     await releaseScheduledTag({ organizationId: appointment.organizationId, leadId, appointmentId: appointment.id, reason: "no_show" });
     await applyFinishedAttendance({ leadId, outcome: "CANCELLED" });

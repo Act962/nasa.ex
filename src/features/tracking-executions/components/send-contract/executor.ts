@@ -11,6 +11,7 @@ import {
 import { sendAppActionChannel } from "@/inngest/channels/send-app-action";
 import { randomUUID } from "crypto";
 import { flowOriginOf } from "@/features/workflows/lib/flow-origin";
+import { applyContractEvent } from "@/features/forge/server/proposal-event-rules";
 
 /**
  * SEND_CONTRACT — clona um `ForgeContractTemplate` num novo `ForgeContract`
@@ -130,6 +131,7 @@ export const sendContractExecutor: NodeExecutor<SendContractData> = async ({
         return tx.forgeContract.create({
           data: {
             organizationId: lead.tracking.organizationId,
+            leadId: lead.id,
             number,
             startDate,
             endDate,
@@ -164,6 +166,8 @@ export const sendContractExecutor: NodeExecutor<SendContractData> = async ({
         body,
         origin: flowOriginOf(context, nodeId),
       });
+      // O fluxo já mandou o link: a mensagem de "Contrato gerado" ao cliente não sai de novo.
+      await applyContractEvent({ contractId: contract.id, event: "CONTRACT_CREATED", isLinkAlreadySentToLead: true });
 
       if (realTime) {
         await publish(

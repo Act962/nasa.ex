@@ -60,12 +60,19 @@ export interface ClientGroupResult {
 
 const lastDigits = (value: string) => value.replace(/\D/g, "").slice(-PHONE_MATCH_DIGITS);
 
-function buildGroupName(leadName: string): string {
+/** Nome enviado por quem chama (ex.: automação do n8n) vale como está; sem ele, `<nome do lead> | ÓRBITA HUB`. */
+function buildGroupName(leadName: string, requestedName?: string | null): string {
+  const customName = requestedName?.trim();
+  if (customName) return customName.slice(0, GROUP_NAME_MAX_LENGTH);
   const maxNameLength = GROUP_NAME_MAX_LENGTH - GROUP_NAME_SUFFIX.length;
   return `${leadName.trim().slice(0, maxNameLength)}${GROUP_NAME_SUFFIX}`;
 }
 
-export async function createClientGroup(params: { config: ClientGroupConfig; leadId: string }): Promise<ClientGroupResult> {
+export async function createClientGroup(params: {
+  config: ClientGroupConfig;
+  leadId: string;
+  groupName?: string | null;
+}): Promise<ClientGroupResult> {
   const { config } = params;
   const resolved = await resolveOutboundProvider(config.trackingId);
   if (resolved.providerId !== "uazapi" || !resolved.uazapiToken) {
@@ -98,7 +105,7 @@ export async function createClientGroup(params: { config: ClientGroupConfig; lea
     created = await uazapiFetch<UazapiCreateGroupResponse>("/group/create", {
       ...auth,
       method: "POST",
-      body: { name: buildGroupName(lead.name), participants },
+      body: { name: buildGroupName(lead.name, params.groupName), participants },
     });
   } catch (error) {
     throw new ClientGroupError(`A Uazapi não criou o grupo: ${error instanceof Error ? error.message : "erro desconhecido"}`, 502);

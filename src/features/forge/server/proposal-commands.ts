@@ -2,9 +2,12 @@ import "server-only";
 import { ORPCError } from "@orpc/server";
 import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
+import { emitProposalStatusWebhook } from "./forge-webhooks";
 import { eventBus } from "@/features/alerts/lib/event-bus";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { runProposalPaidEffects } from "./proposal-paid-effects";
+import { applyProposalEvent } from "./proposal-event-rules";
 import { withSequentialNumber } from "./sequential-number";
 
 // Criar e editar proposta: usados pela tela (rotas oRPC) e pelo MCP (spec 0158, D-1).
@@ -140,6 +143,7 @@ export async function createForgeProposalRecord(params: { organizationId: string
     description: `Criou proposta "${input.title}"`,
     appSlug: "forge",
   });
+  emitWebhookEvent({ type: "proposal.created", subjectId: proposal.id, actorUserId: userId });
 
   return proposal;
 }
@@ -166,7 +170,13 @@ export interface UpdateProposalInput {
   products?: ProposalLineInput[];
 }
 
-export async function updateForgeProposalRecord(params: { organizationId: string; userId: string; input: UpdateProposalInput }) {
+export async function updateForgeProposalRecord(params: {
+  organizationId: string;
+  userId: string;
+  input: UpdateProposalInput;
+  /** Quem chama já mandou o link ao cliente: o envio não repete a mensagem da regra "Proposta enviada". */
+  isLinkAlreadySentToLead?: boolean;
+}) {
   const { organizationId, userId, input } = params;
   const optionalStr = (value?: string | null) => (value !== undefined ? strOrNull(value) : undefined);
   await assertProposalReferences(organizationId, {
@@ -181,6 +191,12 @@ export async function updateForgeProposalRecord(params: { organizationId: string
     where: { id: input.id, organizationId },
     select: { status: true, responsibleId: true, client: { select: { id: true } } },
   });
+
+  const isSendRequest = input.status === "ENVIADA" && !ALREADY_SENT_STATUSES.has(previous?.status ?? "");
+  const finalClientId = input.clientId !== undefined ? strOrNull(input.clientId) : (previous?.client?.id ?? null);
+  if (isSendRequest && !finalClientId) {
+    throw new ORPCError("BAD_REQUEST", { message: "Escolha o cliente (lead) da proposta antes de enviar." });
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.forgeProposal.update({
@@ -233,12 +249,28 @@ export async function updateForgeProposalRecord(params: { organizationId: string
     }
   });
 
-  // Enviar ao cliente cobra Stars (regra global `forge_proposal_send`), só no primeiro envio.
-  if (input.status === "ENVIADA" && !ALREADY_SENT_STATUSES.has(previous?.status ?? "")) {
+  // Enviar ao cliente cobra Stars (regra global `forge_proposal_send`), só no primeiro envio: voltar a rascunho e
+  // reenviar não cobra nem avisa de novo. O `where` com data vazia deixa uma requisição só ganhar.
+  const isFirstSend =
+    isSendRequest &&
+    (
+      await prisma.forgeProposal.updateMany({
+        where: { id: input.id, organizationId, firstSentAt: null },
+        data: { firstSentAt: new Date() },
+      })
+    ).count === 1;
+  if (isFirstSend) {
     await chargeStarsByAction(organizationId, "forge_proposal_send", { userId, description: "Enviou proposta ao cliente", appSlug: "forge" });
+    await applyProposalEvent({
+      proposalId: input.id,
+      event: "SENT",
+      actorId: userId,
+      isLinkAlreadySentToLead: params.isLinkAlreadySentToLead,
+    });
   }
 
   if (input.status && previous && previous.status !== input.status) {
+    emitProposalStatusWebhook({ proposalId: input.id, fromStatus: previous.status, toStatus: input.status, actorUserId: userId });
     await eventBus.publish("forge.proposal_status_changed", {
       proposalId: input.id,
       fromStatus: previous.status,

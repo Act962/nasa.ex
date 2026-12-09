@@ -412,3 +412,13 @@ export const PontoIcon = () => (
     <circle cx="24" cy="24" r="1.8" fill="white" />
   </svg>
 );
+
+export const WebhooksIcon = () => (
+  <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" className={S}>
+    <rect width="48" height="48" rx="12" fill="#7C3AED" />
+    <circle cx="16" cy="31" r="4.5" stroke="white" strokeWidth="2.5" />
+    <circle cx="32" cy="31" r="4.5" stroke="white" strokeWidth="2.5" fill="white" fillOpacity="0.25" />
+    <circle cx="24" cy="16" r="4.5" stroke="white" strokeWidth="2.5" />
+    <path d="M22 20 17.5 27M26 20l4.5 7M20.5 31h7" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
+  </svg>
+);

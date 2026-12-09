@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "crypto";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { defaultBackgroundColor, defaultPrimaryColor } from "@/features/form/constants";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
@@ -69,6 +70,7 @@ export async function createFormRecord(params: {
 
 /** Publicar cobra Stars; despublicar não. */
 export async function setFormPublished(params: { formId: string; published: boolean; actor: FormActor; via?: string }) {
+  const previous = await prisma.form.findUnique({ where: { id: params.formId }, select: { published: true } });
   const form = await prisma.form.update({
     where: { id: params.formId },
     data: { published: params.published },
@@ -90,6 +92,10 @@ export async function setFormPublished(params: { formId: string; published: bool
     resourceId: form.id,
     ...(params.via ? { metadata: { via: params.via } } : {}),
   });
+
+  if (previous && previous.published !== form.published) {
+    emitWebhookEvent({ type: form.published ? "form.published" : "form.unpublished", subjectId: form.id, actorUserId: params.actor.id });
+  }
 
   if (params.published) {
     await chargeStarsByAction(form.organizationId, "form_publish", {

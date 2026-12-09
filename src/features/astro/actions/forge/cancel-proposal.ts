@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
+import { emitProposalStatusWebhook } from "@/features/forge/server/forge-webhooks";
 import type { AstroAction, AstroActionResult } from "../types";
 import { rememberProposal, resolveProposalReference } from "./proposal-context";
 import { notifyForgeProposalsChanged } from "./proposal-events";
@@ -96,6 +97,7 @@ export const cancelProposalAction: AstroAction<typeof inputSchema> = {
       where: { id: proposal.id },
       data: { status: "CANCELADA" },
     });
+    emitProposalStatusWebhook({ proposalId: proposal.id, fromStatus: proposal.status, toStatus: "CANCELADA", actorUserId: ctx.userId });
     await notifyForgeProposalsChanged(ctx.organizationId);
     rememberProposal(ctx, proposal.number);
 

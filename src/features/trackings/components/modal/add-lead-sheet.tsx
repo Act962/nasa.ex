@@ -101,8 +101,6 @@ interface AddLeadSheetProps {
   trackingId?: string;
   /** Mostra o campo "Tracking" já preenchido com este valor, mas trocável (ex.: Chat). */
   defaultTrackingId?: string;
-  /** Chamado com o lead recém-criado (ex.: orçamento do Forge já seleciona o cliente). */
-  onCreated?: (lead: { id: string; name: string; phone: string | null }) => void;
 }
 
 export default function AddLeadSheet({
@@ -110,7 +108,6 @@ export default function AddLeadSheet({
   onOpenChange,
   trackingId,
   defaultTrackingId,
-  onCreated,
 }: AddLeadSheetProps) {
   const queryClient = useQueryClient();
   const { earn } = useSpacePointCtx();
@@ -172,7 +169,6 @@ export default function AddLeadSheet({
         toast.success("Lead criado com sucesso");
         earn("create_lead", "Lead criado 🎯");
         emitTourResult({ kind: GUIDE_RESULT_KINDS.leadCreated, href: `/contatos/${data.lead.id}` });
-        onCreated?.({ id: data.lead.id, name: data.lead.name, phone: data.lead.phone });
         reset();
         onOpenChange(false);
       },

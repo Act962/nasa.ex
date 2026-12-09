@@ -1,18 +1,9 @@
 import "server-only";
 import prisma from "@/lib/prisma";
-import { addLeadTagsRecord, type LeadActor } from "@/features/leads/server/lead-commands";
 
-// Fechamento da proposta pelo link público (spec 0159): contrato pelo modelo e tag no lead.
+// Fechamento da proposta pelo link público (spec 0159): contrato pelo modelo. Tag e avisos: spec 0175.
 
 export const DEFAULT_CONTRACT_MONTHS = 12;
-
-export type ClosingTagKind = "accepted" | "rejected" | "signed";
-
-const TAG_FIELD_BY_KIND = {
-  accepted: "proposalAcceptedTagId",
-  rejected: "proposalRejectedTagId",
-  signed: "contractSignedTagId",
-} as const;
 
 /** Texto do contrato no aceite: modelo da proposta, senão o padrão da empresa. `null` = sem modelo (usa a descrição). */
 export async function resolveAcceptContractTemplate(params: {
@@ -57,38 +48,4 @@ export function formatLeadAddress(lead: {
   const cityState = [lead.addressCity, lead.addressState].filter(Boolean).join("/");
   const parts = [street, lead.addressComplement, lead.addressNeighborhood, cityState, lead.addressZipCode].filter(Boolean);
   return parts.length ? parts.join(" - ") : null;
-}
-
-/**
- * Aplica a tag configurada para o evento (aceite, recusa ou assinatura). Best-effort: chamar sempre fora de transação,
- * e uma falha aqui nunca desfaz o aceite ou a assinatura (regra 18).
- */
-export async function applyClosingTag(params: {
-  organizationId: string;
-  leadId: string;
-  kind: ClosingTagKind;
-  actor: LeadActor;
-}): Promise<void> {
-  try {
-    const settings = await prisma.forgeSettings.findUnique({
-      where: { organizationId: params.organizationId },
-      select: { proposalAcceptedTagId: true, proposalRejectedTagId: true, contractSignedTagId: true },
-    });
-    const tagId = settings?.[TAG_FIELD_BY_KIND[params.kind]];
-    if (!tagId) return;
-    const tag = await prisma.tag.findFirst({
-      where: { id: tagId, organizationId: params.organizationId, archivedAt: null },
-      select: { id: true },
-    });
-    if (!tag) {
-      console.warn("[forge/closing] tag configurada não existe mais", { kind: params.kind, tagId });
-      return;
-    }
-    // Reaplicar a tag dispararia de novo os fluxos "Lead com Tag" (clique duplo, recusa repetida).
-    const alreadyTagged = await prisma.leadTag.findFirst({ where: { leadId: params.leadId, tagId: tag.id }, select: { leadId: true } });
-    if (alreadyTagged) return;
-    await addLeadTagsRecord({ actor: params.actor, leadId: params.leadId, tagIds: [tag.id] });
-  } catch (error) {
-    console.error("[forge/closing] falha ao aplicar a tag", { kind: params.kind, leadId: params.leadId }, error);
-  }
 }

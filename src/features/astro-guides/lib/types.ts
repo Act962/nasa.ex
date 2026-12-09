@@ -44,7 +44,8 @@ export type GuideApp =
   | "comments"
   | "astro"
   | "nerp"
-  | "ponto";
+  | "ponto"
+  | "webhooks";
 
 export interface GuideDef {
   key: string;

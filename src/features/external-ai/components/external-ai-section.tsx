@@ -30,6 +30,7 @@ const NEWER_APPS = [
   { scope: "nbox", label: "Nbox" },
   { scope: "formularios", label: "Formulários" },
   { scope: "forge", label: "Forge" },
+  { scope: "webhooks", label: "Webhooks" },
 ];
 
 const missingAppsOf = (scopes: string[]) => NEWER_APPS.filter((app) => !scopes.includes(app.scope)).map((app) => app.label);

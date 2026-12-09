@@ -224,6 +224,7 @@ export const sendForgeQuoteToClient = base
         organizationId: context.org.id,
         userId: context.user.id,
         input: { id: proposal.id, status: "ENVIADA" },
+        isLinkAlreadySentToLead: true,
       });
     }
     return { via, whatsappUrl: via === "chat" ? null : whatsappUrl, reason };

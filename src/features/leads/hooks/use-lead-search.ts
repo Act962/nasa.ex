@@ -5,6 +5,8 @@ interface UseLeadSearchOptions {
   statusId?: string;
   trackingId?: string;
   search?: string;
+  /** Sem busca, traz os leads com conversa mais recente. */
+  recent?: boolean;
   page?: number;
   limit?: number;
   enabled?: boolean;
@@ -14,6 +16,7 @@ export const useLeadSearch = ({
   statusId,
   trackingId,
   search,
+  recent,
   page = 1,
   limit = 20,
   enabled = true,
@@ -24,10 +27,11 @@ export const useLeadSearch = ({
         statusId,
         trackingId,
         search,
+        recent,
         page,
         limit,
       },
-      enabled: enabled && (!!trackingId || !!search),
+      enabled: enabled && (!!trackingId || !!search || !!recent),
     }),
   );
 

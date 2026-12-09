@@ -28,6 +28,7 @@ import {
 } from "./templates";
 import { getForgeSettings, updateForgeClosingSettings, updateForgeProposalLook, updateForgeQuoteSettings, updateForgeSettings } from "./settings";
 import { importForgeProductsSheet } from "./products-import";
+import { getForgeNoticeNumbers, listForgeEventRules, saveForgeEventRule, saveForgeNoticeNumbers } from "./event-rules";
 import { approveForgeQuote, listForgeQuotes, sendForgeQuoteToClient, syncForgeServiceOrder } from "./quotes";
 import { lookupSaleClient, registerSale } from "./sales";
 import { listSaleReceipts } from "./sale-receipts";
@@ -94,6 +95,13 @@ export const forgeRouter = {
     updateProposalLook: updateForgeProposalLook,
     updateQuote: updateForgeQuoteSettings,
     updateClosing: updateForgeClosingSettings,
+  },
+  /** O que acontece quando a proposta muda: coluna, tag e avisos (spec 0175). */
+  eventRules: {
+    list: listForgeEventRules,
+    save: saveForgeEventRule,
+    getNumbers: getForgeNoticeNumbers,
+    saveNumbers: saveForgeNoticeNumbers,
   },
   /** Orçamentos com custo e margem (spec 0161). */
   quotes: {

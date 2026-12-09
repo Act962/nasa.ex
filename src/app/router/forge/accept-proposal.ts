@@ -7,11 +7,11 @@ import { logActivity } from "@/features/admin/lib/activity-logger";
 import { broadcastAgentWorkflowEvent } from "@/inngest/utils";
 import {
   addMonths,
-  applyClosingTag,
   DEFAULT_CONTRACT_MONTHS,
   formatLeadAddress,
   resolveAcceptContractTemplate,
 } from "@/features/forge/lib/proposal-closing";
+import { applyContractEvent, applyProposalEvent } from "@/features/forge/server/proposal-event-rules";
 
 /**
  * Endpoint público pra cliente aceitar uma proposta. Cria automaticamente
@@ -121,6 +121,15 @@ export const acceptProposalAsContract = base
 
     // Cria o contrato em uma transação atômica.
     const contract = await prisma.$transaction(async (tx) => {
+      // Trava a proposta: dois aceites ao mesmo tempo (clique duplo) criariam dois contratos e dois avisos.
+      await tx.$queryRaw`SELECT id FROM "forge_proposals" WHERE id = ${proposal.id} FOR UPDATE`;
+      const existing = await tx.forgeContract.findFirst({
+        where: { proposalId: proposal.id },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, signers: true },
+      });
+      if (existing) return { id: existing.id, signers: existing.signers, isNew: false };
+
       const last = await tx.forgeContract.findFirst({
         where: { organizationId: proposal.organizationId },
         orderBy: { number: "desc" },
@@ -136,6 +145,7 @@ export const acceptProposalAsContract = base
         data: {
           organizationId: proposal.organizationId,
           proposalId: proposal.id,
+          leadId: proposal.client?.id ?? null,
           number,
           startDate,
           endDate,
@@ -174,8 +184,13 @@ export const acceptProposalAsContract = base
         });
       }
 
-      return { id: created.id, signers: created.signers };
+      return { id: created.id, signers: created.signers, isNew: true };
     });
+
+    if (!contract.isNew) {
+      const existingSigners = (contract.signers ?? []) as Array<{ token: string }>;
+      return { contractId: contract.id, signerToken: existingSigners[0]?.token ?? "", reused: true as const };
+    }
 
     // Audit log (best-effort)
     try {
@@ -218,14 +233,16 @@ export const acceptProposalAsContract = base
       });
     }
 
-    if (proposal.client?.id) {
-      await applyClosingTag({
-        organizationId: proposal.organizationId,
-        leadId: proposal.client.id,
-        kind: "accepted",
-        actor: proposal.responsible,
-      });
-    }
+    // A mensagem de "Cliente aceitou" já leva o link de assinatura: a de "Contrato gerado" não repete.
+    const acceptedRule = await prisma.forgeEventRule.findUnique({
+      where: { organizationId_event: { organizationId: proposal.organizationId, event: "ACCEPTED" } },
+      select: { notifyLead: true },
+    });
+    // Em paralelo: cada um espera no máximo 5 s pelos avisos, e o cliente está esperando a página de assinatura.
+    await Promise.all([
+      applyProposalEvent({ proposalId: proposal.id, event: "ACCEPTED" }),
+      applyContractEvent({ contractId: contract.id, event: "CONTRACT_CREATED", isLinkAlreadySentToLead: acceptedRule?.notifyLead ?? false }),
+    ]);
 
     const signers = contract.signers as Array<{ token: string }>;
     return {
