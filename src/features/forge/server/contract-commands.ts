@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server";
 import { randomUUID } from "crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
+import { emitContractStatusWebhook } from "./forge-webhooks";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { applyContractEvent } from "./proposal-event-rules";
 import { withSequentialNumber } from "./sequential-number";
@@ -183,4 +184,5 @@ export async function updateForgeContractRecord(params: {
     return isClaimed;
   });
   if (isCancelingNow) await applyContractEvent({ contractId: input.id, event: "CONTRACT_CANCELED", actorId: params.actorId });
+  if (input.status) emitContractStatusWebhook({ contractId: input.id, fromStatus: existing.status, toStatus: input.status, actorUserId: params.actorId });
 }

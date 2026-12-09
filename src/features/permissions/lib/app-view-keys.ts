@@ -29,6 +29,7 @@ export const APP_VIEW_KEYS = {
   comments: ["comments"],
   nerp: ["nerp"],
   flowastro: ["flowastro"],
+  webhooks: ["webhooks"],
   // Mesmo critério do painel de Gatilhos (`automations-hub/overview.ts`).
   gatilhos: ["tracking-automacoes", "workspace-automacoes", "comments", "astro"],
 } as const satisfies Record<string, readonly string[]>;

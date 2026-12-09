@@ -5,6 +5,7 @@ import { awardPoints } from "@/app/router/space-point/utils";
 import { resolveWorkspaceTrackingId } from "@/features/actions/lib/workspace-tracking";
 import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import { z } from "zod";
 
 export const createCampaignEvent = base
@@ -100,6 +101,7 @@ export const createCampaignEvent = base
             },
           });
           linkedAppointmentId = appointment.id;
+          emitWebhookEvent({ type: "appointment.created", subjectId: appointment.id, actorUserId: context.user.id });
         }
       } catch {
         // best-effort

@@ -2,6 +2,8 @@ import "server-only";
 import { ORPCError } from "@orpc/server";
 import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
+import { emitProposalStatusWebhook } from "./forge-webhooks";
 import { eventBus } from "@/features/alerts/lib/event-bus";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { runProposalPaidEffects } from "./proposal-paid-effects";
@@ -141,6 +143,7 @@ export async function createForgeProposalRecord(params: { organizationId: string
     description: `Criou proposta "${input.title}"`,
     appSlug: "forge",
   });
+  emitWebhookEvent({ type: "proposal.created", subjectId: proposal.id, actorUserId: userId });
 
   return proposal;
 }
@@ -267,6 +270,7 @@ export async function updateForgeProposalRecord(params: {
   }
 
   if (input.status && previous && previous.status !== input.status) {
+    emitProposalStatusWebhook({ proposalId: input.id, fromStatus: previous.status, toStatus: input.status, actorUserId: userId });
     await eventBus.publish("forge.proposal_status_changed", {
       proposalId: input.id,
       fromStatus: previous.status,

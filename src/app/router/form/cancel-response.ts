@@ -1,6 +1,7 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
+import { prepareWebhookEventForDelete } from "@/modules/webhooks";
 import z from "zod";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { recordLeadEvent } from "@/features/leads/lib/history";
@@ -116,9 +117,12 @@ export const cancelResponse = base
       //    `leads.get-many` só inclui forms que TÊM resposta, então o
       //    ícone do form some do card do kanban automaticamente após
       //    invalidação da query.
+      // O corpo do webhook é lido antes de a resposta sumir e só sai se a exclusão der certo.
+      const cancelledWebhook = await prepareWebhookEventForDelete({ type: "form.response_cancelled", subjectId: existing.id, actorUserId: userId });
       await prisma.formResponses.delete({
         where: { id: existing.id },
       });
+      cancelledWebhook.send();
       const updated = {
         id: existing.id,
         formId: existing.formId,

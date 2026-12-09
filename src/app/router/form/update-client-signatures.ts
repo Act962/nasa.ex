@@ -1,5 +1,6 @@
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import z from "zod";
 import { recordLeadEvent } from "@/features/leads/lib/history";
 
@@ -76,7 +77,7 @@ export const updateClientSignatures = base
         parsed = {};
       }
 
-      let touched = 0;
+      const signedFieldIds: string[] = [];
       for (const [blockId, value] of Object.entries(input.signatures)) {
         if (!allowedBlockIds.has(blockId)) continue; // não autorizado → ignora
         if (!value || typeof value.value !== "string") continue;
@@ -84,10 +85,10 @@ export const updateClientSignatures = base
           value: value.value,
           meta: { ...(value.meta ?? {}), signedAt: new Date().toISOString() },
         };
-        touched++;
+        signedFieldIds.push(blockId);
       }
 
-      if (touched === 0) {
+      if (signedFieldIds.length === 0) {
         return { message: "Nada pra atualizar" };
       }
 
@@ -95,6 +96,7 @@ export const updateClientSignatures = base
         where: { id: response.id },
         data: { jsonResponse: JSON.stringify(parsed) },
       });
+      emitWebhookEvent({ type: "form.response_signed", subjectId: response.id, change: { signedFieldIds } });
 
       // Registra no histórico do lead (sem userId — quem assinou foi o
       // próprio cliente externo via link público).
@@ -113,7 +115,7 @@ export const updateClientSignatures = base
         });
       }
 
-      return { message: "Assinatura registrada", touched };
+      return { message: "Assinatura registrada", touched: signedFieldIds.length };
     } catch (error: any) {
       if (error?.code === "NOT_FOUND") throw error;
       console.error("[form/updateClientSignatures]", error);

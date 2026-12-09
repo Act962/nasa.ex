@@ -1,6 +1,7 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import z from "zod";
 import { prepareRecordResponse } from "@/features/form-records/server/prepare-record-response";
 import { applyAutoNumbers, hasAutoNumberBlock } from "@/features/form-records/lib/auto-number";
@@ -320,6 +321,8 @@ export const createResponseForLead = base
           label: created.label ?? null,
         },
       });
+
+      emitWebhookEvent({ type: "form.submitted", subjectId: created.id, actorUserId: userId });
 
       // Cobra Stars conforme regra global `form_response_with_lead`.
       await chargeStarsByAction(

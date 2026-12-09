@@ -16,6 +16,7 @@ import { isLeadWindowOpen } from "@/features/tracking-executions/lib/workflow-ou
 import { sendTeamNotice } from "@/features/workflows/lib/team-notice";
 import { leadPhoneVariants } from "@/utils/format-phone";
 import { summarizeProposalTotals } from "../lib/proposal-look";
+import { emitForgeEventWebhook } from "./forge-webhooks";
 import {
   FORGE_EVENT_META,
   type ContractEventKey,
@@ -391,6 +392,7 @@ async function applyForgeEvent(subject: ForgeEventSubject, event: ForgeEventKey,
  * idempotência pelo próprio evento (RNF-5). Best-effort: nunca lança.
  */
 export async function applyProposalEvent(params: ApplyEventOptions & { proposalId: string; event: ForgeEventKey }): Promise<void> {
+  emitForgeEventWebhook({ subjectId: params.proposalId, event: params.event, actorUserId: params.actorId, rejectReason: params.rejectReason });
   try {
     const subject = await loadProposalSubject(params.proposalId, params.event);
     if (subject) await applyForgeEvent(subject, params.event, params);
@@ -403,6 +405,7 @@ export async function applyProposalEvent(params: ApplyEventOptions & { proposalI
 export async function applyContractEvent(
   params: { contractId: string; event: ContractEventKey } & Omit<ApplyEventOptions, "rejectReason">,
 ): Promise<void> {
+  emitForgeEventWebhook({ subjectId: params.contractId, event: params.event, actorUserId: params.actorId });
   try {
     const subject = await loadContractSubject(params.contractId);
     if (subject) await applyForgeEvent(subject, params.event, params);

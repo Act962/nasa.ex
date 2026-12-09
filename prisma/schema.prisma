@@ -556,6 +556,9 @@ model Organization {
   timeClockRules    TimeClockRule[]
   timeClockPunches  TimeClockPunch[]
 
+  // ── App Webhooks (spec 0176) ──
+  webhookEndpoints WebhookEndpoint[]
+
   @@unique([slug])
   @@map("organization")
 }
@@ -710,6 +713,9 @@ model Tracking {
   paymentMessagingFor PaymentGovernanceConfig[]
 
   attendanceFlowLinks WorkflowTrackingLink[] @relation("TrackingAttendanceFlowLinks")
+
+  /// Destinos de webhook restritos a este funil (spec 0176).
+  webhookEndpoints WebhookEndpoint[]
 
   @@map("tracking")
 }
@@ -12571,4 +12577,74 @@ model OrbitaStationItem {
   @@unique([organizationId, requestKey])
   @@index([stationId])
   @@map("orbita_station_items")
+}
+
+// ─── APP WEBHOOKS (spec 0176) ───────────────────────────────────────────────
+
+enum WebhookDeliveryStatus {
+  PENDING
+  SUCCEEDED
+  RETRYING
+  FAILED
+}
+
+/// Destino que recebe os eventos da empresa por POST assinado.
+model WebhookEndpoint {
+  id                  String   @id @default(cuid())
+  organizationId      String   @map("organization_id")
+  name                String
+  url                 String
+  /// `whsec_…`: assina o corpo (HMAC-SHA256). Mostrado ao usuário, por isso não é hash (spec 0176, D-4).
+  secret              String
+  /// Chaves de `WEBHOOK_EVENTS` (`lead.created`, `form.submitted`...).
+  events              String[]
+  /// Nulo = empresa toda; preenchido = só leads deste funil.
+  trackingId          String?  @map("tracking_id")
+  isActive            Boolean  @default(true) @map("is_active")
+  /// Preenchido quando o destino foi desligado sozinho por falhas seguidas (RF-7).
+  disabledReason      String?  @map("disabled_reason")
+  consecutiveFailures Int      @default(0) @map("consecutive_failures")
+  createdById         String?  @map("created_by_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tracking     Tracking?         @relation(fields: [trackingId], references: [id], onDelete: Cascade)
+  deliveries   WebhookDelivery[]
+
+  @@index([organizationId, isActive])
+  @@index([trackingId])
+  @@map("webhook_endpoints")
+}
+
+/// Uma entrega de um evento a um destino, com as tentativas. Apagada após 30 dias (cron storage-daily-cleanup).
+model WebhookDelivery {
+  id             String                @id @default(cuid())
+  endpointId     String                @map("endpoint_id")
+  organizationId String                @map("organization_id")
+  /// Id do evento (`evt_…`), derivado do conteúdo: igual em todos os destinos que receberam o mesmo evento.
+  eventId        String                @map("event_id")
+  eventType      String                @map("event_type")
+  /// Corpo enviado, opaco: nunca filtrado por dentro.
+  payload        Json
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  responseStatus Int?                  @map("response_status")
+  /// Até 2 KB da resposta do destino.
+  responseBody   String?               @map("response_body")
+  durationMs     Int?                  @map("duration_ms")
+  error          String?
+  nextRetryAt    DateTime?             @map("next_retry_at")
+  deliveredAt    DateTime?             @map("delivered_at")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  /// O mesmo evento gravado duas vezes na Jornada vira uma entrega só (spec 0176, D-6).
+  @@unique([endpointId, eventId])
+  @@index([endpointId, createdAt])
+  @@index([organizationId, createdAt])
+  @@index([createdAt])
+  @@map("webhook_deliveries")
 }

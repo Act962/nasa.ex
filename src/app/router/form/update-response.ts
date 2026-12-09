@@ -1,6 +1,7 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import z from "zod";
 import { recordLeadEvent } from "@/features/leads/lib/history";
 import { trackLeadEvent } from "@/lib/lead-journey/track";
@@ -224,6 +225,8 @@ export const updateResponse = base
           }
         }
       }
+
+      emitWebhookEvent({ type: "form.response_updated", subjectId: updated.id, actorUserId: userId });
 
       // Histórico: marca como FORM_SUBMITTED com flag de edição
       if (updated.leadId) {

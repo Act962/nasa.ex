@@ -36,6 +36,17 @@ export const ALL_APPS: AppPermissionDefinition[] = [
   { key: "flowastro",             label: "FlowAstro",               icon: "🔀" },
   { key: "astro-chat",            label: "Astro Chat (site)",       icon: "🗨️" },
   { key: "trafego",               label: "trafeGO",                 icon: "📈" },
+  {
+    key: "webhooks",
+    label: "Webhooks",
+    icon: "🪝",
+    actionHints: {
+      canView: "Ver destinos e o histórico de entregas",
+      canCreate: "Cadastrar destinos e enviar evento de teste",
+      canEdit: "Alterar destinos, ver e trocar o segredo, reenviar entregas",
+      canDelete: "Apagar destinos",
+    },
+  },
   // Propostas & Contratos
   { key: "forge",                 label: "Forge / Propostas",       icon: "📄" },
   { key: "forge-contracts",       label: "Contratos",               icon: "✍️" },
@@ -206,6 +217,9 @@ const PREVIOUSLY_UNRESTRICTED_APPS = new Set(["nerp", "comments", "nasa-pages", 
 // (Órbita Station 3D, spec 0119, D-4 — a liberação gradual por empresa substitui um feature flag).
 const OWNER_ONLY_BY_DEFAULT_APPS = new Set(["orbita-station"]);
 
+// Apps que mandam dados de leads para fora da plataforma: começam só com Master e Adm (spec 0176, RF-1).
+const ADMIN_ONLY_BY_DEFAULT_APPS = new Set(["webhooks"]);
+
 const NO_PERMISSIONS: AppPermissions = {
   canView: false,
   canCreate: false,
@@ -228,6 +242,7 @@ export function getDefaultAppPermissions(role: string, appKey: string): AppPermi
   if (role === "owner") return { ...DEFAULT_PERMISSIONS.owner };
   if (PREVIOUSLY_UNRESTRICTED_APPS.has(appKey)) return { ...UNRESTRICTED_DEFAULT };
   if (OWNER_ONLY_BY_DEFAULT_APPS.has(appKey)) return { ...NO_PERMISSIONS };
+  if (ADMIN_ONLY_BY_DEFAULT_APPS.has(appKey) && role !== "admin") return { ...NO_PERMISSIONS };
   return { ...(DEFAULT_PERMISSIONS[role] ?? DEFAULT_PERMISSIONS.member) };
 }
 
