@@ -11,6 +11,7 @@ import {
   updateForgeProposal,
   deleteForgeProposal,
   getForgeProposalPublic,
+  getNextForgeProposalNumber,
   trackProposalView,
 } from "./proposals";
 import {
@@ -65,6 +66,7 @@ export const forgeRouter = {
     create: createForgeProposal,
     update: updateForgeProposal,
     delete: deleteForgeProposal,
+    nextNumber: getNextForgeProposalNumber,
     getPublic: getForgeProposalPublic,
     trackProposalView: trackProposalView,
     acceptAsContract: acceptProposalAsContract,

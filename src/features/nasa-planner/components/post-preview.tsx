@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   HeartIcon,
   MessageCircleIcon,
@@ -45,6 +45,69 @@ interface Props {
 
 const formatCount = (count: number) => count.toLocaleString("pt-BR");
 
+// Proporções que o Instagram mostra no app: Reel e Story em pé, carrossel 3:4,
+// foto do feed entre 3:4 e 1,91:1 (a imagem decide).
+const VERTICAL_VIDEO_RATIO = 9 / 16;
+const CAROUSEL_RATIO = 3 / 4;
+const FEED_MIN_RATIO = 3 / 4;
+const FEED_MAX_RATIO = 1.91;
+
+function CarouselSlides({ slideUrls }: { slideUrls: string[] }) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [currentIndex, setCurrentIndex] = useState(0);
+
+  const goToSlide = (index: number) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.scrollTo({ left: index * track.clientWidth, behavior: "smooth" });
+  };
+
+  return (
+    <>
+      <div
+        ref={trackRef}
+        onScroll={(event) => {
+          const track = event.currentTarget;
+          setCurrentIndex(Math.round(track.scrollLeft / Math.max(1, track.clientWidth)));
+        }}
+        className="flex size-full snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {slideUrls.map((slideUrl, index) => (
+          <img key={`${slideUrl}-${index}`} src={slideUrl} alt={`card ${index + 1}`} className="size-full shrink-0 snap-center object-cover" />
+        ))}
+      </div>
+      <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-black/55 text-white text-[10px] font-semibold">
+        {currentIndex + 1}/{slideUrls.length}
+      </div>
+      {currentIndex > 0 && (
+        <button
+          type="button"
+          aria-label="Card anterior"
+          onClick={() => goToSlide(currentIndex - 1)}
+          className="absolute left-1 top-1/2 -translate-y-1/2 size-6 rounded-full bg-white/80 flex items-center justify-center shadow"
+        >
+          <ChevronLeftIcon className="size-4 text-zinc-800" />
+        </button>
+      )}
+      {currentIndex < slideUrls.length - 1 && (
+        <button
+          type="button"
+          aria-label="Próximo card"
+          onClick={() => goToSlide(currentIndex + 1)}
+          className="absolute right-1 top-1/2 -translate-y-1/2 size-6 rounded-full bg-white/80 flex items-center justify-center shadow"
+        >
+          <ChevronRightIcon className="size-4 text-zinc-800" />
+        </button>
+      )}
+      <div className="absolute bottom-2 inset-x-0 flex justify-center gap-1 pointer-events-none">
+        {slideUrls.map((slideUrl, index) => (
+          <span key={`dot-${slideUrl}-${index}`} className={`size-1.5 rounded-full ${index === currentIndex ? "bg-white" : "bg-white/50"}`} />
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function PostPreview({ post, published, isReviewing = false }: Props) {
   const { data } = useAvailableMetaAccounts();
 
@@ -76,6 +139,16 @@ export function PostPreview({ post, published, isReviewing = false }: Props) {
   const videoUrl = mediaUrl(post.videoKey);
   // Vídeo importado com o formato errado (ex.: marcado como post estático) ainda precisa aparecer na prévia.
   const showsVideo = Boolean(videoUrl) && (isReel || !primaryMedia);
+
+  const [imageAspectRatio, setImageAspectRatio] = useState<number | null>(null);
+  const mediaAspectRatio =
+    isReel || isStory || showsVideo
+      ? VERTICAL_VIDEO_RATIO
+      : post.type === "CAROUSEL"
+        ? CAROUSEL_RATIO
+        : imageAspectRatio
+          ? Math.min(FEED_MAX_RATIO, Math.max(FEED_MIN_RATIO, imageAspectRatio))
+          : 1;
 
   const captionText = post.caption ?? "";
   const hashtagsText = (post.hashtags ?? []).map((hashtag) => `#${hashtag.replace(/^#/, "")}`).join(" ");
@@ -112,50 +185,34 @@ export function PostPreview({ post, published, isReviewing = false }: Props) {
         </div>
 
         {/* Media */}
-        <div className={`relative bg-zinc-100 dark:bg-zinc-900 ${isReviewing && showsVideo ? "aspect-[9/16]" : "aspect-square"}`}>
-          {isReviewing && showsVideo ? (
-            // "#t=0.1" faz o navegador desenhar o primeiro quadro quando ainda não há capa.
-            <video src={primaryMedia ? videoUrl : `${videoUrl}#t=0.1`} poster={primaryMedia} className="w-full h-full object-cover" controls playsInline preload="metadata" />
-          ) : showsVideo ? (
-            <>
-              <video
-                src={videoUrl}
-                className="w-full h-full object-cover"
-                muted
-                loop
-                playsInline
-                autoPlay
-              />
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="size-12 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center">
-                  <PlayIcon className="size-6 text-white fill-white" />
+        <div className="relative bg-zinc-100 dark:bg-zinc-900" style={{ aspectRatio: mediaAspectRatio }}>
+          {showsVideo ? (
+            isReviewing ? (
+              // "#t=0.1" faz o navegador desenhar o primeiro quadro quando ainda não há capa.
+              <video src={primaryMedia ? videoUrl : `${videoUrl}#t=0.1`} poster={primaryMedia} className="w-full h-full object-cover" controls playsInline preload="metadata" />
+            ) : (
+              <>
+                <video src={`${videoUrl}#t=0.1`} className="w-full h-full object-cover" muted loop playsInline autoPlay />
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <div className="size-12 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center">
+                    <PlayIcon className="size-6 text-white fill-white" />
+                  </div>
                 </div>
-              </div>
-            </>
+              </>
+            )
+          ) : isCarousel ? (
+            <CarouselSlides slideUrls={slides.map((slide) => mediaUrl(slide.imageKey)).filter((url): url is string => Boolean(url))} />
           ) : primaryMedia ? (
             <img
               src={primaryMedia}
               alt="post"
               className="w-full h-full object-cover"
+              onLoad={(event) => setImageAspectRatio(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)}
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
               Sem mídia
             </div>
-          )}
-
-          {isCarousel && (
-            <>
-              <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-black/55 text-white text-[10px] font-semibold">
-                1/{slides.length}
-              </div>
-              <div className="absolute inset-y-0 left-0 flex items-center pointer-events-none">
-                <ChevronLeftIcon className="size-4 text-white drop-shadow ml-1 opacity-80" />
-              </div>
-              <div className="absolute inset-y-0 right-0 flex items-center pointer-events-none">
-                <ChevronRightIcon className="size-4 text-white drop-shadow mr-1 opacity-80" />
-              </div>
-            </>
           )}
 
           {isStory && (

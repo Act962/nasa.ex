@@ -104,6 +104,7 @@
 
 ## Changelog
 
+- 2026-12-09 — Planner (3ª passada): prévia do post na proporção de cada formato (Reel/Story 9:16, carrossel 3:4 deslizando, foto do feed pela própria imagem); card do Kanban com miniatura ao lado, no formato do post e com o primeiro quadro do vídeo sem capa; as 4 etapas do criador numa linha no celular; gravador com teleprompter em tela cheia, sem o menu de baixo e o Astro (`useHideOrbitDock`).
 - 2026-10-05 — Planner (2ª passada): barra do calendário reorganizada no celular (navegação + Criar, seletor de visão na largura toda, filtros em linha que rola), Roteiro em cartões, Kanban com `snap`, janelas de importação como gaveta de baixo; editor de mapa mental com visão Lista (padrão no celular) e menu de baixo próprio com `useHideOrbitDock`.
 - 2026-10-04 — Planner: abas no topo (Dashboard, Calendário, Campanhas, Mapas Mentais, Kit da Marca) em pílulas com rolagem horizontal no celular; Kanban por status com colunas de 256px roláveis na horizontal; menu de baixo Dashboard/Calendário/Criar/Kanban/Planners.
 - 2026-10-04 — Aplicado no Planner v2 (calendário Semana/Mês vira agenda em cartões no celular, menu de baixo Hoje/Rascunhos/Criar/Aprovação/Planners, criador em passos e revisão em gaveta de baixo, filtros em pílulas, cliente identificado por anel de cor em token).

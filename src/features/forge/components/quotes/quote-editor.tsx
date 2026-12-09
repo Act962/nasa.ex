@@ -17,7 +17,8 @@ import { emitTourResult } from "@/features/tour/store";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import { useCreateForgeProposal, useForgeProducts, useForgeSettings, useUpdateForgeProposal } from "../../hooks/use-forge";
-import { useForgeProposal, useSyncForgeServiceOrder } from "../../hooks/use-forge-quotes";
+import { useForgeProposal, useNextForgeProposalNumber, useSyncForgeServiceOrder } from "../../hooks/use-forge-quotes";
+import { proposalNumberLabel } from "../public/proposal-document/format";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { serviceOrderUrl } from "./approve-quote-dialog";
 import {
@@ -418,6 +419,7 @@ export function QuoteEditor({ open, proposalId, onClose }: QuoteEditorProps) {
   const { data: productsData, isLoading: isLoadingProducts } = useForgeProducts();
   const { data: settingsData, isLoading: isLoadingSettings } = useForgeSettings();
   const { data: proposalData, isLoading: isLoadingProposal } = useForgeProposal(open ? proposalId : null);
+  const { data: nextNumberData } = useNextForgeProposalNumber(open && proposalId == null);
 
   const products = productsData?.products ?? [];
   const settings = settingsData?.settings;
@@ -430,6 +432,7 @@ export function QuoteEditor({ open, proposalId, onClose }: QuoteEditorProps) {
   const isLoading = isLoadingProducts || isLoadingSettings || (proposalId != null && isLoadingProposal);
 
   const existing = proposalData?.proposal;
+  const serviceOrderNumber = proposalId ? existing?.number ?? null : nextNumberData?.number ?? null;
   const initialDraft: QuoteDraft = existing
     ? {
         title: existing.title,
@@ -461,7 +464,14 @@ export function QuoteEditor({ open, proposalId, onClose }: QuoteEditorProps) {
         className={cn("flex flex-col gap-0 p-0", isMobile ? "max-h-[92dvh] rounded-t-[26px]" : "rounded-[24px] sm:max-w-4xl")}
       >
         <SheetHeader className="border-b px-5 py-4 text-left">
-          <SheetTitle>{proposalId ? `Orçamento nº ${existing?.number ?? ""}` : "Novo orçamento"}</SheetTitle>
+          <SheetTitle className="flex flex-wrap items-center gap-2">
+            {proposalId ? "Orçamento" : "Novo orçamento"}
+            {serviceOrderNumber != null && (
+              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
+                Nº O.S. {proposalNumberLabel(serviceOrderNumber)}
+              </span>
+            )}
+          </SheetTitle>
         </SheetHeader>
         {isLoading ? (
           <div className="grid h-48 place-items-center">

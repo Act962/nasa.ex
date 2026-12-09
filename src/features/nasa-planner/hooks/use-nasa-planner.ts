@@ -397,9 +397,21 @@ export function useRemovePostMedia() {
 }
 
 export function useTranscribeVideo() {
+  const qc = useQueryClient();
   return useMutation(
     orpc.nasaPlanner.posts.transcribeVideo.mutationOptions({
+      onSuccess: () => qc.invalidateQueries({ queryKey: orpc.nasaPlanner.key() }),
       onError: (err) => toast.error(err?.message ?? "Erro ao transcrever vídeo"),
+    }),
+  );
+}
+
+/** Salva a legenda corrigida do vídeo (spec 0177). */
+export function useUpdateVideoCaptions() {
+  const qc = useQueryClient();
+  return useMutation(
+    orpc.nasaPlanner.posts.updateVideoCaptions.mutationOptions({
+      onSuccess: () => qc.invalidateQueries({ queryKey: orpc.nasaPlanner.key() }),
     }),
   );
 }

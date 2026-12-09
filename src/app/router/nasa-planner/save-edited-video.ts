@@ -8,6 +8,7 @@ import { StarTransactionType } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
 
 const STARS_MERGE_FFMPEG = 1;
 
@@ -41,6 +42,7 @@ export const saveEditedVideo = base
       data: {
         videoKey: input.finalVideoKey,
         thumbnail: input.finalVideoKey,
+        videoTranscriptionData: Prisma.DbNull,
         type: "REEL",
         ...(input.videoDuration !== undefined && { videoDuration: input.videoDuration }),
       },

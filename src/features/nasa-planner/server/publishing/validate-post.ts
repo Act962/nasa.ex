@@ -30,6 +30,9 @@ export function validatePostForPublishing(post: PostToValidate): string[] {
   if ((captionText.match(/#\w+/g) ?? []).length > MAX_HASHTAGS) problems.push(`Use no máximo ${MAX_HASHTAGS} hashtags.`);
 
   const slideMedia = post.slides.filter((slide) => slide.imageKey || slide.videoKey);
+  // Gravação em WebM (spec 0177) precisa virar MP4 antes: o Instagram não aceita WebM.
+  const hasWebmVideo = [post.videoKey, ...post.slides.map((slide) => slide.videoKey)].some((videoKey) => videoKey && /\.webm(\?|$)/i.test(videoKey));
+  if (hasWebmVideo) problems.push("O vídeo está em WebM, que o Instagram não aceita. Converta para MP4 antes de publicar (o Claude faz isso pelo MCP do ÓRBITA).");
   switch (post.type) {
     case "STORY":
       if (!post.thumbnail && !post.videoKey && slideMedia.length === 0) problems.push("O Story precisa de uma imagem ou um vídeo.");

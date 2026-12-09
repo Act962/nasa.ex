@@ -14,6 +14,7 @@ import { FORM_RECORDS_SECTION_ID, FormRecordsSection } from "@/features/form-rec
 import { FormWorkspaceHome } from "@/features/form-records/components/form-workspace-home";
 import { SendClientLinkSheet } from "@/features/form-records/components/send-client-link-sheet";
 import { useFormWorkspace } from "@/features/form-records/hooks/use-form-records";
+import { ResponsesDashboard } from "../responses-dashboard/responses-dashboard";
 
 const PAGE_TOP_ID = "form-responses-top";
 
@@ -132,6 +133,7 @@ export function RespondsPage({ formId }: { formId: string }) {
               <SendClientLinkSheet isOpen={isSendLinkOpen} onOpenChange={setIsSendLinkOpen} clients={workspace.clients} periodKeys={workspace.periodKeys} />
             </div>
           )}
+          <ResponsesDashboard formId={formId} />
           <FormRecordsSection
             formId={formId}
             title={hasWorkspace ? "Todas as fichas" : "Fichas"}

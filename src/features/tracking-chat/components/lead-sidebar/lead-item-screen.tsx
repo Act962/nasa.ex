@@ -5,6 +5,7 @@ import { JourneyTimeline } from "@/features/leads/components/journey-timeline";
 import { LeadAttachmentsByFolder } from "@/features/leads/components/lead-files/lead-attachments-by-folder";
 import { LeadFormResponses } from "@/features/leads/components/lead-form-responses";
 import { LeadContracts } from "@/features/leads/components/lead-contracts";
+import { LeadMembersTab } from "@/features/lead-members/components/lead-members-tab";
 import { LEAD_SIDEBAR_ITEMS, type LeadSidebarItemId } from "./sidebar-items";
 import { AgendaScreen } from "./screens/agenda-screen";
 import { CampaignsScreen } from "./screens/campaigns-screen";
@@ -55,6 +56,8 @@ function ScreenBody({
       return <CampaignsScreen leadId={lead.id} />;
     case "leadTriggers":
       return <LeadTriggersScreen leadId={lead.id} leadName={lead.name} trackingId={lead.trackingId} />;
+    case "members":
+      return <LeadMembersTab leadId={lead.id} />;
   }
 }
 

@@ -31,7 +31,7 @@ export const getChatSidebarSummary = base
     const organizationId = context.org.id;
     if (!(await assertLeadInOrg(input.leadId, organizationId))) throw errors.NOT_FOUND;
     const { leadId } = input;
-    const [journeyEvents, history, files, forms, contracts, documents, appointments, campaigns, activeTriggers] =
+    const [journeyEvents, history, files, forms, contracts, documents, appointments, campaigns, activeTriggers, members] =
       await Promise.all([
         prisma.leadJourneyEvent.count({ where: { leadId } }),
         prisma.leadHistory.count({ where: { leadId } }),
@@ -42,6 +42,7 @@ export const getChatSidebarSummary = base
         prisma.appointment.count({ where: { leadId, agenda: { organizationId } } }),
         prisma.broadcastRecipient.count({ where: { leadId, broadcast: { organizationId } } }),
         prisma.leadTrigger.count({ where: { leadId, isActive: true } }),
+        prisma.leadMember.count({ where: { leadId, organizationId, archivedAt: null } }),
       ]);
     return {
       counts: {
@@ -53,6 +54,7 @@ export const getChatSidebarSummary = base
         agenda: appointments,
         campaigns,
         leadTriggers: activeTriggers,
+        members,
       },
     };
   });

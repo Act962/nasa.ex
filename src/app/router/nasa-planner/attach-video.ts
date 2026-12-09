@@ -6,6 +6,7 @@ import { syncPublishGroupContent } from "@/features/nasa-planner/server/publish-
 import prisma from "@/lib/prisma";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
 
 export const attachVideo = base
   .use(requiredAuthMiddleware)
@@ -27,6 +28,8 @@ export const attachVideo = base
       where: { id: input.postId },
       data: {
         videoKey: input.videoKey,
+        // Legenda do vídeo antigo não bate com o novo (spec 0177, CB-7).
+        ...(post.videoKey !== input.videoKey && { videoTranscriptionData: Prisma.DbNull }),
         ...(input.videoDuration !== undefined && { videoDuration: input.videoDuration }),
         type: "REEL",
       },

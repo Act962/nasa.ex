@@ -6,6 +6,7 @@ import { syncPublishGroupContent } from "@/features/nasa-planner/server/publish-
 import prisma from "@/lib/prisma";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
 
 export const removePostMedia = base
   .use(requiredAuthMiddleware)
@@ -33,7 +34,7 @@ export const removePostMedia = base
     } else {
       await prisma.nasaPlannerPost.update({
         where: { id: input.postId },
-        data: { videoKey: null as any, videoDuration: null as any },
+        data: { videoKey: null as any, videoDuration: null as any, videoTranscriptionData: Prisma.DbNull },
       });
     }
 

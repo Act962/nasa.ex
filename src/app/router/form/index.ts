@@ -24,6 +24,7 @@ import { recordFormOpening } from "./record-form-opening";
 import { listRecentResponses } from "./list-recent-responses";
 import { checkExistingLead } from "./check-existing-lead";
 import { generateFormWithAi } from "./generate-with-ai";
+import { getResponsesSummary, updateResponsesDashboard } from "./responses-dashboard";
 
 export const formRouter = {
   get: fetchFormById,
@@ -32,6 +33,8 @@ export const formRouter = {
   update: updateForm,
   delete: deleteForm,
   listResponse: getManyResponses,
+  responsesSummary: getResponsesSummary,
+  updateResponsesDashboard,
   listRecentResponses,
   getResponseById,
   updateResponse,

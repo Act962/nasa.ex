@@ -5,6 +5,7 @@ import {
   FileSignatureIcon,
   FilesIcon,
   MegaphoneIcon,
+  NetworkIcon,
   RouteIcon,
   StarIcon,
 } from "lucide-react";
@@ -25,7 +26,8 @@ export type LeadSidebarItemId =
   | "starFriend"
   | "agenda"
   | "campaigns"
-  | "leadTriggers";
+  | "leadTriggers"
+  | "members";
 
 export interface LeadSidebarItem {
   id: LeadSidebarItemId;
@@ -43,4 +45,5 @@ export const LEAD_SIDEBAR_ITEMS: LeadSidebarItem[] = [
   { id: "agenda", label: "Agenda", icon: CalendarDaysIcon },
   { id: "campaigns", label: "Disparo em Massa", icon: MegaphoneIcon },
   { id: "leadTriggers", label: "Gatilho do lead", icon: TriggerIcon },
+  { id: "members", label: "Vinculados", icon: NetworkIcon },
 ];

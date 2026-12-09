@@ -260,7 +260,7 @@ function ComposerBody({ request, clients, onClose }: { request: ComposerRequest;
           }}
         />
       )}
-      <nav className="scroll-hidden-x flex gap-1.5 overflow-x-auto px-4 py-3">
+      <nav className="scroll-hidden-x flex gap-1.5 overflow-x-auto px-4 py-3 max-sm:grid max-sm:grid-cols-4 max-sm:gap-1 max-sm:px-2 max-sm:py-2">
         {STEPS.map((stepOption, stepIndex) => {
           const isDone = STEPS.findIndex((candidate) => candidate.value === step) > stepIndex;
           return (
@@ -270,7 +270,7 @@ function ComposerBody({ request, clients, onClose }: { request: ComposerRequest;
               disabled={!post && stepOption.value !== "script"}
               onClick={() => setChosenStep(stepOption.value)}
               className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm disabled:opacity-40",
+                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm disabled:opacity-40 max-sm:flex-col max-sm:gap-0.5 max-sm:rounded-[14px] max-sm:px-1 max-sm:text-[11px]",
                 step === stepOption.value ? "bg-panel font-semibold" : "text-muted-foreground",
               )}
             >

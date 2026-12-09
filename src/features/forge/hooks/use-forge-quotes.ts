@@ -33,6 +33,9 @@ export const useMarkForgeQuoteSent = () => {
   return useMutation(orpc.forge.proposals.update.mutationOptions({ onSuccess: invalidate }));
 };
 
+export const useNextForgeProposalNumber = (enabled: boolean) =>
+  useQuery({ ...orpc.forge.proposals.nextNumber.queryOptions(), enabled });
+
 export const useForgeProposal = (proposalId: string | null) =>
   useQuery({
     ...orpc.forge.proposals.get.queryOptions({ input: { id: proposalId ?? "" } }),

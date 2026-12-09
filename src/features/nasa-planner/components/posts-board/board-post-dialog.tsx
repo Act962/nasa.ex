@@ -82,6 +82,8 @@ export function BoardPostDialog({
               hasVideo={!!post.videoKey}
               thumbnailUrl={post.thumbnail}
               slides={post.slides ?? []}
+              teleprompterText={post.caption ?? ""}
+              videoCaptions={post.videoTranscriptionData}
             />
 
             {/* Action buttons below image */}

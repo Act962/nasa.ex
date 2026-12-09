@@ -2445,6 +2445,10 @@ model FormSettings {
   /// política só restringe (invariante de monotonicidade, D-15).
   responseEditPolicy FormResponseEditPolicy @default(TRACKING_PARTICIPANTS) @map("response_edit_policy")
 
+  /// Arrumação do painel de respostas por pergunta (spec 0176): `{ order: string[], hidden: string[] }`
+  /// com ids de bloco. Igual para a equipe toda. NULL = ordem do formulário, nada oculto.
+  responsesDashboard Json? @map("responses_dashboard")
+
   tracking Tracking? @relation(fields: [trackingId], references: [id], onDelete: SetNull)
   status   Status?   @relation(fields: [statusId], references: [id], onDelete: SetNull)
   form     Form      @relation(fields: [formId], references: [id], onDelete: Cascade)

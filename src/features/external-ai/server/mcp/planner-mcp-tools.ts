@@ -1,6 +1,8 @@
 import "server-only";
 import { addDays, startOfDay } from "date-fns";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
+import { readCaptionSegments } from "@/features/nasa-planner/lib/video-captions";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { v4 as uuidv4 } from "uuid";
@@ -222,6 +224,35 @@ export function registerPlannerMcpTools(server: McpServer, caller: ExternalAiCal
   );
 
   server.registerTool(
+    "list_video_drafts",
+    {
+      description:
+        "Rascunhos com vídeo esperando edição (spec 0177): gravados no teleprompter do Planner ou enviados sem data. Use para achar o vídeo e depois get_post para o link e a legenda com tempo.",
+      inputSchema: { organizationId: z.string() },
+    },
+    ({ organizationId }) =>
+      runTool(async () => {
+        await assertCallerOrganization(caller, organizationId, "view");
+        const posts = await prisma.nasaPlannerPost.findMany({
+          where: { organizationId, videoKey: { not: null }, status: { in: EDITABLE_STATUSES } },
+          orderBy: { updatedAt: "desc" },
+          take: 30,
+          select: { id: true, title: true, type: true, status: true, videoKey: true, videoDuration: true, videoTranscriptionData: true, updatedAt: true },
+        });
+        return posts.map((post) => ({
+          postId: post.id,
+          title: post.title,
+          format: FORMAT_LABEL[post.type as keyof typeof FORMAT_LABEL] ?? post.type,
+          status: post.status,
+          videoDurationSeconds: post.videoDuration,
+          videoNeedsMp4Conversion: Boolean(post.videoKey && /\.webm(\?|$)/i.test(post.videoKey)),
+          hasCaptions: readCaptionSegments(post.videoTranscriptionData).length > 0,
+          updatedAt: post.updatedAt,
+        }));
+      }),
+  );
+
+  server.registerTool(
     "list_open_slots",
     {
       description: "Horários sugeridos e livres para publicar (cadência da empresa ou padrão), padrão: próximos 7 dias.",
@@ -334,7 +365,7 @@ export function registerPlannerMcpTools(server: McpServer, caller: ExternalAiCal
           await syncPublishGroupContent(postId, caller.userId);
           return { postId, attached: `card ${order}` };
         }
-        await prisma.nasaPlannerPost.update({ where: { id: postId }, data: kind === "video" ? { videoKey: mediaUrl } : { thumbnail: mediaUrl } });
+        await prisma.nasaPlannerPost.update({ where: { id: postId }, data: kind === "video" ? { videoKey: mediaUrl, videoTranscriptionData: Prisma.DbNull } : { thumbnail: mediaUrl } });
         await syncPublishGroupContent(postId, caller.userId);
         return { postId, attached: kind };
       }),
