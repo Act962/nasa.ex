@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { emitLeadJourneyWebhooks } from "@/modules/webhooks";
 
 export type LeadJourneyEventKind =
   | "form_submit"
@@ -64,7 +65,7 @@ export interface TrackLeadEventInput {
  */
 export async function trackLeadEvent(input: TrackLeadEventInput) {
   try {
-    return await prisma.leadJourneyEvent.create({
+    const event = await prisma.leadJourneyEvent.create({
       data: {
         leadId: input.leadId,
         kind: input.kind,
@@ -73,6 +74,9 @@ export async function trackLeadEvent(input: TrackLeadEventInput) {
         occurredAt: input.occurredAt ?? new Date(),
       },
     });
+    // Ponto único de disparo do App Webhooks (spec 0175, D-1). Roda solto: não atrasa nem derruba quem chamou.
+    emitLeadJourneyWebhooks({ leadId: input.leadId, kind: input.kind, actorId: input.actorId, metadata: input.metadata, occurredAt: input.occurredAt });
+    return event;
   } catch (err) {
     // Logamos mas NÃO repropagamos. Falha no tracking não pode quebrar webhook/UX.
     // Contexto vai interpolado na mensagem: como objeto, o logger do Next serializa

@@ -23,6 +23,7 @@ import { INTEGRATIONS_GUIDES } from "./guides/integrations";
 import { INSIGHTS_GUIDES } from "./guides/insights";
 import { COMMENTS_GUIDES } from "./guides/comments";
 import { ASTRO_APP_GUIDES } from "./guides/astro";
+import { WEBHOOKS_GUIDES } from "./guides/webhooks";
 
 // Ordem importa: o primeiro guia cujo assunto casa responde. Assuntos mais
 // específicos antes — "proposta pro lead" é Forge, "mensagem pro lead" é Chat,
@@ -55,6 +56,8 @@ export const ASTRO_GUIDES: GuideDef[] = [
   ...ROUTE_GUIDES,
   ...ENGAGEMENT_GUIDES,
   ...INSIGHTS_GUIDES,
+  // Antes de Integrações: "mandar os leads para o n8n" é o App Webhooks.
+  ...WEBHOOKS_GUIDES,
   ...INTEGRATIONS_GUIDES,
   ...TRACKING_GUIDES,
 ];

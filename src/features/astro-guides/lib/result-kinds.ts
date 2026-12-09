@@ -43,6 +43,7 @@ export const GUIDE_RESULT_KINDS = {
   forgeQuoteApproved: "forge.quote-approved",
   timeClockPunched: "ponto.punched",
   timeClockRuleSaved: "ponto.rule-saved",
+  webhookEndpointCreated: "webhooks.endpoint-created",
   loyaltyCampaignSaved: "loyalty-campaign-saved",
   reportSaved: "insights.report-saved",
   instagramConnected: "comments.instagram-connected",

@@ -1119,6 +1119,22 @@ export const GUIDE_ANCHORS = {
     id: "ponto.report-export",
     description: "Botões \"Planilha\" e \"PDF\" do relatório do mês do Ponto",
   },
+  webhooksAddEndpoint: {
+    id: "webhooks.add-endpoint",
+    description: "Botão \"Adicionar destino\" do App Webhooks, que cadastra uma URL (n8n, Make) para receber os eventos da empresa",
+  },
+  webhooksEndpointUrl: {
+    id: "webhooks.endpoint-url",
+    description: "Campo \"URL do destino\" no cadastro de destino do App Webhooks",
+  },
+  webhooksEvents: {
+    id: "webhooks.events",
+    description: "Lista de eventos (lead criado, mudou de etapa, formulário respondido...) no cadastro de destino do App Webhooks",
+  },
+  webhooksSendTest: {
+    id: "webhooks.send-test",
+    description: "Botão \"Enviar evento de teste\" na tela de um destino do App Webhooks",
+  },
 } as const;
 
 export type GuideAnchorKey = keyof typeof GUIDE_ANCHORS;

@@ -25,4 +25,5 @@ export {
   NasaRouteIcon,
   SpaceStationIcon,
   PontoIcon,
+  WebhooksIcon,
 } from "./app-icons-b";

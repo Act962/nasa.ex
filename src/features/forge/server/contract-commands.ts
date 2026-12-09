@@ -3,6 +3,8 @@ import { ORPCError } from "@orpc/server";
 import { randomUUID } from "crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
+import { emitContractStatusWebhook } from "./forge-webhooks";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { withSequentialNumber } from "./sequential-number";
 
@@ -86,6 +88,7 @@ export async function createForgeContractRecord(params: {
     description: `Gerou contrato #${contract.number}`,
     appSlug: "forge",
   });
+  emitWebhookEvent({ type: "contract.created", subjectId: contract.id, actorUserId: userId });
 
   return contract;
 }
@@ -152,4 +155,5 @@ export async function updateForgeContractRecord(params: {
       clientData: input.clientData === undefined ? undefined : ((input.clientData ?? undefined) as Prisma.InputJsonValue | undefined),
     },
   });
+  if (input.status) emitContractStatusWebhook({ contractId: input.id, fromStatus: existing.status, toStatus: input.status });
 }

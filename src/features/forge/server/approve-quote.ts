@@ -3,6 +3,7 @@ import "server-only";
 import { ORPCError } from "@orpc/server";
 import { LeadAction } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
+import { emitProposalStatusWebhook } from "./forge-webhooks";
 import { eventBus } from "@/features/alerts/lib/event-bus";
 import { notifyNewTask } from "@/features/actions/server/lib/notify-new-task";
 import { recordLeadHistory } from "@/app/router/leads/utils/history";
@@ -290,6 +291,7 @@ export async function approveQuote(params: {
     }
   }
   if (previousStatus !== "APROVADA") {
+    emitProposalStatusWebhook({ proposalId: proposal.id, fromStatus: previousStatus, toStatus: "APROVADA", actorUserId: actor.id });
     await eventBus
       .publish("forge.proposal_status_changed", {
         proposalId: proposal.id,

@@ -1,6 +1,7 @@
 import { base } from "@/app/middlewares/base";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import z from "zod";
 import { inngest } from "@/inngest/client";
 import type { WhatsappChat } from "@/features/form/types";
@@ -569,6 +570,10 @@ export const submitResponse = base
       if (pendingJourneyEvents.length > 0) {
         await Promise.all(pendingJourneyEvents.map((event) => trackLeadEvent(event)));
       }
+
+      // App Webhooks (spec 0175): sai daqui, e não da Jornada, para cobrir também a resposta sem lead.
+      const webhookResponseId = submittedResponseId as string | null;
+      if (webhookResponseId) emitWebhookEvent({ type: "form.submitted", subjectId: webhookResponseId });
 
       // Tags das respostas disparam os fluxos "Lead com Tag" (spec 0100, RF-2). Pós-commit e best-effort:
       // falha aqui não invalida o envio já gravado.

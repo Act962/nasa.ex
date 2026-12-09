@@ -1,5 +1,6 @@
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import crypto from "crypto";
@@ -200,6 +201,13 @@ export const acceptProposalAsContract = base
     } catch (e) {
       console.error("[forge/accept-proposal] logActivity failed", e);
     }
+
+    emitWebhookEvent({
+      type: "proposal.accepted",
+      subjectId: proposal.id,
+      change: { contractId: contract.id, acceptedBy: { name: input.clientName, email: input.clientEmail, phone: input.clientPhone ?? null } },
+    });
+    emitWebhookEvent({ type: "contract.created", subjectId: contract.id });
 
     // Emite `proposal-accepted` pro engine de workflows acordar runs que
     // estavam aguardando esse evento via WAIT_FOR_EVENT. Só dispara se a

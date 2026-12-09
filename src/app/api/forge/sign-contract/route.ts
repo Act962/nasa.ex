@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import { getPostHogClient } from "@/lib/posthog-server";
 import { broadcastAgentWorkflowEvent } from "@/inngest/utils";
 import { applyClosingTag } from "@/features/forge/lib/proposal-closing";
@@ -71,6 +72,13 @@ export async function POST(req: NextRequest) {
     });
 
     const signer = signers[idx];
+    if (allSigned) {
+      emitWebhookEvent({
+        type: "contract.signed",
+        subjectId: contractId,
+        change: { fromStatus: contract.status, toStatus: "ATIVO", lastSigner: { name: signer.name, email: signer.email, signMethod: signer.sign_method } },
+      });
+    }
     const posthog = getPostHogClient();
     posthog.capture({
       distinctId: signer.email,

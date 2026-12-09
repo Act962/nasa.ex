@@ -7,6 +7,7 @@ import { reasonsRouter } from "./reasons";
 import { orgRoutes } from "./org";
 import { workflowRoutes } from "./workflow";
 import { attendanceFlowRoutes } from "./attendance-flow";
+import { webhooksRouter } from "./webhooks";
 import { automationsHubRouter } from "./automations-hub";
 import { workflowFolderRoutes } from "./workflow-folder";
 import { messageRouter } from "./message";
@@ -186,4 +187,6 @@ export const router = {
   trafego: trafegoRouter,
   /** Integração com processos administrativos do SEI por lead. */
   sei: seiRouter,
+  /** App Webhooks — eventos da empresa para n8n, Make e outros sistemas (spec 0175). */
+  webhooks: base.use(appRouterPermission("webhooks")).router(webhooksRouter),
 };

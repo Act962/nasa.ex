@@ -1,5 +1,6 @@
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
+import { emitWebhookEvent } from "@/modules/webhooks";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { logActivity } from "@/features/admin/lib/activity-logger";
@@ -64,6 +65,9 @@ export const rejectPublicProposal = base
       metadata: { reason },
     });
 
+    const emitRejected = () => emitWebhookEvent({ type: "proposal.rejected", subjectId: proposal.id, change: { reason } });
+    if (!proposal.client) emitRejected();
+
     if (proposal.client) {
       const leadId = proposal.client.id;
       // Recusa repetida (página recarregada, clique de novo) não anota nem avisa os fluxos outra vez.
@@ -73,6 +77,7 @@ export const rejectPublicProposal = base
         select: { id: true },
       });
       if (alreadyRejected) return { ok: true as const };
+      emitRejected();
       try {
         await addLeadNoteRecord({
           actor: proposal.responsible,
