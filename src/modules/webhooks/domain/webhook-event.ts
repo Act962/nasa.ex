@@ -14,7 +14,7 @@ export interface WebhookEventInput {
   actorUserId?: string | null;
   /** Diferencia dois fatos do mesmo tipo no mesmo registro dentro da janela de 10 s (ex.: a tag). */
   discriminator?: string | null;
-  /** Data do fato. Mais antigo que 1 h é retroativo e não sai (spec 0175, D-8). */
+  /** Data do fato. Mais antigo que 1 h é retroativo e não sai (spec 0176, D-8). */
   occurredAt?: Date;
 }
 

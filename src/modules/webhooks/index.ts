@@ -18,7 +18,7 @@ import { LeadSubjectLoader } from "./infra/subjects/lead";
 import { ProposalSubjectLoader } from "./infra/subjects/proposal";
 
 /**
- * Composition root do módulo `webhooks` (spec 0175). Único arquivo que instancia adaptador.
+ * Composition root do módulo `webhooks` (spec 0176). Único arquivo que instancia adaptador.
  *
  * Para uma funcionalidade avisar os destinos: `emitWebhookEvent({ type, subjectId, change? })` depois de
  * gravar, fora de transação. Assunto novo (ex.: tarefa do Workspace) = um loader em `infra/subjects/` + a
@@ -54,7 +54,7 @@ const publishDeps: PublishDeps = {
 
 /**
  * Avisa os destinos de um fato. Não espera nem lança: a ação do usuário não pode atrasar nem cair por causa
- * de um sistema de fora (spec 0175, RNF-1). Chamar depois do commit, nunca dentro de `$transaction`.
+ * de um sistema de fora (spec 0176, RNF-1). Chamar depois do commit, nunca dentro de `$transaction`.
  */
 export function emitWebhookEvent(event: WebhookEventInput): void {
   void publishWebhookEvent(publishDeps, event).catch((error: unknown) => {

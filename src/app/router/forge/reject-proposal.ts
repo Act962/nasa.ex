@@ -1,16 +1,15 @@
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
-import { emitWebhookEvent } from "@/modules/webhooks";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { broadcastAgentWorkflowEvent } from "@/inngest/utils";
 import { addLeadNoteRecord } from "@/features/leads/server/lead-commands";
-import { applyClosingTag } from "@/features/forge/lib/proposal-closing";
+import { applyProposalEvent } from "@/features/forge/server/proposal-event-rules";
 
 /**
  * Cliente recusa a proposta pelo link público (spec 0159, RF-7). Não muda o status da proposta (D-3): o cliente
- * ainda pode aceitar depois. O funil fica sabendo pela tag, pela nota no lead e pelo evento `proposal-rejected`.
+ * ainda pode aceitar depois. O funil fica sabendo pela nota no lead, pelo evento `proposal-rejected` e pela regra "Cliente recusou" (spec 0175).
  */
 export const rejectPublicProposal = base
   .route({
@@ -65,9 +64,6 @@ export const rejectPublicProposal = base
       metadata: { reason },
     });
 
-    const emitRejected = () => emitWebhookEvent({ type: "proposal.rejected", subjectId: proposal.id, change: { reason } });
-    if (!proposal.client) emitRejected();
-
     if (proposal.client) {
       const leadId = proposal.client.id;
       // Recusa repetida (página recarregada, clique de novo) não anota nem avisa os fluxos outra vez.
@@ -77,7 +73,6 @@ export const rejectPublicProposal = base
         select: { id: true },
       });
       if (alreadyRejected) return { ok: true as const };
-      emitRejected();
       try {
         await addLeadNoteRecord({
           actor: proposal.responsible,
@@ -90,13 +85,6 @@ export const rejectPublicProposal = base
         console.error("[forge/reject-proposal] falha ao anotar no lead", error);
       }
 
-      await applyClosingTag({
-        organizationId: proposal.organizationId,
-        leadId,
-        kind: "rejected",
-        actor: proposal.responsible,
-      });
-
       await broadcastAgentWorkflowEvent({
         event: "proposal-rejected",
         leadId,
@@ -105,6 +93,8 @@ export const rejectPublicProposal = base
         extra: { proposalId: proposal.id, reason },
       });
     }
+
+    await applyProposalEvent({ proposalId: proposal.id, event: "REJECTED", rejectReason: reason });
 
     return { ok: true as const };
   });

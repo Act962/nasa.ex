@@ -24,6 +24,13 @@ import {
   Eye,
   Trash2,
   GitBranch,
+  FileText,
+  FileCheck,
+  FileX,
+  FilePlus,
+  Send,
+  PenLine,
+  MessageCircleWarning,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { LeadJourneyEventKind } from "@/lib/lead-journey/track";
@@ -64,6 +71,14 @@ const ICON_MAP: Record<string, { icon: typeof MessageCircle; color: string; bg: 
   appointment_cancelled: { icon: CalendarX, color: "text-destructive", bg: "bg-destructive/10" },
   appointment_rescheduled: { icon: CalendarPlus, color: "text-info", bg: "bg-info/10" },
   appointment_check: { icon: ClipboardCheck, color: "text-info", bg: "bg-info/10" },
+  proposal_sent: { icon: Send, color: "text-info", bg: "bg-info/10" },
+  proposal_viewed: { icon: FileText, color: "text-info", bg: "bg-info/10" },
+  proposal_accepted: { icon: FileCheck, color: "text-success", bg: "bg-success/15" },
+  proposal_rejected: { icon: FileX, color: "text-destructive", bg: "bg-destructive/10" },
+  contract_created: { icon: FilePlus, color: "text-info", bg: "bg-info/10" },
+  contract_signed: { icon: PenLine, color: "text-success", bg: "bg-success/15" },
+  contract_canceled: { icon: FileX, color: "text-destructive", bg: "bg-destructive/10" },
+  proposal_message_skipped: { icon: MessageCircleWarning, color: "text-warning", bg: "bg-warning/10" },
 };
 
 const FALLBACK = { icon: Activity, color: "text-muted-foreground", bg: "bg-muted" };
@@ -103,6 +118,14 @@ const LABELS: Record<string, string> = {
   appointment_rescheduled: "Agendamento remarcado",
   appointment_check: "Conferência do agendamento",
   lead_origin: "Origem do lead",
+  proposal_sent: "Proposta enviada",
+  proposal_viewed: "Cliente abriu a proposta",
+  proposal_accepted: "Proposta aceita",
+  proposal_rejected: "Proposta recusada",
+  contract_created: "Contrato gerado",
+  contract_signed: "Contrato assinado",
+  contract_canceled: "Contrato cancelado",
+  proposal_message_skipped: "Mensagem da proposta não enviada",
 };
 
 export function kindLabel(kind: LeadJourneyEventKind | string) {

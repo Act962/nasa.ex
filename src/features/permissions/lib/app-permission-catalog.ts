@@ -217,7 +217,7 @@ const PREVIOUSLY_UNRESTRICTED_APPS = new Set(["nerp", "comments", "nasa-pages", 
 // (Órbita Station 3D, spec 0119, D-4 — a liberação gradual por empresa substitui um feature flag).
 const OWNER_ONLY_BY_DEFAULT_APPS = new Set(["orbita-station"]);
 
-// Apps que mandam dados de leads para fora da plataforma: começam só com Master e Adm (spec 0175, RF-1).
+// Apps que mandam dados de leads para fora da plataforma: começam só com Master e Adm (spec 0176, RF-1).
 const ADMIN_ONLY_BY_DEFAULT_APPS = new Set(["webhooks"]);
 
 const NO_PERMISSIONS: AppPermissions = {

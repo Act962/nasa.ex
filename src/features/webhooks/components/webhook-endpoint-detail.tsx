@@ -1,6 +1,6 @@
 "use client";
 
-// Detalhe de um destino (spec 0175, RF-8): entregas, corpo enviado, resposta, reenvio, teste e segredo.
+// Detalhe de um destino (spec 0176, RF-8): entregas, corpo enviado, resposta, reenvio, teste e segredo.
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

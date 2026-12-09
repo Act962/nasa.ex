@@ -4,7 +4,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { orpc } from "@/lib/orpc";
 import type { WebhookEventType } from "../lib/events";
 
-// Hooks do App Webhooks (spec 0175).
+// Hooks do App Webhooks (spec 0176).
 
 function useInvalidateWebhooks() {
   const queryClient = useQueryClient();

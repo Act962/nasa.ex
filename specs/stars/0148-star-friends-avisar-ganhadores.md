@@ -5,7 +5,7 @@ dominio: stars
 status: em-revisao
 autor: João Gabriel
 criada: 2026-11-23
-atualizada: 2026-11-23
+atualizada: 2026-12-08
 branch: feature/star-friends-armazem-carvalho-20261123
 pr:
 peso: leve
@@ -26,7 +26,7 @@ Com um clique no quadro "Sorteio", mandar o modelo de parabéns para todos os ga
 ### Não-objetivos
 
 - Envio automático na hora do sorteio (D-1).
-- Modelo com mídia no cabeçalho ou botão com variável (o envio de hoje não preenche esses campos).
+- Modelo com mídia no cabeçalho, variável no cabeçalho ou link com variável (o envio não preenche esses campos). Botões fixos (resposta rápida, link e telefone sem variável) são aceitos: não pedem nada no envio.
 - Aviso aos participantes que não ganharam.
 - Número que não é da API oficial: fora da janela de 24 h só modelo aprovado chega.
 
@@ -57,6 +57,7 @@ Com um clique no quadro "Sorteio", mandar o modelo de parabéns para todos os ga
 - [ ] **CA-5** — Dado um ganhador revogado, quando avisa, então ele não recebe.
 - [ ] **CA-6** — Dado um número que não é da API oficial ou campanha sem funil, quando abre a janela, então ela explica o motivo e não envia.
 - [ ] **CA-7** — Dado que a Meta recusa um envio, então aquele ganhador fica com o motivo, os outros seguem e ele pode ser avisado de novo.
+- [ ] **CA-8** — Dado um modelo aprovado com botões de resposta rápida ("Já Retirei", "Vou Retirar"), quando abre a janela, então ele aparece na lista, a prévia mostra os botões e o ganhador recebe a mensagem com eles.
 
 ## 5. Casos de borda
 
@@ -83,3 +84,4 @@ Com um clique no quadro "Sorteio", mandar o modelo de parabéns para todos os ga
 ## 8. Changelog
 
 - 2026-11-23 — criada.
+- 2026-12-08 — a janela passa a aceitar modelos com botões fixos; antes, o único modelo da SEMPRE MIX (com "Já Retirei" e "Vou Retirar") sumia da lista e o aviso não saía.

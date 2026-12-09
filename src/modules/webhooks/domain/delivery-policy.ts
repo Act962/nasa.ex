@@ -1,4 +1,4 @@
-/** Regras de entrega (spec 0175, RF-5 a RF-7 e D-6). Puras: o tempo entra por parâmetro. */
+/** Regras de entrega (spec 0176, RF-5 a RF-7 e D-6). Puras: o tempo entra por parâmetro. */
 
 /** Momentos das novas tentativas depois da primeira falha (RF-6). */
 export const WEBHOOK_RETRY_DELAYS = ["1m", "5m", "30m", "2h", "6h", "24h"] as const;

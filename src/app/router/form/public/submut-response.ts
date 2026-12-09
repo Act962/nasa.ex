@@ -571,7 +571,7 @@ export const submitResponse = base
         await Promise.all(pendingJourneyEvents.map((event) => trackLeadEvent(event)));
       }
 
-      // App Webhooks (spec 0175): sai daqui, e não da Jornada, para cobrir também a resposta sem lead.
+      // App Webhooks (spec 0176): sai daqui, e não da Jornada, para cobrir também a resposta sem lead.
       const webhookResponseId = submittedResponseId as string | null;
       if (webhookResponseId) emitWebhookEvent({ type: "form.submitted", subjectId: webhookResponseId });
 

@@ -2,7 +2,7 @@ import "server-only";
 import prisma from "@/lib/prisma";
 import { STALE_PENDING_MS } from "@/modules/webhooks/domain/delivery-policy";
 
-// Retenção das entregas do App Webhooks (spec 0175, RNF-4). Roda no cron diário de limpeza, sem cron próprio.
+// Retenção das entregas do App Webhooks (spec 0176, RNF-4). Roda no cron diário de limpeza, sem cron próprio.
 
 const DELIVERY_RETENTION_DAYS = 30;
 

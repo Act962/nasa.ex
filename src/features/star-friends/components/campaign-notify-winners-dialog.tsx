@@ -44,7 +44,7 @@ export function CampaignNotifyWinnersDialog({ campaign, winners }: { campaign: N
   const notify = useNotifyStarFriendsWinners();
 
   const templates = useMemo(
-    () => (templatesQuery.data?.templates ?? []).filter((template) => template.sendable && template.headerVariableCount === 0),
+    () => (templatesQuery.data?.templates ?? []).filter((template) => template.flowSendable && template.headerVariableCount === 0),
     [templatesQuery.data],
   );
   const template = templates.find((option) => `${option.name}|${option.language}` === templateKey) ?? null;
@@ -135,7 +135,7 @@ export function CampaignNotifyWinnersDialog({ campaign, winners }: { campaign: N
                   ))}
                 </SelectContent>
               </Select>
-              <FieldDescription>Modelos com botão ou com variável no cabeçalho não aparecem: o envio não preenche esses campos.</FieldDescription>
+              <FieldDescription>Modelos com variável no cabeçalho, mídia ou link com variável não aparecem: o envio não preenche esses campos.</FieldDescription>
             </Field>
 
             {template && variables.length > 0 && (
@@ -194,6 +194,9 @@ export function CampaignNotifyWinnersDialog({ campaign, winners }: { campaign: N
                       {winner.position}º · {winner.name} · {winner.phone}
                     </p>
                     <p className="whitespace-pre-wrap">{previewOf(winner)}</p>
+                    {template.quickReplies.length > 0 && (
+                      <p className="mt-2 text-xs text-muted-foreground">Botões: {template.quickReplies.map((button) => button.text).join(" · ")}</p>
+                    )}
                   </div>
                 ))}
                 {winners.length > PREVIEW_LIMIT && <p className="text-xs text-muted-foreground">E mais {winners.length - PREVIEW_LIMIT} ganhador(es).</p>}

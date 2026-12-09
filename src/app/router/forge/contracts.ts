@@ -21,6 +21,7 @@ const contractShape = z.object({
   id: z.string(),
   organizationId: z.string(),
   proposalId: z.string().nullable(),
+  leadId: z.string().nullable(),
   number: z.number(),
   startDate: z.date(),
   endDate: z.date(),
@@ -37,6 +38,16 @@ const contractShape = z.object({
   updatedAt: z.date(),
   proposal: z.object({ id: z.string(), title: z.string(), number: z.number() }).nullable(),
   template: z.object({ id: z.string(), name: z.string() }).nullable(),
+  lead: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      phone: z.string().nullable(),
+      profile: z.string().nullable(),
+      tracking: z.object({ name: z.string() }),
+      status: z.object({ name: z.string() }),
+    })
+    .nullable(),
 });
 
 export const listForgeContracts = base
@@ -55,6 +66,16 @@ export const listForgeContracts = base
         include: {
           proposal: { select: { id: true, title: true, number: true } },
           template: { select: { id: true, name: true } },
+          lead: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              profile: true,
+              tracking: { select: { name: true } },
+              status: { select: { name: true } },
+            },
+          },
         },
         orderBy: { createdAt: "desc" },
       });
@@ -71,6 +92,7 @@ export const createForgeContract = base
   .input(
     z.object({
       proposalId: z.string().optional(),
+      leadId: z.string().nullable().optional(),
       startDate: z.string(),
       endDate: z.string(),
       value: z.string(),
@@ -103,6 +125,7 @@ export const updateForgeContract = base
   .input(
     z.object({
       id: z.string(),
+      leadId: z.string().nullable().optional(),
       startDate: z.string().optional(),
       endDate: z.string().optional(),
       value: z.string().optional(),
@@ -127,7 +150,7 @@ export const updateForgeContract = base
   .output(z.object({ ok: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
     try {
-      await updateForgeContractRecord({ organizationId: context.org.id, input });
+      await updateForgeContractRecord({ organizationId: context.org.id, actorId: context.user.id, input });
       return { ok: true };
     } catch (err) {
       if (err && typeof err === "object" && "code" in err) throw err;

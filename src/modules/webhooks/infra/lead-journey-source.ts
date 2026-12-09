@@ -2,7 +2,7 @@ import type { WebhookEventType } from "../domain/event-catalog";
 import type { WebhookEventInput } from "../domain/webhook-event";
 import { buildLeadChange, leadEventDiscriminator } from "./subjects/lead-change";
 
-// Adaptador de entrada da Jornada do lead (spec 0175, D-1): toda entrada de lead e toda mudança de etapa,
+// Adaptador de entrada da Jornada do lead (spec 0176, D-1): toda entrada de lead e toda mudança de etapa,
 // funil, responsável e tag já passam por `trackLeadEvent`. Formulário NÃO sai daqui: sai do envio da resposta,
 // que também cobre resposta sem lead (etapa 2).
 

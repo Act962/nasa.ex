@@ -341,11 +341,19 @@ export const GUIDE_ANCHORS = {
   },
   forgeClosingDefaultTemplate: {
     id: "forge.closing-default-template",
-    description: "Campo \"Modelo de contrato padrão\" em Configurações do Forge → Fechamento da proposta",
+    description: "Campo \"Modelo de contrato padrão\" na aba Automação do Comercial → Modelo do contrato",
   },
-  forgeClosingTags: {
-    id: "forge.closing-tags",
-    description: "Tags do aceite, da recusa e da assinatura em Configurações do Forge → Fechamento da proposta",
+  forgeAutomationTab: {
+    id: "forge.automation-tab",
+    description: "Aba \"Automação\" no Comercial",
+  },
+  forgeEventRules: {
+    id: "forge.event-rules",
+    description: "Jornada na aba Automação: passos da proposta (enviada, abriu, aceitou, recusou), do contrato (gerado, assinado, cancelado) e modelo do contrato",
+  },
+  forgeEventRuleSave: {
+    id: "forge.event-rule-save",
+    description: "Botão \"Salvar\" de um acontecimento na aba Automação do Comercial",
   },
   forgeRegisterSaleButton: {
     id: "forge.register-sale",

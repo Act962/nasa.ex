@@ -49,7 +49,7 @@ export async function attemptDelivery(deps: DeliveryDeps, deliveryId: string): P
   return { isDelivered: false, shouldStop: !delivery.endpoint.isActive };
 }
 
-/** Primeira tentativa: sucesso encerra; falha agenda as próximas (só aqui o Inngest entra, spec 0175 D-2). */
+/** Primeira tentativa: sucesso encerra; falha agenda as próximas (só aqui o Inngest entra, spec 0176 D-2). */
 export async function deliverNow(deps: DeliveryDeps, delivery: { id: string; endpointId: string }): Promise<void> {
   const result = await attemptDelivery(deps, delivery.id);
   if (result.isDelivered) return;

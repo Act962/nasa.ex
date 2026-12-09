@@ -10,7 +10,7 @@ import { buildTestEnvelope } from "@/features/webhooks/server/test-envelope";
 import { generateWebhookSecret, webhookDeliveries } from "@/modules/webhooks";
 import { validateWebhookUrl } from "@/features/webhooks/server/url";
 
-// App Webhooks (spec 0175). A matriz de Permissões (`webhooks`) é aplicada no router raiz pelo nome de cada
+// App Webhooks (spec 0176). A matriz de Permissões (`webhooks`) é aplicada no router raiz pelo nome de cada
 // procedure; aqui toda consulta filtra pela empresa ativa (CA-3).
 
 const orgProcedure = base.use(requiredAuthMiddleware).use(requireOrgMiddleware);

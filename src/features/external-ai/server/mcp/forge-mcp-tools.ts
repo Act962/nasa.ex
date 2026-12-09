@@ -9,6 +9,16 @@ import { notifyForgeProposalsChanged } from "@/features/astro/actions/forge/prop
 import { summarizeProposalTotals } from "@/features/forge/lib/proposal-look";
 import { createForgeContractRecord, readSigners, updateForgeContractRecord } from "@/features/forge/server/contract-commands";
 import { createForgeProposalRecord, updateForgeProposalRecord, type ProposalLineInput } from "@/features/forge/server/proposal-commands";
+import {
+  canManageForgeAutomation,
+  forgeEventRuleInputSchema,
+  listForgeEventRuleRecords,
+  loadForgeNoticeNumbers,
+  saveForgeEventRuleRecord,
+  saveForgeNoticeNumbersRecord,
+} from "@/features/forge/server/event-rule-commands";
+import { FORGE_EVENT_KEYS, FORGE_EVENT_META, PROPOSAL_EVENT_VARIABLES } from "@/features/forge/lib/proposal-events";
+import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";
 import { isOrgActionAllowed, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
 import { FORGE_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
@@ -195,10 +205,16 @@ async function loadProposal(caller: ExternalAiCaller, proposalId: string, action
   return proposal;
 }
 
+const contractInclude = {
+  proposal: { select: { id: true, number: true, title: true } },
+  template: { select: { id: true, name: true } },
+  lead: { select: { id: true, name: true, phone: true } },
+} satisfies Prisma.ForgeContractInclude;
+
 async function loadContract(caller: ExternalAiCaller, contractId: string, action: ForgeAction) {
   const contract = await prisma.forgeContract.findFirst({
     where: { id: contractId, isTemplate: false },
-    include: { proposal: { select: { id: true, number: true, title: true } }, template: { select: { id: true, name: true } } },
+    include: contractInclude,
   });
   if (!contract) throw new Error(NOT_FOUND);
   await assertAllowed(caller, contract.organizationId, CONTRACTS_APP, action);
@@ -215,6 +231,7 @@ function describeContract(contract: Awaited<ReturnType<typeof loadContract>>, wi
     startDate: contract.startDate,
     endDate: contract.endDate,
     proposal: contract.proposal,
+    client: contract.lead,
     template: contract.template,
     signers: signers.map((signer) => ({ name: signer.name, email: signer.email, signed: Boolean(signer.signed_at), signedAt: signer.signed_at, signUrl: signerUrl(signer.token) })),
     ...(withContent ? { clientData: contract.clientData, content: contract.content } : {}),
@@ -496,7 +513,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
     "forge_set_proposal_status",
     {
       description:
-        "Muda a situação: ENVIADA (pronta para o cliente; cobra Stars), PAGA (dispara pontos, Star Friends e onboarding), CANCELADA, EXPIRADA ou de volta a RASCUNHO. Confirme com o usuário antes. Não envia mensagem: mande o publicUrl ao cliente.",
+        "Muda a situação: ENVIADA (pronta para o cliente; cobra Stars; precisa de cliente; dispara a automação \"Proposta enviada\"), PAGA (dispara pontos, Star Friends e onboarding), CANCELADA, EXPIRADA ou de volta a RASCUNHO. Confirme com o usuário antes. Não envia mensagem: mande o publicUrl ao cliente.",
       inputSchema: { proposalId: z.string(), status: z.enum(["RASCUNHO", "ENVIADA", "PAGA", "EXPIRADA", "CANCELADA"]) },
     },
     ({ proposalId, status }) =>
@@ -542,7 +559,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
         const organizationIds = (await visibleOrganizationIds(caller, CONTRACTS_APP)).filter((id) => !input.organizationId || id === input.organizationId);
         const contracts = await prisma.forgeContract.findMany({
           where: { organizationId: { in: organizationIds }, isTemplate: false, ...(input.status ? { status: input.status } : {}), ...(input.proposalId ? { proposalId: input.proposalId } : {}) },
-          include: { proposal: { select: { id: true, number: true, title: true } }, template: { select: { id: true, name: true } } },
+          include: contractInclude,
           orderBy: { createdAt: "desc" },
           take: LIST_LIMIT,
         });
@@ -560,10 +577,11 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
     "forge_create_contract",
     {
       description:
-        "Cria um contrato pendente de assinatura. Com proposalId, o valor padrão é o total da proposta e o assinante padrão é o cliente dela. Com templateId, o texto padrão é o do modelo. Criar cobra Stars: confirme antes. Devolve o link de assinatura de cada assinante.",
+        "Cria um contrato pendente de assinatura. Com proposalId, o valor padrão é o total da proposta e o assinante e o cliente padrão são o cliente dela. Com templateId, o texto padrão é o do modelo. O cliente (leadId) é quem recebe as mensagens da automação do contrato; sem ele, só a equipe é avisada. Criar cobra Stars e dispara a automação \"Contrato gerado\": confirme antes. Devolve o link de assinatura de cada assinante.",
       inputSchema: {
         organizationId: z.string(),
         proposalId: z.string().optional(),
+        leadId: z.string().optional().describe("Cliente do contrato (tracking_list_leads); padrão: o cliente da proposta"),
         templateId: z.string().optional(),
         startDate: z.string().describe("AAAA-MM-DD"),
         endDate: z.string().describe("AAAA-MM-DD"),
@@ -586,6 +604,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
           ? await prisma.forgeContractTemplate.findFirst({ where: { id: input.templateId, organizationId: input.organizationId }, select: { id: true, content: true } })
           : null;
         if (input.templateId && !template) throw new Error("Modelo de contrato não encontrado nesta empresa.");
+        await assertLead(input.organizationId, input.leadId);
 
         const value = input.value ?? (proposal ? describeProposal(proposal, false).totals.total : undefined);
         if (value === undefined) throw new Error("Mande o value, ou um proposalId para usar o total da proposta.");
@@ -597,6 +616,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
           userId: caller.userId,
           input: {
             proposalId: proposal?.id,
+            leadId: input.leadId,
             templateId: template?.id,
             startDate: toNoonBrt(input.startDate),
             endDate: toNoonBrt(input.endDate),
@@ -615,9 +635,10 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
     "forge_update_contract",
     {
       description:
-        "Muda o contrato. Sem assinatura: datas, valor, texto, modelo, assinantes e situação. Com alguma assinatura: só data de término e situação. Assinado por todos: só a situação (ENCERRADO ou CANCELADO). Assinantes já assinados se mantêm.",
+        "Muda o contrato. Sem assinatura: datas, valor, texto, modelo, assinantes e situação. Com alguma assinatura: só data de término e situação. Assinado por todos: só a situação (ENCERRADO ou CANCELADO). Assinantes já assinados se mantêm. O cliente (leadId) pode mudar sempre. Mudar para CANCELADO dispara a automação \"Contrato cancelado\".",
       inputSchema: {
         contractId: z.string(),
+        leadId: z.string().nullable().optional().describe("Cliente do contrato (tracking_list_leads); null tira"),
         startDate: z.string().optional(),
         endDate: z.string().optional(),
         value: z.number().min(0).optional(),
@@ -637,9 +658,11 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
           const template = await prisma.forgeContractTemplate.findFirst({ where: { id: input.templateId, organizationId: contract.organizationId }, select: { id: true } });
           if (!template) throw new Error("Modelo de contrato não encontrado nesta empresa.");
         }
+        await assertLead(contract.organizationId, input.leadId);
         try {
           await updateForgeContractRecord({
             organizationId: contract.organizationId,
+            actorId: caller.userId,
             input: { id: contractId, ...input, startDate: toNoonBrt(input.startDate), endDate: toNoonBrt(input.endDate), value: input.value !== undefined ? input.value.toFixed(2) : undefined },
           });
         } catch (error) {
@@ -776,6 +799,153 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
           select: { commercialTerms: true, paymentMethods: true, commissionPercentage: true, reminderDaysBefore: true, securityLevel: true, proposalTemplate: true },
         });
         return settings ?? { message: "O Forge desta empresa ainda não foi configurado." };
+      }),
+  );
+
+  // ── Automação da proposta e do contrato (spec 0175) ────────────────────────
+
+  const assertCanManageAutomation = async (organizationId: string) => {
+    await assertAllowed(caller, organizationId, PROPOSALS_APP, "view");
+    if (!(await canManageForgeAutomation(organizationId, caller.userId))) {
+      throw new Error("Só o dono, um administrador ou um moderador da empresa muda a automação do Forge.");
+    }
+  };
+
+  server.registerTool(
+    "forge_get_automation",
+    {
+      description:
+        "Tudo da aba Automação do Forge numa chamada: os 7 passos (proposta enviada, cliente abriu, aceitou, recusou; contrato gerado, assinado, cancelado) com o que cada um faz hoje (mover no funil e tag, avisar a equipe, mensagem ao cliente), os dados que entram nas mensagens ({{chave}}), os números de WhatsApp dos avisos, o modelo de contrato do aceite e as opções válidas (funis com colunas, tags, membros com e sem telefone). Leia antes de forge_update_automation_step.",
+      inputSchema: { organizationId: z.string() },
+    },
+    ({ organizationId }) =>
+      runForgeTool(caller, async () => {
+        await assertAllowed(caller, organizationId, PROPOSALS_APP, "view");
+        const [rules, noticeNumbers, canEdit, settings, trackings, tags, members, phonesByUser, proposalsWithoutClient, contractsWithoutClient] = await Promise.all([
+          listForgeEventRuleRecords(organizationId),
+          loadForgeNoticeNumbers(organizationId),
+          canManageForgeAutomation(organizationId, caller.userId),
+          prisma.forgeSettings.findUnique({ where: { organizationId }, select: { defaultContractTemplate: { select: { id: true, name: true } } } }),
+          prisma.tracking.findMany({
+            where: { organizationId },
+            select: { id: true, name: true, status: { select: { id: true, name: true }, orderBy: { order: "asc" } } },
+            orderBy: { name: "asc" },
+          }),
+          prisma.tag.findMany({ where: { organizationId, archivedAt: null }, select: { id: true, name: true, trackingId: true }, orderBy: { name: "asc" }, take: 300 }),
+          prisma.member.findMany({ where: { organizationId }, select: { userId: true, role: true, user: { select: { name: true } } } }),
+          loadMemberPhones({ organizationId }),
+          prisma.forgeProposal.count({ where: { organizationId, clientId: null, status: { in: ["RASCUNHO", "ENVIADA", "VISUALIZADA"] } } }),
+          prisma.forgeContract.count({ where: { organizationId, isTemplate: false, leadId: null, status: { in: ["PENDENTE_ASSINATURA", "ATIVO"] } } }),
+        ]);
+        return {
+          canEdit,
+          steps: rules.map((rule) => ({
+            ...rule,
+            label: FORGE_EVENT_META[rule.event].label,
+            group: FORGE_EVENT_META[rule.event].group,
+            when: FORGE_EVENT_META[rule.event].hint,
+            defaultTeamMessage: FORGE_EVENT_META[rule.event].defaultTeamMessage,
+            defaultLeadMessage: FORGE_EVENT_META[rule.event].defaultLeadMessage,
+          })),
+          messageVariables: PROPOSAL_EVENT_VARIABLES,
+          noticeNumbers: {
+            ...noticeNumbers,
+            rule: "A mensagem ao cliente sai sempre pela conversa que ele já tem; clientTrackingId só abre conversa com quem não tem nenhuma. teamTrackingId manda os avisos da equipe. null = número do funil do lead.",
+          },
+          defaultContractTemplate: settings?.defaultContractTemplate ?? null,
+          withoutClient: { proposals: proposalsWithoutClient, contracts: contractsWithoutClient },
+          options: {
+            funnels: trackings.map((tracking) => ({ trackingId: tracking.id, name: tracking.name, columns: tracking.status })),
+            tags: tags.map((tag) => ({ tagId: tag.id, name: tag.name, trackingId: tag.trackingId })),
+            members: members.map((member) => ({
+              userId: member.userId,
+              name: member.user.name,
+              role: member.role,
+              hasWhatsApp: (phonesByUser.get(member.userId)?.length ?? 0) > 0,
+            })),
+          },
+        };
+      }),
+  );
+
+  const stepFields = forgeEventRuleInputSchema.omit({ event: true }).partial().shape;
+
+  server.registerTool(
+    "forge_update_automation_step",
+    {
+      description:
+        "Muda um passo da automação do Forge. Mande só o que muda; o resto fica como está. Mover no funil: trackingId + statusId (o lead só é movido dentro desse funil) e/ou tagId; null desliga. Avisar a equipe: notifyTeam, recipientUserIds (vazio = responsável da proposta), notifyByWhatsApp, notifyByEmail, teamMessage. Mensagem ao cliente: notifyLead, leadMessage (WhatsApp, consome Stars) e leadTemplate (modelo aprovado da Meta para fora da janela de 24h; ver flowastro_list_templates). Mensagens vazias usam o texto padrão; use {{chave}} de messageVariables. ANTES: mostre ao usuário o que o passo vai fazer (principalmente mensagens a clientes) e espere o sim dele.",
+      inputSchema: { organizationId: z.string(), event: z.enum(FORGE_EVENT_KEYS), ...stepFields },
+    },
+    ({ organizationId, event, ...changes }) =>
+      runForgeTool(caller, async () => {
+        await assertCanManageAutomation(organizationId);
+        const current = (await listForgeEventRuleRecords(organizationId)).find((rule) => rule.event === event);
+        if (!current) throw new Error("Passo desconhecido.");
+        const definedChanges = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+        const next = forgeEventRuleInputSchema.parse({ ...current, ...definedChanges, event });
+        if (next.statusId && !next.trackingId) throw new Error("Para mover de coluna, mande também o trackingId do funil.");
+        await saveForgeEventRuleRecord(organizationId, next);
+        await logForgeActivity(caller, organizationId, {
+          action: "forge.automation.updated",
+          label: `Mudou a automação "${FORGE_EVENT_META[event].label}"`,
+          resource: FORGE_EVENT_META[event].label,
+          resourceId: event,
+        });
+        const saved = (await listForgeEventRuleRecords(organizationId)).find((rule) => rule.event === event);
+        return { ...saved, label: FORGE_EVENT_META[event].label };
+      }),
+  );
+
+  server.registerTool(
+    "forge_set_notice_numbers",
+    {
+      description:
+        "Escolhe os números de WhatsApp dos avisos do Forge (ids de forge_get_automation → noticeNumbers.numbers). teamTrackingId: manda os avisos à equipe. clientTrackingId: abre conversa com cliente que ainda não tem nenhuma (quem já tem conversa recebe sempre por ela). Mande só o que muda; null volta ao número do funil do lead. Número desconectado é ignorado no envio.",
+      inputSchema: {
+        organizationId: z.string(),
+        teamTrackingId: z.string().nullable().optional(),
+        clientTrackingId: z.string().nullable().optional(),
+      },
+    },
+    ({ organizationId, teamTrackingId, clientTrackingId }) =>
+      runForgeTool(caller, async () => {
+        await assertCanManageAutomation(organizationId);
+        const current = await loadForgeNoticeNumbers(organizationId);
+        const next = {
+          teamTrackingId: teamTrackingId === undefined ? current.teamTrackingId : teamTrackingId,
+          clientTrackingId: clientTrackingId === undefined ? current.clientTrackingId : clientTrackingId,
+        };
+        await saveForgeNoticeNumbersRecord(organizationId, next);
+        await logForgeActivity(caller, organizationId, { action: "forge.automation.numbers", label: "Mudou os números dos avisos do Forge", resource: "Números dos avisos", resourceId: organizationId });
+        const saved = await loadForgeNoticeNumbers(organizationId);
+        const unavailable = [saved.teamTrackingId, saved.clientTrackingId].filter(
+          (trackingId) => trackingId && !saved.numbers.find((number) => number.trackingId === trackingId)?.isConnected,
+        );
+        return { ...saved, ...(unavailable.length > 0 ? { warning: "Algum número escolhido está desconectado: enquanto isso, os avisos saem pelo número do funil do lead." } : {}) };
+      }),
+  );
+
+  server.registerTool(
+    "forge_set_default_contract_template",
+    {
+      description: "Escolhe o modelo de contrato usado quando o cliente aceita uma proposta sem modelo próprio (forge_list_contract_templates). null tira: o contrato nasce com a descrição da proposta.",
+      inputSchema: { organizationId: z.string(), templateId: z.string().nullable() },
+    },
+    ({ organizationId, templateId }) =>
+      runForgeTool(caller, async () => {
+        await assertCanManageAutomation(organizationId);
+        if (templateId) {
+          const template = await prisma.forgeContractTemplate.findFirst({ where: { id: templateId, organizationId }, select: { id: true } });
+          if (!template) throw new Error("Modelo de contrato não encontrado nesta empresa.");
+        }
+        await prisma.forgeSettings.upsert({
+          where: { organizationId },
+          update: { defaultContractTemplateId: templateId },
+          create: { organizationId, defaultContractTemplateId: templateId },
+        });
+        await logForgeActivity(caller, organizationId, { action: "forge.automation.contract_template", label: "Mudou o modelo de contrato do aceite", resource: "Modelo do contrato", resourceId: templateId ?? organizationId });
+        return { organizationId, defaultContractTemplateId: templateId };
       }),
   );
 }

@@ -1,12 +1,38 @@
 import "server-only";
 import type { ForgeContractStatus, ForgeProposalStatus } from "@/generated/prisma/enums";
+import type { ForgeEventKey } from "@/features/forge/lib/proposal-events";
 import { emitWebhookEvent } from "@/modules/webhooks";
 import type { WebhookEventType } from "@/modules/webhooks/domain/event-catalog";
 
-// Status do Forge → evento do App Webhooks (spec 0175, etapa 2). "Visualizada" não sai: não é ação de ninguém.
+// Forge → App Webhooks (spec 0176). Os acontecimentos com aviso (enviada, aberta, aceita, recusada, contrato gerado,
+// assinado e cancelado) saem do ponto central `applyProposalEvent`/`applyContractEvent`; aqui ficam só as mudanças
+// de situação que não passam por ele.
+
+const WEBHOOK_EVENT_BY_FORGE_EVENT: Record<ForgeEventKey, WebhookEventType> = {
+  SENT: "proposal.sent",
+  VIEWED: "proposal.viewed",
+  ACCEPTED: "proposal.accepted",
+  REJECTED: "proposal.rejected",
+  CONTRACT_CREATED: "contract.created",
+  SIGNED: "contract.signed",
+  CONTRACT_CANCELED: "contract.cancelled",
+};
+
+export function emitForgeEventWebhook(params: {
+  subjectId: string;
+  event: ForgeEventKey;
+  actorUserId?: string | null;
+  rejectReason?: string | null;
+}): void {
+  emitWebhookEvent({
+    type: WEBHOOK_EVENT_BY_FORGE_EVENT[params.event],
+    subjectId: params.subjectId,
+    actorUserId: params.actorUserId ?? null,
+    change: params.event === "REJECTED" ? { reason: params.rejectReason ?? null } : undefined,
+  });
+}
 
 const PROPOSAL_EVENT_BY_STATUS: Partial<Record<ForgeProposalStatus, WebhookEventType>> = {
-  ENVIADA: "proposal.sent",
   APROVADA: "proposal.approved",
   PAGA: "proposal.paid",
   EXPIRADA: "proposal.expired",
@@ -15,7 +41,6 @@ const PROPOSAL_EVENT_BY_STATUS: Partial<Record<ForgeProposalStatus, WebhookEvent
 
 const CONTRACT_EVENT_BY_STATUS: Partial<Record<ForgeContractStatus, WebhookEventType>> = {
   ENCERRADO: "contract.ended",
-  CANCELADO: "contract.cancelled",
 };
 
 export function emitProposalStatusWebhook(params: {

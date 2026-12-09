@@ -283,6 +283,27 @@ export function EventMetadataPreview({
     return <div className="text-xs text-muted-foreground mt-1">{answer}</div>;
   }
 
+  if (kind.startsWith("proposal_") || kind.startsWith("contract_")) {
+    const proposalLabel = [
+      typeof metadata.number === "number" ? `Nº ${metadata.number}` : null,
+      typeof metadata.title === "string" ? metadata.title : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const detail =
+      typeof metadata.reason === "string" && metadata.reason
+        ? `Motivo: ${metadata.reason}`
+        : typeof metadata.detail === "string"
+          ? metadata.detail
+          : null;
+    if (!proposalLabel && !detail) return null;
+    return (
+      <div className="text-xs text-muted-foreground mt-1">
+        {[proposalLabel, detail].filter(Boolean).join(" — ")}
+      </div>
+    );
+  }
+
   if (kind === "note") {
     const text = typeof metadata.notes === "string" ? metadata.notes : null;
     if (!text) return null;

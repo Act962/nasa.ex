@@ -3,6 +3,43 @@ import { GUIDE_RESULT_KINDS } from "../result-kinds";
 
 export const FORGE_GUIDES: GuideDef[] = [
   {
+    key: "forge.proposal-event-rules",
+    app: "forge",
+    title: "Mover o lead e avisar quando a proposta ou o contrato muda",
+    summary: "Escolha a coluna, a tag e quem é avisado quando o cliente recebe, abre, aceita ou recusa a proposta, e quando o contrato é gerado, assinado ou cancelado.",
+    topicPattern:
+      /\b(avis\w*|notific\w*|mov\w*|coluna|tag|mensagem)\b.*\b(propostas?|contratos?)\b|\b(propostas?|contratos?)\b.*\b(aceit\w*|recus\w*|assin\w*|abri\w*)\b.*\b(avis\w*|notific\w*|mov\w*|coluna|tag)\b/,
+    steps: [
+      {
+        anchor: "forgeAutomationTab",
+        route: "/forge",
+        title: "Abra a aba Automação",
+        message: "Ela mostra o que acontece em cada passo da proposta e do contrato.",
+        position: "bottom",
+        advanceOn: "click",
+      },
+      {
+        anchor: "forgeEventRules",
+        title: "Escolha o passo",
+        message: "Os passos da proposta e do contrato. Os ícones ao lado mostram o que está ligado: funil, equipe e cliente.",
+        position: "right",
+        advanceOn: "click",
+      },
+      {
+        anchor: "forgeEventRuleSave",
+        title: "Configure e salve",
+        message: "Ligue o que quiser: mover no funil, avisar a equipe e mandar mensagem ao cliente. Depois clique em Salvar.",
+        position: "top",
+        advanceOn: "result",
+        resultKind: GUIDE_RESULT_KINDS.forgeEventRuleSaved,
+      },
+    ],
+    finish: {
+      title: "Pronto! 🔔",
+      message: "Na próxima vez que isso acontecer, o lead muda de coluna e os avisos saem sozinhos. Tudo fica na linha do tempo do lead.",
+    },
+  },
+  {
     key: "forge.approve-quote",
     app: "forge",
     title: "Aprovar orçamento e gerar a O.S.",

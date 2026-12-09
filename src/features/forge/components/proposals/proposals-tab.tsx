@@ -131,8 +131,8 @@ export function ProposalsTab() {
     try {
       await updateProposal.mutateAsync({ id, status });
       toast.success(`Status alterado para "${STATUS_CONFIG[status]?.label ?? status}"`);
-    } catch {
-      toast.error("Erro ao alterar status");
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : "Erro ao alterar status");
     }
   };
 
@@ -303,10 +303,15 @@ export function ProposalsTab() {
                 >
                   <span className="font-mono text-[10px] text-muted-foreground">#{String(proposal.number).padStart(4, "0")}</span>
                   <span className="line-clamp-2 text-[13px] leading-tight font-semibold">{proposal.title}</span>
-                  {proposal.client && (
+                  {proposal.client ? (
                     <span className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
                       <User className="size-3 shrink-0" />
                       <span className="truncate">{proposal.client.name}</span>
+                    </span>
+                  ) : proposal.status === "RASCUNHO" && (
+                    <span className="flex items-center gap-1 truncate text-[11px] text-warning">
+                      <User className="size-3 shrink-0" />
+                      <span className="truncate">Sem cliente: escolha para enviar</span>
                     </span>
                   )}
                   <span className="mt-auto pt-1 text-sm font-bold text-info tabular-nums">{fmt(total)}</span>

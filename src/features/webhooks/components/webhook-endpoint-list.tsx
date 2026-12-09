@@ -1,6 +1,6 @@
 "use client";
 
-// Lista de destinos do App Webhooks (spec 0175, RF-9), no estilo do painel de webhooks do Stripe.
+// Lista de destinos do App Webhooks (spec 0176, RF-9), no estilo do painel de webhooks do Stripe.
 import { useRouter } from "next/navigation";
 import { MoreHorizontalIcon, PlusIcon, WebhookIcon } from "lucide-react";
 import { toast } from "sonner";

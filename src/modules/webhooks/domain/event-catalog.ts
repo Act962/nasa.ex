@@ -1,5 +1,5 @@
 /**
- * Catálogo dos eventos que o App Webhooks envia (spec 0175, RF-3). Importável no navegador: zero imports.
+ * Catálogo dos eventos que o App Webhooks envia (spec 0176, RF-3). Importável no navegador: zero imports.
  *
  * Evento novo = uma linha aqui + um `emitWebhookEvent` no ponto da funcionalidade. O `subject` diz qual
  * adaptador monta o corpo completo (ver `infra/subjects/`).
@@ -30,6 +30,7 @@ const EVENT_DEFINITIONS = {
 
   "proposal.created": { subject: "proposal", module: "Forge — Propostas", label: "Proposta criada" },
   "proposal.sent": { subject: "proposal", module: "Forge — Propostas", label: "Proposta enviada ao cliente" },
+  "proposal.viewed": { subject: "proposal", module: "Forge — Propostas", label: "Cliente abriu a proposta (1ª vez)" },
   "proposal.accepted": { subject: "proposal", module: "Forge — Propostas", label: "Cliente aceitou pelo link" },
   "proposal.rejected": { subject: "proposal", module: "Forge — Propostas", label: "Cliente recusou pelo link" },
   "proposal.approved": { subject: "proposal", module: "Forge — Propostas", label: "Proposta aprovada" },

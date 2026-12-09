@@ -32,10 +32,15 @@ export class ContractSubjectLoader implements WebhookSubjectLoader {
   async resolveScope(contractId: string) {
     const contract = await prisma.forgeContract.findUnique({
       where: { id: contractId },
-      select: { organizationId: true, isTemplate: true, proposal: { select: { client: { select: { trackingId: true } } } } },
+      select: {
+        organizationId: true,
+        isTemplate: true,
+        lead: { select: { trackingId: true } },
+        proposal: { select: { client: { select: { trackingId: true } } } },
+      },
     });
     if (!contract || contract.isTemplate) return null;
-    return { organizationId: contract.organizationId, trackingId: contract.proposal?.client?.trackingId ?? null };
+    return { organizationId: contract.organizationId, trackingId: contract.lead?.trackingId ?? contract.proposal?.client?.trackingId ?? null };
   }
 
   async load(contractId: string) {
@@ -54,12 +59,14 @@ export class ContractSubjectLoader implements WebhookSubjectLoader {
         updatedAt: true,
         organization: { select: { id: true, name: true } },
         template: { select: { id: true, name: true } },
+        lead: { select: leadSnapshotSelect },
         proposal: { select: { ...proposalSummarySelect, client: { select: leadSnapshotSelect } } },
       },
     });
     if (!contract) return null;
     const signers = toPublicSigners(contract.signers);
-    const client = contract.proposal?.client ?? null;
+    // Contrato sem proposta (fluxo "Enviar contrato", criado à mão) tem o lead direto.
+    const client = contract.lead ?? contract.proposal?.client ?? null;
     return {
       organization: contract.organization,
       trackingId: client?.tracking.id ?? null,

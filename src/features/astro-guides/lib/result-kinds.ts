@@ -41,6 +41,7 @@ export const GUIDE_RESULT_KINDS = {
   forgeCatalogImported: "forge.catalog-imported",
   forgeQuoteSaved: "forge.quote-saved",
   forgeQuoteApproved: "forge.quote-approved",
+  forgeEventRuleSaved: "forge.event-rule-saved",
   timeClockPunched: "ponto.punched",
   timeClockRuleSaved: "ponto.rule-saved",
   webhookEndpointCreated: "webhooks.endpoint-created",

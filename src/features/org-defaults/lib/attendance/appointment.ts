@@ -29,7 +29,7 @@ const MINUTE_MS = 60_000;
 
 export type AppointmentChange = "scheduled" | "rescheduled" | "cancelled" | "deleted" | "done";
 
-// Excluído não sai: o registro some antes do corpo ser montado (spec 0175, etapa 2).
+// Excluído não sai: o registro some antes do corpo ser montado (spec 0176, etapa 2).
 const WEBHOOK_EVENT_BY_CHANGE: Partial<Record<AppointmentChange, WebhookEventType>> = {
   scheduled: "appointment.created",
   rescheduled: "appointment.rescheduled",

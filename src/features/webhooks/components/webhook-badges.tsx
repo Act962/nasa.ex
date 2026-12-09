@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 
-// Peças visuais compartilhadas pela lista e pelo detalhe do App Webhooks (spec 0175).
+// Peças visuais compartilhadas pela lista e pelo detalhe do App Webhooks (spec 0176).
 
 type EndpointState = { isActive: boolean; disabledReason: string | null; errorRate?: number | null };
 

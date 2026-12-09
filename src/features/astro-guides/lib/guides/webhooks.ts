@@ -1,7 +1,7 @@
 import type { GuideDef } from "../types";
 import { GUIDE_RESULT_KINDS } from "../result-kinds";
 
-// Guia do App Webhooks (spec 0175).
+// Guia do App Webhooks (spec 0176).
 
 export const WEBHOOKS_GUIDES: GuideDef[] = [
   {

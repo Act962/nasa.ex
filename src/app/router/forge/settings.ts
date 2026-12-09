@@ -45,9 +45,6 @@ const settingsShape = z.object({
   partMarginBps: z.number(),
   serviceMarginBps: z.number(),
   defaultContractTemplateId: z.string().nullable(),
-  proposalAcceptedTagId: z.string().nullable(),
-  proposalRejectedTagId: z.string().nullable(),
-  contractSignedTagId: z.string().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -202,12 +199,9 @@ export const updateForgeQuoteSettings = base
 
 const closingInputSchema = z.object({
   defaultContractTemplateId: z.string().nullable(),
-  proposalAcceptedTagId: z.string().nullable(),
-  proposalRejectedTagId: z.string().nullable(),
-  contractSignedTagId: z.string().nullable(),
 });
 
-/** Fechamento da proposta (spec 0159): modelo de contrato do aceite e tags do aceite, recusa e assinatura. */
+/** Fechamento da proposta (spec 0159): modelo de contrato do aceite. As tags passaram para as regras da spec 0175. */
 export const updateForgeClosingSettings = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
@@ -215,17 +209,11 @@ export const updateForgeClosingSettings = base
   .input(closingInputSchema)
   .output(z.object({ ok: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
-    const tagIds = [input.proposalAcceptedTagId, input.proposalRejectedTagId, input.contractSignedTagId].filter(
-      (tagId): tagId is string => !!tagId,
-    );
-    const [ownTagCount, ownTemplateCount] = await Promise.all([
-      prisma.tag.count({ where: { id: { in: tagIds }, organizationId: context.org.id } }),
-      input.defaultContractTemplateId
-        ? prisma.forgeContractTemplate.count({ where: { id: input.defaultContractTemplateId, organizationId: context.org.id } })
-        : Promise.resolve(1),
-    ]);
-    if (ownTagCount !== new Set(tagIds).size || ownTemplateCount === 0) {
-      throw errors.BAD_REQUEST({ message: "Tag ou modelo de contrato não encontrado nesta empresa." });
+    if (input.defaultContractTemplateId) {
+      const ownTemplateCount = await prisma.forgeContractTemplate.count({
+        where: { id: input.defaultContractTemplateId, organizationId: context.org.id },
+      });
+      if (ownTemplateCount === 0) throw errors.BAD_REQUEST({ message: "Modelo de contrato não encontrado nesta empresa." });
     }
     await prisma.forgeSettings.upsert({
       where: { organizationId: context.org.id },

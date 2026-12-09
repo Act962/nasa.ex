@@ -2,7 +2,7 @@ import "server-only";
 import { isIP } from "node:net";
 import { isPublicAddress, resolvePublicAddress, UnsafeSiteAddressError } from "@/lib/safe-public-url";
 
-// Endereço do destino (spec 0175, RNF-3 e CA-6): só https, sem usuário e senha, nunca rede interna.
+// Endereço do destino (spec 0176, RNF-3 e CA-6): só https, sem usuário e senha, nunca rede interna.
 // Porta própria é aceita (n8n sem proxy). O envio confere o IP de novo e o prende na conexão.
 
 const BLOCKED_HOST_SUFFIXES = [".localhost", ".local", ".internal", ".lan", ".home", ".test", ".intranet", ".corp"];

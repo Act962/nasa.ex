@@ -1,6 +1,6 @@
 "use client";
 
-// Cadastro e edição de um destino em tela cheia, em passos, no estilo do Stripe (spec 0175, RF-2).
+// Cadastro e edição de um destino em tela cheia, em passos, no estilo do Stripe (spec 0176, RF-2).
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

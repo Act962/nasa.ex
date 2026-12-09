@@ -1,5 +1,5 @@
 ---
-id: 0175
+id: 0176
 titulo: App Webhooks — enviar eventos da plataforma para n8n, Make e outros sistemas
 dominio: webhooks
 status: implementada
@@ -11,7 +11,7 @@ pr:
 peso: completa
 ---
 
-# 0175 — App Webhooks
+# 0176 — App Webhooks
 
 ## 1. Contexto
 
@@ -70,7 +70,11 @@ com histórico de entregas, reenvio e evento de teste — no estilo do painel de
   (cliente pelo link), `proposal.approved`, `proposal.paid`, `proposal.expired`, `proposal.cancelled`,
   `contract.created`, `contract.signed` (todos assinaram), `contract.ended`, `contract.cancelled`. `data.proposal`
   traz itens, totais, pagamento, link público e contratos; `data.contract` traz valor, vigência e assinantes **sem o
-  token de assinatura**; `data.lead` do cliente quando há.
+  token de assinatura**; `data.lead` do cliente quando há (no contrato, o lead direto ou o da proposta).
+  Também `proposal.viewed` (primeira abertura do link pelo cliente). Enviada, aberta, aceita, recusada, contrato
+  gerado, assinado e cancelado saem do ponto central do Forge (`applyProposalEvent`/`applyContractEvent`, spec
+  [0175 do Forge](../forge/0175-proposta-move-o-lead-e-avisa.md)): uma vez por acontecimento e em todos os caminhos
+  que ele cobre (tela, Astro, MCP, agente de IA, execução "Enviar contrato"). `proposal.sent` só no primeiro envio.
 - **RF-12 (etapa 2)** Formulários: `form.submitted` passa a sair também para resposta sem lead; novo
   `form.response_updated` (resposta editada pela equipe). `data.form.answers` (lista com id e tipo do campo) e
   `data.form.answersByField` (mapa "pergunta → resposta").
@@ -131,14 +135,13 @@ com histórico de entregas, reenvio e evento de teste — no estilo do painel de
   reiniciar com itens na fila, a limpeza diária marca como falha depois de 1 h (o usuário pode reenviar).
 - **D-11 (etapa 2) Explícito em vez do `eventBus`.** O barramento interno publica só em alguns caminhos e depende de
   registro na subida do servidor. A chamada explícita fica visível no código de cada funcionalidade.
-- **D-12 (etapa 2) Fora desta etapa.** "Proposta visualizada" (abrir o link não grava nada e pode repetir dezenas de
-  vezes); agendamento excluído (o registro some antes do corpo); formulário iniciado/abandonado.
+- **D-12 (etapa 2) Fora desta etapa.** Agendamento excluído (o registro some antes do corpo); formulário
+  iniciado/abandonado.
 
 ### Dívida assumida (etapa 2)
 
-- Propostas e contratos criados por caminhos que não passam pelos comandos do Forge **não** emitem `*.created`:
-  simulação (`forge/simulations.ts`), agente de IA (`auto-agent-send-tools.ts`), execuções do funil
-  (`send-proposal`/`send-contract`), `nasa-command` e duplicação de modelo. O certo é esses caminhos usarem
+- Propostas criadas fora dos comandos do Forge **não** emitem `proposal.created`: simulação (`forge/simulations.ts`),
+  execução `send-proposal`, `nasa-command` e duplicação de modelo. Contratos estão cobertos pelo ponto central. O certo é esses caminhos usarem
   `createForgeProposalRecord`/`createForgeContractRecord`.
 - Respostas criadas por execuções do funil (`open-form`, `send-form`), briefing do trafeGO e pelo passo "Preencher
   formulário pela conversa" não emitem `form.submitted`.
@@ -176,5 +179,7 @@ Volume esperado: uma entrega por evento por destino. Empresa com 500 leads/dia e
   (evento repetido) e cadastro numa tela só, em vez dos 3 passos do mock (o teste fica na tela do destino).
 - 2026-12-08 — etapa 2: Agenda, Forge e Formulários (RF-10 a RF-13), módulo `src/modules/webhooks/` (D-9 a D-12),
   correção do `form.submitted` repetido ao editar resposta (agora é `form.response_updated`).
+- 2026-12-09 — renumerada de 0175 para 0176 (a 0175 é do Forge). Eventos do Forge com aviso passam a sair do ponto
+  central do Forge; novo `proposal.viewed`; contrato traz o lead direto.
 - 2026-12-08 — cadastro e edição voltam a ter 3 passos em tela cheia (eventos, destino, revisão), no estilo do Stripe,
   em `/webhooks/new` e `/webhooks/[id]/edit`. Testado de ponta a ponta com um fluxo no n8n (teste e `lead.tag_added` real).
