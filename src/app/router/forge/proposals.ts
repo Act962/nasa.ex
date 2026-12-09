@@ -288,6 +288,21 @@ export const updateForgeProposal = base
     }
   });
 
+// Número que o próximo orçamento vai receber (mesma regra do create): só para exibir no "Novo orçamento".
+export const getNextForgeProposalNumber = base
+  .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
+  .route({ method: "GET", summary: "Next forge proposal number", tags: ["Forge"] })
+  .output(z.object({ number: z.number() }))
+  .handler(async ({ context }) => {
+    const last = await prisma.forgeProposal.findFirst({
+      where: { organizationId: context.org.id },
+      orderBy: { number: "desc" },
+      select: { number: true },
+    });
+    return { number: (last?.number ?? 0) + 1 };
+  });
+
 export const deleteForgeProposal = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)

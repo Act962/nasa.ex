@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Search, X } from "lucide-react";
+import { Search, UserRoundPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLeadSearch } from "@/features/leads/hooks/use-lead-search";
+import AddLeadSheet from "@/features/trackings/components/modal/add-lead-sheet";
 
-// Cliente do orçamento: busca o lead por nome ou telefone (spec 0161).
+// Cliente do orçamento: busca o lead por nome ou telefone, ou cadastra um novo sem sair do orçamento (spec 0161).
 
 export interface QuoteClient {
   id: string;
@@ -16,6 +17,7 @@ export interface QuoteClient {
 
 export function QuoteClientPicker({ value, onChange }: { value: QuoteClient | null; onChange: (client: QuoteClient | null) => void }) {
   const [searchText, setSearchText] = useState("");
+  const [isAddLeadOpen, setIsAddLeadOpen] = useState(false);
   const { leads, isFetching } = useLeadSearch({ search: searchText.trim() || undefined, limit: 8, enabled: searchText.trim().length >= 2 });
 
   if (value) {
@@ -34,15 +36,36 @@ export function QuoteClientPicker({ value, onChange }: { value: QuoteClient | nu
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="relative">
-        <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={searchText}
-          onChange={(event) => setSearchText(event.target.value)}
-          placeholder="Buscar cliente por nome ou telefone"
-          className="h-10 rounded-full pl-10"
-        />
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+            placeholder="Buscar cliente por nome ou telefone"
+            className="h-10 rounded-full pl-10"
+          />
+        </div>
+        <Button
+          type="button"
+          size="icon"
+          variant="outline"
+          className="size-10 shrink-0 rounded-full"
+          aria-label="Cadastrar novo cliente"
+          title="Cadastrar novo cliente"
+          onClick={() => setIsAddLeadOpen(true)}
+        >
+          <UserRoundPlus className="size-4" />
+        </Button>
       </div>
+      <AddLeadSheet
+        open={isAddLeadOpen}
+        onOpenChange={setIsAddLeadOpen}
+        onCreated={(lead) => {
+          onChange(lead);
+          setSearchText("");
+        }}
+      />
       {searchText.trim().length >= 2 && (
         <div className="max-h-44 overflow-y-auto rounded-[14px] border bg-background">
           {leads.length === 0 ? (

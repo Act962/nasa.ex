@@ -1,29 +1,30 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import {
   ImageIcon,
   VideoIcon,
   UploadIcon,
-  MicIcon,
-  ClipboardCopyIcon,
-  CheckIcon,
   Trash2Icon,
+  CircleDotIcon,
   FileVideoIcon,
   LayersIcon,
 } from "lucide-react";
 import { OrbitaSpinner } from "@/components/orbita-spinner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
   useUploadPlannerPostImage, useAttachVideo,
-  useTranscribeVideo, useRemovePostMedia, useRemovePostSlide, useAddSlidesBatch,
+  useRemovePostMedia, useRemovePostSlide, useAddSlidesBatch,
 } from "../hooks/use-nasa-planner";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
+import { TeleprompterRecorder } from "./teleprompter/teleprompter-recorder";
+import { VideoCaptionsEditor } from "./teleprompter/video-captions-editor";
+import { canRecordInThisBrowser } from "./teleprompter/use-camera-recorder";
 import { getPlannerMediaUrl } from "../lib/post-media";
 
 interface Slide {
@@ -41,10 +42,18 @@ interface Props {
   thumbnailUrl?: string | null;
   slides?: Slide[];
   onDone?: () => void;
+  /** Texto do teleprompter do "Gravar vídeo" (spec 0177): a Legenda do post. */
+  teleprompterText?: string;
+  onSaveTeleprompterText?: (text: string) => void;
+  /** `videoTranscriptionData` do post: legenda com tempo. */
+  videoCaptions?: unknown;
 }
+
+const subscribeNoop = () => () => undefined;
 
 export function PostMediaUploader({
   postId, postType, hasImage, hasVideo, thumbnailUrl, slides = [], onDone,
+  teleprompterText = "", onSaveTeleprompterText, videoCaptions,
 }: Props) {
   const isCarousel = postType === "CAROUSEL";
   const isReel = postType === "REEL";
@@ -55,13 +64,12 @@ export function PostMediaUploader({
 
   const [uploading, setUploading] = useState(false);
   const [uploadingIdx, setUploadingIdx] = useState<number | null>(null);
-  const [transcript, setTranscript] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [isRecorderOpen, setIsRecorderOpen] = useState(false);
+  const canRecord = useSyncExternalStore(subscribeNoop, canRecordInThisBrowser, () => false);
 
   const uploadImage = useUploadPlannerPostImage();
   const addSlidesBatch = useAddSlidesBatch();
   const attachVideo = useAttachVideo();
-  const transcribeVideo = useTranscribeVideo();
   const removeMedia = useRemovePostMedia();
   const removeSlide = useRemovePostSlide();
 
@@ -119,21 +127,41 @@ export function PostMediaUploader({
     }
   }
 
+  async function uploadVideo(file: File, videoDuration?: number) {
+    const response = await fetch("/api/s3/upload-video", {
+      method: "POST",
+      headers: { "Content-Type": file.type, "Content-Length": String(file.size), "x-filename": file.name },
+      body: file,
+    });
+    if (!response.ok) { const responseBody = await response.json(); throw new Error(responseBody.error ?? "Erro ao fazer upload do vídeo"); }
+    const { key } = await response.json();
+    await attachVideo.mutateAsync({ postId, videoKey: key, videoDuration });
+    toast.success("Vídeo adicionado!");
+    onDone?.();
+  }
+
   async function handleVideoFile(file: File) {
     setUploading(true);
     try {
-      const res = await fetch("/api/s3/upload-video", {
-        method: "POST",
-        headers: { "Content-Type": file.type, "Content-Length": String(file.size), "x-filename": file.name },
-        body: file,
-      });
-      if (!res.ok) { const err = await res.json(); throw new Error(err.error ?? "Erro ao fazer upload do vídeo"); }
-      const { key } = await res.json();
-      await attachVideo.mutateAsync({ postId, videoKey: key });
-      toast.success("Vídeo adicionado!");
-      onDone?.();
+      await uploadVideo(file);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro ao fazer upload do vídeo");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  // Tomada escolhida no gravador. Erro sobe para o gravador manter a tomada (CB-10).
+  async function handleRecordedVideo(file: File, durationSeconds: number) {
+    if (hasVideo && !window.confirm("Este post já tem vídeo. Substituir pela gravação?")) {
+      throw new Error("Substituição cancelada");
+    }
+    setUploading(true);
+    try {
+      await uploadVideo(file, durationSeconds);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao fazer upload do vídeo");
+      throw error;
     } finally {
       setUploading(false);
     }
@@ -147,7 +175,6 @@ export function PostMediaUploader({
 
   async function handleRemoveVideo() {
     await removeMedia.mutateAsync({ postId, type: "video" });
-    setTranscript(null);
     toast.success("Vídeo removido!");
     onDone?.();
   }
@@ -155,18 +182,6 @@ export function PostMediaUploader({
   async function handleRemoveSlide(slideId: string) {
     await removeSlide.mutateAsync({ postId, slideId });
     onDone?.();
-  }
-
-  async function handleTranscribe() {
-    const result = await transcribeVideo.mutateAsync({ postId });
-    setTranscript(result.transcript);
-  }
-
-  function handleCopy() {
-    if (!transcript) return;
-    navigator.clipboard.writeText(transcript);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   }
 
   // ── CARROSSEL ─────────────────────────────────────────────────────────────
@@ -320,35 +335,7 @@ export function PostMediaUploader({
                 </Button>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs text-muted-foreground flex items-center gap-1">
-                    <MicIcon className="size-3" /> Transcrição
-                  </Label>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 gap-1.5 text-xs"
-                    onClick={handleTranscribe}
-                    disabled={transcribeVideo.isPending}
-                  >
-                    {transcribeVideo.isPending ? <OrbitaSpinner className="size-3 " /> : <MicIcon className="size-3" />}
-                    {transcribeVideo.isPending ? "Transcrevendo..." : "Transcrever vídeo"}
-                  </Button>
-                </div>
-                {transcript && (
-                  <div className="relative">
-                    <Textarea readOnly value={transcript} className="text-xs min-h-[80px] pr-8 resize-none" />
-                    <button
-                      type="button"
-                      onClick={handleCopy}
-                      className="absolute top-2 right-2 text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                      {copied ? <CheckIcon className="size-3.5 text-success" /> : <ClipboardCopyIcon className="size-3.5" />}
-                    </button>
-                  </div>
-                )}
-              </div>
+              <VideoCaptionsEditor postId={postId} savedCaptions={videoCaptions} />
             </div>
           )}
           <Separator />
@@ -413,6 +400,27 @@ export function PostMediaUploader({
             <span className="text-sm font-medium">{uploading ? "Enviando..." : "Clique para selecionar vídeo"}</span>
             <span className="text-xs">MP4, MOV, WEBM até 500 MB</span>
           </button>
+          {canRecord && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={uploading}
+                onClick={() => setIsRecorderOpen(true)}
+                data-guide={GUIDE_ANCHORS.plannerRecordVideo.id}
+                className="mt-2 w-full gap-2 rounded-lg"
+              >
+                <CircleDotIcon className="size-4 text-destructive" /> Gravar vídeo com teleprompter
+              </Button>
+              <TeleprompterRecorder
+                open={isRecorderOpen}
+                onOpenChange={setIsRecorderOpen}
+                text={teleprompterText}
+                onSaveText={onSaveTeleprompterText}
+                onUseVideo={handleRecordedVideo}
+              />
+            </>
+          )}
         </TabsContent>
       </Tabs>
     </div>

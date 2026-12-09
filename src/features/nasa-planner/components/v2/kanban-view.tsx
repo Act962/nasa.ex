@@ -53,31 +53,39 @@ function KanbanCard({ post, columnKey, client, clientIndex, showClient, onOpen, 
       onClick={() => onOpen(post.id)}
       className={cn("rounded-2xl bg-card p-2 text-left", isDraggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer", columnKey === "changes" && "ring-1 ring-warning ring-inset", isDragging && "opacity-40")}
     >
-      {(previewUrl || post.videoKey) && (
-        <div className={cn("mb-2 grid place-items-center overflow-hidden rounded-xl bg-knob/60", typeMeta.isVertical ? "h-28" : "h-20")}>
-          {previewUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={previewUrl} alt="" className="size-full object-cover" />
-          ) : (
-            <Clapperboard className="size-5 text-muted-foreground" />
-          )}
-        </div>
-      )}
-      {originLabel && <OriginBadge label={originLabel} />}
-      <p className="mt-0.5 line-clamp-2 text-[13px] font-semibold">{post.title || typeMeta.label}</p>
-      {(post.groupAccountCount ?? 1) > 1 && <p className="text-[11px] text-muted-foreground">{post.groupAccountCount} contas</p>}
-      <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-        {showClient && client && <ClientAvatar name={client.name} logo={client.logo} clientIndex={clientIndex} className="size-3.5 text-[6px] ring-1" />}
-        <typeMeta.icon className="size-3" />
-        <span className="truncate">
-          {typeMeta.label} · {when ? format(new Date(when), "EEE dd/MM HH:mm", { locale: ptBR }) : "sem data"}
-        </span>
-        {post._count.reviews > 0 && (
-          <span className="ml-auto inline-flex items-center gap-0.5">
-            <MessageCircle className="size-3" /> {post._count.reviews}
-          </span>
+      <div className="flex gap-2">
+        {(previewUrl || post.videoKey) && (
+          <div className={cn("w-12 shrink-0 self-start overflow-hidden rounded-lg bg-knob/60", typeMeta.isVertical ? "aspect-[9/16]" : post.type === "CAROUSEL" ? "aspect-[3/4]" : "aspect-square")}>
+            {previewUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={previewUrl} alt="" loading="lazy" className="size-full object-cover" />
+            ) : (
+              // Vídeo sem capa: o primeiro quadro vira a miniatura ("#t=0.1" faz o navegador desenhá-lo).
+              <div className="relative size-full">
+                <video src={`${plannerMediaUrl(post.videoKey)}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover" />
+                <Clapperboard className="absolute right-1 bottom-1 size-3 text-white drop-shadow" />
+              </div>
+            )}
+          </div>
         )}
-      </p>
+        <div className="min-w-0 flex-1">
+        {originLabel && <OriginBadge label={originLabel} />}
+        <p className="mt-0.5 line-clamp-2 text-[13px] font-semibold">{post.title || typeMeta.label}</p>
+        {(post.groupAccountCount ?? 1) > 1 && <p className="text-[11px] text-muted-foreground">{post.groupAccountCount} contas</p>}
+        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+          {showClient && client && <ClientAvatar name={client.name} logo={client.logo} clientIndex={clientIndex} className="size-3.5 text-[6px] ring-1" />}
+          <typeMeta.icon className="size-3" />
+          <span className="truncate">
+            {typeMeta.label} · {when ? format(new Date(when), "EEE dd/MM HH:mm", { locale: ptBR }) : "sem data"}
+          </span>
+          {post._count.reviews > 0 && (
+            <span className="ml-auto inline-flex items-center gap-0.5">
+              <MessageCircle className="size-3" /> {post._count.reviews}
+            </span>
+          )}
+        </p>
+        </div>
+      </div>
       {columnKey === "failed" && (
         <button
           type="button"

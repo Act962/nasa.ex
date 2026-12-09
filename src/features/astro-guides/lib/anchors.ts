@@ -427,6 +427,18 @@ export const GUIDE_ANCHORS = {
     id: "form.list",
     description: "Lista de formulários em /form",
   },
+  plannerRecordVideo: {
+    id: "planner.record-video",
+    description: "Botão \"Gravar vídeo com teleprompter\" no passo Criação do post do Planner",
+  },
+  formReportButton: {
+    id: "form.report-button",
+    description: "Ícone \"Relatório\" na linha do formulário em /form",
+  },
+  formResponsesDashboard: {
+    id: "form.responses-dashboard",
+    description: "Painel de respostas por pergunta em /form/responses/<id>",
+  },
   formCreateButton: {
     id: "form.create-button",
     description: "Botão \"Criar formulário\" em /form",

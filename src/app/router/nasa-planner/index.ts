@@ -40,6 +40,7 @@ import { uploadPostImage } from "./upload-post-image";
 import { updatePostSlide } from "./update-post-slide";
 import { createPostFromAction } from "./create-post-from-action";
 import { attachVideo } from "./attach-video";
+import { updateVideoCaptions } from "./update-video-captions";
 import { addVideoClip } from "./add-video-clip";
 import { saveEditedVideo } from "./save-edited-video";
 import { generateVideoClip } from "./generate-video-clip";
@@ -158,6 +159,7 @@ export const nasaPlannerRouter = {
     generateVideoClip: generateVideoClip,
     generateImageFromReference: generateImageFromReference,
     transcribeVideo: transcribeVideo,
+    updateVideoCaptions: updateVideoCaptions,
     removeMedia: removePostMedia,
     removeSlide: removePostSlide,
     addSlidesBatch: addSlidesBatch,

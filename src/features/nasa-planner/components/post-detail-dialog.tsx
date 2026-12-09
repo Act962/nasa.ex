@@ -255,6 +255,8 @@ export function PostDetailDialog({ post, plannerId, open, onOpenChange, initialA
                 thumbnailUrl={post.thumbnail}
                 slides={post.slides ?? []}
                 onDone={() => {}}
+                teleprompterText={post.caption ?? ""}
+                videoCaptions={post.videoTranscriptionData}
               />
 
               {post.thumbnail && (

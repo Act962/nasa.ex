@@ -1,7 +1,9 @@
 "use client";
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { EllipsisIcon, EyeIcon, Globe, GlobeLock } from "lucide-react";
+import { BarChart3, EllipsisIcon, EyeIcon, Globe, GlobeLock } from "lucide-react";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
+import { RESPONSES_DASHBOARD_SECTION_ID } from "./responses-dashboard/responses-dashboard";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "@/lib/orpc";
 import { toast } from "sonner";
@@ -70,12 +72,12 @@ export const FormItem = (props: PropsType) => {
 
   const onClick = useCallback(() => {
     router.push(`/form/builder/${formId}`);
-  }, []);
+  }, [formId, router]);
 
   const onResponsesClick = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     router.push(`/form/responses/${formId}`);
-  }, []);
+  }, [formId, router]);
 
   return (
     <Item
@@ -111,6 +113,19 @@ export const FormItem = (props: PropsType) => {
           e.stopPropagation();
         }}
       >
+        <Button
+          size={"icon-sm"}
+          variant={"outline"}
+          aria-label="Relatório de respostas"
+          title="Relatório de respostas"
+          data-guide={GUIDE_ANCHORS.formReportButton.id}
+          onClick={(event) => {
+            event.stopPropagation();
+            router.push(`/form/responses/${formId}#${RESPONSES_DASHBOARD_SECTION_ID}`);
+          }}
+        >
+          <BarChart3 />
+        </Button>
         <Switch
           checked={published}
           onCheckedChange={(checked) => {

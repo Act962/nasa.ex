@@ -52,6 +52,15 @@ export function ComposerCreationStep({ post, canEdit, onContinue }: { post: Comp
     );
   };
 
+  // Texto ajustado no teleprompter vira a Legenda na hora (spec 0177, RF-3).
+  const saveTeleprompterText = (text: string) => {
+    setCaption(text);
+    updatePost.mutate(
+      { postId: post.id, caption: text },
+      { onError: (error) => toast.error(error.message || "Não deu para salvar a legenda.") },
+    );
+  };
+
   return (
     <div className="grid gap-0 md:grid-cols-[1fr_300px]">
       <div className="flex flex-col gap-4 p-5">
@@ -63,6 +72,9 @@ export function ComposerCreationStep({ post, canEdit, onContinue }: { post: Comp
             hasVideo={Boolean(post.videoKey)}
             thumbnailUrl={plannerMediaUrl(post.thumbnail) ?? null}
             slides={post.slides}
+            teleprompterText={caption}
+            onSaveTeleprompterText={saveTeleprompterText}
+            videoCaptions={post.videoTranscriptionData}
           />
         )}
         <div>

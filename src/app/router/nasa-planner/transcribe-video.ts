@@ -6,12 +6,13 @@ import { requireStarsMiddleware } from "@/app/middlewares/require-stars";
 import prisma from "@/lib/prisma";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { S3 } from "@/lib/s3-client";
-import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { readStoredVideo } from "@/features/nasa-planner/server/video-storage";
 import OpenAI from "openai";
 import { platformKeyFor } from "@/features/ia/lib/router/platform-ai-settings";
 import { toFile } from "openai";
 import { StarTransactionType } from "@/generated/prisma/enums";
+import { assertPostAccess } from "@/features/nasa-planner/server/cross-org";
+import { buildVideoCaptions } from "@/features/nasa-planner/lib/video-captions";
 
 export const transcribeVideo = base
   .use(requiredAuthMiddleware)
@@ -19,8 +20,10 @@ export const transcribeVideo = base
   .use(requireStarsMiddleware)
   .input(z.object({ postId: z.string() }))
   .handler(async ({ input, context }) => {
+    // Post de cliente (agência) também vale: a cobrança segue na empresa ativa de quem pede.
+    const { post: accessiblePost } = await assertPostAccess(context.user.id, input.postId, "create");
     const post = await prisma.nasaPlannerPost.findFirst({
-      where: { id: input.postId, organizationId: context.org.id },
+      where: { id: input.postId, organizationId: accessiblePost.organizationId },
     });
     if (!post) throw new ORPCError("NOT_FOUND", { message: "Post não encontrado" });
     if (!post.videoKey) throw new ORPCError("BAD_REQUEST", { message: "Post não possui vídeo anexado" });
@@ -32,15 +35,10 @@ export const transcribeVideo = base
       });
     }
 
-    // Download video from R2
-    const s3Obj = await S3.send(
-      new GetObjectCommand({
-        Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES!,
-        Key: post.videoKey,
-      }),
-    );
-    const videoBytes = await s3Obj.Body?.transformToByteArray();
-    if (!videoBytes) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Vídeo não encontrado no storage" });
+    // Chave do R2 ou link do armazenamento do ÓRBITA (vídeo vindo do MCP).
+    const storedVideo = await readStoredVideo(post.videoKey);
+    if (!storedVideo) throw new ORPCError("BAD_REQUEST", { message: "O vídeo deste post não está no armazenamento do ÓRBITA. Anexe de novo pelo Planner." });
+    const videoBytes = storedVideo.bytes;
 
     // Cobrança proporcional aos minutos estimados. Whisper custa $0.006/min
     // (USD real). Estimamos ~6MB/min em vídeo médio (720p H.264) — boa
@@ -58,20 +56,29 @@ export const transcribeVideo = base
       cost: { kind: "TRANSCRIPTION", provider: "openai", modelId: "whisper-1" },
     });
 
-    const ext = post.videoKey.split(".").pop() ?? "mp4";
-    const filename = `video.${ext}`;
+    const filename = `video.${storedVideo.extension}`;
 
     const openai = new OpenAI({ apiKey: openaiKey });
     const file = await toFile(Buffer.from(videoBytes), filename, {
-      type: s3Obj.ContentType ?? "video/mp4",
+      type: storedVideo.contentType,
     });
 
     const transcription = await openai.audio.transcriptions.create({
       file,
       model: "whisper-1",
-      response_format: "text",
+      response_format: "verbose_json",
+      timestamp_granularities: ["segment"],
       language: "pt",
     });
 
-    return { transcript: transcription as unknown as string };
+    // Trechos com tempo viram a legenda editável do post (spec 0177, RF-11).
+    const captions = buildVideoCaptions(
+      (transcription.segments ?? []).map((segment) => ({ start: segment.start, end: segment.end, text: segment.text })),
+    );
+    await prisma.nasaPlannerPost.update({
+      where: { id: post.id },
+      data: { videoTranscriptionData: captions },
+    });
+
+    return { transcript: transcription.text, segments: captions.segments };
   });
