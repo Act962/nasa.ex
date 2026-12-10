@@ -238,7 +238,6 @@ export function AiCapabilitiesEditor({
         </div>
       </section>
 
-      {!isBlock && (
         <section>
           <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Áudio
@@ -288,6 +287,8 @@ export function AiCapabilitiesEditor({
               ))}
             </div>
           </CapabilityRow>
+          {/* Chamada de voz é do número inteiro (spec 0139, D-14): no bloco do fluxo ela não aparece. */}
+          {!isBlock && (
           <CapabilityRow
             title="Atender chamadas de voz"
             description="O cliente liga pelo WhatsApp e o Astro atende falando, com as mesmas opções ligadas nesta tela. A ligação fica transcrita na conversa. Só em número da API oficial com chamadas ativas; cobra Stars por minuto."
@@ -324,8 +325,8 @@ export function AiCapabilitiesEditor({
               ))}
             </div>
           </CapabilityRow>
+          )}
         </section>
-      )}
 
       <section>
         <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

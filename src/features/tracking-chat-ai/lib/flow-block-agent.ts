@@ -14,7 +14,8 @@ import {
   AI_AGENT_OUTPUTS,
   type AiAgentData,
 } from "@/features/attendance-flows/lib/nodes";
-import { sendAgentText } from "./agent";
+import { sendAgentText, sendLeadVoiceReply } from "./agent";
+import { transcribePendingLeadAudio } from "./audio-transcription";
 import { loadAgentContext } from "./context";
 import { resolveModel } from "./model";
 import { buildSystemPrompt } from "./system-prompt";
@@ -131,6 +132,14 @@ export async function runAiFlowBlockTurn(params: {
   });
   if (!conversation) return errorOf("conversation_missing");
   const organizationId = conversation.tracking.organizationId;
+  // Áudio do cliente vira texto antes de montar a conversa, como na IA do funil (spec 0084, RF-1). Etapa com assistente
+  // próprio decide pelo bloco; sem ele, vale o funil do número.
+  await transcribePendingLeadAudio({
+    trackingId: params.trackingId,
+    conversationId: conversation.id,
+    organizationId,
+    understandAudio: params.block.assistant?.capabilities.understandAudio,
+  });
   const lastInbound = await prisma.message.findFirst({
     where: { conversationId: conversation.id, fromMe: false },
     orderBy: { createdAt: "desc" },
@@ -273,6 +282,10 @@ export async function runAiFlowBlockTurn(params: {
 
   const replyText = result.text.trim();
   if (replyText) {
+    // Cliente mandou áudio e a etapa responde em voz: nota de voz antes do texto, igual à IA do funil (spec 0084, RF-3).
+    if (ctx.capabilities.voiceReply && ctx.isLastInboundAudio) {
+      await sendLeadVoiceReply({ organizationId, trackingId: params.trackingId, leadPhone: ctx.lead.phone, text: replyText, voiceName: ctx.capabilities.voiceName });
+    }
     const parts = ctx.capabilities.singleMessageReply ? [replyText] : splitForWhatsapp(replyText);
     for (let index = 0; index < parts.length; index++) {
       const externalMessageId = await sendAgentText(params.trackingId, ctx.lead.phone, parts[index], INTER_MESSAGE_DELAY_MS);

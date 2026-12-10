@@ -109,10 +109,13 @@ export const MAX_LEAD_AUDIO_SECONDS = 180;
 export const MAX_AGENT_REPLIES_PER_HOUR = 60;
 
 /**
- * Capacidades que o bloco "Agente de IA" do FlowAstro configura sozinho (spec 0139, D-14). Áudio, chamada de voz, menu
- * guiado e estado de atendimento valem para o número inteiro e continuam vindo do funil.
+ * Capacidades que o bloco "Agente de IA" do FlowAstro configura sozinho (spec 0139, D-14). Chamada de voz, menu guiado e
+ * estado de atendimento valem para o número inteiro e continuam vindo do funil.
  */
 export const BLOCK_CAPABILITY_KEYS = [
+  "understandAudio",
+  "voiceReply",
+  "voiceName",
   "agenda",
   "reminder",
   "forms",
