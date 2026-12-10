@@ -96,7 +96,40 @@ export async function markAwaitingReply(params: { leadId: string; trackingId: st
   });
 }
 
-async function ask(params: StepParams, question: { text: string; options?: { key: string; title: string }[] }): Promise<void> {
+export interface StepQuestion {
+  text: string;
+  options?: { key: string; title: string }[];
+}
+
+export interface LoadedChatForm {
+  form: { id: string; name: string; organizationId: string; jsonBlock: unknown };
+  lead: { id: string; name: string; email: string | null; phone: string | null; document: string | null; deliveryAddress?: string | null };
+}
+
+/**
+ * O que o passo faz fora da própria lógica: enviar, gravar e consultar. A produção usa `livePortOf`; o simulador do
+ * editor (spec 0178) passa um que só mostra no celular da tela e não grava nada.
+ */
+export interface ConversationStepPort {
+  ask(question: StepQuestion): Promise<void>;
+  say(text: string): Promise<void>;
+  hasAcceptedBefore(termsVersion: string): Promise<boolean>;
+  recordConsent(params: { hasAccepted: boolean; termsVersion: string; payload: ConsentPayload; hasTimedOut: boolean }): Promise<void>;
+  loadForm(formId: string): Promise<LoadedChatForm | null>;
+  readDraft(state: FormChatState): Promise<Record<string, FieldValue>>;
+  /** Guarda o rascunho e devolve o que muda no estado do passo (o id do rascunho, na produção). */
+  saveDraft(params: { state: FormChatState; loaded: LoadedChatForm; answers: Record<string, FieldValue> }): Promise<Partial<FormChatState>>;
+  completeForm(params: { state: FormChatState; loaded: LoadedChatForm; fields: ChatField[]; answers: Record<string, FieldValue> }): Promise<void>;
+}
+
+export interface StepRun {
+  nodeId: string;
+  payload: Record<string, unknown>;
+  context: WorkflowContext;
+  dryRun: boolean;
+}
+
+async function askLead(params: StepParams, question: StepQuestion): Promise<void> {
   if (question.options && question.options.length > 0) {
     await sendButtonsToLead({
       leadId: params.leadId,
@@ -118,10 +151,10 @@ async function ask(params: StepParams, question: { text: string; options?: { key
   await markAwaitingReply({ leadId: params.leadId, trackingId: params.trackingId, nodeId: params.nodeId, timeoutMinutes: replyTimeoutMinutesOf(params.payload) });
 }
 
-function waitFor<TState>(params: StepParams, state: TState): NodeExecutionResult {
+function waitFor<TState>(run: StepRun, state: TState): NodeExecutionResult {
   return {
     status: "WAITING",
-    output: { isWaitingReply: true, resumeSameNode: true, state, eventNames: ["message-incoming"], timeoutMinutes: replyTimeoutMinutesOf(params.payload) },
+    output: { isWaitingReply: true, resumeSameNode: true, state, eventNames: ["message-incoming"], timeoutMinutes: replyTimeoutMinutesOf(run.payload) },
   };
 }
 
@@ -157,44 +190,36 @@ async function tagAsAccepted(leadId: string): Promise<void> {
   if (!alreadyTagged) await applyTagsByAi({ leadId, tagIds: [tagId] });
 }
 
-export async function runConsentStep(params: StepParams): Promise<NodeExecutionResult> {
+export function runConsentStep(params: StepParams): Promise<NodeExecutionResult> {
+  return runConsentStepWith(params, livePortOf(params));
+}
+
+export async function runConsentStepWith(run: StepRun, port: ConversationStepPort): Promise<NodeExecutionResult> {
   if (!isFormChatOn()) return DISABLED_RESULT;
-  const payload = { ...DEFAULT_CONSENT_PAYLOAD, ...params.payload } as ConsentPayload;
+  const payload = { ...DEFAULT_CONSENT_PAYLOAD, ...run.payload } as ConsentPayload;
   const termsVersion = termsVersionOf(payload);
-  if (params.dryRun) return { chosenOutput: CONSENT_OUTPUTS.accepted, output: { dryRun: true, type: "CONSENT", preview: payload.termsText.slice(0, 200) } };
+  if (run.dryRun) return { chosenOutput: CONSENT_OUTPUTS.accepted, output: { dryRun: true, type: "CONSENT", preview: payload.termsText.slice(0, 200) } };
 
   try {
-    const waiting = waitingStateOf<{ termsVersion?: string }>(params.nodeId, params.context);
+    const waiting = waitingStateOf<{ termsVersion?: string }>(run.nodeId, run.context);
     if (waiting) {
-      const reply = readReply(params.nodeId, params.context);
+      const reply = readReply(run.nodeId, run.context);
       const hasAccepted = !reply.hasTimedOut && (reply.replyKey === "yes" || (reply.replyKey === null && SAYS_YES.test(normalizeAnswer(reply.text))));
-      // O registro guarda o que foi apresentado, para provar o que foi aceito (spec 0099, RF-13).
-      await trackLeadEvent({
-        leadId: params.leadId,
-        kind: hasAccepted ? "consent_accepted" : "consent_refused",
-        metadata: { termsVersion, termsText: payload.termsText, policyUrl: payload.policyUrl || null, source: "workflow", hasTimedOut: reply.hasTimedOut },
-      });
-      if (hasAccepted) await tagAsAccepted(params.leadId).catch((error: unknown) => console.error("[consent-step] tag do aceite não aplicada", error));
+      await port.recordConsent({ hasAccepted, termsVersion, payload, hasTimedOut: reply.hasTimedOut });
       return finish(hasAccepted ? CONSENT_OUTPUTS.accepted : CONSENT_OUTPUTS.refused, { termsVersion });
     }
 
-    if (payload.askOnce) {
-      const previousAcceptance = await prisma.leadJourneyEvent.findFirst({
-        where: { leadId: params.leadId, kind: "consent_accepted", metadata: { path: ["termsVersion"], equals: termsVersion } },
-        select: { id: true },
-      });
-      if (previousAcceptance) return finish(CONSENT_OUTPUTS.accepted, { termsVersion, hadAcceptedBefore: true });
-    }
+    if (payload.askOnce && (await port.hasAcceptedBefore(termsVersion))) return finish(CONSENT_OUTPUTS.accepted, { termsVersion, hadAcceptedBefore: true });
 
     const policyLine = payload.policyUrl.trim() ? `\n\nPolítica de privacidade: ${payload.policyUrl.trim()}` : "";
-    await ask(params, {
+    await port.ask({
       text: `${payload.termsText.trim()}${policyLine}`,
       options: [
         { key: "yes", title: payload.acceptLabel.trim().slice(0, 20) || DEFAULT_CONSENT_PAYLOAD.acceptLabel },
         { key: "no", title: payload.refuseLabel.trim().slice(0, 20) || DEFAULT_CONSENT_PAYLOAD.refuseLabel },
       ],
     });
-    return waitFor(params, { termsVersion });
+    return waitFor(run, { termsVersion });
   } catch (error) {
     return failed(error);
   }
@@ -204,7 +229,7 @@ export async function runConsentStep(params: StepParams): Promise<NodeExecutionR
 
 type FormChatPhase = "asking" | "not_in_list" | "summary" | "choosing_correction";
 
-interface FormChatState {
+export interface FormChatState {
   phase: FormChatPhase;
   /** Rascunho da resposta do formulário: é nele que ficam as respostas do cliente. */
   responseId: string | null;
@@ -213,12 +238,14 @@ interface FormChatState {
   attempts: number;
   /** Depois de corrigir um campo pelo resumo, volta para o resumo em vez de seguir a ordem. */
   isCorrecting: boolean;
+  /** Só no simulador do editor: lá não há rascunho no banco, as respostas do cliente fictício ficam aqui. */
+  simulatedAnswers?: Record<string, FieldValue>;
 }
 
 const GAVE_UP_MESSAGE = "Não consegui entender a resposta. Vamos deixar o cadastro para depois.";
 const WRITE_IT_MESSAGE = "Escreva a resposta, por favor.";
 
-async function loadFormForLead(formId: string, leadId: string) {
+async function loadFormForLead(formId: string, leadId: string): Promise<LoadedChatForm | null> {
   const [form, lead] = await Promise.all([
     prisma.form.findUnique({ where: { id: formId }, select: { id: true, name: true, organizationId: true, jsonBlock: true } }),
     prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, name: true, email: true, phone: true, document: true, tracking: { select: { organizationId: true } } } }),
@@ -279,7 +306,37 @@ async function finalizeResponse(params: { responseId: string; form: { id: string
   );
 }
 
-function leadValueFor(field: ChatField, lead: { name: string; email: string | null; phone: string | null; document: string | null; deliveryAddress?: string | null }): string | null {
+/** Envio e gravação de verdade, no lead real. */
+function livePortOf(params: StepParams): ConversationStepPort {
+  return {
+    ask: (question) => askLead(params, question),
+    say: async (text) => {
+      await sendLinkToLead({ leadId: params.leadId, trackingId: params.trackingId, body: text, origin: flowOriginOf(params.context, params.nodeId) });
+    },
+    hasAcceptedBefore: async (termsVersion) =>
+      Boolean(
+        await prisma.leadJourneyEvent.findFirst({
+          where: { leadId: params.leadId, kind: "consent_accepted", metadata: { path: ["termsVersion"], equals: termsVersion } },
+          select: { id: true },
+        }),
+      ),
+    recordConsent: async ({ hasAccepted, termsVersion, payload, hasTimedOut }) => {
+      // O registro guarda o que foi apresentado, para provar o que foi aceito (spec 0099, RF-13).
+      await trackLeadEvent({
+        leadId: params.leadId,
+        kind: hasAccepted ? "consent_accepted" : "consent_refused",
+        metadata: { termsVersion, termsText: payload.termsText, policyUrl: payload.policyUrl || null, source: "workflow", hasTimedOut },
+      });
+      if (hasAccepted) await tagAsAccepted(params.leadId).catch((error: unknown) => console.error("[consent-step] tag do aceite não aplicada", error));
+    },
+    loadForm: (formId) => loadFormForLead(formId, params.leadId),
+    readDraft: (state) => readDraft(state.responseId),
+    saveDraft: async ({ state, loaded, answers }) => ({ responseId: await saveDraft({ responseId: state.responseId, formId: loaded.form.id, leadId: loaded.lead.id, answers }) }),
+    completeForm: ({ state, loaded, fields, answers }) => finalizeResponse({ responseId: state.responseId!, form: loaded.form, leadId: loaded.lead.id, fields, answers }),
+  };
+}
+
+function leadValueFor(field: ChatField, lead: LoadedChatForm["lead"]): string | null {
   if (field.leadSource === "address") return lead.deliveryAddress ?? null;
   if (field.leadSource === "name") return lead.name && lead.name !== "Sem nome" ? lead.name : null;
   if (field.leadSource === "email") return lead.email;
@@ -288,17 +345,17 @@ function leadValueFor(field: ChatField, lead: { name: string; email: string | nu
   return null;
 }
 
-function askField(params: StepParams, field: ChatField, prefix = ""): Promise<void> {
-  return ask(params, { text: `${prefix}${questionFor(field)}`, options: optionButtonsFor(field) ?? undefined });
+export function runFormChatStep(params: StepParams): Promise<NodeExecutionResult> {
+  return runFormChatStepWith(params, livePortOf(params));
 }
 
-export async function runFormChatStep(params: StepParams): Promise<NodeExecutionResult> {
+export async function runFormChatStepWith(run: StepRun, port: ConversationStepPort): Promise<NodeExecutionResult> {
   if (!isFormChatOn()) return DISABLED_RESULT;
-  const payload = { ...DEFAULT_FORM_CHAT_PAYLOAD, ...params.payload } as FormChatPayload;
-  if (params.dryRun) return { chosenOutput: FORM_CHAT_OUTPUTS.done, output: { dryRun: true, type: "FORM_CHAT", fields: payload.fieldIds.length } };
+  const payload = { ...DEFAULT_FORM_CHAT_PAYLOAD, ...run.payload } as FormChatPayload;
+  if (run.dryRun) return { chosenOutput: FORM_CHAT_OUTPUTS.done, output: { dryRun: true, type: "FORM_CHAT", fields: payload.fieldIds.length } };
 
   try {
-    const loaded = await loadFormForLead(payload.formId, params.leadId);
+    const loaded = await port.loadForm(payload.formId);
     if (!loaded) return { output: { isWaitingReply: false, error: "form_not_found" }, status: "FAILED", errorMessage: "Formulário não encontrado nesta empresa" };
     const { form, lead } = loaded;
     const availableFields = listChatFields(form.jsonBlock);
@@ -306,30 +363,32 @@ export async function runFormChatStep(params: StepParams): Promise<NodeExecution
     const fields = payload.fieldIds.flatMap((fieldId) => availableFields.filter((field) => field.id === fieldId));
     if (fields.length === 0) return { output: { isWaitingReply: false, error: "no_fields" }, status: "FAILED", errorMessage: "Nenhum campo do passo existe mais no formulário" };
 
-    const waiting = waitingStateOf<FormChatState>(params.nodeId, params.context);
+    const waiting = waitingStateOf<FormChatState>(run.nodeId, run.context);
     let state: FormChatState = waiting ?? { phase: "asking", responseId: null, fieldId: null, attempts: 0, isCorrecting: false };
-    const answers = await readDraft(state.responseId);
+    const answers = await port.readDraft(state);
 
+    const askField = (field: ChatField, prefix = "") => port.ask({ text: `${prefix}${questionFor(field)}`, options: optionButtonsFor(field) ?? undefined });
+    const askCorrection = () => port.ask({ text: "Qual dado você quer corrigir?", options: fields.map((field, fieldIndex) => ({ key: `fix-${fieldIndex}`, title: field.label.replace(/[:?\s]+$/, "").slice(0, 24) })) });
     const persist = async () => {
-      state = { ...state, responseId: await saveDraft({ responseId: state.responseId, formId: form.id, leadId: lead.id, answers }) };
+      state = { ...state, ...(await port.saveDraft({ state, loaded, answers })) };
     };
     const nextUnanswered = () => fields.find((field) => answers[field.id] === undefined) ?? null;
     const showSummary = async (): Promise<NodeExecutionResult> => {
-      await ask(params, { text: summaryOf(fields, answers), options: [{ key: "confirm", title: "Sim" }, { key: "fix", title: "Corrigir" }] });
+      await port.ask({ text: summaryOf(fields, answers), options: [{ key: "confirm", title: "Sim" }, { key: "fix", title: "Corrigir" }] });
       state = { ...state, phase: "summary", fieldId: null, attempts: 0, isCorrecting: false };
-      return waitFor(params, state);
+      return waitFor(run, state);
     };
     const complete = async (): Promise<NodeExecutionResult> => {
       await persist();
-      await finalizeResponse({ responseId: state.responseId!, form, leadId: lead.id, fields, answers });
+      await port.completeForm({ state, loaded, fields, answers });
       return finish(FORM_CHAT_OUTPUTS.done, { responseId: state.responseId, answeredFields: fields.length });
     };
     const advance = async (): Promise<NodeExecutionResult> => {
       const nextField = state.isCorrecting ? null : nextUnanswered();
       if (nextField) {
-        await askField(params, nextField);
+        await askField(nextField);
         state = { ...state, phase: "asking", fieldId: nextField.id, attempts: 0 };
-        return waitFor(params, state);
+        return waitFor(run, state);
       }
       return payload.showSummary ? showSummary() : complete();
     };
@@ -348,7 +407,7 @@ export async function runFormChatStep(params: StepParams): Promise<NodeExecution
       return advance();
     }
 
-    const reply = readReply(params.nodeId, params.context);
+    const reply = readReply(run.nodeId, run.context);
     if (reply.hasTimedOut) return finish(FORM_CHAT_OUTPUTS.gaveUp, { reason: "timeout", responseId: state.responseId });
     const interrupt = reply.replyKey === null ? interruptOf(reply.text) : null;
     if (interrupt === "human") return finish(FORM_CHAT_OUTPUTS.human, { responseId: state.responseId });
@@ -356,41 +415,31 @@ export async function runFormChatStep(params: StepParams): Promise<NodeExecution
 
     const retryOrGiveUp = async (message: string, again: () => Promise<void>): Promise<NodeExecutionResult> => {
       if (state.attempts + 1 >= MAX_ANSWER_ATTEMPTS) {
-        await sendLinkToLead({
-          leadId: params.leadId,
-          trackingId: params.trackingId,
-          body: GAVE_UP_MESSAGE,
-          origin: flowOriginOf(params.context, params.nodeId),
-        });
+        await port.say(GAVE_UP_MESSAGE);
         return finish(FORM_CHAT_OUTPUTS.gaveUp, { reason: "attempts", responseId: state.responseId });
       }
       state = { ...state, attempts: state.attempts + 1 };
-      await sendLinkToLead({
-        leadId: params.leadId,
-        trackingId: params.trackingId,
-        body: message,
-        origin: flowOriginOf(params.context, params.nodeId),
-      });
+      await port.say(message);
       await again();
-      return waitFor(params, state);
+      return waitFor(run, state);
     };
 
     if (state.phase === "summary") {
       const isConfirmed = reply.replyKey === "confirm" || (reply.replyKey === null && SAYS_YES.test(normalizeAnswer(reply.text)));
       if (isConfirmed) return complete();
-      await ask(params, { text: "Qual dado você quer corrigir?", options: fields.map((field, fieldIndex) => ({ key: `fix-${fieldIndex}`, title: field.label.replace(/[:?\s]+$/, "").slice(0, 24) })) });
+      await askCorrection();
       state = { ...state, phase: "choosing_correction", attempts: 0 };
-      return waitFor(params, state);
+      return waitFor(run, state);
     }
 
     if (state.phase === "choosing_correction") {
       const normalized = normalizeAnswer(reply.text);
       const chosenIndex = reply.replyKey?.startsWith("fix-") ? Number(reply.replyKey.slice(4)) : /^\d{1,2}$/.test(normalized) ? Number(normalized) - 1 : fields.findIndex((field) => normalizeAnswer(field.label).startsWith(normalized) && normalized.length > 2);
       const fieldToFix = fields[chosenIndex];
-      if (!fieldToFix) return retryOrGiveUp("Escolha um dos dados da lista, por favor.", () => ask(params, { text: "Qual dado você quer corrigir?", options: fields.map((field, fieldIndex) => ({ key: `fix-${fieldIndex}`, title: field.label.replace(/[:?\s]+$/, "").slice(0, 24) })) }));
-      await askField(params, fieldToFix);
+      if (!fieldToFix) return retryOrGiveUp("Escolha um dos dados da lista, por favor.", askCorrection);
+      await askField(fieldToFix);
       state = { ...state, phase: "asking", fieldId: fieldToFix.id, attempts: 0, isCorrecting: true };
-      return waitFor(params, state);
+      return waitFor(run, state);
     }
 
     const field = fields.find((candidate) => candidate.id === state.fieldId);
@@ -401,20 +450,19 @@ export async function runFormChatStep(params: StepParams): Promise<NodeExecution
       if (reply.replyKey === "default" && fallbackOption) {
         answers[field.id] = lookupValueOf(field, fallbackOption);
         await persist();
-        state = { ...state, isCorrecting: state.isCorrecting };
         return state.isCorrecting ? showSummary() : advance();
       }
       if (reply.replyKey === "human") return finish(FORM_CHAT_OUTPUTS.human, { responseId: state.responseId });
       if (reply.replyKey === "retry") {
-        await askField(params, field);
+        await askField(field);
         state = { ...state, phase: "asking" };
-        return waitFor(params, state);
+        return waitFor(run, state);
       }
       // Digitou de novo em vez de tocar num botão: vale como nova tentativa do campo.
       state = { ...state, phase: "asking" };
     }
 
-    if (reply.isMedia && !reply.text.trim()) return retryOrGiveUp(WRITE_IT_MESSAGE, () => askField(params, field));
+    if (reply.isMedia && !reply.text.trim()) return retryOrGiveUp(WRITE_IT_MESSAGE, () => askField(field));
     const answer = readAnswer(field, { text: reply.text, optionKey: reply.replyKey });
     if (answer.isValid) {
       answers[field.id] = answer.value;
@@ -423,16 +471,11 @@ export async function runFormChatStep(params: StepParams): Promise<NodeExecution
     }
     if (answer.reason === "not_in_list") {
       if (state.attempts + 1 >= MAX_ANSWER_ATTEMPTS) {
-        await sendLinkToLead({
-          leadId: params.leadId,
-          trackingId: params.trackingId,
-          body: GAVE_UP_MESSAGE,
-          origin: flowOriginOf(params.context, params.nodeId),
-        });
+        await port.say(GAVE_UP_MESSAGE);
         return finish(FORM_CHAT_OUTPUTS.gaveUp, { reason: "attempts", responseId: state.responseId });
       }
       const fallbackOption = payload.fallbackOptionByField[field.id];
-      await ask(params, {
+      await port.ask({
         text: `${answer.message} Como prefere seguir?`,
         options: [
           { key: "retry", title: "Digitar novamente" },
@@ -441,9 +484,9 @@ export async function runFormChatStep(params: StepParams): Promise<NodeExecution
         ],
       });
       state = { ...state, phase: "not_in_list", attempts: state.attempts + 1 };
-      return waitFor(params, state);
+      return waitFor(run, state);
     }
-    return retryOrGiveUp(answer.message, () => askField(params, field));
+    return retryOrGiveUp(answer.message, () => askField(field));
   } catch (error) {
     return failed(error);
   }

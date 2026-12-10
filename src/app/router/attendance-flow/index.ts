@@ -327,6 +327,7 @@ const removeLead = orgProcedure.input(z.object({ leadId: z.string() })).handler(
 
 const simulationStateSchema = z.object({
   runId: z.string().max(100),
+  workflowId: z.string().max(100).optional(),
   queue: z.array(z.object({ nodeId: z.string().max(100), buttonReplyIds: z.array(z.string().max(200)).max(20).optional() })).max(50),
   context: z.record(z.string(), z.unknown()),
   executions: z.number().int().min(0).max(1000),

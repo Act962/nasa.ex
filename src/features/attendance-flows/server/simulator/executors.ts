@@ -1,5 +1,6 @@
 import "server-only";
 import dayjs from "dayjs";
+import prisma from "@/lib/prisma";
 import type { ModelMessage } from "ai";
 import { runSimulatedAiFlowBlockTurn } from "@/features/tracking-chat-ai/lib/flow-block-agent-simulation";
 import type { NodeExecutionResult, NodeExecutor } from "@/features/workflows/lib/run-workflow";
@@ -7,8 +8,12 @@ import { interpolate, type WorkflowContext } from "@/features/workflows/lib/work
 import { RESUME_BY_BUTTON_REPLY } from "@/features/workflows/lib/button-reply-flow";
 import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
 import { HTTP_REQUEST_OUTPUTS, parseHttpRequest } from "@/features/workflows/lib/http-request";
+import { CONSENT_TYPE, FORM_CHAT_TYPE, stepReplyId } from "@/features/workflows/lib/conversation-steps";
+import { runConsentStepWith, runFormChatStepWith, type ConversationStepPort } from "@/features/workflows/lib/agent-executors/conversation-steps";
 import { parseNotifyRecipients, parseNotifyTeamOptions } from "@/features/workflows/lib/notify-team-recipients";
 import { applyVariables, firstNameOf } from "@/features/tracking-executions/lib/interpolate-message";
+import { toWorkflowTemplateContent } from "@/features/tracking-executions/lib/send-template-to-lead";
+import { renderTemplateText } from "@/features/campanhas/lib/template-variables";
 import { blockOutputs } from "../../lib/block-catalog";
 import { LINK_BUTTON_TYPE, parseMessageHeader } from "../../lib/interactive-message";
 import {
@@ -124,7 +129,73 @@ function headerTextOf(value: unknown, fillText: (text: string) => string): Pick<
   return { media: header.mediaUrl ? { type: header.type, url: header.mediaUrl, fileName: header.fileName } : undefined };
 }
 
-const sendMessage: NodeExecutor = async ({ nodeId, data, context }) => {
+/** Passos de conversa no teste: pergunta vira mensagem no celular e nada é gravado (as respostas ficam no estado do passo). */
+function simulatedStepPort(params: { nodeId: string; organizationId: string; lead: SimulatedLead; events: SimulationEvent[] }): ConversationStepPort {
+  const { nodeId, organizationId, lead, events } = params;
+  const say = async (text: string) => {
+    events.push({ kind: "message", nodeId, text });
+  };
+  return {
+    say,
+    ask: async (question) => {
+      const options = question.options ?? [];
+      if (options.length === 0) return say(question.text);
+      events.push({
+        kind: "message",
+        nodeId,
+        text: question.text,
+        buttons: options.map((option) => ({ id: stepReplyId(nodeId, option.key), text: option.title })),
+        menuFormat: options.length > 3 ? "LIST" : "BUTTON",
+        listButton: "Ver opções",
+      });
+    },
+    hasAcceptedBefore: async () => false,
+    recordConsent: async ({ hasAccepted, hasTimedOut }) => {
+      const text = hasAccepted ? 'Registraria o aceite no histórico do lead e a etiqueta "Aceitou os termos".' : hasTimedOut ? "Sem resposta: registraria como recusa." : "Registraria a recusa no histórico do lead.";
+      events.push({ kind: "notice", nodeId, text });
+    },
+    loadForm: async (formId) => {
+      const form = formId ? await prisma.form.findFirst({ where: { id: formId, organizationId }, select: { id: true, name: true, organizationId: true, jsonBlock: true } }) : null;
+      if (!form) return null;
+      return { form, lead: { id: lead.id, name: lead.name, email: lead.email || null, phone: lead.phone, document: null, deliveryAddress: null } };
+    },
+    readDraft: async (state) => ({ ...(state.simulatedAnswers ?? {}) }),
+    saveDraft: async ({ answers }) => ({ simulatedAnswers: { ...answers } }),
+    completeForm: async ({ loaded }) => {
+      events.push({ kind: "notice", nodeId, text: `Gravaria a ficha do formulário "${loaded.form.name}" ligada ao lead.` });
+    },
+  };
+}
+/** Menu salvo na aba Botões do funil: igual à produção, sai sem esperar o toque. */
+async function presetMenu(nodeId: string, presetId: string, organizationId: string, fillText: (text: string) => string): Promise<NodeExecutionResult> {
+  const preset = presetId
+    ? await prisma.aiButtonPreset.findFirst({
+        where: { id: presetId, isActive: true, tracking: { organizationId } },
+        select: { bodyText: true, footerText: true, buttons: true, menuFormat: true, listButton: true },
+      })
+    : null;
+  if (!preset) return errorResult(nodeId, "Menu salvo não encontrado ou desativado");
+  const buttons: SimulatedButton[] = (Array.isArray(preset.buttons) ? preset.buttons : [])
+    .map((button) => asFields(button))
+    .filter((button) => asText(button.id) && asText(button.text))
+    .map((button) => ({ id: asText(button.id), text: asText(button.text) }));
+  const bodyText = fillText(preset.bodyText).trim();
+  if (!bodyText) return errorResult(nodeId, "Texto principal do menu vazio");
+  if (buttons.length === 0) return errorResult(nodeId, "Menu sem botões válidos");
+  return withEvents({ output: { sent: true, simulated: true } }, [
+    {
+      kind: "message",
+      nodeId,
+      text: bodyText,
+      footer: preset.footerText ? fillText(preset.footerText).trim() || undefined : undefined,
+      buttons,
+      menuFormat: preset.menuFormat === "LIST" ? "LIST" : "BUTTON",
+      listButton: preset.listButton ?? undefined,
+    },
+  ]);
+}
+
+const sendMessageExecutor = (organizationId: string): NodeExecutor => async ({ nodeId, data, context }) => {
   const action = asFields(data.action);
   const payload = asFields(action.payload);
   const fillText = fillerOf(context);
@@ -145,14 +216,26 @@ const sendMessage: NodeExecutor = async ({ nodeId, data, context }) => {
   }
 
   if (payloadType === "TEMPLATE") {
+    const template = toWorkflowTemplateContent(payload, fillText);
+    if (!template) return errorResult(nodeId, "Selecione um template aprovado");
+    const body = renderTemplateText(template.bodyText, template.bodyParameters).trim();
     return withEvents({ output: { sent: true, simulated: true } }, [
-      { kind: "message", nodeId, text: `📄 Template "${asText(payload.templateName) || "sem nome"}"` },
-      { kind: "notice", nodeId, text: "No WhatsApp sai o texto aprovado do template, com as variáveis preenchidas." },
+      {
+        kind: "message",
+        nodeId,
+        text: body || `📄 Template "${template.templateName}"`,
+        header: template.headerText ? renderTemplateText(template.headerText, template.headerParameters).trim() || undefined : undefined,
+      },
     ]);
   }
 
-  if (payloadType === "CONSENT" || payloadType === "FORM_CHAT") {
-    return notice(nodeId, "Este passo de conversa não roda no teste; o fluxo segue.");
+  if (payloadType === CONSENT_TYPE || payloadType === FORM_CHAT_TYPE) {
+    // A mesma lógica da produção (spec 0099), com o envio e a gravação trocados pelo celular da tela.
+    const events: SimulationEvent[] = [];
+    const run = { nodeId, payload, context, dryRun: false };
+    const port = simulatedStepPort({ nodeId, organizationId, lead: leadOf(context), events });
+    const result = payloadType === CONSENT_TYPE ? await runConsentStepWith(run, port) : await runFormChatStepWith(run, port);
+    return withEvents(result, events);
   }
 
   if (payloadType === LINK_BUTTON_TYPE) {
@@ -171,8 +254,7 @@ const sendMessage: NodeExecutor = async ({ nodeId, data, context }) => {
   }
 
   if (payloadType === "BUTTONS") {
-    if (payload.mode === "preset") return notice(nodeId, "Menu salvo não aparece no teste; o fluxo segue.");
-    const buttons: SimulatedButton[] = (Array.isArray(payload.buttons) ? payload.buttons : [])
+    if (payload.mode === "preset") return presetMenu(nodeId, asText(payload.presetId), organizationId, fillText);    const buttons: SimulatedButton[] = (Array.isArray(payload.buttons) ? payload.buttons : [])
       .map((button) => asFields(button))
       .filter((button) => asText(button.id) && asText(button.text))
       .map((button) => ({ id: asText(button.id), text: asText(button.text), description: asText(button.description) || undefined }));
@@ -333,11 +415,28 @@ const httpRequest: NodeExecutor = async ({ nodeId, data, context }) => {
   });
 };
 
-const callWorkflow: NodeExecutor = async ({ nodeId, data }) => {
-  const name = asText(data.workflowName);
-  if (data.mode === HANDOFF_MODE) return notice(nodeId, `Acionaria a automação ${name ? `"${name}"` : "escolhida"} e seguiria.`);
-  return notice(nodeId, `Seguiria no fluxo ${name ? `"${name}"` : "escolhido"}. O teste para aqui.`, { output: { endFlow: true } });
-};
+/** Saída do bloco que leva o teste ao outro fluxo: o executor do teste continua nele (spec 0139, CB-8). */
+export const SIMULATED_HANDOFF_KEY = "simulatedHandoffTo";
+
+function callWorkflowExecutor(organizationId: string): NodeExecutor {
+  return async ({ nodeId, data }) => {
+    const name = asText(data.workflowName);
+    if (data.mode === HANDOFF_MODE) return notice(nodeId, `Acionaria a automação ${name ? `"${name}"` : "escolhida"} e seguiria.`);
+    const workflowId = asText(data.workflowId);
+    const target = workflowId
+      ? await prisma.workflow.findFirst({
+          where: { id: workflowId, organizationId },
+          select: { id: true, name: true, kind: true, isActive: true, nodes: { where: { type: "ATTENDANCE_START" }, select: { id: true }, take: 1 } },
+        })
+      : null;
+    // Mesmas recusas da produção (control.ts): o teste avisa o que impediria o cliente de seguir.
+    if (!target) return errorResult(nodeId, "O fluxo conectado não foi encontrado nesta empresa.");
+    if (target.kind !== "ATTENDANCE") return notice(nodeId, `Rodaria a automação "${target.name}" e seguiria.`);
+    if (!target.isActive) return errorResult(nodeId, `O fluxo conectado "${target.name}" está desligado. Ligue-o para o cliente seguir nele.`);
+    if (target.nodes.length === 0) return errorResult(nodeId, `O fluxo conectado "${target.name}" não tem bloco de Início.`);
+    return notice(nodeId, `Segue no fluxo "${target.name}".`, { output: { endFlow: true, [SIMULATED_HANDOFF_KEY]: target.id } });
+  };
+}
 
 function historyOf(lead: SimulatedLead): ModelMessage[] {
   const messages: ModelMessage[] = (lead.transcript ?? []).map((entry) =>
@@ -349,7 +448,7 @@ function historyOf(lead: SimulatedLead): ModelMessage[] {
 }
 
 /** A IA de verdade, com as instruções e saídas do bloco; só não envia nem grava no lead (RF-9). */
-function aiAgentExecutor(organizationId: string): NodeExecutor {
+function aiAgentExecutor(organizationId: string, names: SimulationNames): NodeExecutor {
   return async ({ nodeId, data, context }) => {
     const config = parseAiAgent(data);
     const lead = leadOf(context);
@@ -364,7 +463,7 @@ function aiAgentExecutor(organizationId: string): NodeExecutor {
     const turn = await runSimulatedAiFlowBlockTurn({
       organizationId,
       trackingId: lead.trackingId,
-      leadName: lead.name,
+      lead: { name: lead.name, phone: lead.phone, email: lead.email, tags: lead.tagIds.flatMap((tagId) => (names.tags.has(tagId) ? [{ id: tagId, name: names.tags.get(tagId) ?? "" }] : [])) },
       block: {
         ...config,
         instructions: fillText(config.instructions),
@@ -377,13 +476,21 @@ function aiAgentExecutor(organizationId: string): NodeExecutor {
     if (turn.kind === "error") {
       return withEvents(finishWith(AI_AGENT_OUTPUTS.error), [{ kind: "error", nodeId, text: `Agente de IA: ${turn.reason}` }]);
     }
-    const events: SimulationEvent[] = turn.parts.map((text) => ({ kind: "message", nodeId, text }));
+    // O que a IA fez com as ferramentas vem antes do texto, na ordem em que aconteceu.
+    const events: SimulationEvent[] = turn.actions.map((action): SimulationEvent =>
+      action.kind === "menu"
+        ? { kind: "message", nodeId, text: action.text, footer: action.footer, buttons: action.buttons, menuFormat: action.menuFormat, listButton: action.listButton }
+        : { kind: "notice", nodeId, text: action.text },
+    );
+    events.push(...turn.parts.map((text): SimulationEvent => ({ kind: "message", nodeId, text })));
     for (const [name, value] of Object.entries(turn.capturedValues)) events.push({ kind: "notice", nodeId, text: `IA guardou ${name}: ${value}` });
     const vars = turn.capturedValues;
+    // Etiqueta que a IA aplicou vale para as Condições seguintes, como no lead real.
+    const leadPatch = turn.appliedTagIds.length > 0 ? { lead: { tagIds: [...new Set([...lead.tagIds, ...turn.appliedTagIds])] } } : {};
     if (turn.exitOutput) {
       const label = blockOutputs("AI_AGENT", data).find((output) => output.handleId === turn.exitOutput)?.label ?? turn.exitOutput;
       events.push({ kind: "notice", nodeId, text: `IA encerrou a etapa: ${label}` });
-      return withEvents({ chosenOutput: turn.exitOutput, output: { vars } }, events);
+      return withEvents({ chosenOutput: turn.exitOutput, output: { vars, ...leadPatch } }, events);
     }
     return withEvents(
       {
@@ -395,6 +502,7 @@ function aiAgentExecutor(organizationId: string): NodeExecutor {
           eventNames: ["message-incoming"],
           timeoutMinutes: config.replyDeadline.timeoutMinutes,
           vars,
+          ...leadPatch,
         },
       },
       events,
@@ -415,16 +523,16 @@ function promoExecutor(label: string): NodeExecutor {
 
 export function buildSimulationExecutors(names: SimulationNames, organizationId: string): Map<string, NodeExecutor> {
   return new Map<string, NodeExecutor>([
-    ["SEND_MESSAGE", sendMessage],
+    ["SEND_MESSAGE", sendMessageExecutor(organizationId)],
     ["ASK_QUESTION", askQuestion],
     ["RANDOMIZER", randomizerExecutor],
     ["DISTRIBUTE", distribute],
     ["FINISH_ATTENDANCE", finishExecutor(names)],
-    ["AI_AGENT", aiAgentExecutor(organizationId)],
+    ["AI_AGENT", aiAgentExecutor(organizationId, names)],
     ["TAG", tagExecutor(names)],
     ["NOTIFY_TEAM", notifyTeam],
     ["HTTP_REQUEST", httpRequest],
-    ["CALL_WORKFLOW", callWorkflow],
+    ["CALL_WORKFLOW", callWorkflowExecutor(organizationId)],
     ["PROMO_ENROLL", promoExecutor("Inscrição na promoção")],
     ["PROMO_RECEIPT", promoExecutor("Registro do cupom")],
     ["PROMO_LOOKUP", promoExecutor("Consulta da promoção")],
