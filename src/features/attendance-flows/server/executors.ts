@@ -276,7 +276,7 @@ export const aiAgentExecutor: NodeExecutor = async ({ nodeId, data, context, dry
       waitForMoreMessagesMs: waiting ? 3000 : 0,
     });
     const capturedVars = turn.capturedValues;
-    if (turn.kind === "error") return { ...finishWith(AI_AGENT_OUTPUTS.error, { replies, reason: turn.reason }), output: { isWaitingReply: false, error: turn.reason, vars: capturedVars } };
+    if (turn.kind === "error") return { ...finishWith(AI_AGENT_OUTPUTS.error, { replies, reason: turn.reason }), output: { isWaitingReply: false, error: turn.reason, ...(turn.errorDetail ? { errorDetail: turn.errorDetail } : {}), vars: capturedVars } };
     if (turn.exitOutput) {
       return { chosenOutput: turn.exitOutput, output: { isWaitingReply: false, finishedBy: turn.exitOutput, replies: replies + 1, vars: capturedVars }, starsSpent: turn.starsSpent };
     }
