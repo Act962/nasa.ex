@@ -53,6 +53,12 @@ export type RunWorkflowInput = {
   /** Se true: simula sem disparar side-effects nem cobrar Stars. */
   dryRun?: boolean;
   /**
+   * Simulador do editor (spec 0178): não grava execução nem trava lead, mas, ao contrário do `dryRun`, para nas
+   * esperas e devolve o estado. Os executores recebidos são os de simulação; o lead é o fictício de `simulatedLead`.
+   */
+  simulate?: boolean;
+  simulatedLead?: Record<string, unknown>;
+  /**
    * Resume de um suspend anterior. Quando o run-workflow encontra um nó
    * WAIT_FOR_EVENT, ele retorna `status: "SUSPENDED"` + `suspendedAt` +
    * `pendingQueue`. O caller (executeWorkflow Inngest) chama
@@ -160,6 +166,8 @@ export async function runWorkflow(
     triggerPayload,
     initialVars,
     dryRun = false,
+    simulate = false,
+    simulatedLead,
     resumeFromRunId,
     resumeQueue,
     resumeContext,
@@ -169,6 +177,8 @@ export async function runWorkflow(
     attendanceRunId,
   } = input;
   const isResume = !!resumeFromRunId && !!resumeQueue;
+  // Simulação do editor (spec 0178) não grava nada, como o dry-run.
+  const skipPersistence = dryRun || simulate;
 
   // 1. Carrega workflow + nodes + connections
   const workflow = await prisma.workflow.findUnique({
@@ -176,7 +186,7 @@ export async function runWorkflow(
     include: { nodes: true, connections: true },
   });
   if (!workflow) throw new Error(`Workflow ${workflowId} não encontrado`);
-  if (!workflow.isActive && !dryRun) {
+  if (!workflow.isActive && !skipPersistence) {
     // Fluxo de Atendimento desligado com o lead dentro: solta a trava, senão as mensagens dele ficariam sem resposta.
     const lockedRunId = workflow.kind === "ATTENDANCE" ? (attendanceRunId ?? resumeFromRunId) : undefined;
     if (lockedRunId) {
@@ -194,7 +204,7 @@ export async function runWorkflow(
   const isAttendanceFlow = workflow.kind === "ATTENDANCE";
 
   // Equipe assumiu ou tirou o lead do fluxo enquanto ele esperava (spec 0139, RF-11): não retoma.
-  if (isResume && !dryRun) {
+  if (isResume && !skipPersistence) {
     const pausedRun = await prisma.workflowRun.findUnique({ where: { id: resumeFromRunId! }, select: { status: true } });
     if (!pausedRun || pausedRun.status === "CANCELED") {
       return { runId: resumeFromRunId!, status: "CANCELED", reason: "run_canceled" };
@@ -202,7 +212,7 @@ export async function runWorkflow(
   }
 
   // 2. Rate limit (cap maxRunsPerHour) — só pra runs reais. Fluxo de atendimento já é limitado pela trava por lead.
-  if (!dryRun && !isAttendanceFlow) {
+  if (!skipPersistence && !isAttendanceFlow) {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     const recentRuns = await prisma.workflowRun.count({
       where: {
@@ -221,7 +231,7 @@ export async function runWorkflow(
   }
 
   // 3. Carrega lead (se houver) pra contexto
-  const lead = leadId
+  const lead = leadId && !simulate
     ? await prisma.lead.findUnique({ where: { id: leadId } })
     : null;
   // Texto da IA nos fluxos parte do resumo do atendimento (spec 0113, RF-19). Só lê quando o fluxo tem IA escrevendo.
@@ -236,8 +246,8 @@ export async function runWorkflow(
       : [null, null];
 
   // 4. Cria WorkflowRun (ou reusa o anterior se for resume)
-  const run = dryRun
-    ? { id: `dry-${Date.now()}` }
+  const run = skipPersistence
+    ? { id: simulate ? (resumeFromRunId ?? `sim-${Date.now()}`) : `dry-${Date.now()}` }
     : isResume
       ? { id: resumeFromRunId! }
       : attendanceRunId
@@ -272,7 +282,7 @@ export async function runWorkflow(
         });
 
   // Resume: re-marca como RUNNING (estava SUSPENDED) — caller já validou status
-  if (isResume && !dryRun) {
+  if (isResume && !skipPersistence) {
     await prisma.workflowRun.update({
       where: { id: run.id },
       data: {
@@ -287,7 +297,7 @@ export async function runWorkflow(
   // FlowAstro: uma linha por passo no terminal, para seguir o lead (spec 0139).
   const nodeNameById = new Map(workflow.nodes.map((graphNode) => [graphNode.id, graphNode.name]));
   const logStep = (event: string, fields: Record<string, string | number | boolean | null | undefined>) => {
-    if (isAttendanceFlow && !dryRun) flowLog(event, { run: run.id, lead: leadId, ...fields });
+    if (isAttendanceFlow && !skipPersistence) flowLog(event, { run: run.id, lead: leadId, ...fields });
   };
   logStep(isResume ? "run.resumed" : "run.started", { flow: workflow.name, queue: isResume ? resumeQueue!.length : undefined });
 
@@ -308,7 +318,7 @@ export async function runWorkflow(
       availableTriggers.length === 0
         ? `Nenhum trigger node do tipo ${triggerType} no workflow. O workflow não tem nenhum trigger configurado — adicione um nó de gatilho (NEW_LEAD, LEAD_TAGGED, etc).`
         : `Nenhum trigger node do tipo ${triggerType} no workflow. Triggers disponíveis: [${availableTriggers.join(", ")}]. Quem disparou esse run provavelmente esqueceu de usar o helper dispatch* correto em inngest/utils.ts.`;
-    if (!dryRun) {
+    if (!skipPersistence) {
       await prisma.workflowRun.update({
         where: { id: run.id },
         data: {
@@ -352,7 +362,9 @@ export async function runWorkflow(
   let ctx: WorkflowContext = isResume
     ? { ...resumeContext!, workflowId, ...(isAttendanceFlow ? { flowKind: "ATTENDANCE" as const } : {}) }
     : createInitialContext({
-        lead: lead
+        lead: simulate
+          ? simulatedLead
+          : lead
           ? (sanitizeForJson(lead) as Record<string, unknown>)
           : undefined,
         trigger: triggerPayload,
@@ -396,7 +408,7 @@ export async function runWorkflow(
         status: "FAILED",
         errorMessage: `Cap de ${maxExecutions} node-executions atingido — possível loop infinito.`,
       });
-      if (!dryRun) {
+      if (!skipPersistence) {
         await prisma.workflowRun.update({
           where: { id: run.id },
           data: {
@@ -492,7 +504,7 @@ export async function runWorkflow(
       detail: isAttendanceFlow && result.output && typeof result.output === "object" ? JSON.stringify(result.output).slice(0, 200) : undefined,
     });
 
-    if (!dryRun) {
+    if (!skipPersistence) {
       await prisma.workflowNodeRun.create({
         data: {
           runId: run.id,
@@ -569,7 +581,7 @@ export async function runWorkflow(
 
       // Espera por tempo é só o bloco Atraso; todo o resto que para espera a resposta do cliente (spec 0139, D-13).
       const waitKind: "INPUT" | "TIME" = node.type === "WAIT" ? "TIME" : "INPUT";
-      await prisma.workflowRun.update({
+      if (!simulate) await prisma.workflowRun.update({
         where: { id: run.id },
         data: {
           status: "SUSPENDED",
@@ -631,7 +643,7 @@ export async function runWorkflow(
   }
 
   logStep("run.finished", { executions, stars: totalStars });
-  if (!dryRun) {
+  if (!skipPersistence) {
     await prisma.workflowRun.update({
       where: { id: run.id },
       data: {
@@ -650,6 +662,7 @@ export async function runWorkflow(
     executions,
     starsSpent: totalStars,
     log,
+    ...(simulate ? { context: ctx } : {}),
   };
 }
 

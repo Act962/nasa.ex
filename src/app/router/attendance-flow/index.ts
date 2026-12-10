@@ -17,6 +17,7 @@ import {
 import prisma from "@/lib/prisma";
 import { FLOW_TEMPLATES } from "@/features/attendance-flows/lib/flow-templates";
 import { createAttendanceFlow, FlowCommandError, setAttendanceFlowNumbers } from "@/features/attendance-flows/server/flow-commands";
+import { runSimulationStep, SimulationError, type SimulationStep } from "@/features/attendance-flows/server/simulator/run-simulation";
 
 const FLOW_TEMPLATE_KEYS = FLOW_TEMPLATES.map((template) => template.key) as [(typeof FLOW_TEMPLATES)[number]["key"], ...(typeof FLOW_TEMPLATES)[number]["key"][]];
 import { parseAiCapabilities, pickBlockCapabilities } from "@/features/tracking-chat-ai/lib/capabilities";
@@ -324,4 +325,42 @@ const removeLead = orgProcedure.input(z.object({ leadId: z.string() })).handler(
   return { removed: await endAttendanceFlowForLead(input.leadId, "removed_by_user") };
 });
 
-export const attendanceFlowRoutes = { list, numberOptions, memberOptions, automationOptions, aiOptions, importFunnelAi, campaignStatus, get, create, setNumbers, duplicate, leadsByNode, leadsInNode, leadStatus, removeLead };
+const simulationStateSchema = z.object({
+  runId: z.string().max(100),
+  queue: z.array(z.object({ nodeId: z.string().max(100), buttonReplyIds: z.array(z.string().max(200)).max(20).optional() })).max(50),
+  context: z.record(z.string(), z.unknown()),
+  executions: z.number().int().min(0).max(1000),
+  waitKind: z.enum(["INPUT", "TIME"]),
+  waitingNodeId: z.string().max(100),
+  timeoutMinutes: z.number(),
+});
+
+/** Uma volta do simulador do editor (spec 0178): nada vai para o WhatsApp nem para o funil. */
+const simulate = orgProcedure
+  .input(
+    z.object({
+      workflowId: z.string(),
+      step: z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("start"), leadName: z.string().max(80), firstMessage: z.string().max(4000), trackingId: z.string().nullish() }),
+        z.object({ kind: z.literal("reply"), state: simulationStateSchema, text: z.string().max(4000), clickedId: z.string().max(200).nullish(), hasMedia: z.boolean().optional() }),
+        z.object({ kind: z.literal("skipWait"), state: simulationStateSchema }),
+      ]),
+    }),
+  )
+  .handler(async ({ input, context, errors }) => {
+    // Quem monta o fluxo testa; o Agente de IA no teste gasta Stars da empresa.
+    assertAccess(await checkWorkflowAccess(input.workflowId, context.user.id, "canEdit"), "canEdit", errors);
+    try {
+      return await runSimulationStep({
+        organizationId: context.org.id,
+        workflowId: input.workflowId,
+        // O contexto volta do navegador como objeto livre; o simulador força o cliente fictício ao retomar (D-2).
+        step: input.step as unknown as SimulationStep,
+      });
+    } catch (error) {
+      if (error instanceof SimulationError) throw errors.NOT_FOUND({ message: error.message });
+      throw error;
+    }
+  });
+
+export const attendanceFlowRoutes = { simulate, list, numberOptions, memberOptions, automationOptions, aiOptions, importFunnelAi, campaignStatus, get, create, setNumbers, duplicate, leadsByNode, leadsInNode, leadStatus, removeLead };

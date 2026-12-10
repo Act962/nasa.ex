@@ -34,7 +34,7 @@ export type AiFlowBlockTurn =
   | { kind: "error"; reason: string; capturedValues: Record<string, string>; starsSpent: number }
   | { kind: "replied"; exitOutput: string | null; capturedValues: Record<string, string>; starsSpent: number };
 
-function describeBlock(block: AiAgentData, knownValues: Record<string, string>): string {
+export function describeBlock(block: AiAgentData, knownValues: Record<string, string>): string {
   // Valores digitados pelo cliente: curtos e marcados como dado, para não virarem instrução.
   const knownLines = Object.entries(knownValues).map(([name, value]) => `- ${name}: ${JSON.stringify(value.slice(0, MAX_KNOWN_VALUE_CHARS))}`);
   const intentLines = block.intents.map(
@@ -64,7 +64,7 @@ function describeBlock(block: AiAgentData, knownValues: Record<string, string>):
 }
 
 /** Etapa com assistente próprio: nome e instruções do bloco por cima do funil, que pode nem ter IA configurada. */
-function effectiveSettings(block: AiAgentData, funnelSettings: AiSettings | null, trackingId: string): AiSettings | null {
+export function effectiveSettings(block: AiAgentData, funnelSettings: AiSettings | null, trackingId: string): AiSettings | null {
   if (!block.assistant) return funnelSettings;
   const base: AiSettings = funnelSettings ?? {
     id: "",
@@ -84,7 +84,7 @@ function effectiveSettings(block: AiAgentData, funnelSettings: AiSettings | null
   return { ...base, prompt: block.assistant.prompt, assistantName: block.assistant.assistantName || null, finishSentence: null };
 }
 
-function buildBlockTools(block: AiAgentData, onExit: (output: string) => void, onSave: (name: string, value: string) => void): ToolSet {
+export function buildBlockTools(block: AiAgentData, onExit: (output: string) => void, onSave: (name: string, value: string) => void): ToolSet {
   const exits = [AI_AGENT_OUTPUTS.objectiveDone, AI_AGENT_OUTPUTS.wantsHuman, ...block.intents.map((intent) => `${AI_AGENT_INTENT_PREFIX}${intent.id}`)];
   const tools: ToolSet = {
     finish_step: tool({

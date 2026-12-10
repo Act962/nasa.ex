@@ -94,6 +94,11 @@ export function useAttendanceLeadsByNode(workflowId: string) {
   return useQuery({ ...orpc.attendanceFlow.leadsByNode.queryOptions({ input: { workflowId } }), refetchInterval: 30_000 });
 }
 
+/** Uma volta do simulador do editor (spec 0178). Não invalida nada: o teste não muda dados. */
+export function useSimulateAttendanceFlow() {
+  return useMutation(orpc.attendanceFlow.simulate.mutationOptions());
+}
+
 export function useRemoveLeadFromAttendanceFlow() {
   const invalidate = useInvalidateAttendanceFlows();
   return useMutation(orpc.attendanceFlow.removeLead.mutationOptions({ onSuccess: () => invalidate() }));
