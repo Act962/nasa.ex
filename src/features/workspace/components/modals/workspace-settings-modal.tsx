@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   TagIcon,
   ZapIcon,
+  MessageCircleIcon,
 } from "lucide-react";
 import { useWorkspace } from "@/features/workspace/hooks/use-workspace";
 import { useQueryState } from "nuqs";
@@ -25,6 +26,7 @@ import { LabelsTab } from "./tabs/labels-tab";
 import { AutomationsTab } from "./tabs/automations-tab";
 import { DangerZoneTab } from "./tabs/danger-zone-tab";
 import { TemplatesTab } from "./tabs/templates-tab";
+import { WorkspaceChecklistTab } from "@/features/checklist-broadcast/components/workspace-checklist-tab";
 import { AppReportButton } from "@/features/insights/components/app-report-button";
 
 interface Props {
@@ -85,6 +87,10 @@ export function WorkspaceSettingsModal({
                     <ZapIcon className="size-4 mr-2" />
                     Automações
                   </TabsTrigger>
+                  <TabsTrigger value="whatsapp">
+                    <MessageCircleIcon className="size-4 mr-2" />
+                    WhatsApp
+                  </TabsTrigger>
                   <TabsTrigger value="templates">✨ Padrões</TabsTrigger>
                   <TabsTrigger value="danger">
                     <AlertTriangle className="size-4 mr-2" />
@@ -123,6 +129,12 @@ export function WorkspaceSettingsModal({
                   className="mt-0 focus-visible:outline-none"
                 >
                   <AutomationsTab workspaceId={workspaceId} />
+                </TabsContent>
+                <TabsContent
+                  value="whatsapp"
+                  className="mt-0 focus-visible:outline-none"
+                >
+                  <WorkspaceChecklistTab workspaceId={workspaceId} />
                 </TabsContent>
                 <TabsContent
                   value="templates"

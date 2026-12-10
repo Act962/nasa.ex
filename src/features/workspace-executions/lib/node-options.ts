@@ -3,6 +3,7 @@ import {
   ArchiveIcon,
   ArrowLeftRightIcon,
   CheckCircle2Icon,
+  ClipboardCheckIcon,
   FunnelIcon,
   ListChecksIcon,
   MailIcon,
@@ -120,6 +121,13 @@ export const wsExecutionNodes: WsNodeTypeOption[] = [
     label: "Mensagem (WhatsApp)",
     description: "Envia WhatsApp aos participantes",
     icon: SendIcon,
+  },
+  {
+    type: NodeType.WS_SEND_CHECKLIST_GROUP,
+    category: "execution",
+    label: "Checklist no grupo (WhatsApp)",
+    description: "Envia o checklist do card a um grupo, com cobrança da IA",
+    icon: ClipboardCheckIcon,
   },
   {
     type: NodeType.WS_SEND_EMAIL_PARTICIPANTS,

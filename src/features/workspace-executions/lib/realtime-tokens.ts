@@ -13,6 +13,7 @@ import {
   wsMoveActionChannel,
   wsSendEmailChannel,
   wsSendMessageChannel,
+  wsSendChecklistGroupChannel,
   wsSetResponsibleChannel,
   wsWaitChannel,
 } from "@/inngest/channels/workspace";
@@ -97,6 +98,13 @@ export async function fetchWsWaitToken() {
 export async function fetchWsFilterToken() {
   return getSubscriptionToken(inngest, {
     channel: wsFilterChannel(),
+    topics: ["status"],
+  });
+}
+
+export async function fetchWsSendChecklistGroupToken() {
+  return getSubscriptionToken(inngest, {
+    channel: wsSendChecklistGroupChannel(),
     topics: ["status"],
   });
 }

@@ -62,6 +62,12 @@ export const wsWaitChannel = channel(WS_WAIT_CHANNEL_NAME).addTopic(
   statusTopic(),
 );
 
+export const WS_SEND_CHECKLIST_GROUP_CHANNEL_NAME =
+  "ws-send-checklist-group-execution";
+export const wsSendChecklistGroupChannel = channel(
+  WS_SEND_CHECKLIST_GROUP_CHANNEL_NAME,
+).addTopic(statusTopic());
+
 export const WS_FILTER_CHANNEL_NAME = "ws-filter-execution";
 export const wsFilterChannel = channel(WS_FILTER_CHANNEL_NAME).addTopic(
   statusTopic(),

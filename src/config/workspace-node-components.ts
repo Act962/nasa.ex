@@ -16,6 +16,7 @@ import { WsAddParticipantNode } from "@/features/workspace-executions/components
 import { WsSetResponsibleNode } from "@/features/workspace-executions/components/set-responsible/node";
 import { WsCreateSubActionNode } from "@/features/workspace-executions/components/create-sub-action/node";
 import { WsSendMessageParticipantsNode } from "@/features/workspace-executions/components/send-message-participants/node";
+import { WsSendChecklistGroupNode } from "@/features/workspace-executions/components/send-checklist-group/node";
 import { WsSendEmailParticipantsNode } from "@/features/workspace-executions/components/send-email-participants/node";
 import { WsArchiveActionNode } from "@/features/workspace-executions/components/archive-action/node";
 import { WsWaitNode } from "@/features/workspace-executions/components/wait/node";
@@ -39,6 +40,7 @@ export const workspaceNodeComponents = {
   [NodeType.WS_SEND_MESSAGE_PARTICIPANTS]:
     WsSendMessageParticipantsNode,
   [NodeType.WS_SEND_EMAIL_PARTICIPANTS]: WsSendEmailParticipantsNode,
+  [NodeType.WS_SEND_CHECKLIST_GROUP]: WsSendChecklistGroupNode,
   [NodeType.WS_ARCHIVE_ACTION]: WsArchiveActionNode,
   [NodeType.WS_WAIT]: WsWaitNode,
   [NodeType.WS_FILTER]: WsFilterNode,

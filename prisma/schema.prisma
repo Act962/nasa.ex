@@ -1494,6 +1494,8 @@ model Workspace {
   workflows       Workflow[]
   folderItems     WorkspaceFolderItem[]
 
+  checklistBroadcast WorkspaceChecklistBroadcast?
+
   @@index([organizationId])
   @@index([trackingId])
   @@index([createdBy])
@@ -1609,6 +1611,7 @@ model Action {
   responsibles    ActionsUserResponsible[]
   subActions      SubActions[]
   subActionGroups SubActionGroup[]
+  checklistBroadcast ActionChecklistBroadcast?
 
   attachments     Json           @default("[]") @map("attachments")
   links           Json           @default("[]") @map("links")
@@ -1907,6 +1910,77 @@ model ActionChatRead {
   @@unique([actionId, userId])
   @@index([userId])
   @@map("action_chat_reads")
+}
+
+// ─────────────────────────────────────────────
+// CHECKLIST DO CARD NO GRUPO DO WHATSAPP
+// ─────────────────────────────────────────────
+
+/// Quem lê o grupo decide o tom: TEAM recebe cobrança nominal; CLIENT recebe só o andamento.
+enum ChecklistGroupAudience {
+  TEAM
+  CLIENT
+}
+
+/// ATTENTION = card com item atrasado ou vencendo dentro da janela; PENDING = qualquer item aberto.
+enum ChecklistDailyScope {
+  ATTENTION
+  PENDING
+}
+
+enum ChecklistBroadcastTrigger {
+  MANUAL
+  DAILY
+  AUTOMATION
+}
+
+model WorkspaceChecklistBroadcast {
+  id          String  @id @default(cuid())
+  workspaceId String  @unique @map("workspace_id")
+  instanceId  String? @map("instance_id")
+
+  groupJid  String?                @map("group_jid")
+  groupName String?                @map("group_name")
+  audience  ChecklistGroupAudience @default(TEAM)
+  useAi     Boolean                @default(true) @map("use_ai")
+
+  dailyEnabled        Boolean             @default(false) @map("daily_enabled")
+  dailyTime           String              @default("08:00") @map("daily_time")
+  dailyWeekdays       Int[]               @default([1, 2, 3, 4, 5]) @map("daily_weekdays")
+  dailyScope          ChecklistDailyScope @default(ATTENTION) @map("daily_scope")
+  attentionWindowDays Int                 @default(2) @map("attention_window_days")
+  /// Data local (YYYY-MM-DD) do último envio diário — impede envio duplicado no mesmo dia.
+  lastDailyRunOn      String?             @map("last_daily_run_on")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  instance  WhatsAppInstance? @relation(fields: [instanceId], references: [id], onDelete: SetNull)
+
+  @@index([dailyEnabled])
+  @@map("workspace_checklist_broadcasts")
+}
+
+model ActionChecklistBroadcast {
+  id       String @id @default(cuid())
+  actionId String @unique @map("action_id")
+
+  /// Nulos = herda o grupo padrão do quadro.
+  groupJid  String?                 @map("group_jid")
+  groupName String?                 @map("group_name")
+  audience  ChecklistGroupAudience?
+
+  lastSentAt      DateTime?                  @map("last_sent_at")
+  lastSentTrigger ChecklistBroadcastTrigger? @map("last_sent_trigger")
+  lastSentGroup   String?                    @map("last_sent_group")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  action Action @relation(fields: [actionId], references: [id], onDelete: Cascade)
+
+  @@map("action_checklist_broadcasts")
 }
 
 model SubActionUserResponsible {
@@ -2239,6 +2313,7 @@ enum NodeType {
   WS_WAIT
   WS_HTTP_REQUEST
   WS_FILTER
+  WS_SEND_CHECKLIST_GROUP
   // Construtor rápido (spec 0039)
   SCHEDULE_TRIGGER
   NOTIFY_TEAM
@@ -2948,6 +3023,8 @@ model WhatsAppInstance {
   // WhatsAppInstance NÃO deve receber mensagens de leads — só comandos
   // de membros autenticados via UserWhatsappBinding.
   botConfigs OrganizationBotConfig[] @relation("BotConfigInstance")
+
+  checklistBroadcasts WorkspaceChecklistBroadcast[]
 
   @@index([organizationId])
   @@index([status])

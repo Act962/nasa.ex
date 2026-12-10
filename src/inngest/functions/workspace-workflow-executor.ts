@@ -17,6 +17,7 @@ import {
   wsMoveActionChannel,
   wsSendEmailChannel,
   wsSendMessageChannel,
+  wsSendChecklistGroupChannel,
   wsSetResponsibleChannel,
   wsWaitChannel,
 } from "../channels/workspace";
@@ -43,6 +44,7 @@ export const executeWorkspaceWorkflow = inngest.createFunction(
       wsSetResponsibleChannel(),
       wsCreateSubActionChannel(),
       wsSendMessageChannel(),
+      wsSendChecklistGroupChannel(),
       wsSendEmailChannel(),
       wsArchiveActionChannel(),
       wsWaitChannel(),

@@ -30,6 +30,7 @@ import { runAiTokenUsageDetection } from "@/features/alerts/lib/ai-token-alerts"
 import { runAiCreditBalanceCheck } from "@/features/ai-credits/lib/run-credit-balance-check";
 import { runPaymentInboxSyncDispatch } from "@/inngest/functions/payment/inbox-sync";
 import { remindStalledApprovals } from "@/features/nerp-catalog/lib/approvals/order-approvals";
+import { runChecklistDailyDispatch } from "@/inngest/functions/checklist-broadcast/daily-dispatch";
 
 type PollingJob = (step: InlineStep) => Promise<unknown>;
 
@@ -64,6 +65,7 @@ const HOURLY_JOBS: Record<string, PollingJob> = {
   "ai-credit-balance": () => runAiCreditBalanceCheck(),
   "payment-inbox-sync": () => runPaymentInboxSyncDispatch(),
   "nerp-sales-approvals": () => remindStalledApprovals(),
+  "checklist-daily-dispatch": runChecklistDailyDispatch,
 };
 
 async function runPollingJobs(tickerId: string, jobs: Record<string, PollingJob>) {

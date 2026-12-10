@@ -288,6 +288,18 @@ export const AI_RESOURCES: AiResource[] = [
     settingsPlace: "none",
   },
   {
+    id: "workspace.checklist-nudge",
+    app: "Workspace",
+    label: "Cobrança do checklist no grupo",
+    description: "A mensagem que cobra cada responsável, ou resume o andamento para o cliente, abaixo do checklist enviado ao grupo (spec 0179).",
+    kind: "text",
+    keyRule: "platform-only",
+    model: { kind: "fixed", provider: "openai", modelId: "gpt-4.1-mini" },
+    usageFeatures: ["workspace.checklist-nudge"],
+    usageActions: ["workspace_checklist_nudge"],
+    settingsPlace: "none",
+  },
+  {
     id: "insights.report",
     app: "Insights",
     label: "Relatório com IA",

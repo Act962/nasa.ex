@@ -17,6 +17,7 @@ import { checkMilestones } from "@/inngest/functions/crons/check-milestones";
 import { onProposalPaid } from "@/inngest/functions/on-proposal-paid";
 import { onOnboardingFormsCompleted } from "@/inngest/functions/on-onboarding-forms-completed";
 import { processReminder } from "@/inngest/functions/crons/check-reminders";
+import { checklistSendRequested } from "@/inngest/functions/checklist-broadcast/send-requested";
 import { partnerReferralActivityRecalc } from "@/inngest/functions/crons/partner-referral-activity-recalc";
 import {
   partnerTierRecalcDaily,
@@ -132,6 +133,8 @@ export const { GET, POST, PUT } = serve({
     executeWorkflow,
     executeWorkspaceWorkflow,
     processReminder,
+    // ── Checklist do card no grupo do WhatsApp ──
+    checklistSendRequested,
     // ── NASA Partner ──
     partnerReferralActivityRecalc,
     partnerTierRecalcDaily,

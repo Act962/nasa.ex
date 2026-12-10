@@ -53,6 +53,7 @@ import { HistoricSheet } from "./view-modal/historic-sheet";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { ChatSection } from "./chat";
+import { ActionChecklistBroadcastSection } from "@/features/checklist-broadcast/components/action-checklist-broadcast-section";
 import { authClient } from "@/lib/auth-client";
 
 interface Props {
@@ -398,6 +399,10 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
                         isDeleting={deleteSubAction.isPending}
                         isUpdating={updateSubAction.isPending}
                       />
+
+                      {action?.id && (
+                        <ActionChecklistBroadcastSection actionId={action.id} />
+                      )}
 
                       {action?.id && session?.user?.id && (
                         <ChatSection

@@ -14,6 +14,7 @@ import { wsAddParticipantExecutor } from "../components/add-participant/executor
 import { wsSetResponsibleExecutor } from "../components/set-responsible/executor";
 import { wsCreateSubActionExecutor } from "../components/create-sub-action/executor";
 import { wsSendMessageParticipantsExecutor } from "../components/send-message-participants/executor";
+import { wsSendChecklistGroupExecutor } from "../components/send-checklist-group/executor";
 import { wsSendEmailParticipantsExecutor } from "../components/send-email-participants/executor";
 import { wsArchiveActionExecutor } from "../components/archive-action/executor";
 import { wsWaitExecutor } from "../components/wait/executor";
@@ -38,6 +39,7 @@ export const wsExecutorRegistry: Partial<Record<NodeType, NodeExecutor>> = {
     wsSendMessageParticipantsExecutor,
   [NodeType.WS_SEND_EMAIL_PARTICIPANTS]:
     wsSendEmailParticipantsExecutor,
+  [NodeType.WS_SEND_CHECKLIST_GROUP]: wsSendChecklistGroupExecutor,
   [NodeType.WS_ARCHIVE_ACTION]: wsArchiveActionExecutor,
   [NodeType.WS_WAIT]: wsWaitExecutor,
   [NodeType.WS_FILTER]: wsFilterExecutor,
