@@ -238,57 +238,62 @@ export function AiCapabilitiesEditor({
         </div>
       </section>
 
-        <section>
-          <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Áudio
-          </h3>
-          <CapabilityRow
-            title="Entender áudio do cliente"
-            description="Transcreve o áudio e responde ao que foi dito. O texto aparece no atendimento. Cobra Stars por minuto."
-            isEnabled={capabilities.understandAudio}
-            onToggle={(understandAudio) =>
-              setCapabilities({
-                ...capabilities,
-                understandAudio,
-                voiceReply: understandAudio ? capabilities.voiceReply : false,
-              })
-            }
-          />
-          <CapabilityRow
-            title="Responder em áudio quando o cliente mandar áudio"
-            description="Nota de voz seguida do texto. Horários, links e PIX continuam só em texto. 1 Star por minuto de áudio."
-            isEnabled={capabilities.voiceReply}
-            onToggle={(voiceReply) =>
-              setCapabilities({
-                ...capabilities,
-                voiceReply,
-                understandAudio: voiceReply
-                  ? true
-                  : capabilities.understandAudio,
-              })
-            }
-          >
-            <div className="flex flex-wrap gap-2">
-              {BOT_VOICES.map((voice) => (
-                <Button
-                  key={voice.name}
-                  type="button"
-                  size="sm"
-                  variant={
-                    selectedVoiceName === voice.name ? "default" : "outline"
-                  }
-                  className="rounded-full"
-                  onClick={() =>
-                    setCapabilities({ ...capabilities, voiceName: voice.name })
-                  }
-                >
-                  {voice.label}
-                </Button>
-              ))}
-            </div>
-          </CapabilityRow>
-          {/* Chamada de voz é do número inteiro (spec 0139, D-14): no bloco do fluxo ela não aparece. */}
-          {!isBlock && (
+      <section>
+        <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Áudio
+        </h3>
+        {isBlock && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Nesta etapa vale só o que estiver ligado aqui: o áudio ligado no funil não passa para cá.
+          </p>
+        )}
+        <CapabilityRow
+          title="Entender áudio do cliente"
+          description="Transcreve o áudio e responde ao que foi dito. O texto aparece no atendimento. Cobra Stars por minuto."
+          isEnabled={capabilities.understandAudio}
+          onToggle={(understandAudio) =>
+            setCapabilities({
+              ...capabilities,
+              understandAudio,
+              voiceReply: understandAudio ? capabilities.voiceReply : false,
+            })
+          }
+        />
+        <CapabilityRow
+          title="Responder em áudio quando o cliente mandar áudio"
+          description="Nota de voz seguida do texto. Horários, links e PIX continuam só em texto. 1 Star por minuto de áudio."
+          isEnabled={capabilities.voiceReply}
+          onToggle={(voiceReply) =>
+            setCapabilities({
+              ...capabilities,
+              voiceReply,
+              understandAudio: voiceReply
+                ? true
+                : capabilities.understandAudio,
+            })
+          }
+        >
+          <div className="flex flex-wrap gap-2">
+            {BOT_VOICES.map((voice) => (
+              <Button
+                key={voice.name}
+                type="button"
+                size="sm"
+                variant={
+                  selectedVoiceName === voice.name ? "default" : "outline"
+                }
+                className="rounded-full"
+                onClick={() =>
+                  setCapabilities({ ...capabilities, voiceName: voice.name })
+                }
+              >
+                {voice.label}
+              </Button>
+            ))}
+          </div>
+        </CapabilityRow>
+        {/* Chamada de voz é do número inteiro (spec 0139, D-14): no bloco do fluxo ela não aparece. */}
+        {!isBlock && (
           <CapabilityRow
             title="Atender chamadas de voz"
             description="O cliente liga pelo WhatsApp e o Astro atende falando, com as mesmas opções ligadas nesta tela. A ligação fica transcrita na conversa. Só em número da API oficial com chamadas ativas; cobra Stars por minuto."
@@ -325,8 +330,8 @@ export function AiCapabilitiesEditor({
               ))}
             </div>
           </CapabilityRow>
-          )}
-        </section>
+        )}
+      </section>
 
       <section>
         <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
