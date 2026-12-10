@@ -576,43 +576,16 @@ export const sendMessageExecutor: NodeExecutor = async ({
     let listButton: string | undefined;
 
     if (payload.mode === "preset" && typeof payload.presetId === "string") {
-      const { default: prisma } = await import("@/lib/prisma");
-      const preset = await prisma.aiButtonPreset.findUnique({
-        where: { id: payload.presetId },
-        select: {
-          bodyText: true,
-          footerText: true,
-          buttons: true,
-          menuFormat: true,
-          listButton: true,
-          isActive: true,
-        },
-      });
-      if (!preset || !preset.isActive) {
+      const { loadPresetMenu } = await import("@/features/workflows/lib/preset-menu");
+      const preset = await loadPresetMenu(payload.presetId);
+      if (!preset) {
         return {
           output: { error: "preset_not_found_or_inactive" },
           status: "FAILED",
           errorMessage: "Preset de botões não encontrado ou inativo",
         };
       }
-      bodyText = preset.bodyText ?? "";
-      footerText = preset.footerText ?? undefined;
-      menuFormat = preset.menuFormat === "LIST" ? "LIST" : "BUTTON";
-      listButton = preset.listButton ?? undefined;
-      const raw = preset.buttons as unknown;
-      buttons = Array.isArray(raw)
-        ? raw
-            .filter(
-              (b): b is Record<string, unknown> =>
-                typeof b === "object" && b !== null,
-            )
-            .map((b) => ({
-              text: typeof b.text === "string" ? b.text : "",
-              id: typeof b.id === "string" ? b.id : "",
-              tagId: typeof b.tagId === "string" ? b.tagId : undefined,
-            }))
-            .filter((b) => b.text && b.id)
-        : [];
+      ({ bodyText, footerText, buttons, menuFormat, listButton } = preset);
     } else {
       bodyText = String(payload.bodyText ?? "");
       footerText = payload.footerText ? String(payload.footerText) : undefined;

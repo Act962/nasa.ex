@@ -14,6 +14,7 @@ import { parseNotifyRecipients, parseNotifyTeamOptions } from "@/features/workfl
 import { applyVariables, firstNameOf } from "@/features/tracking-executions/lib/interpolate-message";
 import { toWorkflowTemplateContent } from "@/features/tracking-executions/lib/send-template-to-lead";
 import { renderTemplateText } from "@/features/campanhas/lib/template-variables";
+import { loadPresetMenu } from "@/features/workflows/lib/preset-menu";
 import { blockOutputs } from "../../lib/block-catalog";
 import { LINK_BUTTON_TYPE, parseMessageHeader } from "../../lib/interactive-message";
 import {
@@ -166,31 +167,23 @@ function simulatedStepPort(params: { nodeId: string; organizationId: string; lea
     },
   };
 }
+
 /** Menu salvo na aba Botões do funil: igual à produção, sai sem esperar o toque. */
 async function presetMenu(nodeId: string, presetId: string, organizationId: string, fillText: (text: string) => string): Promise<NodeExecutionResult> {
-  const preset = presetId
-    ? await prisma.aiButtonPreset.findFirst({
-        where: { id: presetId, isActive: true, tracking: { organizationId } },
-        select: { bodyText: true, footerText: true, buttons: true, menuFormat: true, listButton: true },
-      })
-    : null;
+  const preset = presetId ? await loadPresetMenu(presetId, organizationId) : null;
   if (!preset) return errorResult(nodeId, "Menu salvo não encontrado ou desativado");
-  const buttons: SimulatedButton[] = (Array.isArray(preset.buttons) ? preset.buttons : [])
-    .map((button) => asFields(button))
-    .filter((button) => asText(button.id) && asText(button.text))
-    .map((button) => ({ id: asText(button.id), text: asText(button.text) }));
   const bodyText = fillText(preset.bodyText).trim();
   if (!bodyText) return errorResult(nodeId, "Texto principal do menu vazio");
-  if (buttons.length === 0) return errorResult(nodeId, "Menu sem botões válidos");
+  if (preset.buttons.length === 0) return errorResult(nodeId, "Menu sem botões válidos");
   return withEvents({ output: { sent: true, simulated: true } }, [
     {
       kind: "message",
       nodeId,
       text: bodyText,
       footer: preset.footerText ? fillText(preset.footerText).trim() || undefined : undefined,
-      buttons,
-      menuFormat: preset.menuFormat === "LIST" ? "LIST" : "BUTTON",
-      listButton: preset.listButton ?? undefined,
+      buttons: preset.buttons.map((button) => ({ id: button.id, text: button.text })),
+      menuFormat: preset.menuFormat,
+      listButton: preset.listButton,
     },
   ]);
 }
@@ -254,7 +247,8 @@ const sendMessageExecutor = (organizationId: string): NodeExecutor => async ({ n
   }
 
   if (payloadType === "BUTTONS") {
-    if (payload.mode === "preset") return presetMenu(nodeId, asText(payload.presetId), organizationId, fillText);    const buttons: SimulatedButton[] = (Array.isArray(payload.buttons) ? payload.buttons : [])
+    if (payload.mode === "preset") return presetMenu(nodeId, asText(payload.presetId), organizationId, fillText);
+    const buttons: SimulatedButton[] = (Array.isArray(payload.buttons) ? payload.buttons : [])
       .map((button) => asFields(button))
       .filter((button) => asText(button.id) && asText(button.text))
       .map((button) => ({ id: asText(button.id), text: asText(button.text), description: asText(button.description) || undefined }));
