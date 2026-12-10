@@ -5,6 +5,7 @@ import utc from "dayjs/plugin/utc";
 import prisma from "@/lib/prisma";
 import type { WorkflowContext } from "@/features/workflows/lib/workflow-context";
 import { isWithinTimeRange, parseCondition, parseTimeRange, VALUELESS_OPERATORS, type ConditionRule } from "../lib/conditions";
+import { simulatedLeadOf, type SimulatedLead } from "../lib/simulation";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -51,6 +52,15 @@ async function loadLeadSnapshot(leadId: string): Promise<LeadSnapshot | null> {
     statusId,
     fields: Object.fromEntries(Object.entries(textFields).map(([key, value]) => [key, value ?? ""])),
   };
+}
+
+/** Cliente fictício do simulador (spec 0178): o que o próprio teste fez com ele, sem ler o banco. */
+function snapshotOfSimulatedLead(lead: SimulatedLead): LeadSnapshot {
+  const { tagIds, responsibleId, temperature, statusId } = lead;
+  const fields = Object.fromEntries(
+    Object.entries(lead as unknown as Record<string, unknown>).flatMap(([key, value]) => (typeof value === "string" ? [[key, value]] : [])),
+  );
+  return { tagIds: new Set(tagIds), responsibleId, temperature, statusId, fields };
 }
 
 function normalize(text: string): string {
@@ -124,7 +134,8 @@ export async function evaluateFlowAstroCondition(data: unknown, context: Workflo
   if (rules.length === 0) return { passed: false, results: [] };
   const leadId = typeof context.lead?.id === "string" ? context.lead.id : null;
   const needsLead = rules.some((rule) => !["weekday", "time"].includes(rule.field) && !rule.field.startsWith("var."));
-  const lead = needsLead && leadId ? await loadLeadSnapshot(leadId) : null;
+  const simulatedLead = simulatedLeadOf(context.lead);
+  const lead = !needsLead ? null : simulatedLead ? snapshotOfSimulatedLead(simulatedLead) : leadId ? await loadLeadSnapshot(leadId) : null;
   const now = dayjs().tz(FLOW_TIMEZONE);
   const results = rules.map((rule) => evaluateRule(rule, lead, context, now));
   return { passed: match === "ALL" ? results.every(Boolean) : results.some(Boolean), results };

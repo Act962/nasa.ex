@@ -22,7 +22,7 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import { createId } from "@paralleldrive/cuid2";
-import { ChevronLeftIcon, LayoutTemplateIcon, PhoneIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { ChevronLeftIcon, LayoutTemplateIcon, PhoneIcon, PlayIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -47,6 +47,8 @@ import {
   useSetAttendanceFlowNumbers,
 } from "../../hooks/use-attendance-flows";
 import { BlockPanel, type FlowNumber } from "./block-panel";
+import { FlowSimulator } from "./flow-simulator";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { BLOCK_ICONS, FlowBlockNode, TONE_CLASSES, type FlowBlockData, type FlowBlockNodeType } from "./flow-block-node";
 
 const BLOCK_NODE_TYPES = ["ATTENDANCE_START", "IF_CONDITION", "SEND_MESSAGE", "ASK_QUESTION", "RANDOMIZER", "WAIT", "CALL_WORKFLOW", "AI_AGENT", "DISTRIBUTE", "NOTIFY_TEAM", "HTTP_REQUEST", "TAG", "FINISH_ATTENDANCE", "PROMO_ENROLL", "PROMO_RECEIPT", "PROMO_LOOKUP"];
@@ -154,6 +156,8 @@ function FlowCanvas({ workflowId }: { workflowId: string }) {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
+  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [simulatedNodeId, setSimulatedNodeId] = useState<string | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const isLoadedRef = useRef(false);
   const skipNextSaveRef = useRef(true);
@@ -245,8 +249,13 @@ function FlowCanvas({ workflowId }: { workflowId: string }) {
 
   const countsByNode = useMemo(() => new Map((leadCounts?.counts ?? []).map((row) => [row.nodeId, row.leads])), [leadCounts?.counts]);
   const nodesWithCounts = useMemo(
-    () => nodes.map((node) => (countsByNode.has(node.id) ? { ...node, data: { ...node.data, leadsHere: countsByNode.get(node.id) } } : node)),
-    [nodes, countsByNode],
+    () =>
+      nodes.map((node) => {
+        const withCount = countsByNode.has(node.id) ? { ...node, data: { ...node.data, leadsHere: countsByNode.get(node.id) } } : node;
+        // Bloco em que a conversa do teste está parada (spec 0178).
+        return node.id === simulatedNodeId ? { ...withCount, className: "rounded-2xl ring-4 ring-emerald-500/70" } : withCount;
+      }),
+    [nodes, countsByNode, simulatedNodeId],
   );
 
   const handleNodesChange = useCallback(
@@ -380,6 +389,18 @@ function FlowCanvas({ workflowId }: { workflowId: string }) {
           }}
         />
         <span className={cn("ml-auto text-xs", saveState === "error" ? "text-destructive" : "text-muted-foreground")}>{saveLabel[saveState]}</span>
+        <Button
+          variant={isSimulatorOpen ? "default" : "outline"}
+          size="sm"
+          data-guide={GUIDE_ANCHORS.flowAstroSimulator.id}
+          onClick={() => {
+            setIsSimulatorOpen((isOpen) => !isOpen);
+            setSimulatedNodeId(null);
+          }}
+          title="Conversa com o fluxo num celular, sem WhatsApp"
+        >
+          <PlayIcon className="size-4" /> Testar
+        </Button>
         <NumbersPicker workflowId={workflowId} selectedIds={flowMeta.trackingIds} numbers={numberOptions?.numbers ?? []} />
         <label className="flex items-center gap-2 text-sm">
           <Switch
@@ -459,6 +480,23 @@ function FlowCanvas({ workflowId }: { workflowId: string }) {
             </PopoverContent>
           </Popover>
         </div>
+        {isSimulatorOpen && (
+          <FlowSimulator
+            workflowId={workflowId}
+            saveWarning={
+              saveState === "error"
+                ? "Não deu para salvar o desenho; o teste usa a última versão salva."
+                : saveState === "saved"
+                  ? null
+                  : "Salvando o desenho… o teste usa a última versão salva."
+            }
+            onActiveNodeChange={setSimulatedNodeId}
+            onClose={() => {
+              setIsSimulatorOpen(false);
+              setSimulatedNodeId(null);
+            }}
+          />
+        )}
       </div>
     </div>
   );

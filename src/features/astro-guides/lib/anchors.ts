@@ -95,6 +95,10 @@ export const GUIDE_ANCHORS = {
     id: "flowastro.audience",
     description: "Campo \"Quem entra neste fluxo\" no bloco Início do editor do FlowAstro: todos, só leads com etiqueta ou só membros da equipe",
   },
+  flowAstroSimulator: {
+    id: "flowastro.simulator",
+    description: "Botão \"Testar\" no topo do editor do FlowAstro: abre um celular à direita para conversar com o fluxo como cliente, sem WhatsApp",
+  },
   flowAstroRunAutomation: {
     id: "flowastro.run-automation",
     description: "Escolha da automação no bloco \"Acionar automação\" do editor do FlowAstro, que dispara uma automação dos Gatilhos Automáticos para o lead",
