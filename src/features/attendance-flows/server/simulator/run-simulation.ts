@@ -12,6 +12,7 @@ import {
   type SimulationEvent,
 } from "../../lib/simulation";
 import { trackingIdsOfFlow } from "../flow-scope";
+import { flowVariablesForHandoff } from "../handoff";
 import { MAX_HANDOFF_DEPTH } from "@/features/workflows/lib/flow-links";
 import { buildSimulationExecutors, SIMULATED_HANDOFF_KEY, type SimulationNames } from "./executors";
 
@@ -215,7 +216,7 @@ export async function runSimulationStep(params: { organizationId: string; workfl
         simulate: true,
         simulatedLead: handedOffLead as Record<string, unknown>,
         triggerPayload: { entryMode: "SIMULATION", handedOffFromWorkflow: true },
-        initialVars: Object.fromEntries(Object.entries(previousContext.vars ?? {}).filter(([name]) => !ENGINE_VARIABLE.test(name))),
+        initialVars: flowVariablesForHandoff(previousContext.vars ?? {}),
       },
       executors,
     );
