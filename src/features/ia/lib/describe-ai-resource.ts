@@ -45,7 +45,7 @@ export interface AiResourceStatus {
 
 const DEFAULT_FUNNEL_MODEL_BY_PROVIDER: Record<AiProviderName, string> = {
   openai: "gpt-4.1-mini",
-  anthropic: "claude-sonnet-4-5",
+  anthropic: "claude-sonnet-4-6",
   google: "gemini-2.5-flash",
 };
 

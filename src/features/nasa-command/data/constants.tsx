@@ -231,9 +231,9 @@ export const rotatingExamples = [
 export const PROVIDER_MODELS: Record<string, ModelOption[]> = {
   [IntegrationPlatform.ANTHROPIC]: [
     {
-      id: "claude-sonnet-4-5",
+      id: "claude-sonnet-4-6",
       label: "Claude Sonnet",
-      sublabel: "4.5",
+      sublabel: "4.6",
       icon: <Bot className="w-4 h-4 text-brand-claude" />,
       provider: "Anthropic",
     },

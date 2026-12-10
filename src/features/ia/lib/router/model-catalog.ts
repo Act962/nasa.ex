@@ -62,7 +62,7 @@ export const MODEL_CATALOG: CatalogModel[] = [
   // ── DEEP — raciocínio longo, várias ferramentas encadeadas ──────────────
   // `gpt-4o` primeiro: é o que o ASTRO usava para consulta complexa.
   { id: "gpt-4o", provider: "openai", tier: "DEEP", capabilities: FULL },
-  { id: "claude-sonnet-4-5", provider: "anthropic", tier: "DEEP", capabilities: { ...FULL, contextWindow: 200_000 } },
+  { id: "claude-sonnet-4-6", provider: "anthropic", tier: "DEEP", capabilities: { ...FULL, contextWindow: 200_000 } },
   { id: "gemini-2.5-pro", provider: "google", tier: "DEEP", capabilities: { ...FULL, contextWindow: 1_000_000 } },
 ];
 
