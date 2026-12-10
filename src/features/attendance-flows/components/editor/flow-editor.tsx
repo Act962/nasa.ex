@@ -483,7 +483,13 @@ function FlowCanvas({ workflowId }: { workflowId: string }) {
         {isSimulatorOpen && (
           <FlowSimulator
             workflowId={workflowId}
-            hasUnsavedChanges={saveState === "pending" || saveState === "saving"}
+            saveWarning={
+              saveState === "error"
+                ? "Não deu para salvar o desenho; o teste usa a última versão salva."
+                : saveState === "saved"
+                  ? null
+                  : "Salvando o desenho… o teste usa a última versão salva."
+            }
             onActiveNodeChange={setSimulatedNodeId}
             onClose={() => {
               setIsSimulatorOpen(false);

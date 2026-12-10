@@ -25,7 +25,6 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useConstructUrl } from "@/hooks/use-construct-url";
 import { cn } from "@/lib/utils";
-import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { DEFAULT_SIMULATED_NAME, type SimulatedButton, type SimulationEvent } from "../../lib/simulation";
 import type { SimulationState } from "../../server/simulator/run-simulation";
 import { useSimulateAttendanceFlow } from "../../hooks/use-attendance-flows";
@@ -51,12 +50,13 @@ function nextItemId(): string {
 
 interface Props {
   workflowId: string;
-  hasUnsavedChanges: boolean;
+  /** Aviso quando o desenho na tela ainda não é o salvo (o teste usa o salvo). */
+  saveWarning: string | null;
   onActiveNodeChange: (nodeId: string | null) => void;
   onClose: () => void;
 }
 
-export function FlowSimulator({ workflowId, hasUnsavedChanges, onActiveNodeChange, onClose }: Props) {
+export function FlowSimulator({ workflowId, saveWarning, onActiveNodeChange, onClose }: Props) {
   const simulate = useSimulateAttendanceFlow();
   const [leadName, setLeadName] = useState(DEFAULT_SIMULATED_NAME);
   const [items, setItems] = useState<ChatItem[]>([]);
@@ -68,16 +68,20 @@ export function FlowSimulator({ workflowId, hasUnsavedChanges, onActiveNodeChang
   const [tags, setTags] = useState<string[]>([]);
   const [openList, setOpenList] = useState<{ title: string; options: SimulatedButton[] } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Cada Reiniciar abre uma conversa nova: resposta que chega da conversa anterior é descartada.
+  const conversationRef = useRef(0);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [items, simulate.isPending]);
 
   const runStep = (step: SimulationStepInput) => {
+    const conversation = conversationRef.current;
     simulate.mutate(
       { workflowId, step },
       {
         onSuccess: (result) => {
+          if (conversation !== conversationRef.current) return;
           const time = nowLabel();
           setItems((current) => [...current, ...result.events.map((event) => ({ id: nextItemId(), from: "flow" as const, event, time }))]);
           setState(result.state as SimulationState | null);
@@ -86,7 +90,9 @@ export function FlowSimulator({ workflowId, hasUnsavedChanges, onActiveNodeChang
           setHasEnded(result.state === null);
           onActiveNodeChange(result.state?.waitingNodeId ?? null);
         },
-        onError: (error) => toast.error(error.message),
+        onError: (error) => {
+          if (conversation === conversationRef.current) toast.error(error.message);
+        },
       },
     );
   };
@@ -109,12 +115,13 @@ export function FlowSimulator({ workflowId, hasUnsavedChanges, onActiveNodeChang
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const text = draft.trim();
-    if (!text) return;
+    if (!text || simulate.isPending) return;
     setDraft("");
     sendAsClient(text);
   };
 
   const restart = () => {
+    conversationRef.current += 1;
     setItems([]);
     setState(null);
     setHasStarted(false);
@@ -131,7 +138,7 @@ export function FlowSimulator({ workflowId, hasUnsavedChanges, onActiveNodeChang
   };
 
   return (
-    <aside data-guide={GUIDE_ANCHORS.flowAstroSimulator.id} className="flex w-[400px] shrink-0 flex-col gap-3 overflow-y-auto border-l border-border bg-muted/30 p-4">
+    <aside className="flex w-[400px] shrink-0 flex-col gap-3 overflow-y-auto border-l border-border bg-muted/30 p-4">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm font-semibold">Testar o fluxo</p>
@@ -142,7 +149,7 @@ export function FlowSimulator({ workflowId, hasUnsavedChanges, onActiveNodeChang
         </Button>
       </div>
 
-      {hasUnsavedChanges && <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">Salvando o desenho… o teste usa a última versão salva.</p>}
+      {saveWarning && <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">{saveWarning}</p>}
 
       <div className="flex items-center gap-2">
         <Input value={leadName} disabled={hasStarted} onChange={(event) => setLeadName(event.target.value)} className="h-8 text-sm" placeholder="Nome do cliente" title="Nome do cliente fictício" />

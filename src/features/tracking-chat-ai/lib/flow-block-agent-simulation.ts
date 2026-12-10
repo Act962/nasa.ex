@@ -4,6 +4,7 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { recordUsageEvent } from "@/features/stars/lib/metering";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
+import { hasStarsCredit } from "@/features/stars/lib/stars-credit";
 import { AI_AGENT_OUTPUTS, type AiAgentData } from "@/features/attendance-flows/lib/nodes";
 import { DISABLED_AI_CAPABILITIES } from "./capabilities";
 import { toModelConfig } from "./context";
@@ -32,14 +33,11 @@ export async function runSimulatedAiFlowBlockTurn(params: {
 }): Promise<SimulatedAiTurn> {
   const [funnelSettings, organization] = await Promise.all([
     params.trackingId ? prisma.aiSettings.findUnique({ where: { trackingId: params.trackingId } }) : Promise.resolve(null),
-    prisma.organization.findUnique({ where: { id: params.organizationId }, select: { name: true, starsSuspendedAt: true } }),
+    prisma.organization.findUnique({ where: { id: params.organizationId }, select: { name: true } }),
   ]);
   const settings = effectiveSettings(params.block, funnelSettings, params.trackingId);
   if (!settings) return { kind: "error", reason: "A IA não está configurada no funil deste número, e o bloco não tem assistente próprio." };
-  if (organization?.starsSuspendedAt) return { kind: "error", reason: "Stars suspensas: a IA não responde." };
-  // Teste gasta IA de verdade: cobra como uma resposta da IA na conversa, para o teste não virar consumo de graça.
-  const charge = await chargeStarsByAction(params.organizationId, "chat_ai_message", { description: "Resposta IA no teste do fluxo de atendimento", appSlug: "chat_ai_message" });
-  if (!charge.success) return { kind: "error", reason: "Sem saldo de Stars para a IA responder." };
+  if (!(await hasStarsCredit(params.organizationId))) return { kind: "error", reason: "Sem saldo de Stars para a IA responder." };
 
   const system = [
     buildSystemPrompt({
@@ -91,6 +89,8 @@ export async function runSimulatedAiFlowBlockTurn(params: {
     return null;
   });
   if (!result) return { kind: "error", reason: "A IA não respondeu (falha no provedor)." };
+  // Teste gasta IA de verdade: cobra como uma resposta da IA na conversa, só depois que a IA respondeu.
+  await chargeStarsByAction(params.organizationId, "chat_ai_message", { description: "Resposta IA no teste do fluxo de atendimento", appSlug: "chat_ai_message" });
 
   const inputTokens = result.usage?.inputTokens ?? 0;
   const outputTokens = result.usage?.outputTokens ?? 0;

@@ -285,7 +285,8 @@ const distribute: NodeExecutor = async ({ nodeId, context }) => {
   const lead = leadOf(context);
   if (waitingStateOf(nodeId, context)) {
     const reply = readClientReply(context);
-    if (reply.clickedId === `${SIMULATED_OUTPUT_PREFIX}${DISTRIBUTE_OUTPUTS.noAttendant}`) return finishWith(DISTRIBUTE_OUTPUTS.noAttendant);
+    // Sem escolha até o prazo: a pessoa não decidiu, então ninguém foi achado.
+    if (reply.hasTimedOut || reply.clickedId === `${SIMULATED_OUTPUT_PREFIX}${DISTRIBUTE_OUTPUTS.noAttendant}`) return finishWith(DISTRIBUTE_OUTPUTS.noAttendant);
     if (reply.clickedId === `${SIMULATED_OUTPUT_PREFIX}${DISTRIBUTE_OUTPUTS.assigned}`) {
       return {
         chosenOutput: DISTRIBUTE_OUTPUTS.assigned,
