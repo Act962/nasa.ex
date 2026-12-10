@@ -3,7 +3,7 @@ import { generateText, tool, type ModelMessage, type ToolSet } from "ai";
 import { z } from "zod";
 import type { AiSettings } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
-import { reportAiQuotaExhausted } from "@/features/alerts/lib/ai-token-alerts";
+import { describeError, reportAiQuotaExhausted } from "@/features/alerts/lib/ai-token-alerts";
 import { recordUsageEvent } from "@/features/stars/lib/metering";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { resolveOutboundProvider } from "@/features/tracking-chat/lib/providers";
@@ -29,9 +29,10 @@ import { buildAgentTools } from "../server/tools";
 const INTER_MESSAGE_DELAY_MS = 600;
 const MAX_TOOL_STEPS = 6;
 const MAX_KNOWN_VALUE_CHARS = 200;
+const MAX_ERROR_DETAIL_CHARS = 300;
 
 export type AiFlowBlockTurn =
-  | { kind: "error"; reason: string; capturedValues: Record<string, string>; starsSpent: number }
+  | { kind: "error"; reason: string; errorDetail?: string; capturedValues: Record<string, string>; starsSpent: number }
   | { kind: "replied"; exitOutput: string | null; capturedValues: Record<string, string>; starsSpent: number };
 
 function describeBlock(block: AiAgentData, knownValues: Record<string, string>): string {
@@ -120,7 +121,7 @@ export async function runAiFlowBlockTurn(params: {
   waitForMoreMessagesMs: number;
 }): Promise<AiFlowBlockTurn> {
   const capturedValues: Record<string, string> = {};
-  const errorOf = (reason: string): AiFlowBlockTurn => ({ kind: "error", reason, capturedValues, starsSpent: 0 });
+  const errorOf = (reason: string, errorDetail?: string): AiFlowBlockTurn => ({ kind: "error", reason, errorDetail, capturedValues, starsSpent: 0 });
 
   if (params.waitForMoreMessagesMs > 0) await new Promise((resolve) => setTimeout(resolve, params.waitForMoreMessagesMs));
 
@@ -204,6 +205,7 @@ export async function runAiFlowBlockTurn(params: {
   const messages: ModelMessage[] = ctx.history.length > 0 ? ctx.history : [{ role: "user", content: "(o cliente acabou de chegar nesta etapa)" }];
 
   const resolved = await resolveModel(ctx.modelConfig);
+  let modelErrorDetail = "";
   const result = await generateText({
     model: resolved.model,
     system,
@@ -211,6 +213,9 @@ export async function runAiFlowBlockTurn(params: {
     messages,
     stopWhen: ({ steps }) => steps.length >= MAX_TOOL_STEPS || exitOutput !== null,
   }).catch(async (error: unknown) => {
+    // Sem isto a saída "Erro" do bloco não diz por que a IA recusou (spec 0139): o motivo fica no log e no detalhe do bloco.
+    modelErrorDetail = `${resolved.provider}/${resolved.modelId}: ${describeError(error) || String(error)}`.slice(0, MAX_ERROR_DETAIL_CHARS);
+    console.error("[flow-block-agent] generateText failed", { organizationId, trackingId: params.trackingId, leadId: params.leadId, detail: modelErrorDetail });
     await reportAiQuotaExhausted({
       organizationId,
       usingCustomKey: resolved.usingCustom,
@@ -220,7 +225,7 @@ export async function runAiFlowBlockTurn(params: {
     });
     return null;
   });
-  if (!result) return errorOf("ai_failed");
+  if (!result) return errorOf("ai_failed", modelErrorDetail);
 
   const inputTokens = result.usage?.inputTokens ?? 0;
   const outputTokens = result.usage?.outputTokens ?? 0;

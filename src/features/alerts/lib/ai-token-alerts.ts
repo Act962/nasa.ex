@@ -21,7 +21,8 @@ export function dailyTokenLimit(): number {
   return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_DAILY_TOKEN_LIMIT;
 }
 
-function describeError(error: unknown): string {
+/** Texto do erro de um provedor de IA (mensagem, código e corpo da resposta), para log e alerta. */
+export function describeError(error: unknown): string {
   if (typeof error === "string") return error;
   if (!error || typeof error !== "object") return "";
   const candidate = error as { message?: unknown; code?: unknown; type?: unknown; error?: unknown; cause?: unknown; responseBody?: unknown };
