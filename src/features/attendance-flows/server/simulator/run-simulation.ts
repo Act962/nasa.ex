@@ -45,7 +45,7 @@ type FlowForSimulation = { id: string; trackingId: string | null; trackingLinks:
 
 async function loadNames(organizationId: string, trackingIds: string[]): Promise<SimulationNames> {
   const [tags, statuses] = await Promise.all([
-    prisma.tag.findMany({ where: { organizationId }, select: { id: true, name: true }, take: 1000 }),
+    prisma.tag.findMany({ where: { organizationId, archivedAt: null }, select: { id: true, name: true }, take: 1000 }),
     trackingIds.length
       ? prisma.status.findMany({ where: { trackingId: { in: trackingIds } }, select: { id: true, name: true } })
       : Promise.resolve([]),

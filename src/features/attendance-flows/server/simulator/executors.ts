@@ -6,7 +6,7 @@ import type { NodeExecutionResult, NodeExecutor } from "@/features/workflows/lib
 import { interpolate, type WorkflowContext } from "@/features/workflows/lib/workflow-context";
 import { RESUME_BY_BUTTON_REPLY } from "@/features/workflows/lib/button-reply-flow";
 import { HANDOFF_MODE } from "@/features/workflows/lib/flow-links";
-import { parseHttpRequest } from "@/features/workflows/lib/http-request";
+import { HTTP_REQUEST_OUTPUTS, parseHttpRequest } from "@/features/workflows/lib/http-request";
 import { parseNotifyRecipients, parseNotifyTeamOptions } from "@/features/workflows/lib/notify-team-recipients";
 import { applyVariables, firstNameOf } from "@/features/tracking-executions/lib/interpolate-message";
 import { blockOutputs } from "../../lib/block-catalog";
@@ -260,11 +260,14 @@ function tagExecutor(names: SimulationNames): NodeExecutor {
     if (tagIds.length === 0) return errorResult(nodeId, "Nenhuma etiqueta escolhida");
     const isRemoving = action.type === "REMOVE";
     const current = new Set(leadOf(context).tagIds);
-    for (const tagId of tagIds) {
+    // Igual à produção: etiqueta arquivada ou de outra empresa não é aplicada.
+    const activeTagIds = tagIds.filter((tagId) => names.tags.has(tagId));
+    if (activeTagIds.length === 0) return notice(nodeId, "As etiquetas deste bloco estão arquivadas: nada mudaria.");
+    for (const tagId of activeTagIds) {
       if (isRemoving) current.delete(tagId);
       else current.add(tagId);
     }
-    const tagNames = tagIds.map((tagId) => names.tags.get(tagId) ?? "etiqueta apagada").join(", ");
+    const tagNames = activeTagIds.map((tagId) => names.tags.get(tagId)).join(", ");
     return notice(nodeId, `${isRemoving ? "Tiraria" : "Adicionaria"} a etiqueta: ${tagNames}`, { output: { lead: { tagIds: [...current] } } });
   };
 }
@@ -322,7 +325,8 @@ const notifyTeam: NodeExecutor = async ({ nodeId, data, context }) => {
 
 const httpRequest: NodeExecutor = async ({ nodeId, data, context }) => {
   const config = parseHttpRequest(data);
-  if (!config.endpoint) return errorResult(nodeId, "Requisição HTTP sem URL");
+  // Igual à produção: sem URL, o bloco sai por "Falhou" em vez de parar o fluxo.
+  if (!config.endpoint) return notice(nodeId, "Requisição HTTP sem URL. Segue por \"Falhou\".", { chosenOutput: HTTP_REQUEST_OUTPUTS.failed, output: { error: "endpoint_missing" } });
   const url = config.endpoint.replace(/\{\{[^{}]+\}\}/g, (placeholder) => fillerOf(context)(placeholder));
   return notice(nodeId, `Chamaria ${config.method} ${url} (no teste não envia). Segue por "Deu certo".`, {
     output: { vars: { [config.variableName]: { ok: true, status: 200, data: null, simulated: true } } },
