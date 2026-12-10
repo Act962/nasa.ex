@@ -12,13 +12,17 @@ import {
   type SimulationEvent,
 } from "../../lib/simulation";
 import { trackingIdsOfFlow } from "../flow-scope";
-import { buildSimulationExecutors, type SimulationNames } from "./executors";
+import { flowVariablesForHandoff } from "../handoff";
+import { MAX_HANDOFF_DEPTH } from "@/features/workflows/lib/flow-links";
+import { buildSimulationExecutors, SIMULATED_HANDOFF_KEY, type SimulationNames } from "./executors";
 
 // Uma volta do simulador do editor (spec 0178): começa o fluxo ou retoma com a resposta do cliente fictício e roda o
 // motor real até a próxima espera. O estado volta para o navegador (D-2); nada fica no servidor.
 
 export interface SimulationState {
   runId: string;
+  /** Fluxo em que o teste está, quando uma Conexão de fluxo o levou para fora do fluxo aberto no editor. */
+  workflowId?: string;
   queue: QueueItem[];
   context: WorkflowContext;
   executions: number;
@@ -122,17 +126,34 @@ function eventsOf(log: EngineLogEntry[]): SimulationEvent[] {
   });
 }
 
-export async function runSimulationStep(params: { organizationId: string; workflowId: string; step: SimulationStep }): Promise<SimulationResult> {
-  const { organizationId, workflowId, step } = params;
+async function loadFlow(organizationId: string, workflowId: string): Promise<FlowForSimulation & { name: string }> {
   const flow = await prisma.workflow.findFirst({
     where: { id: workflowId, organizationId, kind: "ATTENDANCE" },
-    select: { id: true, trackingId: true, trackingLinks: { select: { trackingId: true } } },
+    select: { id: true, name: true, trackingId: true, trackingLinks: { select: { trackingId: true } } },
   });
   if (!flow) throw new SimulationError("Fluxo não encontrado");
-  const trackingIds = trackingIdsOfFlow(flow);
+  return flow;
+}
+
+type RunOutcome = Awaited<ReturnType<typeof runWorkflow>>;
+
+function handoffTargetOf(log: EngineLogEntry[]): string | null {
+  for (const entry of [...log].reverse()) {
+    const target = entry.output && typeof entry.output === "object" ? (entry.output as Record<string, unknown>)[SIMULATED_HANDOFF_KEY] : null;
+    if (typeof target === "string") return target;
+  }
+  return null;
+}
+
+export async function runSimulationStep(params: { organizationId: string; workflowId: string; step: SimulationStep }): Promise<SimulationResult> {
+  const { organizationId, workflowId, step } = params;
+  const editorFlow = await loadFlow(organizationId, workflowId);
+  // Depois de uma Conexão de fluxo, o teste segue no fluxo de destino (o estado diz qual).
+  const resumedWorkflowId = step.kind === "start" ? workflowId : (step.state.workflowId ?? workflowId);
+  let currentFlow = resumedWorkflowId === workflowId ? editorFlow : await loadFlow(organizationId, resumedWorkflowId);
+  const trackingIds = [...new Set([...trackingIdsOfFlow(editorFlow), ...trackingIdsOfFlow(currentFlow)])];
   const names = await loadNames(organizationId, trackingIds);
   const executors = buildSimulationExecutors(names, organizationId);
-  const base = { workflowId, triggerType: "ATTENDANCE_START", simulate: true } as const;
 
   // Durante o Atraso, o que o cliente escreve não responde nada (igual à produção, spec 0139).
   if (step.kind === "reply" && step.state.waitKind === "TIME") {
@@ -144,12 +165,14 @@ export async function runSimulationStep(params: { organizationId: string; workfl
     };
   }
 
-  const result =
+  let result: RunOutcome =
     step.kind === "start"
       ? await runWorkflow(
           {
-            ...base,
-            simulatedLead: (await buildSimulatedLead({ organizationId, flow, leadName: step.leadName, firstMessage: step.firstMessage, trackingId: step.trackingId })) as unknown as Record<string, unknown>,
+            workflowId,
+            triggerType: "ATTENDANCE_START",
+            simulate: true,
+            simulatedLead: (await buildSimulatedLead({ organizationId, flow: editorFlow, leadName: step.leadName, firstMessage: step.firstMessage, trackingId: step.trackingId })) as unknown as Record<string, unknown>,
             triggerPayload: { messageText: step.firstMessage, entryMode: "SIMULATION" },
             initialVars: { lastIncomingMessage: step.firstMessage },
           },
@@ -157,7 +180,9 @@ export async function runSimulationStep(params: { organizationId: string; workfl
         )
       : await runWorkflow(
           {
-            ...base,
+            workflowId: currentFlow.id,
+            triggerType: "ATTENDANCE_START",
+            simulate: true,
             resumeFromRunId: step.state.runId,
             resumeQueue: step.state.queue,
             resumeExecutions: step.state.executions,
@@ -166,8 +191,37 @@ export async function runSimulationStep(params: { organizationId: string; workfl
           executors,
         );
 
-  const log = ("log" in result ? result.log : []) as EngineLogEntry[];
-  const events = eventsOf(log);
+  const events: SimulationEvent[] = [];
+  // Mensagens do fluxo que ainda não entraram na conversa que a IA lê.
+  let transcriptFrom = 0;
+  // Conexão de fluxo: o mesmo cliente começa o fluxo de destino com as variáveis do anterior, como na produção.
+  for (let handoffs = 0; ; handoffs += 1) {
+    const log = ("log" in result ? result.log : []) as EngineLogEntry[];
+    events.push(...eventsOf(log));
+    const targetId = "suspended" in result && result.suspended ? null : handoffTargetOf(log);
+    if (!targetId) break;
+    if (handoffs >= MAX_HANDOFF_DEPTH) {
+      events.push({ kind: "error", nodeId: "", text: `Mais de ${MAX_HANDOFF_DEPTH} conexões de fluxo seguidas sem o cliente responder: parado para não girar em círculo.` });
+      break;
+    }
+    const previousContext = "context" in result ? (result.context as WorkflowContext | undefined) : undefined;
+    if (!previousContext) break;
+    currentFlow = await loadFlow(organizationId, targetId);
+    const handedOffLead = withTranscript(previousContext, transcriptOf(events.slice(transcriptFrom))).lead;
+    transcriptFrom = events.length;
+    result = await runWorkflow(
+      {
+        workflowId: currentFlow.id,
+        triggerType: "ATTENDANCE_START",
+        simulate: true,
+        simulatedLead: handedOffLead as Record<string, unknown>,
+        triggerPayload: { entryMode: "SIMULATION", handedOffFromWorkflow: true },
+        initialVars: flowVariablesForHandoff(previousContext.vars ?? {}),
+      },
+      executors,
+    );
+  }
+
   const suspended = "suspended" in result ? (result.suspended as SuspendedState | undefined) : undefined;
   if (result.status === "MAX_EXECUTIONS_HIT") events.push({ kind: "error", nodeId: "", text: "O fluxo passou de 300 blocos seguidos: provável repetição sem fim." });
   if (!suspended) events.push({ kind: "notice", nodeId: "", text: "Fim do fluxo" });
@@ -176,8 +230,9 @@ export async function runSimulationStep(params: { organizationId: string; workfl
   const state: SimulationState | null = suspended
     ? {
         runId: suspended.runId,
+        workflowId: currentFlow.id === workflowId ? undefined : currentFlow.id,
         queue: suspended.pendingQueue,
-        context: withTranscript(withoutEvents(suspended.contextSnapshot), transcriptOf(events)),
+        context: withTranscript(withoutEvents(suspended.contextSnapshot), transcriptOf(events.slice(transcriptFrom))),
         executions: suspended.executions,
         waitKind: suspended.waitKind ?? "INPUT",
         waitingNodeId: suspended.suspendedAtNodeId,
@@ -191,7 +246,6 @@ export async function runSimulationStep(params: { organizationId: string; workfl
     tags: finalContext ? tagNamesOf(finalContext, names) : [],
   };
 }
-
 function tagNamesOf(context: WorkflowContext, names: SimulationNames): string[] {
   const tagIds = ((context.lead ?? {}) as { tagIds?: unknown }).tagIds;
   return Array.isArray(tagIds) ? tagIds.map((tagId) => names.tags.get(String(tagId)) ?? "etiqueta apagada") : [];

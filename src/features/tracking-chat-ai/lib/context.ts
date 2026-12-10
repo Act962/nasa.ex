@@ -5,7 +5,7 @@ import type { AiModelConfig } from "./model";
 import { loadActiveCatalogOrder } from "@/features/nerp-catalog/lib/order-context";
 import { hasProductCheckCoordinator } from "@/features/nerp-catalog/lib/approvals/product-check";
 import { getActiveProgram } from "@/features/star-friends/lib/program";
-import { mergeBlockCapabilities, parseAiCapabilities, type BlockAiCapabilities } from "./capabilities";
+import { mergeBlockCapabilities, parseAiCapabilities, type AiCapabilities, type BlockAiCapabilities } from "./capabilities";
 import { isAudioTooLong, readAudioTranscription } from "./audio-metadata";
 
 const HISTORY_LIMIT = 20;
@@ -33,6 +33,57 @@ export interface AgentEventData {
   idleMinutes?: number;
 }
 
+// Catálogo do funil que a IA enxerga. Também usado pelo teste do fluxo no editor (spec 0178), que não tem lead real.
+
+/**
+ * Etiquetas que a IA pode aplicar: só as com descrição preenchida. Descrição vazia = invisível para a IA; funciona como
+ * interruptor manual do time.
+ */
+export async function loadAvailableTags(organizationId: string, trackingId: string) {
+  const tags = await prisma.tag.findMany({
+    where: {
+      organizationId,
+      OR: [{ trackingId }, { trackingId: null }],
+      description: { not: null },
+      archivedAt: null,
+      // Tags padrão ("Aguard. atendimento", "WhatsApp"…) são aplicadas pelo código, nunca pela assistente.
+      type: { not: "SYSTEM" },
+    },
+    select: { id: true, name: true, description: true },
+    orderBy: { name: "asc" },
+  });
+  return tags.filter((tag) => tag.description !== null && tag.description.trim().length > 0);
+}
+
+/** Menus ativos da aba Botões. Desativar pausa o menu sem apagar. */
+export function loadAvailableButtonPresets(trackingId: string) {
+  return prisma.aiButtonPreset.findMany({
+    where: { trackingId, isActive: true },
+    select: { id: true, name: true, description: true, bodyText: true, footerText: true, buttons: true, menuFormat: true, listButton: true },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+/** Agendas (spec 0084) e formulários liberados ao agente: nome e id entram no prompt, para ele não precisar perguntar. */
+export async function loadAgendaAndFormCatalog(organizationId: string, capabilities: AiCapabilities) {
+  const [availableAgendas, availableForms] = await Promise.all([
+    capabilities.agenda.isEnabled && capabilities.agenda.agendaIds.length > 0
+      ? prisma.agenda.findMany({
+          where: { id: { in: capabilities.agenda.agendaIds }, organizationId, isActive: true },
+          select: { id: true, name: true, specialty: true, unit: true, professionalNotes: true },
+          orderBy: { name: "asc" },
+        })
+      : Promise.resolve([]),
+    capabilities.forms.isEnabled && capabilities.forms.formIds.length > 0
+      ? prisma.form.findMany({
+          where: { id: { in: capabilities.forms.formIds }, organizationId, published: true },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        })
+      : Promise.resolve([]),
+  ]);
+  return { availableAgendas, availableForms };
+}
 /** `blockCapabilities`: etapa do FlowAstro com configuração própria (spec 0139, D-14); o número decide só o resto. */
 export async function loadAgentContext(data: AgentEventData, options: { blockCapabilities?: BlockAiCapabilities } = {}) {
   const [
@@ -96,38 +147,8 @@ export async function loadAgentContext(data: AgentEventData, options: { blockCap
       },
     }),
     // ↑ histórico é filtrado depois pelo `settings.updatedAt` (ver abaixo).
-    // Catálogo de tags que a IA pode aplicar — só tags com descrição
-    // preenchida entram. Description vazia = invisível pra IA. Funciona
-    // como switch manual: o time controla o que a IA pode taggear.
-    prisma.tag.findMany({
-      where: {
-        organizationId: data.organizationId,
-        OR: [{ trackingId: data.trackingId }, { trackingId: null }],
-        description: { not: null },
-        archivedAt: null,
-        // Tags padrão ("Aguard. atendimento", "WhatsApp"…) são aplicadas pelo código, nunca pela assistente.
-        type: { not: "SYSTEM" },
-      },
-      select: { id: true, name: true, description: true },
-      orderBy: { name: "asc" },
-    }),
-    // Presets de botões ativos. Mesmo critério das tags: só os ativos
-    // entram no catálogo da IA. Toggle isActive=false na UI pausa o
-    // preset sem deletar (alinha com o memorial "desativar vs deletar").
-    prisma.aiButtonPreset.findMany({
-      where: { trackingId: data.trackingId, isActive: true },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        bodyText: true,
-        footerText: true,
-        buttons: true,
-        menuFormat: true,
-        listButton: true,
-      },
-      orderBy: { createdAt: "asc" },
-    }),
+    loadAvailableTags(data.organizationId, data.trackingId),
+    loadAvailableButtonPresets(data.trackingId),
     loadActiveCatalogOrder(data.leadId),
     getActiveProgram(data.organizationId),
     hasProductCheckCoordinator(data.organizationId).catch(() => false),
@@ -135,15 +156,8 @@ export async function loadAgentContext(data: AgentEventData, options: { blockCap
 
   const funnelCapabilities = parseAiCapabilities(settings?.capabilities);
   const capabilities = options.blockCapabilities ? mergeBlockCapabilities(funnelCapabilities, options.blockCapabilities) : funnelCapabilities;
-  // Agendas liberadas ao agente (spec 0084): nome e id entram no prompt, para ele não precisar perguntar.
-  const availableAgendas =
-    capabilities.agenda.isEnabled && capabilities.agenda.agendaIds.length > 0
-      ? await prisma.agenda.findMany({
-          where: { id: { in: capabilities.agenda.agendaIds }, organizationId: data.organizationId, isActive: true },
-          select: { id: true, name: true, specialty: true, unit: true, professionalNotes: true },
-          orderBy: { name: "asc" },
-        })
-      : [];
+  const { availableAgendas, availableForms } = await loadAgendaAndFormCatalog(data.organizationId, capabilities);
+
   // Consultas reais do cliente: o histórico só tem texto, e a IA chegou a afirmar agendamento que não existia.
   const upcomingAppointments =
     availableAgendas.length > 0
@@ -160,14 +174,6 @@ export async function loadAgentContext(data: AgentEventData, options: { blockCap
         })
       : [];
 
-  const availableForms =
-    capabilities.forms.isEnabled && capabilities.forms.formIds.length > 0
-      ? await prisma.form.findMany({
-          where: { id: { in: capabilities.forms.formIds }, organizationId: data.organizationId, published: true },
-          select: { id: true, name: true },
-          orderBy: { name: "asc" },
-        })
-      : [];
 
   // Mudança no prompt zera o histórico visível pra IA. Sem isso, o modelo
   // tende a manter tom/estilo das respostas anteriores (viés de continuidade)
@@ -189,9 +195,6 @@ export async function loadAgentContext(data: AgentEventData, options: { blockCap
     .map((m) => toModelMessage(m))
     .filter((m): m is ModelMessage => m !== null);
 
-  const availableTagsFiltered = availableTags.filter(
-    (t) => t.description !== null && t.description.trim().length > 0,
-  );
 
   // Trigger de ociosidade — injeta system note pra IA entender que está
   // reabrindo a conversa sem que o lead tenha mandado nova mensagem.
@@ -210,7 +213,7 @@ export async function loadAgentContext(data: AgentEventData, options: { blockCap
     instance,
     organization,
     history,
-    availableTags: availableTagsFiltered,
+    availableTags,
     availableButtonPresets,
     trigger,
     idleMinutes: data.idleMinutes,

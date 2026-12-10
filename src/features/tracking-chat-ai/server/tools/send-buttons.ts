@@ -14,7 +14,7 @@ const buttonShape = z.object({
   tagId: z.string().optional(),
 });
 
-function parsePresetButtons(raw: unknown) {
+export function parsePresetButtons(raw: unknown) {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((b) => {
     const r = buttonShape.safeParse(b);
