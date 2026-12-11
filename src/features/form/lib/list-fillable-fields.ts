@@ -34,7 +34,7 @@ export type FillableField = {
 type AnyBlock = {
   id?: unknown;
   blockType?: unknown;
-  attributes?: { label?: unknown; multiple?: unknown; required?: unknown };
+  attributes?: { label?: unknown; title?: unknown; multiple?: unknown; required?: unknown };
   childblocks?: unknown;
 };
 
@@ -51,15 +51,29 @@ function parseBlocks(jsonBlock: unknown): AnyBlock[] {
   return [];
 }
 
-function labelFor(block: AnyBlock, blockType: FormBlockType): string {
-  const label = block.attributes?.label;
-  if (typeof label === "string" && label.trim()) return label.trim();
-  return blockType;
+// Campo sem label herda o título do "Parágrafo com título" logo acima: muitos
+// forms escrevem a pergunta num parágrafo e deixam o campo sem nome.
+type WalkState = { pendingParagraphTitle: string | null };
+
+function readParagraphTitle(block: AnyBlock): string | null {
+  const title = block.attributes?.title;
+  if (typeof title !== "string") return null;
+  const cleaned = title.trim().replace(/:$/, "").trim();
+  return cleaned || null;
 }
 
-function walk(blocks: AnyBlock[], out: FillableField[]): void {
+function labelFor(block: AnyBlock, blockType: FormBlockType, state: WalkState): string {
+  const label = block.attributes?.label;
+  if (typeof label === "string" && label.trim()) return label.trim();
+  return state.pendingParagraphTitle ?? blockType;
+}
+
+function walk(blocks: AnyBlock[], out: FillableField[], state: WalkState): void {
   for (const block of blocks) {
     const blockType = block?.blockType as FormBlockType | undefined;
+    if (blockType === "ParagraphWithTitle") {
+      state.pendingParagraphTitle = readParagraphTitle(block);
+    }
     if (
       typeof block?.id === "string" &&
       typeof blockType === "string" &&
@@ -67,14 +81,15 @@ function walk(blocks: AnyBlock[], out: FillableField[]): void {
     ) {
       out.push({
         id: block.id,
-        label: labelFor(block, blockType),
+        label: labelFor(block, blockType, state),
         blockType,
         multiple: block.attributes?.multiple === true,
         required: block.attributes?.required === true,
       });
+      state.pendingParagraphTitle = null;
     }
     if (Array.isArray(block?.childblocks)) {
-      walk(block.childblocks as AnyBlock[], out);
+      walk(block.childblocks as AnyBlock[], out, state);
     }
   }
 }
@@ -82,6 +97,6 @@ function walk(blocks: AnyBlock[], out: FillableField[]): void {
 /** Lista os campos preenchíveis do form em ordem de DOM. */
 export function listFillableFields(jsonBlock: unknown): FillableField[] {
   const out: FillableField[] = [];
-  walk(parseBlocks(jsonBlock), out);
+  walk(parseBlocks(jsonBlock), out, { pendingParagraphTitle: null });
   return out;
 }
