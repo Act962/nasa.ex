@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import z from "zod";
 import { isFormPolicyManager } from "@/features/form/lib/can-edit-response";
+import { normalizeChecklist } from "@/features/form/lib/generate-actions-config";
 
 const titleTokenSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("field"), blockId: z.string() }),
@@ -28,6 +29,8 @@ const actionTemplateSchema = z.object({
   dueDate: dueDatePresetSchema.nullable().default(null),
   /** Formulários extras na pauta da action gerada — ver spec 0002, D-2. */
   attachFormIds: z.array(z.string()).max(20).default([]),
+  /** Checklist modelo do card (spec 0180); validado pelo `normalizeChecklist`. */
+  checklist: z.array(z.unknown()).max(200).default([]),
 });
 
 const generateActionsConfigSchema = z.object({
@@ -90,18 +93,22 @@ type GenerateActionsConfigInput = z.infer<typeof generateActionsConfigSchema>;
  * Descarta ids de `attachFormIds` que não sejam de formulários da mesma
  * organização do form editado — a pauta não pode cruzar tenants (spec 0002, I3).
  */
-async function sanitizeAttachFormIds(
+async function sanitizeGenerateActionsConfig(
   formId: string,
   config: GenerateActionsConfigInput,
 ): Promise<GenerateActionsConfigInput> {
-  const template = config.template;
-  if (!template || template.attachFormIds.length === 0) return config;
+  const template = config.template
+    ? { ...config.template, checklist: normalizeChecklist(config.template.checklist) }
+    : null;
+  if (!template || template.attachFormIds.length === 0) {
+    return { ...config, template };
+  }
 
   const editedForm = await prisma.form.findUnique({
     where: { id: formId },
     select: { organizationId: true },
   });
-  if (!editedForm) return config;
+  if (!editedForm) return { ...config, template };
 
   const sameOrgForms = await prisma.form.findMany({
     where: {
@@ -189,7 +196,7 @@ export const updateForm = base
     const { generateActionsConfig, ...restSettings } = settings ?? {};
 
     const sanitizedActionsConfig = generateActionsConfig
-      ? await sanitizeAttachFormIds(id, generateActionsConfig)
+      ? await sanitizeGenerateActionsConfig(id, generateActionsConfig)
       : generateActionsConfig;
 
     const form = await prisma.form.update({

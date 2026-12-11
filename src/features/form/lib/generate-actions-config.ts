@@ -21,6 +21,35 @@ export type DueDatePreset =
   | { preset: "in_days"; days: number }
   | { preset: "end_of_week" };
 
+export type ChecklistConditionOperator =
+  | "equals"
+  | "contains"
+  | "filled"
+  | "empty";
+
+/** Condição de um item do checklist sobre uma pergunta do form (spec 0180, RF-2). */
+export type ChecklistCondition = {
+  blockId: string;
+  operator: ChecklistConditionOperator;
+  /** Obrigatório em `equals`/`contains`; ignorado nos demais. */
+  value: string | null;
+};
+
+/** Item do checklist modelo do card gerado (spec 0180, RF-1 e RF-8). */
+export type ChecklistItemTemplate = {
+  id: string;
+  title: string;
+  /** Id do bloco PageBreak (seção); null = item geral. */
+  sectionId: string | null;
+  condition: ChecklistCondition | null;
+  dueDate: DueDatePreset | null;
+  responsibleIds: string[];
+};
+
+export const CHECKLIST_MAX_ITEMS = 50;
+export const CHECKLIST_ITEM_TITLE_MAX = 200;
+export const CHECKLIST_MAX_RESPONSIBLES = 5;
+
 export type ActionTemplate = {
   title: TitleToken[];
   /** null → 1º workspace conectado ao tracking do form. */
@@ -36,6 +65,7 @@ export type ActionTemplate = {
    * oficina nascer já com seus checklists. Ver spec 0002, decisão D-2.
    */
   attachFormIds: string[];
+  checklist: ChecklistItemTemplate[];
 };
 
 export type GenerateActionsConfig = {
@@ -50,6 +80,7 @@ export const EMPTY_ACTION_TEMPLATE: ActionTemplate = {
   coverImage: null,
   dueDate: null,
   attachFormIds: [],
+  checklist: [],
 };
 
 /** Teto defensivo pra uma config absurda não virar uma pauta gigante. */
@@ -114,6 +145,69 @@ function normalizeAttachFormIds(raw: unknown): string[] {
   return [...uniqueIds].slice(0, MAX_ATTACHED_FORMS);
 }
 
+const CONDITION_OPERATORS = new Set<ChecklistConditionOperator>([
+  "equals",
+  "contains",
+  "filled",
+  "empty",
+]);
+
+function normalizeCondition(raw: unknown): ChecklistCondition | null | "invalid" {
+  if (raw == null) return null;
+  if (!isRecord(raw) || typeof raw.blockId !== "string" || !raw.blockId) {
+    return "invalid";
+  }
+  const operator = raw.operator as ChecklistConditionOperator;
+  if (!CONDITION_OPERATORS.has(operator)) return "invalid";
+  const needsValue = operator === "equals" || operator === "contains";
+  const value = typeof raw.value === "string" ? raw.value.trim() : "";
+  // Sem valor o item é mantido e nunca casa: a tela avisa, e a pessoa não perde
+  // o que digitou ao salvar no meio da edição.
+  return { blockId: raw.blockId, operator, value: needsValue ? value : null };
+}
+
+function normalizeResponsibleIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const uniqueIds = new Set<string>();
+  for (const item of raw) {
+    if (typeof item === "string" && item.trim()) uniqueIds.add(item);
+  }
+  return [...uniqueIds].slice(0, CHECKLIST_MAX_RESPONSIBLES);
+}
+
+/** Descarta item sem título ou com condição sem pergunta/operador válido (spec 0180, RF-7). */
+export function normalizeChecklist(raw: unknown): ChecklistItemTemplate[] {
+  if (!Array.isArray(raw)) return [];
+  const items: ChecklistItemTemplate[] = [];
+  const seenIds = new Set<string>();
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue;
+    const title =
+      typeof entry.title === "string"
+        ? entry.title.trim().slice(0, CHECKLIST_ITEM_TITLE_MAX)
+        : "";
+    if (!title) continue;
+    const condition = normalizeCondition(entry.condition);
+    if (condition === "invalid") continue;
+    const rawId = typeof entry.id === "string" && entry.id ? entry.id : null;
+    const id = rawId && !seenIds.has(rawId) ? rawId : `item-${items.length}-${title.length}`;
+    seenIds.add(id);
+    items.push({
+      id,
+      title,
+      sectionId:
+        typeof entry.sectionId === "string" && entry.sectionId
+          ? entry.sectionId
+          : null,
+      condition,
+      dueDate: normalizeDueDate(entry.dueDate),
+      responsibleIds: normalizeResponsibleIds(entry.responsibleIds),
+    });
+    if (items.length >= CHECKLIST_MAX_ITEMS) break;
+  }
+  return items;
+}
+
 function normalizeTemplate(raw: unknown): ActionTemplate | null {
   if (!isRecord(raw)) return null;
   return {
@@ -123,6 +217,7 @@ function normalizeTemplate(raw: unknown): ActionTemplate | null {
     coverImage: normalizeCoverImage(raw.coverImage),
     dueDate: normalizeDueDate(raw.dueDate),
     attachFormIds: normalizeAttachFormIds(raw.attachFormIds),
+    checklist: normalizeChecklist(raw.checklist),
   };
 }
 

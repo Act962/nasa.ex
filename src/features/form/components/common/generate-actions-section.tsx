@@ -27,6 +27,7 @@ import {
 import { useQueryListForms } from "@/features/form/hooks/use-form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ActionTitleComposer } from "./action-title-composer";
+import { ActionChecklistSection } from "./action-checklist/action-checklist-section";
 
 const AUTO = "__auto__";
 const NONE = "__none__";
@@ -327,6 +328,10 @@ export function GenerateActionsSection() {
               </div>
             )}
           </Field>
+
+          <div className="border-t pt-3">
+            <ActionChecklistSection />
+          </div>
         </div>
       )}
     </section>

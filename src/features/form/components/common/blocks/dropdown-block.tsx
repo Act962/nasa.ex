@@ -32,6 +32,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useBuilderStore } from "@/features/form/context/builder-form-provider";
 import { usePrefillValue } from "@/features/form/context/form-prefill-context";
+import { OptionTasksPanel } from "@/features/form/components/common/action-checklist/block-tasks-panels";
 
 const blockCategory: FormCategoryType = "Field";
 const blockType: FormBlockType = "Dropdown";
@@ -313,6 +314,7 @@ function PropertiesView({
           </div>
         </form>
       </Form>
+      <OptionTasksPanel blockInstance={blockInstance} />
     </div>
   );
 }
