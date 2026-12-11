@@ -31,6 +31,7 @@ import type { FormSettingsTyped } from "@/features/form/types";
 import { getContrastColor } from "@/utils/get-contrast-color";
 import { TagDropdown } from "./dropdown-select-tag";
 import { usePrefillValue } from "@/features/form/context/form-prefill-context";
+import { OptionTasksPanel } from "@/features/form/components/common/action-checklist/block-tasks-panels";
 
 const blockCategory: FormCategoryType = "Field";
 const blockType: FormBlockType = "RadioSelect";
@@ -638,6 +639,7 @@ function RadioSelectPropertiesComponent({
           />
         </form>
       </Form>
+      <OptionTasksPanel blockInstance={blockInstance} />
     </div>
   );
 }

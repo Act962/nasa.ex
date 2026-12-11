@@ -22,6 +22,7 @@ import { flattenBlocks, parseResponse, type RecordBlock } from "@/features/form-
 import { isOrgActionAllowed, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
 import { FORMS_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
+import { registerFormTaskTemplateTools } from "./forms-task-template-tools";
 
 // Formulário pelo MCP (spec 0154): ler respostas legíveis e montar formulários com os mesmos blocos do editor.
 
@@ -672,4 +673,11 @@ export function registerFormsMcpTools(server: McpServer, caller: ExternalAiCalle
         return { deleted: true, formId: form.id, name: form.name };
       }),
   );
+
+  registerFormTaskTemplateTools(server, caller, {
+    run: runFormsTool,
+    loadForm,
+    logEdit: (toolCaller, organizationId, form, label) => logFormActivity(toolCaller, organizationId, form, label),
+    reloadEditorNote: RELOAD_EDITOR_NOTE,
+  });
 }
