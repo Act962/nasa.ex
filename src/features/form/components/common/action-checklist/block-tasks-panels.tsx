@@ -40,7 +40,7 @@ export function SectionTasksPanel({ sectionId }: { sectionId: string }) {
   const sectionItems = checklistState.checklist.filter((item) => item.sectionId === sectionId);
 
   return (
-    <div className="space-y-2 border-t pt-3">
+    <div className="mx-4 mt-6 space-y-2 border-t pt-4">
       <PanelHeader
         title="Tarefas desta seção"
         hint="Viram um bloco do checklist do card, com o título da seção."
@@ -117,7 +117,7 @@ export function OptionTasksPanel({ blockInstance }: { blockInstance: FormBlockIn
   );
 
   return (
-    <div className="space-y-2 border-t pt-3">
+    <div className="mx-4 mt-6 space-y-2 border-t pt-4">
       <PanelHeader
         title="Tarefas por resposta"
         hint="Quando o cliente escolher a opção, a tarefa entra no checklist do card."
