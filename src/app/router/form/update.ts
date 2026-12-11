@@ -98,7 +98,7 @@ async function sanitizeGenerateActionsConfig(
   config: GenerateActionsConfigInput,
 ): Promise<GenerateActionsConfigInput> {
   const template = config.template
-    ? { ...config.template, checklist: normalizeChecklist(config.template.checklist) }
+    ? { ...config.template, checklist: normalizeChecklist(config.template.checklist, { dropUntitled: true }) }
     : null;
   if (!template || template.attachFormIds.length === 0) {
     return { ...config, template };

@@ -175,8 +175,15 @@ function normalizeResponsibleIds(raw: unknown): string[] {
   return [...uniqueIds].slice(0, CHECKLIST_MAX_RESPONSIBLES);
 }
 
-/** Descarta item sem título ou com condição sem pergunta/operador válido (spec 0180, RF-7). */
-export function normalizeChecklist(raw: unknown): ChecklistItemTemplate[] {
+/**
+ * Descarta item com condição sem pergunta/operador válido (spec 0180, RF-7).
+ * Item sem título só sai com `dropUntitled` (ao salvar): na tela ele é o
+ * rascunho que a pessoa acabou de adicionar.
+ */
+export function normalizeChecklist(
+  raw: unknown,
+  options: { dropUntitled?: boolean } = {},
+): ChecklistItemTemplate[] {
   if (!Array.isArray(raw)) return [];
   const items: ChecklistItemTemplate[] = [];
   const seenIds = new Set<string>();
@@ -186,7 +193,7 @@ export function normalizeChecklist(raw: unknown): ChecklistItemTemplate[] {
       typeof entry.title === "string"
         ? entry.title.trim().slice(0, CHECKLIST_ITEM_TITLE_MAX)
         : "";
-    if (!title) continue;
+    if (!title && options.dropUntitled) continue;
     const condition = normalizeCondition(entry.condition);
     if (condition === "invalid") continue;
     const rawId = typeof entry.id === "string" && entry.id ? entry.id : null;

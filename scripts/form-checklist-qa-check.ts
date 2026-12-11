@@ -87,7 +87,9 @@ const normalized = normalizeChecklist([
   { id: "2", title: "ok", condition: { blockId: "bm", operator: "xpto" } },
   { id: "3", title: "sem valor", condition: { blockId: "bm", operator: "equals" } },
   { id: "4", title: "resp", responsibleIds: ["a", "b", "c", "d", "e", "f", "a"] },
-]);
+], { dropUntitled: true });
+check("Rascunho sem título fica na tela", normalizeChecklist([{ id: "r", title: "" }]).length === 1, null);
+check("Rascunho sem título não vai para o card", titles(plan([item({ title: "" })], {})).length === 0, null);
 check(
   "RF-7 normaliza: sem título e operador inválido saem; sem valor fica; 5 responsáveis",
   normalized.map((entry) => entry.id).join() === "3,4" && normalized[1].responsibleIds.length === 5,

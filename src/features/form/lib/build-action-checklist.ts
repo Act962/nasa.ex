@@ -180,6 +180,7 @@ export function buildChecklistPlan(input: {
   const ungrouped: PlannedChecklistItem[] = [];
 
   for (const item of input.checklist) {
+    if (!item.title.trim()) continue;
     if (!evaluateChecklistCondition(item.condition, input.response, optionLabelsByBlock)) continue;
     const planned: PlannedChecklistItem = {
       templateId: item.id,

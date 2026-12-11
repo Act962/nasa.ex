@@ -160,19 +160,10 @@ export function ChecklistItemEditor({
           value={item.title}
           maxLength={CHECKLIST_ITEM_TITLE_MAX}
           placeholder="Ex.: Cobrar convite da BM"
+          autoFocus={!item.title}
           className="h-8 min-w-0 flex-1 text-sm"
           onChange={(event) => onChange({ title: event.target.value })}
         />
-        {onMove && (
-          <div className="flex shrink-0">
-            <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Subir" onClick={() => onMove(-1)}>
-              <ArrowUp className="size-3.5" />
-            </Button>
-            <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Descer" onClick={() => onMove(1)}>
-              <ArrowDown className="size-3.5" />
-            </Button>
-          </div>
-        )}
         <Button
           type="button"
           variant="ghost"
@@ -384,6 +375,20 @@ export function ChecklistItemEditor({
               </Popover>
             )}
           </div>
+
+          {onMove && (
+            <div className="flex items-center gap-1 sm:col-span-2">
+              <span className="text-[11px] text-muted-foreground">Ordem</span>
+              <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => onMove(-1)}>
+                <ArrowUp className="size-3.5" />
+                Subir
+              </Button>
+              <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => onMove(1)}>
+                <ArrowDown className="size-3.5" />
+                Descer
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>
