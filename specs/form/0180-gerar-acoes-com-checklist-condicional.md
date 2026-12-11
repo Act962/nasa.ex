@@ -5,9 +5,9 @@ dominio: form
 status: em-revisao
 autor: João Gabriel (com Claude)
 criada: 2026-12-10
-atualizada: 2026-12-10
+atualizada: 2026-12-11
 branch: feature/form-gerar-acoes-checklist-20261210
-pr:
+pr: 577
 peso: leve
 ---
 
@@ -32,6 +32,8 @@ Quem configura o "Gerar ações" de um formulário define um checklist modelo, o
 - Atualizar o card quando a equipe editar a resposta depois (`form.response_updated`).
 - Criação ligada a produtos do contrato (Forge). Decisão do usuário em 2026-12-10.
 - Gatilho novo nos Gatilhos Automáticos do workspace (`WS_*`). Ver D-1.
+- **Responsável por função** ("quem cuida de Meta" em vez de um nome): pede guardar as funções de cada quadro, o que é decisão de schema (S3/S4). Fica para quando a equipe usar a fase 1 e confirmar a necessidade.
+- **Resumo da manhã por pessoa**: é uma tarefa agendada do Claude lendo os quadros pelo MCP, não código da plataforma. Criada só quando o usuário pedir.
 
 ## 3. Requisitos
 
@@ -49,6 +51,10 @@ Quem configura o "Gerar ações" de um formulário define um checklist modelo, o
 | RF-9 | No painel de propriedades do **Separador de página**: lista "Tarefas desta seção", com o mesmo editor de item de RF-6. |
 | RF-10 | No painel de propriedades das perguntas de opção (Radio, Dropdown, Checkbox): "Tarefas por resposta", onde cada opção mostra as tarefas que ela gera e permite adicionar uma. A tarefa criada ali é um item com condição `equals` (Radio/Dropdown) ou `contains` (Checkbox) naquela opção. |
 | RF-11 | Botão **Simular** no "Gerar ações": a pessoa escolhe respostas de teste só para as perguntas usadas em condições e vê os itens que entrariam, agrupados por seção, com prazo e responsáveis. Sem chamada ao servidor: usa a mesma regra pura do envio. |
+| RF-12 | `ActionTemplate` ganha `descriptionFieldIds: string[]` (até 30). Ao gerar o card, a descrição recebe "Resumo da resposta": uma lista "Pergunta: resposta" das perguntas escolhidas, na ordem do formulário, só com as respondidas. Checkbox aparece pelos nomes das opções. Resposta longa é cortada em 500 caracteres. |
+| RF-13 | Pergunta cujo nome parece senha (`senha`, `password`, `token`, `chave de acesso`) **nunca** vai para a descrição: a tela mostra "Senha não vai para o card" e bloqueia a escolha, o MCP recusa e a geração ignora mesmo se estiver salva. |
+| RF-14 | Prazo do item ganha `after_item`: N dias depois do prazo de outra tarefa do checklist. Se a tarefa de referência não entrou no card, não tem prazo, foi apagada ou forma um ciclo, conta do envio. Na tela: opção "Depois de outra tarefa", com a escolha da tarefa e os dias. |
+| RF-15 | MCP: `forms_get_task_template` mostra a configuração por nomes (quadro, coluna, título, resumo, checklist com condição, seção, prazo e responsáveis) e o que está disponível (seções, perguntas com opções, quadros ligados ao funil, membros do quadro). `forms_set_task_template` grava, mandando só o que muda; `checklist` substitui a lista. Sem `confirm` só devolve a prévia. Recusa quadro fora do funil, coluna de outro quadro, pergunta ou seção inexistente, opção que não existe, responsável fora do quadro e `after_item` apontando para tarefa fora da lista. Exige permissão de editar formulários na empresa. |
 | RF-7 | O sanitizador do `update` do formulário (`src/app/router/form/update.ts`) normaliza o checklist: descarta item sem título ou com condição sem pergunta ou com operador inválido, limita a 50 itens e a 5 responsáveis por item. Condição `equals`/`contains` ainda sem valor é mantida e nunca casa; a tela mostra o aviso "Falta o valor", para a pessoa não perder o item ao salvar no meio da edição. |
 
 ### Não-funcionais
@@ -72,6 +78,12 @@ Quem configura o "Gerar ações" de um formulário define um checklist modelo, o
 - [ ] **CA-10** — Dado itens nas seções "Instagram" e "WhatsApp" e um item geral, quando o card é gerado, então o checklist tem o item geral no topo e dois blocos com esses nomes, na ordem do formulário.
 - [ ] **CA-11** — Dado um item cuja seção (separador) foi apagada do formulário, quando o card é gerado, então o item entra como geral.
 - [ ] **CA-12** — Dado o simulador com a resposta "Vou enviar depois", então ele mostra "Cobrar convite da BM"; trocando para "Sim, já enviei...", o item some — e o resultado é o mesmo que o envio real gera (mesma função).
+- [ ] **CA-13** — Dado "Resumo da resposta" com CNPJ e "Por onde chegam" escolhidos, quando o cliente responde, então a descrição do card lista "CNPJ: ..." e "Por onde chegam: WhatsApp, Instagram", e pergunta sem resposta não aparece.
+- [ ] **CA-14** — Dado a pergunta "Senha do Instagram" marcada no resumo (config antiga ou manual), quando o card é gerado, então a senha não aparece na descrição.
+- [ ] **CA-15** — Dado o texto do cliente com `**` ou `#`, quando vai para a descrição, então aparece como texto, sem virar negrito ou título.
+- [ ] **CA-16** — Dado "Convite BM" em 2 dias e "API oficial" 3 dias depois dele, quando o card é gerado, então a API vence no 5º dia; se "Convite BM" não entrar no card, a API vence no 3º dia.
+- [ ] **CA-17** — Dado o MCP com `forms_set_task_template` sem `confirm`, então nada é gravado e a resposta traz a prévia; com `confirm=true`, a configuração é gravada e o editor mostra o mesmo checklist depois de recarregar.
+- [ ] **CA-18** — Dado o MCP apontando um responsável que não é membro do quadro, então a gravação é recusada com o motivo.
 - [ ] **CA-9** — Dado um item cuja condição aponta para uma pergunta que foi apagada do formulário, quando o formulário é enviado, então a condição é avaliada com a resposta vazia (`filled` → não entra, `empty` → entra, `equals`/`contains` → não entra).
 
 ## 5. Casos de borda
@@ -87,6 +99,9 @@ Quem configura o "Gerar ações" de um formulário define um checklist modelo, o
 | CB-7 | Quadro de destino fora do funil do formulário | Mantém a regra atual: sem destino válido, não gera card (`skipped: no_target`). |
 | CB-9 | Seção sem nenhum item que passe na condição | O bloco não é criado (sem bloco vazio). |
 | CB-10 | Opção apagada da pergunta com tarefa ligada a ela | A tarefa continua na lista "Tarefas por resposta" marcada como "opção não existe mais", para a pessoa remover ou trocar. |
+| CB-11 | Tarefas com prazo "depois de" uma da outra em ciclo (A depois de B, B depois de A) | Não trava: o ciclo conta do envio. |
+| CB-12 | Pessoa apaga a tarefa usada como referência de prazo | O item mostra "Tarefa removida" e conta do envio até a pessoa trocar. |
+| CB-13 | Editor aberto enquanto o MCP grava a configuração | O editor grava a versão antiga por cima ao salvar. O MCP avisa para recarregar a página (mesma nota das outras ferramentas de formulário). |
 | CB-8 | Checkbox grava os ids das opções em `value` e os nomes em `meta.labels` | A condição compara pelo nome: lê `meta.labels`; resposta antiga só com ids é traduzida pelas opções do bloco. |
 
 ## 6. Decisões de design
@@ -107,9 +122,18 @@ Todas as tarefas moram no `generateActionsConfig.template.checklist`. O painel d
 
 O card herda o funil do formulário, para o lead e o card ficarem coerentes (regra atual de `resolveTarget`). Para o uso da Órbita Hub, o quadro **Implantação de Clientes** precisa estar ligado ao funil **TUDO EM ÓRBITA** (o do formulário de Entrada), nas configurações do quadro. É configuração, não código.
 
+### D-5 — Descrição montada direto no formato do editor
+
+A descrição do card é o JSON do TipTap. O resumo é montado direto nesse formato, sem passar por Markdown, para a resposta do cliente nunca virar formatação (CA-15) e para não depender de escapar caracteres.
+
+### D-6 — Senha bloqueada pelo nome da pergunta
+
+O formulário de Entrada pede a senha do Instagram em texto. Ela não pode parar na descrição do card, que toda a equipe vê. O bloqueio é pelo nome da pergunta, nos três pontos (tela, MCP e geração). A recomendação continua: tirar a pergunta de senha do formulário e usar o acesso de parceiro na BM.
+
 ## 9. Riscos e rollback
 
 - **Risco:** condição que deixa de casar em silêncio depois que alguém renomeia uma opção (CB-3). Mitigação: aviso no editor.
+- **Risco:** pergunta de senha com nome que o filtro não reconhece (ex.: "Código de acesso") ir para a descrição se alguém marcar. Mitigação: a escolha é manual e o nome aparece na tela; a recomendação é não pedir senha no formulário.
 - **Rollback:** reverter o PR. Configs gravadas com `checklist` continuam válidas para o código antigo, que ignora a chave.
 
 ## 10. Changelog da spec
@@ -118,3 +142,4 @@ O card herda o funil do formulário, para o lead e o card ficarem coerentes (reg
 - 2026-12-10 — fase 1 aprovada pelo usuário: blocos por seção (RF-8, RF-9), tarefa na opção da pergunta (RF-10), simulador (RF-11), D-4.
 - 2026-12-10 — implementada na branch. Regra pura coberta por `scripts/form-checklist-qa-check.ts` (CA-1 a CA-5, CA-7 a CA-11, CB-9, RF-7). Sem teste automatizado: CA-6 (filtro de membros, no servidor) e CA-12 (simulador na tela, usa a mesma função). RF-7 ajustado: condição sem valor é mantida e nunca casa.
 - 2026-12-11 — CB-8 corrigido após revisão do PR: o Checkbox grava ids, a condição agora compara pelos nomes das opções.
+- 2026-12-11 — fases 2 e 3 no mesmo PR, a pedido do usuário: resumo da resposta na descrição (RF-12, RF-13, D-5, D-6), prazo depois de outra tarefa (RF-14) e ferramentas do MCP (RF-15). CA-13 a CA-16 e CB-11 cobertos no `scripts/form-checklist-qa-check.ts`. Responsável por função e resumo da manhã ficaram fora (não-objetivos).

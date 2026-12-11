@@ -30,8 +30,8 @@ import {
   CHECKLIST_MAX_RESPONSIBLES,
   type ChecklistCondition,
   type ChecklistConditionOperator,
+  type ChecklistDueDate,
   type ChecklistItemTemplate,
-  type DueDatePreset,
 } from "@/features/form/lib/generate-actions-config";
 
 const ALWAYS = "__always__";
@@ -45,7 +45,16 @@ export const OPERATOR_LABELS: Record<ChecklistConditionOperator, string> = {
   empty: "ficou vazia",
 };
 
-export function describeDueDate(preset: DueDatePreset | null): string | null {
+const UNTITLED_TASK = "tarefa sem título";
+
+function plural(days: number): string {
+  return `${days} dia${days === 1 ? "" : "s"}`;
+}
+
+export function describeDueDate(
+  preset: ChecklistDueDate | null,
+  allItems: ChecklistItemTemplate[] = [],
+): string | null {
   if (!preset) return null;
   switch (preset.preset) {
     case "today":
@@ -55,7 +64,11 @@ export function describeDueDate(preset: DueDatePreset | null): string | null {
     case "end_of_week":
       return "Fim da semana";
     case "in_days":
-      return `Em ${preset.days} dia${preset.days === 1 ? "" : "s"}`;
+      return `Em ${plural(preset.days)}`;
+    case "after_item": {
+      const base = allItems.find((candidate) => candidate.id === preset.itemId);
+      return `${plural(preset.days)} depois de “${base?.title.trim() || UNTITLED_TASK}”`;
+    }
     default:
       return null;
   }
@@ -87,16 +100,22 @@ export function describeCondition(
   };
 }
 
-function dueDateKey(preset: DueDatePreset | null): string {
+function dueDateKey(preset: ChecklistDueDate | null): string {
   return preset ? preset.preset : NO_DUE;
 }
 
-function toDueDate(key: string, days: number): DueDatePreset | null {
+function toDueDate(key: string, days: number, baseItemId: string | null): ChecklistDueDate | null {
   if (key === "today" || key === "tomorrow" || key === "end_of_week") {
     return { preset: key };
   }
   if (key === "in_days") return { preset: "in_days", days };
+  if (key === "after_item" && baseItemId) return { preset: "after_item", itemId: baseItemId, days };
   return null;
+}
+
+function readDays(raw: string): number {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.min(Math.trunc(parsed), 365) : 0;
 }
 
 type ChecklistItemEditorProps = {
@@ -105,6 +124,8 @@ type ChecklistItemEditorProps = {
   members: ChecklistMember[];
   hasWorkspace: boolean;
   sections?: FormSection[];
+  /** Checklist inteiro, para o prazo "depois de outra tarefa". */
+  allItems?: ChecklistItemTemplate[];
   /** Esconde a pergunta da condição (tarefa criada a partir da opção). */
   isConditionLocked?: boolean;
   onChange: (updates: Partial<ChecklistItemTemplate>) => void;
@@ -118,6 +139,7 @@ export function ChecklistItemEditor({
   members,
   hasWorkspace,
   sections,
+  allItems = [],
   isConditionLocked = false,
   onChange,
   onRemove,
@@ -125,11 +147,22 @@ export function ChecklistItemEditor({
 }: ChecklistItemEditorProps) {
   const [isExpanded, setIsExpanded] = useState(!item.title);
   const conditionSummary = describeCondition(item.condition, fields);
-  const dueSummary = describeDueDate(item.dueDate);
+  const dueSummary = describeDueDate(item.dueDate, allItems);
   const conditionField = item.condition
     ? fields.find((field) => field.id === item.condition?.blockId)
     : undefined;
-  const dueDays = item.dueDate?.preset === "in_days" ? item.dueDate.days : 3;
+  const dueDays =
+    item.dueDate?.preset === "in_days" || item.dueDate?.preset === "after_item"
+      ? item.dueDate.days
+      : 3;
+  const baseCandidates = allItems.filter(
+    (candidate) => candidate.id !== item.id && candidate.title.trim(),
+  );
+  const baseItemId =
+    item.dueDate?.preset === "after_item" ? item.dueDate.itemId : (baseCandidates[0]?.id ?? null);
+  const isBaseMissing =
+    item.dueDate?.preset === "after_item" &&
+    !allItems.some((candidate) => candidate.id === baseItemId);
   const responsibleNames = members
     .filter((member) => item.responsibleIds.includes(member.id))
     .map((member) => member.name);
@@ -154,7 +187,7 @@ export function ChecklistItemEditor({
     item.condition?.operator === "equals" || item.condition?.operator === "contains";
 
   return (
-    <div className="rounded-md border bg-background p-2">
+    <div className="@container rounded-md border bg-background p-2">
       <div className="flex items-start gap-1.5">
         <Input
           value={item.title}
@@ -203,11 +236,11 @@ export function ChecklistItemEditor({
       )}
 
       {isExpanded && (
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <div className="mt-2 grid grid-cols-1 gap-2 @md:grid-cols-2">
           {!isConditionLocked && (
-            <div className="space-y-1 sm:col-span-2">
+            <div className="space-y-1 @md:col-span-2">
               <span className="text-[11px] font-medium text-muted-foreground">Quando entra</span>
-              <div className="flex flex-col gap-1.5 sm:flex-row">
+              <div className="flex flex-col gap-1.5 @md:flex-row">
                 <Select
                   value={item.condition?.blockId || ALWAYS}
                   onValueChange={(value) =>
@@ -216,7 +249,7 @@ export function ChecklistItemEditor({
                       : setCondition({ blockId: value, value: null })
                   }
                 >
-                  <SelectTrigger className="h-8 w-full text-xs sm:flex-1">
+                  <SelectTrigger className="h-8 w-full text-xs @md:flex-1">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -238,7 +271,7 @@ export function ChecklistItemEditor({
                       setCondition({ operator: value as ChecklistConditionOperator })
                     }
                   >
-                    <SelectTrigger className="h-8 w-full text-xs sm:w-36">
+                    <SelectTrigger className="h-8 w-full text-xs @md:w-36">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -256,7 +289,7 @@ export function ChecklistItemEditor({
                       value={item.condition.value ?? ""}
                       onValueChange={(value) => setCondition({ value })}
                     >
-                      <SelectTrigger className="h-8 w-full text-xs sm:flex-1">
+                      <SelectTrigger className="h-8 w-full text-xs @md:flex-1">
                         <SelectValue placeholder="Escolha a opção" />
                       </SelectTrigger>
                       <SelectContent>
@@ -271,7 +304,7 @@ export function ChecklistItemEditor({
                     <Input
                       value={item.condition.value ?? ""}
                       placeholder="Valor"
-                      className="h-8 text-xs sm:flex-1"
+                      className="h-8 text-xs @md:flex-1"
                       onChange={(event) => setCondition({ value: event.target.value })}
                     />
                   ))}
@@ -309,7 +342,7 @@ export function ChecklistItemEditor({
             <div className="flex gap-1.5">
               <Select
                 value={dueDateKey(item.dueDate)}
-                onValueChange={(key) => onChange({ dueDate: toDueDate(key, dueDays) })}
+                onValueChange={(key) => onChange({ dueDate: toDueDate(key, dueDays, baseItemId) })}
               >
                 <SelectTrigger className="h-8 w-full text-xs">
                   <SelectValue />
@@ -320,9 +353,12 @@ export function ChecklistItemEditor({
                   <SelectItem value="tomorrow">Amanhã</SelectItem>
                   <SelectItem value="in_days">Em N dias</SelectItem>
                   <SelectItem value="end_of_week">Fim da semana</SelectItem>
+                  {baseCandidates.length > 0 && (
+                    <SelectItem value="after_item">Depois de outra tarefa</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
-              {item.dueDate?.preset === "in_days" && (
+              {(item.dueDate?.preset === "in_days" || item.dueDate?.preset === "after_item") && (
                 <Input
                   type="number"
                   min={0}
@@ -331,13 +367,48 @@ export function ChecklistItemEditor({
                   className="h-8 w-20 text-xs"
                   value={dueDays}
                   onChange={(event) => {
-                    const parsed = Number(event.target.value);
-                    const days = Number.isFinite(parsed) && parsed >= 0 ? Math.min(Math.trunc(parsed), 365) : 0;
-                    onChange({ dueDate: { preset: "in_days", days } });
+                    const days = readDays(event.target.value);
+                    onChange({
+                      dueDate:
+                        item.dueDate?.preset === "after_item"
+                          ? { ...item.dueDate, days }
+                          : { preset: "in_days", days },
+                    });
                   }}
                 />
               )}
             </div>
+            {item.dueDate?.preset === "after_item" && (
+              <>
+                <Select
+                  value={item.dueDate.itemId}
+                  onValueChange={(itemId) => {
+                    if (item.dueDate?.preset === "after_item") {
+                      onChange({ dueDate: { ...item.dueDate, itemId } });
+                    }
+                  }}
+                >
+                  <SelectTrigger className="h-8 w-full text-xs" aria-label="Tarefa de referência">
+                    <SelectValue placeholder="Escolha a tarefa" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {baseCandidates.map((candidate) => (
+                      <SelectItem key={candidate.id} value={candidate.id}>
+                        {candidate.title}
+                      </SelectItem>
+                    ))}
+                    {isBaseMissing && (
+                      <SelectItem value={item.dueDate.itemId}>Tarefa removida</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground">
+                  {isBaseMissing
+                    ? "A tarefa de referência foi removida: conta a partir do envio."
+                    : "Se essa tarefa não entrar no card ou não tiver prazo, conta a partir do envio."}
+                </p>
+              </>
+            )}
           </div>
 
           <div className="space-y-1">
@@ -377,7 +448,7 @@ export function ChecklistItemEditor({
           </div>
 
           {onMove && (
-            <div className="flex items-center gap-1 sm:col-span-2">
+            <div className="flex items-center gap-1 @md:col-span-2">
               <span className="text-[11px] text-muted-foreground">Ordem</span>
               <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => onMove(-1)}>
                 <ArrowUp className="size-3.5" />

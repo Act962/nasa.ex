@@ -6,6 +6,7 @@
 import dayjs from "dayjs";
 import type {
   ChecklistCondition,
+  ChecklistDueDate,
   ChecklistItemTemplate,
   DueDatePreset,
 } from "@/features/form/lib/generate-actions-config";
@@ -83,7 +84,7 @@ type AnswerEntry = { value?: unknown; meta?: { labels?: unknown } };
  * Opções escolhidas e texto da resposta. O Checkbox grava os ids das opções em
  * `value` e os nomes em `meta.labels`; a condição compara pelo nome.
  */
-function readAnswer(
+export function readAnswer(
   entry: unknown,
   optionLabels: Map<string, string> | undefined,
 ): { text: string; selected: string[] } {
@@ -163,6 +164,33 @@ export function resolveDueDatePreset(
 }
 
 /**
+ * Prazo de cada item que entrou. "Depois de outra tarefa" soma os dias ao prazo
+ * dela; se ela não entrou, não tem prazo ou a cadeia volta nela mesma, conta do envio.
+ */
+function resolveChecklistDueDates(
+  items: ChecklistItemTemplate[],
+  now: dayjs.Dayjs,
+): Map<string, Date | null> {
+  const dueByTemplate = new Map(items.map((item) => [item.id, item.dueDate]));
+  const resolved = new Map<string, Date | null>();
+
+  const resolveOne = (itemId: string, visiting: Set<string>): Date | null => {
+    if (resolved.has(itemId)) return resolved.get(itemId) ?? null;
+    const dueDate: ChecklistDueDate | null | undefined = dueByTemplate.get(itemId);
+    if (!dueDate) return null;
+    if (dueDate.preset !== "after_item") return resolveDueDatePreset(dueDate, now);
+    visiting.add(itemId);
+    const hasBase = dueByTemplate.has(dueDate.itemId) && !visiting.has(dueDate.itemId);
+    const baseDate = hasBase ? resolveOne(dueDate.itemId, visiting) : null;
+    const base = baseDate ? dayjs(baseDate) : now;
+    return base.add(dueDate.days, "day").endOf("day").toDate();
+  };
+
+  for (const item of items) resolved.set(item.id, resolveOne(item.id, new Set()));
+  return resolved;
+}
+
+/**
  * Itens que passam na condição, gerais no topo e blocos por seção na ordem do
  * form. Item de seção que não existe mais vira geral (CA-11); seção sem item
  * não gera bloco (CB-9).
@@ -178,14 +206,18 @@ export function buildChecklistPlan(input: {
   const sectionIds = new Set(sections.map((section) => section.id));
   const itemsBySection = new Map<string, PlannedChecklistItem[]>();
   const ungrouped: PlannedChecklistItem[] = [];
+  const includedItems = input.checklist.filter(
+    (item) =>
+      item.title.trim() &&
+      evaluateChecklistCondition(item.condition, input.response, optionLabelsByBlock),
+  );
+  const finishDates = resolveChecklistDueDates(includedItems, input.now);
 
-  for (const item of input.checklist) {
-    if (!item.title.trim()) continue;
-    if (!evaluateChecklistCondition(item.condition, input.response, optionLabelsByBlock)) continue;
+  for (const item of includedItems) {
     const planned: PlannedChecklistItem = {
       templateId: item.id,
       title: item.title,
-      finishDate: resolveDueDatePreset(item.dueDate, input.now),
+      finishDate: finishDates.get(item.id) ?? null,
       responsibleIds: item.responsibleIds,
     };
     if (item.sectionId && sectionIds.has(item.sectionId)) {

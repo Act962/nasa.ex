@@ -1,6 +1,7 @@
 // QA da spec 0180: regra pura do checklist do card gerado pelo formulário.
 import dayjs from "dayjs";
 import { buildChecklistPlan } from "../src/features/form/lib/build-action-checklist";
+import { buildResponseSummary, summaryToDescription } from "../src/features/form/lib/build-response-summary";
 import {
   normalizeChecklist,
   resolveGenerateActionsConfig,
@@ -96,6 +97,70 @@ check(
   normalized,
 );
 check("RF-7 limita a 50 itens", normalizeChecklist(Array.from({ length: 60 }, (_, index) => ({ id: `i${index}`, title: "t" }))).length === 50, null);
+
+// Fase 3: prazo "depois de outra tarefa".
+const dayOf = (planned: ReturnType<typeof plan>, title: string) => {
+  const found = [...planned.ungrouped, ...planned.groups.flatMap((group) => group.items)].find((entry) => entry.title === title);
+  return found?.finishDate ? dayjs(found.finishDate).format("YYYY-MM-DD") : null;
+};
+const chain = plan([
+  item({ id: "conv", title: "Convite BM", dueDate: { preset: "in_days", days: 2 } }),
+  item({ id: "api", title: "API oficial", dueDate: { preset: "after_item", itemId: "conv", days: 3 } }),
+  item({ id: "treino", title: "Treinamento", dueDate: { preset: "after_item", itemId: "api", days: 1 } }),
+], {});
+check("F3-1 prazo depois de outra tarefa soma os dias", dayOf(chain, "API oficial") === "2026-12-15", chain);
+check("F3-2 cadeia de prazos em sequência", dayOf(chain, "Treinamento") === "2026-12-16", chain);
+const baseOut = plan([
+  item({ id: "conv", title: "Convite BM", condition: bm[0].condition, dueDate: { preset: "in_days", days: 2 } }),
+  item({ id: "api", title: "API oficial", dueDate: { preset: "after_item", itemId: "conv", days: 3 } }),
+], {});
+check("F3-3 tarefa de referência fora do card conta do envio", dayOf(baseOut, "API oficial") === "2026-12-13", baseOut);
+const noBaseDue = plan([
+  item({ id: "conv", title: "Convite BM" }),
+  item({ id: "api", title: "API oficial", dueDate: { preset: "after_item", itemId: "conv", days: 3 } }),
+], {});
+check("F3-4 referência sem prazo conta do envio", dayOf(noBaseDue, "API oficial") === "2026-12-13", noBaseDue);
+const loop = plan([
+  item({ id: "x", title: "X", dueDate: { preset: "after_item", itemId: "y", days: 1 } }),
+  item({ id: "y", title: "Y", dueDate: { preset: "after_item", itemId: "x", days: 1 } }),
+], {});
+check("F3-5 referência circular não trava", dayOf(loop, "X") !== null && dayOf(loop, "Y") !== null, loop);
+const afterNormalized = normalizeChecklist([
+  { id: "a", title: "A", dueDate: { preset: "after_item", itemId: "b", days: 2 } },
+  { id: "b", title: "B", dueDate: { preset: "after_item", days: 2 } },
+]);
+check(
+  "F3-6 normaliza after_item: sem tarefa de referência vira sem prazo",
+  afterNormalized[0].dueDate?.preset === "after_item" && afterNormalized[1].dueDate === null,
+  afterNormalized,
+);
+
+// Fase 2: resumo da resposta na descrição.
+const summaryBlocks = [
+  ...jsonBlock,
+  { id: "row4", blockType: "RowLayout", childblocks: [
+    { id: "senha", blockType: "TextField", attributes: { label: "Senha do Instagram", required: true } },
+    { id: "cnpj", blockType: "TextField", attributes: { label: "CNPJ", required: true } },
+  ] },
+];
+const summary = buildResponseSummary({
+  fieldIds: ["cnpj", "senha", "canais", "adAccount"],
+  jsonBlock: summaryBlocks,
+  response: { cnpj: { value: "12.345" }, senha: { value: "segredo" }, canais: { value: "opt-w,opt-i" }, adAccount: { value: "" } },
+});
+check(
+  "F2-1 resumo na ordem escolhida, opções pelo nome, vazio fora",
+  summary.map((row) => `${row.label}=${row.answer}`).join("|") === "CNPJ=12.345|Por onde chegam=WhatsApp, Instagram",
+  summary,
+);
+check("F2-2 senha nunca vai para o card", !JSON.stringify(summary).includes("segredo"), summary);
+const descriptionJson = summaryToDescription([{ label: "Nome", answer: "**negrito** # título" }]);
+check(
+  "F2-3 texto do cliente não vira formatação",
+  !!descriptionJson && descriptionJson.includes('"text":"**negrito** # título"') && !descriptionJson.includes('"marks":[{"type":"bold"}]},{"type":"text","text":"negrito'),
+  descriptionJson,
+);
+check("F2-4 sem perguntas escolhidas, sem descrição", summaryToDescription([]) === null, null);
 
 if (failures > 0) {
   console.log(`\n${failures} falha(s)`);

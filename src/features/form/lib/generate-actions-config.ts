@@ -21,6 +21,15 @@ export type DueDatePreset =
   | { preset: "in_days"; days: number }
   | { preset: "end_of_week" };
 
+/**
+ * Prazo de um item do checklist: os presets do card ou "N dias depois de outra
+ * tarefa" (spec 0180, fase 3). Se a outra tarefa não entrar no card ou não tiver
+ * prazo, conta a partir do envio.
+ */
+export type ChecklistDueDate =
+  | DueDatePreset
+  | { preset: "after_item"; itemId: string; days: number };
+
 export type ChecklistConditionOperator =
   | "equals"
   | "contains"
@@ -42,13 +51,21 @@ export type ChecklistItemTemplate = {
   /** Id do bloco PageBreak (seção); null = item geral. */
   sectionId: string | null;
   condition: ChecklistCondition | null;
-  dueDate: DueDatePreset | null;
+  dueDate: ChecklistDueDate | null;
   responsibleIds: string[];
 };
 
 export const CHECKLIST_MAX_ITEMS = 50;
 export const CHECKLIST_ITEM_TITLE_MAX = 200;
 export const CHECKLIST_MAX_RESPONSIBLES = 5;
+export const DESCRIPTION_MAX_FIELDS = 30;
+
+/** Campo que parece senha nunca vai para o card (spec 0180, fase 2). */
+const SECRET_LABEL = /senha|password|pass\b|token|chave de acesso/i;
+
+export function isSecretFieldLabel(label: string): boolean {
+  return SECRET_LABEL.test(label);
+}
 
 export type ActionTemplate = {
   title: TitleToken[];
@@ -66,6 +83,8 @@ export type ActionTemplate = {
    */
   attachFormIds: string[];
   checklist: ChecklistItemTemplate[];
+  /** Perguntas cujas respostas vão para a descrição do card, na ordem escolhida. */
+  descriptionFieldIds: string[];
 };
 
 export type GenerateActionsConfig = {
@@ -81,6 +100,7 @@ export const EMPTY_ACTION_TEMPLATE: ActionTemplate = {
   dueDate: null,
   attachFormIds: [],
   checklist: [],
+  descriptionFieldIds: [],
 };
 
 /** Teto defensivo pra uma config absurda não virar uma pauta gigante. */
@@ -119,13 +139,36 @@ function normalizeDueDate(raw: unknown): DueDatePreset | null {
     case "end_of_week":
       return { preset: "end_of_week" };
     case "in_days": {
-      const days = typeof raw.days === "number" ? Math.trunc(raw.days) : NaN;
-      if (!Number.isFinite(days) || days < 0) return null;
-      return { preset: "in_days", days: Math.min(days, 365) };
+      const days = normalizeDays(raw.days);
+      return days === null ? null : { preset: "in_days", days };
     }
     default:
       return null;
   }
+}
+
+function normalizeDays(raw: unknown): number | null {
+  const days = typeof raw === "number" ? Math.trunc(raw) : NaN;
+  if (!Number.isFinite(days) || days < 0) return null;
+  return Math.min(days, 365);
+}
+
+function normalizeChecklistDueDate(raw: unknown): ChecklistDueDate | null {
+  if (isRecord(raw) && raw.preset === "after_item") {
+    const days = normalizeDays(raw.days);
+    if (typeof raw.itemId !== "string" || !raw.itemId || days === null) return null;
+    return { preset: "after_item", itemId: raw.itemId, days };
+  }
+  return normalizeDueDate(raw);
+}
+
+function normalizeStringIds(raw: unknown, max: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const uniqueIds = new Set<string>();
+  for (const item of raw) {
+    if (typeof item === "string" && item.trim()) uniqueIds.add(item);
+  }
+  return [...uniqueIds].slice(0, max);
 }
 
 function normalizeCoverImage(
@@ -207,7 +250,7 @@ export function normalizeChecklist(
           ? entry.sectionId
           : null,
       condition,
-      dueDate: normalizeDueDate(entry.dueDate),
+      dueDate: normalizeChecklistDueDate(entry.dueDate),
       responsibleIds: normalizeResponsibleIds(entry.responsibleIds),
     });
     if (items.length >= CHECKLIST_MAX_ITEMS) break;
@@ -225,6 +268,7 @@ function normalizeTemplate(raw: unknown): ActionTemplate | null {
     dueDate: normalizeDueDate(raw.dueDate),
     attachFormIds: normalizeAttachFormIds(raw.attachFormIds),
     checklist: normalizeChecklist(raw.checklist),
+    descriptionFieldIds: normalizeStringIds(raw.descriptionFieldIds, DESCRIPTION_MAX_FIELDS),
   };
 }
 

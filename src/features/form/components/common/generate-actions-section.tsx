@@ -28,6 +28,7 @@ import { useQueryListForms } from "@/features/form/hooks/use-form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ActionTitleComposer } from "./action-title-composer";
 import { ActionChecklistSection } from "./action-checklist/action-checklist-section";
+import { ResponseSummaryField } from "./action-checklist/response-summary-field";
 
 const AUTO = "__auto__";
 const NONE = "__none__";
@@ -292,6 +293,12 @@ export function GenerateActionsSection() {
               </div>
             )}
           </Field>
+
+          <ResponseSummaryField
+            blockLayouts={blockLayouts}
+            selectedIds={template.descriptionFieldIds}
+            onChange={(descriptionFieldIds) => patchTemplate({ descriptionFieldIds })}
+          />
 
           <Field>
             <FieldLabel>Formulários da tarefa</FieldLabel>

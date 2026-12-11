@@ -8,6 +8,7 @@
  *  - Título = tokens (campo→valor da resposta / literal→texto) concatenados.
  *  - Capa = imagem de um campo ImageUpload (índice escolhido), key verbatim.
  *  - Vencimento = preset relativo ao horário do envio.
+ *  - Descrição = resumo das perguntas escolhidas (nunca campo de senha).
  *  - Checklist = itens do modelo que passam na condição, em blocos por seção
  *    (spec 0180). Responsável só se ainda for membro do quadro (RF-5).
  *  - Sem workspace/coluna resolvível → skip gracioso (conexão é opcional).
@@ -29,6 +30,7 @@ import {
   resolveDueDatePreset,
   type ChecklistPlan,
 } from "@/features/form/lib/build-action-checklist";
+import { buildResponseSummary, summaryToDescription } from "@/features/form/lib/build-response-summary";
 import { recordLeadHistory } from "@/app/router/leads/utils/history";
 
 type GenerateActionsInput = {
@@ -272,6 +274,13 @@ export async function generateActionsForResponse(
     response,
     now: submittedAt,
   });
+  const description = summaryToDescription(
+    buildResponseSummary({
+      fieldIds: template.descriptionFieldIds,
+      jsonBlock: form.jsonBlock,
+      response,
+    }),
+  );
   const memberIds = await loadWorkspaceMemberIds(checklistPlan, target.workspaceId);
 
   const firstAction = await prisma.action.findFirst({
@@ -289,6 +298,7 @@ export async function generateActionsForResponse(
     const created = await tx.action.create({
       data: {
         title,
+        description,
         coverImage,
         dueDate,
         workspaceId: target.workspaceId,

@@ -4,7 +4,7 @@ import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import z from "zod";
 import { isFormPolicyManager } from "@/features/form/lib/can-edit-response";
-import { normalizeChecklist } from "@/features/form/lib/generate-actions-config";
+import { DESCRIPTION_MAX_FIELDS, normalizeChecklist } from "@/features/form/lib/generate-actions-config";
 
 const titleTokenSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("field"), blockId: z.string() }),
@@ -31,6 +31,8 @@ const actionTemplateSchema = z.object({
   attachFormIds: z.array(z.string()).max(20).default([]),
   /** Checklist modelo do card (spec 0180); validado pelo `normalizeChecklist`. */
   checklist: z.array(z.unknown()).max(200).default([]),
+  /** Perguntas da resposta que vão para a descrição do card (spec 0180, fase 2). */
+  descriptionFieldIds: z.array(z.string()).max(DESCRIPTION_MAX_FIELDS).default([]),
 });
 
 const generateActionsConfigSchema = z.object({

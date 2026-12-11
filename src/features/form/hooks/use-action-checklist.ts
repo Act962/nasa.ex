@@ -74,6 +74,7 @@ export function useActionChecklist() {
     hasSettings: !!settings,
     hasWorkspace: !!template.workspaceId,
     checklist,
+    descriptionFieldIds: template.descriptionFieldIds,
     blockLayouts,
     members: members.map((member) => ({
       id: member.user.id,

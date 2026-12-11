@@ -53,6 +53,7 @@ export function SectionTasksPanel({ sectionId }: { sectionId: string }) {
           fields={fields}
           members={checklistState.members}
           hasWorkspace={checklistState.hasWorkspace}
+          allItems={checklistState.checklist}
           onChange={(updates) => checklistState.updateItem(item.id, updates)}
           onRemove={() => checklistState.removeItem(item.id)}
           onMove={(direction) => checklistState.moveItem(item.id, direction)}
@@ -110,6 +111,7 @@ export function OptionTasksPanel({ blockInstance }: { blockInstance: FormBlockIn
       fields={fields}
       members={checklistState.members}
       hasWorkspace={checklistState.hasWorkspace}
+      allItems={checklistState.checklist}
       isConditionLocked={isConditionLocked}
       onChange={(updates) => checklistState.updateItem(item.id, updates)}
       onRemove={() => checklistState.removeItem(item.id)}

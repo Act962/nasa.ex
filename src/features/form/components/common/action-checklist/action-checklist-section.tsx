@@ -90,6 +90,7 @@ export function ActionChecklistSection() {
                 members={members}
                 hasWorkspace={hasWorkspace}
                 sections={sections}
+                allItems={checklist}
                 onChange={(updates) => checklistState.updateItem(item.id, updates)}
                 onRemove={() => checklistState.removeItem(item.id)}
                 onMove={(direction) => checklistState.moveItem(item.id, direction)}
