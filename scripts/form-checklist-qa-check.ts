@@ -16,7 +16,7 @@ function check(label: string, isOk: boolean, detail: unknown) {
 const jsonBlock = [
   { id: "row1", blockType: "RowLayout", childblocks: [
     { id: "bm", blockType: "RadioSelect", attributes: { label: "Enviou o convite da BM?", options: [{ value: "Vou enviar depois" }, { value: "Sim, já enviei" }] } },
-    { id: "canais", blockType: "Checkbox", attributes: { label: "Por onde chegam", options: [{ label: "WhatsApp" }, { label: "Instagram" }] } },
+    { id: "canais", blockType: "Checkbox", attributes: { label: "Por onde chegam", options: [{ id: "opt-w", label: "WhatsApp" }, { id: "opt-i", label: "Instagram" }] } },
     { id: "adAccount", blockType: "TextField", attributes: { label: "ID da conta de anúncio" } },
   ] },
   { id: "row2", blockType: "RowLayout", childblocks: [{ id: "secInsta", blockType: "PageBreak", attributes: { title: "Instagram" } }] },
@@ -40,6 +40,9 @@ check("CA-2 equals não casa outra opção", titles(plan(bm, { bm: { value: "Sim
 
 const insta = [item({ title: "Insta", condition: { blockId: "canais", operator: "contains", value: "Instagram" } })];
 check("CA-3 contains em Checkbox", titles(plan(insta, { canais: { value: "WhatsApp,Instagram" } })).length === 1, null);
+check("CA-3 Checkbox real: ids em value, nomes em meta.labels", titles(plan(insta, { canais: { value: "opt-w,opt-i", meta: { ids: ["opt-w", "opt-i"], labels: ["WhatsApp", "Instagram"] } } })).length === 1, null);
+check("CA-3 Checkbox só com ids usa os nomes das opções", titles(plan(insta, { canais: { value: "opt-i" } })).length === 1, null);
+check("CA-3 Checkbox sem a opção não entra", titles(plan(insta, { canais: { value: "opt-w", meta: { labels: ["WhatsApp"] } } })).length === 0, null);
 
 const filled = [item({ title: "F", condition: { blockId: "adAccount", operator: "filled", value: null } })];
 const empty = [item({ title: "E", condition: { blockId: "adAccount", operator: "empty", value: null } })];

@@ -74,30 +74,54 @@ export function listFormSections(jsonBlock: unknown): FormSection[] {
   return sections;
 }
 
-/** Lê o valor gravado de uma resposta (string ou `{ value }`). */
-function readAnswer(entry: unknown): string {
-  if (typeof entry === "string") return entry.trim();
-  if (entry && typeof entry === "object") {
-    const value = (entry as { value?: unknown }).value;
-    if (typeof value === "string") return value.trim();
+/** Nome de cada opção pelo id, para Checkbox gravado só com ids (sem `meta.labels`). */
+export type OptionLabelsByBlock = Map<string, Map<string, string>>;
+
+type AnswerEntry = { value?: unknown; meta?: { labels?: unknown } };
+
+/**
+ * Opções escolhidas e texto da resposta. O Checkbox grava os ids das opções em
+ * `value` e os nomes em `meta.labels`; a condição compara pelo nome.
+ */
+function readAnswer(
+  entry: unknown,
+  optionLabels: Map<string, string> | undefined,
+): { text: string; selected: string[] } {
+  if (typeof entry === "string") {
+    const text = entry.trim();
+    return { text, selected: text ? text.split(",").map((part) => part.trim()) : [] };
   }
-  return "";
+  if (!entry || typeof entry !== "object") return { text: "", selected: [] };
+  const answer = entry as AnswerEntry;
+  const labels = answer.meta?.labels;
+  if (Array.isArray(labels)) {
+    const selected = labels.filter((label): label is string => typeof label === "string");
+    return { text: selected.join(", "), selected };
+  }
+  const value = typeof answer.value === "string" ? answer.value.trim() : "";
+  const parts = value ? value.split(",").map((part) => part.trim()) : [];
+  if (optionLabels && parts.length > 0 && parts.every((part) => optionLabels.has(part))) {
+    const selected = parts.map((part) => optionLabels.get(part) as string);
+    return { text: selected.join(", "), selected };
+  }
+  return { text: value, selected: parts };
 }
 
 function normalizeText(text: string): string {
   return text.trim().toLocaleLowerCase("pt-BR");
 }
 
-/**
- * Checkbox grava "A,B" e Radio múltiplo "A, B": a resposta é dividida por
- * vírgula para o `contains` casar com uma opção marcada.
- */
+/** `contains` casa com uma opção marcada (Checkbox, Radio múltiplo) ou com parte do texto. */
 export function evaluateChecklistCondition(
   condition: ChecklistCondition | null,
   response: Record<string, unknown>,
+  optionLabelsByBlock?: OptionLabelsByBlock,
 ): boolean {
   if (!condition) return true;
-  const answer = readAnswer(response[condition.blockId]);
+  const { text: answer, selected } = readAnswer(
+    response[condition.blockId],
+    optionLabelsByBlock?.get(condition.blockId),
+  );
   switch (condition.operator) {
     case "filled":
       return answer.length > 0;
@@ -109,9 +133,8 @@ export function evaluateChecklistCondition(
       if (!answer) return false;
       const expected = normalizeText(condition.value ?? "");
       if (!expected) return false;
-      const selectedOptions = answer.split(",").map(normalizeText);
       return (
-        selectedOptions.includes(expected) ||
+        selected.map(normalizeText).includes(expected) ||
         normalizeText(answer).includes(expected)
       );
     }
@@ -151,12 +174,13 @@ export function buildChecklistPlan(input: {
   now: dayjs.Dayjs;
 }): ChecklistPlan {
   const sections = listFormSections(input.jsonBlock);
+  const optionLabelsByBlock = listCheckboxOptionLabels(input.jsonBlock);
   const sectionIds = new Set(sections.map((section) => section.id));
   const itemsBySection = new Map<string, PlannedChecklistItem[]>();
   const ungrouped: PlannedChecklistItem[] = [];
 
   for (const item of input.checklist) {
-    if (!evaluateChecklistCondition(item.condition, input.response)) continue;
+    if (!evaluateChecklistCondition(item.condition, input.response, optionLabelsByBlock)) continue;
     const planned: PlannedChecklistItem = {
       templateId: item.id,
       title: item.title,
@@ -246,4 +270,28 @@ export function listConditionFields(jsonBlock: unknown): ConditionField[] {
   const fields: ConditionField[] = [];
   collectConditionFields(parseBlocks(jsonBlock) as FieldBlock[], fields);
   return fields;
+}
+
+function collectCheckboxOptions(blocks: AnyBlock[], out: OptionLabelsByBlock): void {
+  for (const block of blocks) {
+    const options = (block?.attributes as { options?: unknown } | undefined)?.options;
+    if (block?.blockType === "Checkbox" && typeof block.id === "string" && Array.isArray(options)) {
+      const labelsById = new Map<string, string>();
+      for (const option of options) {
+        const { id, label } = (option ?? {}) as { id?: unknown; label?: unknown };
+        if (typeof id === "string" && typeof label === "string") labelsById.set(id, label);
+      }
+      out.set(block.id, labelsById);
+    }
+    if (Array.isArray(block?.childblocks)) {
+      collectCheckboxOptions(block.childblocks as AnyBlock[], out);
+    }
+  }
+}
+
+/** Mapa id → nome das opções de cada Checkbox do form. */
+export function listCheckboxOptionLabels(jsonBlock: unknown): OptionLabelsByBlock {
+  const out: OptionLabelsByBlock = new Map();
+  collectCheckboxOptions(parseBlocks(jsonBlock), out);
+  return out;
 }

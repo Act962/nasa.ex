@@ -87,7 +87,7 @@ Quem configura o "Gerar ações" de um formulário define um checklist modelo, o
 | CB-7 | Quadro de destino fora do funil do formulário | Mantém a regra atual: sem destino válido, não gera card (`skipped: no_target`). |
 | CB-9 | Seção sem nenhum item que passe na condição | O bloco não é criado (sem bloco vazio). |
 | CB-10 | Opção apagada da pergunta com tarefa ligada a ela | A tarefa continua na lista "Tarefas por resposta" marcada como "opção não existe mais", para a pessoa remover ou trocar. |
-| CB-8 | Valor de Checkbox gravado como lista | `contains` compara contra cada opção marcada; confirmar o formato gravado do Checkbox na implementação. |
+| CB-8 | Checkbox grava os ids das opções em `value` e os nomes em `meta.labels` | A condição compara pelo nome: lê `meta.labels`; resposta antiga só com ids é traduzida pelas opções do bloco. |
 
 ## 6. Decisões de design
 
@@ -117,3 +117,4 @@ O card herda o funil do formulário, para o lead e o card ficarem coerentes (reg
 - 2026-12-10 — rascunho inicial.
 - 2026-12-10 — fase 1 aprovada pelo usuário: blocos por seção (RF-8, RF-9), tarefa na opção da pergunta (RF-10), simulador (RF-11), D-4.
 - 2026-12-10 — implementada na branch. Regra pura coberta por `scripts/form-checklist-qa-check.ts` (CA-1 a CA-5, CA-7 a CA-11, CB-9, RF-7). Sem teste automatizado: CA-6 (filtro de membros, no servidor) e CA-12 (simulador na tela, usa a mesma função). RF-7 ajustado: condição sem valor é mantida e nunca casa.
+- 2026-12-11 — CB-8 corrigido após revisão do PR: o Checkbox grava ids, a condição agora compara pelos nomes das opções.
