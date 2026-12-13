@@ -57,6 +57,7 @@ export const replicateMemberToNerp = inngest.createFunction(
           userId: member.userId,
           role: member.role,
           createdAt: member.createdAt.toISOString(),
+          userEmail: user?.email,
         },
         user: user
           ? {
@@ -96,6 +97,7 @@ export const replicateMemberToNerp = inngest.createFunction(
           password: account.password,
           createdAt: account.createdAt.toISOString(),
           updatedAt: account.updatedAt.toISOString(),
+          userEmail: user?.email,
         })),
       };
     });
