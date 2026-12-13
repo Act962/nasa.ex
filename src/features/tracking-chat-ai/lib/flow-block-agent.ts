@@ -14,7 +14,8 @@ import {
   AI_AGENT_OUTPUTS,
   type AiAgentData,
 } from "@/features/attendance-flows/lib/nodes";
-import { sendAgentText } from "./agent";
+import { sendAgentText, sendLeadVoiceReply } from "./agent";
+import { transcribePendingLeadAudio } from "./audio-transcription";
 import { loadAgentContext } from "./context";
 import { resolveModel } from "./model";
 import { buildSystemPrompt } from "./system-prompt";
@@ -137,22 +138,25 @@ export async function runAiFlowBlockTurn(params: {
     select: { id: true },
   });
 
-  const loadedCtx = await loadAgentContext(
-    {
-      trackingId: params.trackingId,
-      leadId: params.leadId,
-      conversationId: conversation.id,
-      messageId: lastInbound?.id ?? "",
-      organizationId,
-    },
-    { blockCapabilities: params.block.assistant?.capabilities },
-  );
+  const loadTurnContext = () =>
+    loadAgentContext(
+      {
+        trackingId: params.trackingId,
+        leadId: params.leadId,
+        conversationId: conversation.id,
+        messageId: lastInbound?.id ?? "",
+        organizationId,
+      },
+      { blockCapabilities: params.block.assistant?.capabilities },
+    );
+  const loadedCtx = await loadTurnContext();
   const settings = effectiveSettings(params.block, loadedCtx.settings, params.trackingId);
   if (!settings) return errorOf("ai_not_configured");
   // Os menus da aba "Botões" do funil não entram numa etapa com assistente próprio: no fluxo, botão é bloco de mensagem.
-  const ctx = { ...loadedCtx, settings, availableButtonPresets: params.block.assistant ? [] : loadedCtx.availableButtonPresets };
-  if (!ctx.instance) return errorOf("no_whatsapp_instance");
-  if (!ctx.lead.phone) return errorOf("lead_no_phone");
+  const checkedCtx = { ...loadedCtx, settings, availableButtonPresets: params.block.assistant ? [] : loadedCtx.availableButtonPresets };
+  if (!checkedCtx.instance) return errorOf("no_whatsapp_instance");
+  const leadPhone = checkedCtx.lead.phone;
+  if (!leadPhone) return errorOf("lead_no_phone");
 
   const resolvedProvider = await resolveOutboundProvider(params.trackingId);
   if (!(await isFreeFormWindowOpen(resolvedProvider, conversation.id))) return errorOf("window_closed");
@@ -161,6 +165,16 @@ export async function runAiFlowBlockTurn(params: {
   if (organization?.starsSuspendedAt) return errorOf("stars_suspended");
   const charge = await chargeStarsByAction(organizationId, "chat_ai_message", { description: "Resposta IA no fluxo de atendimento", appSlug: "chat_ai_message" });
   if (!charge.success) return errorOf("no_balance");
+
+  // Áudio do cliente vira texto só depois das checagens, para não cobrar a transcrição de uma etapa que não vai responder
+  // (spec 0084, RF-1). Etapa com assistente próprio decide pelo bloco; sem ele, vale o funil do número.
+  const { transcribed } = await transcribePendingLeadAudio({
+    trackingId: params.trackingId,
+    conversationId: conversation.id,
+    organizationId,
+    understandAudio: params.block.assistant?.capabilities.understandAudio,
+  });
+  const ctx = transcribed > 0 ? { ...checkedCtx, history: (await loadTurnContext()).history } : checkedCtx;
 
   const knowledgeBlock = await loadAttendanceKnowledgeBlock({
     organizationId,
@@ -273,9 +287,13 @@ export async function runAiFlowBlockTurn(params: {
 
   const replyText = result.text.trim();
   if (replyText) {
+    // Cliente mandou áudio e a etapa responde em voz: nota de voz antes do texto, igual à IA do funil (spec 0084, RF-3).
+    if (ctx.capabilities.voiceReply && ctx.isLastInboundAudio) {
+      await sendLeadVoiceReply({ organizationId, trackingId: params.trackingId, leadPhone, text: replyText, voiceName: ctx.capabilities.voiceName });
+    }
     const parts = ctx.capabilities.singleMessageReply ? [replyText] : splitForWhatsapp(replyText);
     for (let index = 0; index < parts.length; index++) {
-      const externalMessageId = await sendAgentText(params.trackingId, ctx.lead.phone, parts[index], INTER_MESSAGE_DELAY_MS);
+      const externalMessageId = await sendAgentText(params.trackingId, leadPhone, parts[index], INTER_MESSAGE_DELAY_MS);
       await persistOutboundMessage({
         isClientReply: true,
         conversationId: conversation.id,

@@ -42,12 +42,14 @@ export async function transcribePendingLeadAudio(params: {
   trackingId: string;
   conversationId: string;
   organizationId: string;
+  /** Etapa do FlowAstro com assistente próprio decide sozinha (spec 0139, D-14); ausente = vale o funil do número. */
+  understandAudio?: boolean;
 }): Promise<{ transcribed: number }> {
-  const settings = await prisma.aiSettings.findUnique({
-    where: { trackingId: params.trackingId },
-    select: { capabilities: true },
-  });
-  if (!parseAiCapabilities(settings?.capabilities).understandAudio) return { transcribed: 0 };
+  const understandAudio =
+    params.understandAudio ??
+    parseAiCapabilities((await prisma.aiSettings.findUnique({ where: { trackingId: params.trackingId }, select: { capabilities: true } }))?.capabilities)
+      .understandAudio;
+  if (!understandAudio) return { transcribed: 0 };
 
   const audioMessages = await prisma.message.findMany({
     where: {

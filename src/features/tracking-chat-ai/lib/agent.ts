@@ -68,7 +68,7 @@ function recentClientText(history: { role: string; content: unknown }[]): string
 type Step = GetStepTools<typeof inngest>;
 
 /** Falha na voz nunca impede o texto: só registra e segue. */
-async function sendLeadVoiceReply(params: {
+export async function sendLeadVoiceReply(params: {
   organizationId: string;
   trackingId: string;
   leadPhone: string;
