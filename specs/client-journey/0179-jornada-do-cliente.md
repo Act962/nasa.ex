@@ -5,7 +5,7 @@ dominio: client-journey
 status: em-revisao
 autor: Weydson (com Claude)
 criada: 2026-12-10
-atualizada: 2026-12-10
+atualizada: 2026-12-13
 branch: claude/trusting-curie-vin9jf
 pr:
 peso: completa
@@ -54,8 +54,8 @@ Cada fase é um PR, nesta ordem. Uma fase só começa com a anterior em produç�
 | Fase | O que entrega | Etapas |
 | --- | --- | --- |
 | **F1** | Checklist do card no grupo do WhatsApp: botão no card, envio diário por quadro, bloco nas automações do Workspace, cobrança nominal pela IA | 6 (base) |
-| F2 | Ficha da jornada + grupo do cliente criado pelo Órbita (sai do n8n) + tela "Grupos criados" | 3, 4 |
-| F3 | Formulário de entrada no grupo, lembretes, aviso de preenchido + card de implantação montado pelos apps da proposta | 5, 6 |
+| F2 | Grupo do cliente registrado no Órbita: o n8n cria o grupo e avisa; o contrato mostra o grupo e a falha avisa o gestor | 4 |
+| F3 | Formulário de entrada no grupo, lembretes e aviso de preenchido. O card de implantação vem da spec 0180 ("Gerar tarefas" do formulário) | 5, 6 |
 | F4 | Cobrança em degraus da equipe + resumo diário do gestor | todas |
 | F5 | Reuniões de 15 e 30 dias pela Agenda do Weydson | 7 |
 | F6 | Operação recorrente: card mensal, relatório semanal, datas comemorativas | 8 |
@@ -86,6 +86,51 @@ As seções 4 a 9 detalham a **F1**. As fases seguintes ganham requisitos detalh
 | RNF-2 | Uma função nova no Inngest, **por evento**: `checklist-broadcast-send-requested`, um evento por card enviado. Volume da ÓRBITA HUB: ~20 cards/dia úteis no envio diário + cliques manuais, ~2 steps cada (~50 execuções/dia). Concorrência 1 por empresa: o mesmo número não dispara dezenas de mensagens no mesmo segundo. |
 | RNF-3 | Toda procedure confere a empresa: quadro, card e número de outra empresa respondem "não encontrado". |
 | RNF-4 | Envio diário idempotente: o quadro é marcado com o dia **antes** de disparar os envios. Dois ticks ou uma repetição não mandam duas vezes. |
+
+
+## 4b. Requisitos — F2: grupo do cliente registrado no Órbita
+
+O grupo continua sendo criado pelo fluxo do n8n "ÓRBITA → Grupo do WhatsApp ao assinar contrato" (decisão do Weydson em 2026-12-13, revisando a D-3). O que muda: no fim, o n8n **avisa o Órbita**, que guarda qual grupo é de qual contrato, mostra isso na tela e avisa quem fez o contrato quando falha. É o que as fases seguintes precisam para falar no grupo.
+
+### Funcionais
+
+| ID | Requisito |
+| --- | --- |
+| RF-F2-1 | Endereço `POST /api/webhooks/inbound/client-group` recebe `{ status: "created" \| "failed", contractId, groupJid?, groupName?, inviteLink?, isClientAdded?, instancePhone?, error? }`. |
+| RF-F2-2 | Autenticação pelo **destino de webhook** que recebeu o `contract.signed`: cabeçalho `X-Orbita-Endpoint` com o id do destino e `X-Orbita-Signature: t=<segundos>,v1=<HMAC-SHA256 de "t.corpo" com o segredo do destino>`. Mesma assinatura que o Órbita usa ao enviar (spec 0176). Recusa (401, mesma resposta) se o destino não existe, está desligado, não assina `contract.signed`, a assinatura não confere ou o horário passa de 5 min. |
+| RF-F2-3 | O contrato tem de ser da empresa do destino; senão 404. A empresa nunca vem do corpo. |
+| RF-F2-4 | `created` grava no contrato: id do grupo, nome, link de convite, se o cliente entrou, número que criou (casado pelo telefone entre os números da empresa; sem casar, fica vazio) e a data. `groupJid` e `groupName` são obrigatórios nesse caso. |
+| RF-F2-5 | `failed` grava o motivo (até 500 caracteres) e avisa no sino quem criou o contrato: "Grupo do WhatsApp não foi criado — <cliente>: <motivo>". Um `failed` depois de um `created` não apaga o grupo já gravado. |
+| RF-F2-6 | Repetir o mesmo aviso não duplica nada: o contrato guarda um registro só, e o aviso no sino só sai quando o estado muda. |
+| RF-F2-7 | Com o grupo criado e o contrato ligado a um lead, entra uma nota no histórico do lead: "Grupo do WhatsApp criado: <nome>", com o link quando houver. |
+| RF-F2-8 | Na lista de contratos do Forge, cada contrato mostra o grupo: nome e "cliente no grupo" ou "cliente recebeu o link"; ou "Grupo não criado: <motivo>". |
+| RF-F2-9 | No card do Workspace ligado a um lead cujo contrato tem grupo, a escolha de grupo do checklist (F1) oferece "Grupo do cliente: <nome>" em um clique. |
+
+### Não-funcionais
+
+| ID | Requisito |
+| --- | --- |
+| RNF-F2-1 | Sem env var, sem função ou cron do Inngest, sem segredo novo: reaproveita o segredo do destino de webhook que o n8n já usa para conferir o `contract.signed`. |
+| RNF-F2-2 | Resposta em menos de 1 s (só escrita de banco; nota e sino depois da gravação, sem falhar o pedido). |
+
+### Critérios de aceite
+
+| ID | Critério |
+| --- | --- |
+| CA-F2-1 | Aviso `created` assinado certo grava o grupo no contrato e a nota no lead. |
+| CA-F2-2 | Assinatura errada, horário velho ou destino de outra empresa: 401/404 e nada gravado. |
+| CA-F2-3 | `failed` grava o motivo e avisa quem criou o contrato uma vez; repetir não avisa de novo. |
+| CA-F2-4 | Mandar o mesmo `created` duas vezes deixa um registro só e uma nota só. |
+| CA-F2-5 | O contrato aparece com o grupo na lista do Forge. |
+
+### Parecer de banco (S3/S4)
+
+- **Procurei** `ClientOnboardingProcess`, `ActionChecklistBroadcast`, `WorkspaceChecklistBroadcast` e o registro atual do código interno (nota no histórico do lead com o id no `metadata`).
+- `ClientOnboardingProcess` nasce do pagamento da proposta, com código de portal obrigatório: o fluxo de contrato assinado não passa por ele. Usar exigiria criar ficha falsa.
+- A nota no histórico guarda o id em `Json`, que não dá para consultar nem listar.
+- **Proposta: colunas em `ForgeContract`, sem tabela nova.** O grupo nasce do contrato assinado, é um por contrato, e o aviso do n8n chega com o id do contrato. A tabela de contratos é pequena (dezenas por empresa por ano), então colunas a mais não pesam.
+- Colunas: `whatsappGroupJid`, `whatsappGroupName`, `whatsappGroupInviteLink`, `whatsappGroupStatus` (enum `CREATED`/`FAILED`), `whatsappGroupError`, `isClientInWhatsappGroup`, `whatsappGroupInstanceId` (FK para `WhatsAppInstance`, `SetNull`) e `whatsappGroupUpdatedAt`. Índice em `whatsappGroupJid`.
+- Retenção: some junto com o contrato. Na renovação o n8n não cria grupo novo (confere por lead), então o grupo do cliente é o do contrato mais recente que tem grupo.
 
 ## 5. Critérios de aceite — F1
 
@@ -129,6 +174,12 @@ As seções 4 a 9 detalham a **F1**. As fases seguintes ganham requisitos detalh
 - **Transição**: o fluxo do n8n só é desligado depois que o primeiro cliente real passar pelo Órbita.
 - **Revisa a D-5 da spec 0159**, que deixou o grupo como processo interno: o Weydson decidiu que tudo é produto.
 
+### D-3b — Revisão da D-3: o n8n cria, o Órbita registra (2026-12-13)
+
+- **Escolha**: o fluxo do n8n continua criando o grupo e passa a avisar o Órbita no fim (RF-F2-1). O João já tinha deixado o fluxo melhor que o código interno (nome pela proposta, boas-vindas com dados do contrato, sem duplicar grupo, link de convite quando o cliente não entra).
+- **Por quê**: o que faltava ao Weydson era **enxergar** o grupo no Órbita, e as fases seguintes precisarem falar nele. Trazer a criação para o Órbita refaria o que já funciona.
+- **Consequência**: o endereço interno `src/app/api/internal/client-group/` (spec 0159, env `CLIENT_GROUP_*`) segue sem uso em produção. Propor a remoção em PR separado.
+
 ### D-4 — Ficha da jornada (F2): reaproveitar antes de criar
 
 - `ClientOnboardingProcess` já é "a jornada de um cliente" (lead, proposta, formulários, portal, etapa). A F2 avalia estendê-lo (contrato, grupo, card de implantação, datas) antes de propor tabela nova; o parecer vai nesta spec antes do código da F2.
@@ -161,3 +212,4 @@ Não há runner de teste no projeto (CLAUDE.md, regra 20); os scripts ficam fora
 | Data | Autor | Mudança |
 | --- | --- | --- |
 | 2026-12-10 | Weydson (com Claude) | Criada com as 7 fases e o detalhe da F1 |
+| 2026-12-13 | Weydson (com Claude) | F2 detalhada: o n8n cria o grupo e avisa o Órbita (D-3b); F3 reaproveita a spec 0180 para o card de implantação |
