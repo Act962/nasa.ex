@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { Calendar, MoreHorizontal, Pencil, Share2, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
+import { ContractGroupStatus, type ContractGroupFields } from "./contract-group-status";
 import { formatContractNumber, formatCurrency, getContractStatus } from "./contract-status";
 import {
   SignerLinksPanel,
@@ -20,7 +21,7 @@ import {
   type SignerRow,
 } from "./signer-links-panel";
 
-export interface ContractCardItem {
+export interface ContractCardItem extends ContractGroupFields {
   id: string;
   number: number;
   status: string;
@@ -126,6 +127,7 @@ export function ContractCardList({
                       {signedCount}/{signers.length} assinaturas
                     </span>
                   </div>
+                  <ContractGroupStatus contract={contract} className="max-w-full text-[11px]" />
                 </div>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

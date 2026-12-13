@@ -51,6 +51,7 @@ import { TemplateModal } from "./template-modal";
 import { PatternsSection } from "@/features/admin/components/patterns-section";
 import { OrbitaSpinner } from "@/components/orbita-spinner";
 import { ContractCardList } from "./contract-card-list";
+import { ContractGroupStatus } from "./contract-group-status";
 import {
   CONTRACT_STATUS_CONFIG,
   formatContractNumber,
@@ -386,7 +387,10 @@ export function ContractsTab() {
                 return (
                   <TableRow key={c.id}>
                     <TableCell className="font-mono text-xs font-bold">{formatContractNumber(c.number)}</TableCell>
-                    <TableCell className="text-xs max-w-[180px] truncate">{c.proposal?.title ?? "—"}</TableCell>
+                    <TableCell className="text-xs max-w-[220px]">
+                      <span className="block truncate">{c.proposal?.title ?? "—"}</span>
+                      <ContractGroupStatus contract={c} className="max-w-full text-[11px]" />
+                    </TableCell>
                     <TableCell className="text-xs hidden sm:table-cell whitespace-nowrap">
                       {new Date(c.startDate).toLocaleDateString("pt-BR")}
                     </TableCell>

@@ -36,6 +36,11 @@ const contractShape = z.object({
   createdById: z.string(),
   createdAt: z.date(),
   updatedAt: z.date(),
+  whatsappGroupName: z.string().nullable(),
+  whatsappGroupInviteLink: z.string().nullable(),
+  whatsappGroupStatus: z.enum(["CREATED", "FAILED"]).nullable(),
+  whatsappGroupError: z.string().nullable(),
+  isClientInWhatsappGroup: z.boolean().nullable(),
   proposal: z.object({ id: z.string(), title: z.string(), number: z.number() }).nullable(),
   template: z.object({ id: z.string(), name: z.string() }).nullable(),
   lead: z

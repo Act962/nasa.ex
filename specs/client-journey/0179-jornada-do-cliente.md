@@ -96,7 +96,7 @@ O grupo continua sendo criado pelo fluxo do n8n "ÓRBITA → Grupo do WhatsApp a
 
 | ID | Requisito |
 | --- | --- |
-| RF-F2-1 | Endereço `POST /api/webhooks/inbound/client-group` recebe `{ status: "created" \| "failed", contractId, groupJid?, groupName?, inviteLink?, isClientAdded?, instancePhone?, error? }`. |
+| RF-F2-1 | Endereço `POST /api/forge/client-group` recebe `{ status: "created" \| "failed", contractId, groupJid?, groupName?, inviteLink?, isClientAdded?, instancePhone?, error? }`. |
 | RF-F2-2 | Autenticação pelo **destino de webhook** que recebeu o `contract.signed`: cabeçalho `X-Orbita-Endpoint` com o id do destino e `X-Orbita-Signature: t=<segundos>,v1=<HMAC-SHA256 de "t.corpo" com o segredo do destino>`. Mesma assinatura que o Órbita usa ao enviar (spec 0176). Recusa (401, mesma resposta) se o destino não existe, está desligado, não assina `contract.signed`, a assinatura não confere ou o horário passa de 5 min. |
 | RF-F2-3 | O contrato tem de ser da empresa do destino; senão 404. A empresa nunca vem do corpo. |
 | RF-F2-4 | `created` grava no contrato: id do grupo, nome, link de convite, se o cliente entrou, número que criou (casado pelo telefone entre os números da empresa; sem casar, fica vazio) e a data. `groupJid` e `groupName` são obrigatórios nesse caso. |

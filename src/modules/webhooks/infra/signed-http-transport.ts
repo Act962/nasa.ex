@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { sendHttpRequest } from "@/features/workflows/lib/http-request-send";
 import { WEBHOOK_SIGNATURE_HEADER } from "../domain/event-catalog";
 import type { TransportResult, WebhookTransport } from "../ports";
@@ -16,6 +16,25 @@ export function generateWebhookSecret(): string {
 
 export function signWebhookBody(secret: string, timestamp: number, body: string): string {
   return createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
+}
+
+const SIGNATURE_MAX_AGE_SECONDS = 300;
+
+/** Confere um aviso que chega de volta assinado com o segredo do destino, no mesmo formato do envio. */
+export function isWebhookSignatureValid(params: { secret: string; signatureHeader: string; body: string; nowSeconds: number }): boolean {
+  const signatureParts = new Map(
+    params.signatureHeader.split(",").map((part) => {
+      const [key, ...rest] = part.trim().split("=");
+      return [key, rest.join("=")] as const;
+    }),
+  );
+  const timestamp = Number(signatureParts.get("t"));
+  const receivedSignature = signatureParts.get("v1") ?? "";
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return false;
+  if (Math.abs(params.nowSeconds - timestamp) > SIGNATURE_MAX_AGE_SECONDS) return false;
+  const expectedBuffer = Buffer.from(signWebhookBody(params.secret, timestamp, params.body));
+  const receivedBuffer = Buffer.from(receivedSignature);
+  return expectedBuffer.length === receivedBuffer.length && timingSafeEqual(expectedBuffer, receivedBuffer);
 }
 
 function toStoredResponse(data: unknown): string | null {

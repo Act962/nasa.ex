@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { EyeIcon, SendIcon, SettingsIcon } from "lucide-react";
+import { EyeIcon, SendIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -91,6 +91,21 @@ export function ActionChecklistBroadcastSection({
     );
   };
 
+  const clientGroup = broadcast.clientGroup;
+  const isClientGroupSelected = !!clientGroup && target?.groupJid === clientGroup.groupJid;
+  const handleUseClientGroup = () => {
+    if (!clientGroup) return;
+    updateGroup.mutate(
+      {
+        actionId,
+        groupJid: clientGroup.groupJid,
+        groupName: clientGroup.groupName,
+        audience: "CLIENT",
+      },
+      { onError: (error) => toast.error(error.message) },
+    );
+  };
+
   const handleResetToWorkspace = () => {
     updateGroup.mutate(
       { actionId, groupJid: null, groupName: null, audience: null },
@@ -153,6 +168,19 @@ export function ActionChecklistBroadcastSection({
               onChange={handleSelectGroup}
               disabled={updateGroup.isPending}
             />
+            {clientGroup && !isClientGroupSelected && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full justify-start"
+                onClick={handleUseClientGroup}
+                disabled={updateGroup.isPending}
+              >
+                <UsersIcon className="size-4" />
+                <span className="truncate">Usar o grupo do cliente: {clientGroup.groupName}</span>
+              </Button>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>
                 {!target

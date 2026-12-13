@@ -3025,6 +3025,7 @@ model WhatsAppInstance {
   botConfigs OrganizationBotConfig[] @relation("BotConfigInstance")
 
   checklistBroadcasts WorkspaceChecklistBroadcast[]
+  forgeContractGroups ForgeContract[]              @relation("ForgeContractWhatsappGroup")
 
   @@index([organizationId])
   @@index([status])
@@ -4482,11 +4483,28 @@ model ForgeContract {
 
   clientData Json? @map("client_data")
 
+  /// Grupo do WhatsApp com o cliente, avisado pelo n8n depois de criar (spec 0179, F2).
+  whatsappGroupJid        String?                   @map("whatsapp_group_jid")
+  whatsappGroupName       String?                   @map("whatsapp_group_name")
+  whatsappGroupInviteLink String?                   @map("whatsapp_group_invite_link")
+  whatsappGroupStatus     ForgeContractGroupStatus? @map("whatsapp_group_status")
+  whatsappGroupError      String?                   @map("whatsapp_group_error")
+  isClientInWhatsappGroup Boolean?                  @map("is_client_in_whatsapp_group")
+  whatsappGroupInstanceId String?                   @map("whatsapp_group_instance_id")
+  whatsappGroupUpdatedAt  DateTime?                 @map("whatsapp_group_updated_at")
+  whatsappGroupInstance   WhatsAppInstance?         @relation("ForgeContractWhatsappGroup", fields: [whatsappGroupInstanceId], references: [id], onDelete: SetNull)
+
   @@index([organizationId])
   @@index([proposalId])
   @@index([leadId])
   @@index([status])
+  @@index([whatsappGroupJid])
   @@map("forge_contracts")
+}
+
+enum ForgeContractGroupStatus {
+  CREATED
+  FAILED
 }
 
 model ForgeContractTemplate {

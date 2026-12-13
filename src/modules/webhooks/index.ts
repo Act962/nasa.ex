@@ -94,6 +94,7 @@ export const webhookDeliveries = {
   giveUp: (deliveryId: string, endpointId: string) => giveUpDelivery(deliveryDeps, deliveryId, endpointId),
 };
 
-export { generateWebhookSecret } from "./infra/signed-http-transport";
+export { generateWebhookSecret, isWebhookSignatureValid } from "./infra/signed-http-transport";
+export { WEBHOOK_SIGNATURE_HEADER } from "./domain/event-catalog";
 export { WEBHOOK_RETRY_EVENT, type WebhookRetryEventData } from "./infra/inngest-retry-scheduler";
 export type { WebhookEventInput, WebhookEnvelope } from "./domain/webhook-event";
