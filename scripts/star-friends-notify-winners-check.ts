@@ -7,7 +7,7 @@
 import "dotenv/config";
 import prisma from "../src/lib/prisma";
 import { revokeCampaignDraw } from "../src/features/star-friends/lib/campaign/draw";
-import { notifyCampaignWinners } from "../src/features/star-friends/lib/campaign/notify-winners";
+import { notifyCampaignWinners, releaseUndeliveredWinnerNotices } from "../src/features/star-friends/lib/campaign/notify-winners";
 import { positionsMissingPrize, renderTemplateBody, winnerVariableValues, type WinnerVariable } from "../src/features/star-friends/utils/winner-notice";
 import type { LoyaltyActor } from "../src/features/star-friends/lib/actor";
 
@@ -88,8 +88,44 @@ async function checkWithDatabase(organizationId: string) {
 
     const pending = await prisma.loyaltyCampaignDraw.count({ where: { campaignId: campaign.id, revokedAt: null, notifiedAt: null } });
     check("CA-2 e CA-5 avisado e revogado não entram na lista de envio", pending === 0);
+
+    await checkUndeliveredNotice(campaign.id, drawBase);
   } finally {
     await prisma.loyaltyCampaign.delete({ where: { id: campaign.id } });
+  }
+}
+
+/** CA-9: a Meta aceitou e depois avisou que não entregou; o ganhador volta a "não avisado". O entregue continua avisado. */
+async function checkUndeliveredNotice(campaignId: string, drawBase: { campaignId: string; seed: string; poolSize: number; actorName: string }) {
+  const conversation = await prisma.conversation.findFirst({ select: { id: true } });
+  if (!conversation) {
+    console.log("⚠️ CA-9 pulado: banco local sem conversa para gravar as mensagens de teste");
+    return;
+  }
+  const failedMessageId = `wamid.teste-aviso-falhou-${Date.now()}`;
+  const deliveredMessageId = `wamid.teste-aviso-entregue-${Date.now()}`;
+  await prisma.message.createMany({
+    data: [
+      { messageId: failedMessageId, conversationId: conversation.id, fromMe: true, status: "FAILED", body: "teste" },
+      { messageId: deliveredMessageId, conversationId: conversation.id, fromMe: true, status: "DELIVERED", body: "teste" },
+    ],
+  });
+  try {
+    const failedDraw = await prisma.loyaltyCampaignDraw.create({
+      data: { ...drawBase, position: 3, code: "0003", memberName: "Falhou Teste", memberPhone: "5500999000003", notifiedAt: new Date(), notifyMessageId: failedMessageId },
+    });
+    const deliveredDraw = await prisma.loyaltyCampaignDraw.create({
+      data: { ...drawBase, position: 4, code: "0004", memberName: "Entregue Teste", memberPhone: "5500999000004", notifiedAt: new Date(), notifyMessageId: deliveredMessageId },
+    });
+    const released = await releaseUndeliveredWinnerNotices(campaignId);
+    const [failedAfter, deliveredAfter] = await Promise.all([
+      prisma.loyaltyCampaignDraw.findUniqueOrThrow({ where: { id: failedDraw.id } }),
+      prisma.loyaltyCampaignDraw.findUniqueOrThrow({ where: { id: deliveredDraw.id } }),
+    ]);
+    check("CA-9 aviso que a Meta não entregou volta para a lista de envio, com o motivo", released === 1 && !failedAfter.notifiedAt && Boolean(failedAfter.notifyError));
+    check("CA-9 aviso entregue continua avisado", Boolean(deliveredAfter.notifiedAt) && deliveredAfter.notifyMessageId === deliveredMessageId);
+  } finally {
+    await prisma.message.deleteMany({ where: { messageId: { in: [failedMessageId, deliveredMessageId] } } });
   }
 }
 

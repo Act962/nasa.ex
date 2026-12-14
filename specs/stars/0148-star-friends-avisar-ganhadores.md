@@ -5,7 +5,7 @@ dominio: stars
 status: em-revisao
 autor: João Gabriel
 criada: 2026-11-23
-atualizada: 2026-12-08
+atualizada: 2026-12-14
 branch: feature/star-friends-armazem-carvalho-20261123
 pr:
 peso: leve
@@ -58,6 +58,7 @@ Com um clique no quadro "Sorteio", mandar o modelo de parabéns para todos os ga
 - [ ] **CA-6** — Dado um número que não é da API oficial ou campanha sem funil, quando abre a janela, então ela explica o motivo e não envia.
 - [ ] **CA-7** — Dado que a Meta recusa um envio, então aquele ganhador fica com o motivo, os outros seguem e ele pode ser avisado de novo.
 - [ ] **CA-8** — Dado um modelo aprovado com botões de resposta rápida ("Já Retirei", "Vou Retirar"), quando abre a janela, então ele aparece na lista, a prévia mostra os botões e o ganhador recebe a mensagem com eles.
+- [ ] **CA-9** — Dado que a Meta aceitou o envio e depois avisou que não entregou (ex.: número sem forma de pagamento), quando a tela da campanha abre, então o ganhador volta a "não avisado", mostra o motivo e o botão "Avisar ganhadores" reaparece para ele; o ganhador com aviso entregue não muda.
 
 ## 5. Casos de borda
 
@@ -84,4 +85,5 @@ Com um clique no quadro "Sorteio", mandar o modelo de parabéns para todos os ga
 ## 8. Changelog
 
 - 2026-11-23 — criada.
+- 2026-12-14 — aviso não entregue volta para a lista (CA-9). O webhook oficial casa o status `failed` pelo wamid gravado no ganhador (`notifyMessageId`), grava o motivo da Meta e audita (`campaign.winner_notice_undelivered`). Os avisos de antes disso são liberados pela falha gravada na mensagem do chat, ao abrir a campanha ou enviar de novo. **Dívida assumida:** o reenvio cobra as Stars de novo e o envio que a Meta não entregou não é estornado (não há estorno de Stars no projeto); o certo é estornar ao liberar. Resta uma janela de milissegundos em que a falha chega antes de o wamid ser gravado no ganhador.
 - 2026-12-08 — a janela passa a aceitar modelos com botões fixos; antes, o único modelo da SEMPRE MIX (com "Já Retirei" e "Vou Retirar") sumia da lista e o aviso não saía.
