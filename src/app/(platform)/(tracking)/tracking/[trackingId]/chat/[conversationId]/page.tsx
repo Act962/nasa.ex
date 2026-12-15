@@ -4,6 +4,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Body } from "@/features/tracking-chat/components/body";
 import { Footer } from "@/features/tracking-chat/components/footer-chat";
 import { Header } from "@/features/tracking-chat/components/header-tracking-chat";
+import { formatSocialChannelLabel } from "@/features/tracking-chat/lib/social-channel-badge";
 import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -71,6 +72,7 @@ export default function Page() {
           isAttendanceManaged={data.isAttendanceManaged}
           trackingId={data.conversation.trackingId}
           statusFlow={data.conversation.lead.statusFlow}
+            instagramAccountLabel={data.conversation.socialChannel ? formatSocialChannelLabel(data.conversation.socialChannel) : null}
         />
         {data.pendingAppointmentCheck && <AppointmentCheckCard check={data.pendingAppointmentCheck} />}
         <Body
@@ -84,6 +86,8 @@ export default function Page() {
           trackingId={data.conversation.tracking.id}
           conversationId={conversationId}
           lead={data?.conversation.lead}
+          channel={data.conversation.channel}
+          instagramAccountLabel={data.conversation.socialChannel ? formatSocialChannelLabel(data.conversation.socialChannel) : null}
         />
       </div>
     </div>

@@ -21,6 +21,7 @@ import {
   buildOrderBy,
   CONVERSATION_SORT_BY,
 } from "@/features/tracking-chat/lib/conversation-list-order";
+import { SOCIAL_CHANNEL_BADGE_SELECT } from "@/features/tracking-chat/lib/social-channel-badge";
 
 
 const sortOptions = z.enum(CONVERSATION_SORT_BY);
@@ -74,6 +75,8 @@ export const listConversation = base
       /** Filtro "Status" (spec 0011, RF-3). Vazio = esconde FINISHED (RF-5). */
       statusFlows: z.array(statusFlowValues).optional(),
       channel: z.enum(CONVERSATION_CHANNEL_FILTERS).nullable().optional(),
+      /** Conta do Instagram (spec 0179, RF-7). Só vale com `channel: INSTAGRAM`; os funis já limitam à empresa (RF-8). */
+      socialChannelId: z.string().nullable().optional(),
       tagIds: z.array(z.string()).optional(),
       favoritesOnly: z.boolean().optional(),
       /**
@@ -109,6 +112,7 @@ export const listConversation = base
       const filterWhere: Prisma.ConversationWhereInput = {
           trackingId: { in: trackingIds },
           ...buildChannelWhere(input.channel),
+          ...(input.channel === "INSTAGRAM" && input.socialChannelId && { socialChannelId: input.socialChannelId }),
           lead: {
             // Arquivados: filtro orthogonal aos outros.
             // - `archivedOnly: true` → SOMENTE arquivados (filtro
@@ -170,6 +174,7 @@ export const listConversation = base
 
       const listInclude = {
           lastMessage: true,
+          socialChannel: { select: SOCIAL_CHANNEL_BADGE_SELECT },
           _count: {
             select: {
               messages: {

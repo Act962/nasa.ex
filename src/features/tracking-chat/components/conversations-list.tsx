@@ -3,6 +3,8 @@
 import { authClient } from "@/lib/auth-client";
 import { LeadBox } from "./lead-box";
 import { WhatsAppChannelChooser } from "./whatsapp-channel-chooser";
+import { useInstagramAccounts } from "../hooks/use-instagram-accounts";
+import { formatSocialChannelLabel } from "../lib/social-channel-badge";
 import { ChatOrbitDock } from "./chat-orbit-dock";
 import { cn } from "@/lib/utils";
 import AddLeadSheet from "@/features/trackings/components/modal/add-lead-sheet";
@@ -134,6 +136,8 @@ export function ConversationsList() {
   const [search, setSearch] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
   const [selectedChannel, setSelectedChannel] = useState<ChannelFilter>("ALL");
+  // Conta do Instagram escolhida no filtro (spec 0179, RF-7). Só vale com o canal Instagram selecionado.
+  const [selectedInstagramAccountId, setSelectedInstagramAccountId] = useState<string | null>(null);
   // O canal E-mail não é uma conversa do chat: mostra o painel do Gmail (spec 0030).
   const isEmailChannel = selectedChannel === "EMAIL";
   const [archivedOnly, setArchivedOnly] = useState(false);
@@ -144,6 +148,12 @@ export function ConversationsList() {
   const unifiedScope = useUnifiedChatScope();
   const isUnifiedView = isAllOrganizationsSelection(selectedTracking);
   const isMultiTrackingView = isMultiTrackingSelection(selectedTracking);
+  // As contas são da empresa ativa: na visão de todas as empresas não há como filtrar por elas (spec 0179, CB-4).
+  const instagramAccounts = useInstagramAccounts({ enabled: !isUnifiedView });
+  const isInstagramAccountFilterActive =
+    !isUnifiedView && selectedChannel === "INSTAGRAM" && instagramAccounts.hasManyAccounts;
+  const activeInstagramAccountId = isInstagramAccountFilterActive ? selectedInstagramAccountId : null;
+
   const hasManyTrackings = trackings.length >= 2;
   const singleTrackingId = toSingleTrackingId(selectedTracking);
   // Empresas desmarcadas no seletor; só valem na visão "Todas as empresas" (RF-1c).
@@ -175,6 +185,7 @@ export function ConversationsList() {
     search: debouncedSearch,
     statusFlows,
     channel: selectedChannel,
+    socialChannelId: activeInstagramAccountId,
     tagIds: selectedTagIds,
     favoritesOnly,
     archivedOnly,
@@ -196,6 +207,7 @@ export function ConversationsList() {
   const clearAllListFilters = () => {
     clearAdvancedFilters();
     setSelectedChannel("ALL");
+    setSelectedInstagramAccountId(null);
     setArchivedOnly(false);
     setSelectedTagIds([]);
     setSelectedStatus(null);
@@ -218,6 +230,7 @@ export function ConversationsList() {
       limit: 15,
       statusFlows,
       channel: selectedChannel === "ALL" || isEmailChannel ? null : selectedChannel,
+      socialChannelId: activeInstagramAccountId,
       tagIds: selectedTagIds,
       favoritesOnly: favoritesOnly || undefined,
       archivedOnly: archivedOnly || undefined,
@@ -338,6 +351,7 @@ export function ConversationsList() {
     if (isUnifiedView) return;
     setSelectedTracking("");
     setSelectedStatus(null);
+    setSelectedInstagramAccountId(null);
     setSelectedTagIds([]);
     setSearch("");
   }, [activeOrganization?.id, isUnifiedView]);
@@ -593,6 +607,8 @@ export function ConversationsList() {
               trackingId={selectedTracking || null}
               selectedChannel={selectedChannel}
               onChannelChange={setSelectedChannel}
+              selectedInstagramAccountId={activeInstagramAccountId}
+              onInstagramAccountChange={setSelectedInstagramAccountId}
               archivedOnly={archivedOnly}
               onArchivedOnlyChange={setArchivedOnly}
               selectedTagIds={selectedTagIds}
@@ -690,6 +706,11 @@ export function ConversationsList() {
                       }
                     }
                     unreadCount={(item as any).unreadCount}
+                    instagramAccountLabel={
+                      instagramAccounts.hasManyAccounts && item.socialChannel
+                        ? formatSocialChannelLabel(item.socialChannel)
+                        : null
+                    }
                     highlightAwaitingReply={sortBy === "awaitingReply"}
                     lastMessage={{
                       body: item.lastMessage?.body || null,
@@ -724,6 +745,8 @@ export function ConversationsList() {
         trackingId={selectedTracking || null}
         selectedChannel={selectedChannel}
         onChannelChange={setSelectedChannel}
+        selectedInstagramAccountId={activeInstagramAccountId}
+        onInstagramAccountChange={setSelectedInstagramAccountId}
       />
       <ChatMobileFiltersSheet
         open={isMobileFiltersOpen}

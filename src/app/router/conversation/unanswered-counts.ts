@@ -41,7 +41,9 @@ export const getUnansweredCounts = base
   .handler(async ({ context, input }) => {
     // Funil de qualquer empresa da pessoa, ou todos os da visão unificada (spec 0160, RF-8).
     const trackingIds = await resolveChatListTrackingIds(context.user.id, input, context.session.activeOrganizationId);
-    if (!trackingIds?.length) return { byChannel: {} as Record<string, number>, total: 0 };
+    if (!trackingIds?.length) {
+      return { byChannel: {} as Record<string, number>, byInstagramAccount: {} as Record<string, number>, total: 0 };
+    }
 
     // Chat do site, ASTRO CHAT e pedidos do Catálogo online são gravados como WhatsApp:
     // separa pela origem do lead, igual ao filtro da lista.
@@ -51,7 +53,7 @@ export const getUnansweredCounts = base
       prisma.conversation.count({
         where: { trackingId: { in: trackingIds }, isActive: true, lead: { ...awaitingReply, source } },
       });
-    const [groups, inChatCount, astroChatCount, catalogCount] = await Promise.all([
+    const [groups, inChatCount, astroChatCount, catalogCount, instagramAccountGroups] = await Promise.all([
       prisma.conversation.groupBy({
         by: ["channel"],
         where: {
@@ -64,6 +66,12 @@ export const getUnansweredCounts = base
       countBySource("IN_CHAT"),
       countBySource("ASTRO_CHAT"),
       countBySource("NERP_CATALOG"),
+      // Contador de cada conta no menu do ícone do Instagram (spec 0179, RF-7).
+      prisma.conversation.groupBy({
+        by: ["socialChannelId"],
+        where: { trackingId: { in: trackingIds }, isActive: true, channel: "INSTAGRAM", lead: awaitingReply },
+        _count: { _all: true },
+      }),
     ]);
 
     const byChannel: Record<string, number> = {
@@ -76,7 +84,11 @@ export const getUnansweredCounts = base
       byChannel[group.channel] = group._count._all;
       total += group._count._all;
     }
-    return { byChannel, total };
+    const byInstagramAccount: Record<string, number> = {};
+    for (const group of instagramAccountGroups) {
+      if (group.socialChannelId) byInstagramAccount[group.socialChannelId] = group._count._all;
+    }
+    return { byChannel, byInstagramAccount, total };
   });
 
 /**

@@ -275,6 +275,10 @@ export const GUIDE_ANCHORS = {
     id: "chat.composer",
     description: "Caixa de escrever e enviar mensagem na conversa aberta",
   },
+  chatInstagramAccountMenu: {
+    id: "chat.instagram-account-menu",
+    description: "Ícone do Instagram na lista de conversas, que abre a escolha da conta (com mais de uma conta)",
+  },
   chatSettingsButton: {
     id: "chat.settings-button",
     description: "Engrenagem da lista de conversas (abre as configurações do funil)",
