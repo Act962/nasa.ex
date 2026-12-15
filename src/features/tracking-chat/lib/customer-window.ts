@@ -1,6 +1,6 @@
 import "server-only";
 import prisma from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 
 /**
  * Janela de 24h de atendimento da Meta: texto livre e mídia só são aceitos até
@@ -61,7 +61,11 @@ export async function getInstagramCustomerWindow(conversationId: string): Promis
   return windowFromLastInbound({
     conversationId,
     fromMe: false,
-    metadata: { path: ["instagram", "kind"], equals: "DIRECT_MESSAGE" },
+    // A integração antiga "Instagram DM" grava a mensagem direta sem metadata.
+    OR: [
+      { metadata: { path: ["instagram", "kind"], equals: "DIRECT_MESSAGE" } },
+      { metadata: { equals: Prisma.DbNull } },
+    ],
   });
 }
 
