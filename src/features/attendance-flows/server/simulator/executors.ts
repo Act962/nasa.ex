@@ -468,7 +468,8 @@ function aiAgentExecutor(organizationId: string, names: SimulationNames): NodeEx
       history: historyOf(lead),
     });
     if (turn.kind === "error") {
-      return withEvents(finishWith(AI_AGENT_OUTPUTS.error), [{ kind: "error", nodeId, text: `Agente de IA: ${turn.reason}` }]);
+      // Como na produção, o que a IA já guardou segue para o caminho de Erro.
+      return withEvents(finishWith(AI_AGENT_OUTPUTS.error, turn.capturedValues ? { vars: turn.capturedValues } : {}), [{ kind: "error", nodeId, text: `Agente de IA: ${turn.reason}` }]);
     }
     // O que a IA fez com as ferramentas vem antes do texto, na ordem em que aconteceu.
     const events: SimulationEvent[] = turn.actions.map((action): SimulationEvent =>

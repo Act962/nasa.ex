@@ -44,6 +44,7 @@ import { MENU_PRESET_NAME } from "./attendance-setup/script-draft";
 import { joinAsSingleMessage, splitForWhatsapp } from "./split-message";
 import { persistOutboundMessage } from "./persist";
 import { buildAgentTools } from "../server/tools";
+import { generateMissingReply, replyTextOfSteps } from "./reply-text";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { buildCatalogOrderPrompt, PRODUCT_CHECK_PROMPT } from "@/features/nerp-catalog/lib/order-context";
 import { deliverTextToLead } from "@/features/nerp-catalog/lib/order-channel";
@@ -490,10 +491,11 @@ export async function runWhatsappAgent({ step, data }: RunArgs) {
     : agentHistory;
 
   const aiResult = await step.run("run-agent", async () => {
+    const agentTools = buildAgentTools(assistantCtx);
     const result = await generateText({
       model: resolved.model,
       system: systemPromptWithNotes,
-      tools: buildAgentTools(assistantCtx),
+      tools: agentTools,
       messages: agentMessages,
       stopWhen: ({ steps }) => steps.length >= 6,
     }).catch(async (error: unknown) => {
@@ -507,23 +509,44 @@ export async function runWhatsappAgent({ step, data }: RunArgs) {
       });
       throw error;
     });
-    // `result.usage` agrega tokens de todos os steps internos quando há tool
-    // calls. Alguns providers omitem campos — coalesce pra 0.
-    const inputTokens = result.usage?.inputTokens ?? 0;
-    const outputTokens = result.usage?.outputTokens ?? 0;
-    const totalTokens =
-      result.usage?.totalTokens ?? inputTokens + outputTokens;
     const calledToolNames = result.steps.flatMap((agentStep) => agentStep.toolCalls.map((call) => call.toolName));
-    // O bloco <notas> nunca vai ao cliente.
-    const { replyText, notes } = splitNotesFromReply(result.text);
+    const hasTransferred = calledToolNames.includes("transfer_to_human");
+    // O bloco <notas> nunca vai ao cliente. Separado por volta: um bloco sem fechamento numa volta não engole a resposta da seguinte.
+    const stepSplits = result.steps.map((agentStep) => splitNotesFromReply(agentStep.text));
+    let notes = [...stepSplits].reverse().find((stepSplit) => stepSplit.notes)?.notes ?? null;
+    let text = replyTextOfSteps(stepSplits.map((stepSplit) => ({ text: stepSplit.replyText })));
+    let missingReplyTokens = { inputTokens: 0, outputTokens: 0 };
+    // Só usou ferramentas e não escreveu: sem isto o cliente fica sem resposta até mandar outra mensagem.
+    if (!text && !hasTransferred) {
+      console.warn("[tracking-chat-ai] resposta vazia, pedindo de novo", { leadId: ctx.lead.id, trackingId: ctx.trackingId, toolCalls: calledToolNames.length });
+      const missingReply = await generateMissingReply({
+        model: resolved.model,
+        system: systemPromptWithNotes,
+        tools: agentTools,
+        messages: agentMessages,
+        responseMessages: result.response.messages,
+      }).catch((error: unknown) => {
+        console.error("[tracking-chat-ai] resposta vazia: segunda chamada falhou", error);
+        return null;
+      });
+      if (missingReply) {
+        const missingSplit = splitNotesFromReply(missingReply.text);
+        text = missingSplit.replyText.trim();
+        notes = notes ?? missingSplit.notes;
+        missingReplyTokens = { inputTokens: missingReply.inputTokens, outputTokens: missingReply.outputTokens };
+      }
+      if (!text) console.error("[tracking-chat-ai] resposta vazia mesmo depois de pedir de novo", { leadId: ctx.lead.id, trackingId: ctx.trackingId });
+    }
+    // `totalUsage` soma todas as voltas da rodada; `usage` seria só a última.
+    const turnInputTokens = result.totalUsage?.inputTokens ?? 0;
+    const turnOutputTokens = result.totalUsage?.outputTokens ?? 0;
+    const inputTokens = turnInputTokens + missingReplyTokens.inputTokens;
+    const outputTokens = turnOutputTokens + missingReplyTokens.outputTokens;
+    const totalTokens = (result.totalUsage?.totalTokens ?? turnInputTokens + turnOutputTokens) + missingReplyTokens.inputTokens + missingReplyTokens.outputTokens;
     return {
       sectionNotes: notes,
       // Transferiu e não escreveu nada: o cliente não pode ficar sem saber que alguém vai continuar.
-      text:
-        replyText.trim() ||
-        (calledToolNames.includes("transfer_to_human")
-          ? "Vou passar seu atendimento para a nossa equipe, que continua por aqui."
-          : ""),
+      text: text || (hasTransferred ? "Vou passar seu atendimento para a nossa equipe, que continua por aqui." : ""),
       toolCalls: calledToolNames.length,
       inputTokens,
       outputTokens,
