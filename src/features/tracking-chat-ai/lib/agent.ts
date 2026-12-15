@@ -509,13 +509,12 @@ export async function runWhatsappAgent({ step, data }: RunArgs) {
       });
       throw error;
     });
-    // `result.usage` agrega tokens de todos os steps internos quando há tool
-    // calls. Alguns providers omitem campos — coalesce pra 0.
     const calledToolNames = result.steps.flatMap((agentStep) => agentStep.toolCalls.map((call) => call.toolName));
     const hasTransferred = calledToolNames.includes("transfer_to_human");
-    // O bloco <notas> nunca vai ao cliente.
-    const { replyText, notes } = splitNotesFromReply(replyTextOfSteps(result.steps));
-    let text = replyText.trim();
+    // O bloco <notas> nunca vai ao cliente. Separado por volta: um bloco sem fechamento numa volta não engole a resposta da seguinte.
+    const stepSplits = result.steps.map((agentStep) => splitNotesFromReply(agentStep.text));
+    let notes = [...stepSplits].reverse().find((stepSplit) => stepSplit.notes)?.notes ?? null;
+    let text = replyTextOfSteps(stepSplits.map((stepSplit) => ({ text: stepSplit.replyText })));
     let missingReplyTokens = { inputTokens: 0, outputTokens: 0 };
     // Só usou ferramentas e não escreveu: sem isto o cliente fica sem resposta até mandar outra mensagem.
     if (!text && !hasTransferred) {
@@ -531,7 +530,9 @@ export async function runWhatsappAgent({ step, data }: RunArgs) {
         return null;
       });
       if (missingReply) {
-        text = splitNotesFromReply(missingReply.text).replyText.trim();
+        const missingSplit = splitNotesFromReply(missingReply.text);
+        text = missingSplit.replyText.trim();
+        notes = notes ?? missingSplit.notes;
         missingReplyTokens = { inputTokens: missingReply.inputTokens, outputTokens: missingReply.outputTokens };
       }
       if (!text) console.error("[tracking-chat-ai] resposta vazia mesmo depois de pedir de novo", { leadId: ctx.lead.id, trackingId: ctx.trackingId });

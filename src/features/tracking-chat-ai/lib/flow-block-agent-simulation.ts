@@ -25,7 +25,7 @@ import { generateMissingReply, replyTextOfSteps } from "./reply-text";
 const MAX_TOOL_STEPS = 6;
 
 export type SimulatedAiTurn =
-  | { kind: "error"; reason: string }
+  | { kind: "error"; reason: string; capturedValues?: Record<string, string> }
   | { kind: "replied"; parts: string[]; exitOutput: string | null; capturedValues: Record<string, string>; actions: SimulatedAiAction[]; appliedTagIds: string[] };
 
 export async function runSimulatedAiFlowBlockTurn(params: {
@@ -190,7 +190,7 @@ export async function runSimulatedAiFlowBlockTurn(params: {
     trackingId: trackingId || undefined,
   }).catch((error: unknown) => console.error("[flow-block-agent-simulation] usage event failed", error));
 
-  if (!replyText && exitOutput === null) return { kind: "error", reason: "A IA usou as ferramentas e não escreveu resposta ao cliente." };
+  if (!replyText && exitOutput === null) return { kind: "error", reason: "A IA usou as ferramentas e não escreveu resposta ao cliente.", capturedValues };
   const parts = !replyText ? [] : capabilities.singleMessageReply ? [replyText] : splitForWhatsapp(replyText);
   return { kind: "replied", parts, exitOutput, capturedValues, actions: record.actions, appliedTagIds: record.appliedTagIds };
 }
