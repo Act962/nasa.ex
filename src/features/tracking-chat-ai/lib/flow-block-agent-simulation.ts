@@ -16,6 +16,7 @@ import { resolveModel } from "./model";
 import { buildSimulatedAgentTools, type SimulatedAiAction } from "./simulated-agent-tools";
 import { buildSystemPrompt } from "./system-prompt";
 import { splitForWhatsapp } from "./split-message";
+import { generateMissingReply, replyTextOfSteps } from "./reply-text";
 
 // Agente de IA no simulador do editor do FlowAstro (spec 0178): a mesma IA, o mesmo catálogo do funil (etiquetas, menus,
 // agendas, formulários) e as mesmas instruções e saídas do bloco. A conversa vem do teste e nada é enviado nem gravado:
@@ -158,8 +159,24 @@ export async function runSimulatedAiFlowBlockTurn(params: {
   // Teste gasta IA de verdade: cobra como uma resposta da IA na conversa, só depois que a IA respondeu.
   await chargeStarsByAction(organizationId, "chat_ai_message", { description: "Resposta IA no teste do fluxo de atendimento", appSlug: "chat_ai_message" });
 
-  const inputTokens = result.usage?.inputTokens ?? 0;
-  const outputTokens = result.usage?.outputTokens ?? 0;
+  let replyText = replyTextOfSteps(result.steps);
+  let missingReplyTokens = { inputTokens: 0, outputTokens: 0 };
+  // Mesmo caminho da produção: só gravou dados e não escreveu nem saiu da etapa, pede a mensagem ao cliente.
+  if (!replyText && exitOutput === null) {
+    const missingReply = await generateMissingReply({ model: resolved.model, system, tools, messages, responseMessages: result.response.messages }).catch((error: unknown) => {
+      console.error("[flow-block-agent-simulation] missing reply failed", error);
+      return null;
+    });
+    if (missingReply) {
+      replyText = missingReply.text;
+      missingReplyTokens = { inputTokens: missingReply.inputTokens, outputTokens: missingReply.outputTokens };
+    }
+  }
+
+  const turnInputTokens = result.usage?.inputTokens ?? 0;
+  const turnOutputTokens = result.usage?.outputTokens ?? 0;
+  const inputTokens = turnInputTokens + missingReplyTokens.inputTokens;
+  const outputTokens = turnOutputTokens + missingReplyTokens.outputTokens;
   await recordUsageEvent({
     organizationId,
     kind: "LLM",
@@ -169,11 +186,11 @@ export async function runSimulatedAiFlowBlockTurn(params: {
     provider: resolved.provider === "NASA_DEFAULT" ? undefined : resolved.provider.toLowerCase(),
     modelId: resolved.modelId,
     usingCustomKey: resolved.usingCustom,
-    tokens: { inputTokens, outputTokens, totalTokens: result.usage?.totalTokens ?? inputTokens + outputTokens },
+    tokens: { inputTokens, outputTokens, totalTokens: (result.usage?.totalTokens ?? turnInputTokens + turnOutputTokens) + missingReplyTokens.inputTokens + missingReplyTokens.outputTokens },
     trackingId: trackingId || undefined,
   }).catch((error: unknown) => console.error("[flow-block-agent-simulation] usage event failed", error));
 
-  const replyText = result.text.trim();
+  if (!replyText && exitOutput === null) return { kind: "error", reason: "A IA usou as ferramentas e não escreveu resposta ao cliente." };
   const parts = !replyText ? [] : capabilities.singleMessageReply ? [replyText] : splitForWhatsapp(replyText);
   return { kind: "replied", parts, exitOutput, capturedValues, actions: record.actions, appliedTagIds: record.appliedTagIds };
 }

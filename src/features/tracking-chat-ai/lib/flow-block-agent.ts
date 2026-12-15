@@ -9,6 +9,7 @@ import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { resolveOutboundProvider } from "@/features/tracking-chat/lib/providers";
 import { isFreeFormWindowOpen } from "@/features/tracking-chat/lib/providers/automated-outbound";
 import { flowOriginMetadata, type FlowMessageOrigin } from "@/features/workflows/lib/flow-origin";
+import { flowLog } from "@/features/attendance-flows/lib/flow-log";
 import {
   AI_AGENT_INTENT_PREFIX,
   AI_AGENT_OUTPUTS,
@@ -22,6 +23,7 @@ import { buildSystemPrompt } from "./system-prompt";
 import { loadAttendanceKnowledgeBlock } from "./attendance-knowledge";
 import { persistOutboundMessage } from "./persist";
 import { splitForWhatsapp } from "./split-message";
+import { generateMissingReply, replyTextOfSteps } from "./reply-text";
 import { buildAgentTools } from "../server/tools";
 
 // Bloco "Agente de IA" do Fluxo de Atendimento (spec 0139, RF-16/17 e D-10): o mesmo motor da IA do funil, com as
@@ -241,9 +243,26 @@ export async function runAiFlowBlockTurn(params: {
   });
   if (!result) return errorOf("ai_failed", modelErrorDetail);
 
-  const inputTokens = result.usage?.inputTokens ?? 0;
-  const outputTokens = result.usage?.outputTokens ?? 0;
-  const totalTokens = result.usage?.totalTokens ?? inputTokens + outputTokens;
+  let replyText = replyTextOfSteps(result.steps);
+  let missingReplyTokens = { inputTokens: 0, outputTokens: 0 };
+  // Só gravou dados e não escreveu nem saiu da etapa: sem isto o cliente fica sem resposta e o bloco espera calado.
+  if (!replyText && exitOutput === null) {
+    flowLog("ai.empty_reply", { lead: params.leadId, tracking: params.trackingId, toolCalls: result.steps.reduce((total, agentStep) => total + agentStep.toolCalls.length, 0) });
+    const missingReply = await generateMissingReply({ model: resolved.model, system, tools, messages, responseMessages: result.response.messages }).catch((error: unknown) => {
+      console.error("[flow-block-agent] missing reply failed", { organizationId, trackingId: params.trackingId, leadId: params.leadId, detail: describeError(error) });
+      return null;
+    });
+    if (missingReply) {
+      replyText = missingReply.text;
+      missingReplyTokens = { inputTokens: missingReply.inputTokens, outputTokens: missingReply.outputTokens };
+    }
+  }
+
+  const turnInputTokens = result.usage?.inputTokens ?? 0;
+  const turnOutputTokens = result.usage?.outputTokens ?? 0;
+  const inputTokens = turnInputTokens + missingReplyTokens.inputTokens;
+  const outputTokens = turnOutputTokens + missingReplyTokens.outputTokens;
+  const totalTokens = (result.usage?.totalTokens ?? turnInputTokens + turnOutputTokens) + missingReplyTokens.inputTokens + missingReplyTokens.outputTokens;
   const toolCalls = result.steps.reduce((total, agentStep) => total + agentStep.toolCalls.length, 0);
   await prisma.aiChatRun
     .create({
@@ -285,7 +304,8 @@ export async function runAiFlowBlockTurn(params: {
     await prisma.lead.update({ where: { id: params.leadId }, data: leadFieldUpdates });
   }
 
-  const replyText = result.text.trim();
+  // Nem a chamada extra escreveu: o bloco sai por "Erro" (que chama a equipe) em vez de esperar sem ter respondido.
+  if (!replyText && exitOutput === null) return errorOf("empty_reply", "A IA usou as ferramentas e não escreveu resposta ao cliente.");
   if (replyText) {
     // Cliente mandou áudio e a etapa responde em voz: nota de voz antes do texto, igual à IA do funil (spec 0084, RF-3).
     if (ctx.capabilities.voiceReply && ctx.isLastInboundAudio) {

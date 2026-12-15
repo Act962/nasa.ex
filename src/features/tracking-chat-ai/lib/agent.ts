@@ -44,6 +44,7 @@ import { MENU_PRESET_NAME } from "./attendance-setup/script-draft";
 import { joinAsSingleMessage, splitForWhatsapp } from "./split-message";
 import { persistOutboundMessage } from "./persist";
 import { buildAgentTools } from "../server/tools";
+import { generateMissingReply, replyTextOfSteps } from "./reply-text";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { buildCatalogOrderPrompt, PRODUCT_CHECK_PROMPT } from "@/features/nerp-catalog/lib/order-context";
 import { deliverTextToLead } from "@/features/nerp-catalog/lib/order-channel";
@@ -490,10 +491,11 @@ export async function runWhatsappAgent({ step, data }: RunArgs) {
     : agentHistory;
 
   const aiResult = await step.run("run-agent", async () => {
+    const agentTools = buildAgentTools(assistantCtx);
     const result = await generateText({
       model: resolved.model,
       system: systemPromptWithNotes,
-      tools: buildAgentTools(assistantCtx),
+      tools: agentTools,
       messages: agentMessages,
       stopWhen: ({ steps }) => steps.length >= 6,
     }).catch(async (error: unknown) => {
@@ -509,21 +511,41 @@ export async function runWhatsappAgent({ step, data }: RunArgs) {
     });
     // `result.usage` agrega tokens de todos os steps internos quando há tool
     // calls. Alguns providers omitem campos — coalesce pra 0.
-    const inputTokens = result.usage?.inputTokens ?? 0;
-    const outputTokens = result.usage?.outputTokens ?? 0;
-    const totalTokens =
-      result.usage?.totalTokens ?? inputTokens + outputTokens;
     const calledToolNames = result.steps.flatMap((agentStep) => agentStep.toolCalls.map((call) => call.toolName));
+    const hasTransferred = calledToolNames.includes("transfer_to_human");
     // O bloco <notas> nunca vai ao cliente.
-    const { replyText, notes } = splitNotesFromReply(result.text);
+    const { replyText, notes } = splitNotesFromReply(replyTextOfSteps(result.steps));
+    let text = replyText.trim();
+    let missingReplyTokens = { inputTokens: 0, outputTokens: 0 };
+    // Só usou ferramentas e não escreveu: sem isto o cliente fica sem resposta até mandar outra mensagem.
+    if (!text && !hasTransferred) {
+      console.warn("[tracking-chat-ai] resposta vazia, pedindo de novo", { leadId: ctx.lead.id, trackingId: ctx.trackingId, toolCalls: calledToolNames.length });
+      const missingReply = await generateMissingReply({
+        model: resolved.model,
+        system: systemPromptWithNotes,
+        tools: agentTools,
+        messages: agentMessages,
+        responseMessages: result.response.messages,
+      }).catch((error: unknown) => {
+        console.error("[tracking-chat-ai] resposta vazia: segunda chamada falhou", error);
+        return null;
+      });
+      if (missingReply) {
+        text = splitNotesFromReply(missingReply.text).replyText.trim();
+        missingReplyTokens = { inputTokens: missingReply.inputTokens, outputTokens: missingReply.outputTokens };
+      }
+      if (!text) console.error("[tracking-chat-ai] resposta vazia mesmo depois de pedir de novo", { leadId: ctx.lead.id, trackingId: ctx.trackingId });
+    }
+    // `result.usage` é só a última volta; o consumo de todas as voltas é tratado à parte (ver PR).
+    const turnInputTokens = result.usage?.inputTokens ?? 0;
+    const turnOutputTokens = result.usage?.outputTokens ?? 0;
+    const inputTokens = turnInputTokens + missingReplyTokens.inputTokens;
+    const outputTokens = turnOutputTokens + missingReplyTokens.outputTokens;
+    const totalTokens = (result.usage?.totalTokens ?? turnInputTokens + turnOutputTokens) + missingReplyTokens.inputTokens + missingReplyTokens.outputTokens;
     return {
       sectionNotes: notes,
       // Transferiu e não escreveu nada: o cliente não pode ficar sem saber que alguém vai continuar.
-      text:
-        replyText.trim() ||
-        (calledToolNames.includes("transfer_to_human")
-          ? "Vou passar seu atendimento para a nossa equipe, que continua por aqui."
-          : ""),
+      text: text || (hasTransferred ? "Vou passar seu atendimento para a nossa equipe, que continua por aqui." : ""),
       toolCalls: calledToolNames.length,
       inputTokens,
       outputTokens,
