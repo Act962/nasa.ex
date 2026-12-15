@@ -78,6 +78,8 @@ export interface ConversationListFilters {
   search: string | null;
   statusFlows: ConversationStatusFlow[];
   channel: string;
+  /** Conta do Instagram (spec 0179, RF-7). Só vale com o canal Instagram. */
+  socialChannelId: string | null;
   tagIds: string[];
   favoritesOnly: boolean;
   archivedOnly: boolean;
@@ -162,6 +164,7 @@ export function buildConversationsListQueryKey(
     filters.search,
     filters.statusFlows,
     filters.channel,
+    filters.socialChannelId,
     filters.tagIds,
     filters.favoritesOnly,
     filters.archivedOnly,

@@ -53,6 +53,18 @@ export async function getCustomerWindow(
   return windowFromLastInbound({ ...inboundThatOpensWindow({}), conversationId });
 }
 
+/**
+ * Janela do Instagram (spec 0179, RF-2): conta só a mensagem direta do cliente. Comentário não abre janela de
+ * mensagem direta, mas a resposta no próprio comentário continua valendo depois das 24h, então a tela só avisa.
+ */
+export async function getInstagramCustomerWindow(conversationId: string): Promise<CustomerWindow> {
+  return windowFromLastInbound({
+    conversationId,
+    fromMe: false,
+    metadata: { path: ["instagram", "kind"], equals: "DIRECT_MESSAGE" },
+  });
+}
+
 /** Um telefone tem uma ou poucas conversas por funil; o limite só protege de um caso anômalo. */
 const MAX_CONVERSATIONS_PER_PHONE = 20;
 

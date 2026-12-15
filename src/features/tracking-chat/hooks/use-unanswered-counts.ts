@@ -27,6 +27,7 @@ export function useUnansweredCounts(trackingId: string | null) {
   });
   return {
     byChannel: query.data?.byChannel ?? {},
+    byInstagramAccount: query.data?.byInstagramAccount ?? {},
     total: query.data?.total ?? 0,
   };
 }

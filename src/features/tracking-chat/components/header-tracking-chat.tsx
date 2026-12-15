@@ -79,6 +79,8 @@ interface HeaderProps {
   statusName?: string | null;
   /** Temperatura do lead para o anel da foto (mesmo da lista de conversas). */
   heat?: { score: number; level: HeatLevel } | null;
+  /** Conta do Instagram por onde a conversa acontece ("@conta"), spec 0179. */
+  instagramAccountLabel?: string | null;
 }
 
 export function Header({
@@ -94,6 +96,7 @@ export function Header({
   trackingName,
   statusName,
   heat,
+  instagramAccountLabel,
 }: HeaderProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -312,6 +315,14 @@ export function Header({
               </button>
             )}
             <InChatStatusBadge trackingId={trackingId} />
+            {instagramAccountLabel && (
+              <span
+                className="shrink-0 truncate rounded-full bg-pink-500/15 px-2 py-0.5 text-[11px] font-medium text-pink-500 max-w-[160px]"
+                title={`As respostas saem pela conta ${instagramAccountLabel}`}
+              >
+                via {instagramAccountLabel}
+              </span>
+            )}
           </div>
           {/* Breadcrumb tracking > status — substitui o telefone que
               ficava aqui. WhatsApp não mostra telefone abaixo do nome;

@@ -7,7 +7,10 @@ import {
   MessageStatus,
 } from "@/features/tracking-chat/types";
 import { sendInstagramDm } from "@/http/meta/send-instagram-dm";
-import { sendInstagramFromChat } from "@/features/tracking-chat/server/instagram/send-instagram-from-chat";
+import {
+  assertInstagramDirectWindowOpen,
+  sendInstagramFromChat,
+} from "@/features/tracking-chat/server/instagram/send-instagram-from-chat";
 import type { InstagramMessageMetadata } from "@/features/tracking-chat/lib/instagram-message-metadata";
 import { sendFacebookMessage } from "@/http/meta/send-facebook-message";
 import prisma from "@/lib/prisma";
@@ -125,6 +128,23 @@ export const createTextMessage = base
         resolvedWhatsapp = await resolveOutboundProviderOrBadRequest(trackingId);
       }
 
+      // Instagram sem conta ativa nem integração antiga: recusa antes de cobrar (spec 0179, RF-4).
+      if (channel === MessageChannel.INSTAGRAM && organizationId) {
+        const [activeChannelCount, legacyIntegration] = await Promise.all([
+          prisma.socialChannel.count({ where: { organizationId, provider: "INSTAGRAM", status: "ACTIVE" } }),
+          prisma.platformIntegration.findFirst({
+            where: { platform: IntegrationPlatform.INSTAGRAM, organizationId, isActive: true },
+            select: { id: true },
+          }),
+        ]);
+        if (activeChannelCount === 0 && !legacyIntegration) {
+          throw errors.BAD_REQUEST({
+            message: "Nenhuma conta do Instagram conectada consegue responder esta conversa. Confira em Satélites › Instagram.",
+          });
+        }
+        await assertInstagramDirectWindowOpen({ conversationId: input.conversationId, quotedMessageInternalId: input.id });
+      }
+
       // Cobra 1★ depois do resolve (pra WhatsApp não-InChat) ou direto
       // (IG/FB/InChat) — evita custo de API sem saldo.
       if (organizationId) {
@@ -168,14 +188,18 @@ export const createTextMessage = base
           },
         });
         const config = integration?.config as Record<string, string> | null;
-        if (config?.access_token) {
-          const result = await sendInstagramDm({
-            accessToken: config.access_token,
-            recipientId: leadPhone,
-            text: input.body,
+        // Sem conta que envie, a mensagem não pode ser gravada como enviada (spec 0179, RF-4).
+        if (!config?.access_token) {
+          throw errors.BAD_REQUEST({
+            message: "Nenhuma conta do Instagram conectada consegue responder esta conversa. Confira em Satélites › Instagram.",
           });
-          if (result?.message_id) externalMessageId = result.message_id;
         }
+        const result = await sendInstagramDm({
+          accessToken: config.access_token,
+          recipientId: leadPhone,
+          text: input.body,
+        });
+        if (result?.message_id) externalMessageId = result.message_id;
       } else if (channel === MessageChannel.FACEBOOK) {
         const integration = await prisma.platformIntegration.findFirst({
           where: {

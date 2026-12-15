@@ -83,6 +83,8 @@ interface UserBloxProps {
   highlightAwaitingReply?: boolean;
   /** Empresa e funil do contato, na visão "Todas as empresas" (spec 0160, RF-3). */
   origin?: LeadBoxOrigin;
+  /** Conta do Instagram da conversa ("@conta"), quando a empresa tem mais de uma (spec 0179, RF-6). */
+  instagramAccountLabel?: string | null;
 }
 
 export interface LeadBoxOrigin {
@@ -104,6 +106,7 @@ export function LeadBox({
   unreadCount,
   highlightAwaitingReply = false,
   origin,
+  instagramAccountLabel,
 }: UserBloxProps) {
   const router = useRouter();
   const { conversationId, trackingId } = useParams<{
@@ -308,6 +311,11 @@ export function LeadBox({
                   </TooltipContent>
                 </Tooltip>
                 {origin && <LeadOriginLabel origin={origin} />}
+                {instagramAccountLabel && (
+                  <span className="mt-0.5 block truncate text-[10px] text-pink-500" title={`Conversa pela conta ${instagramAccountLabel}`}>
+                    via {instagramAccountLabel}
+                  </span>
+                )}
                 {/* Telefone removido — WhatsApp não mostra abaixo do
                     nome. Se precisar consultar, fica no header da
                     conversa + popover de detalhes do lead. */}

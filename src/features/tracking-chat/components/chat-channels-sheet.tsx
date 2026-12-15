@@ -17,6 +17,8 @@ interface ChatChannelsSheetProps {
   trackingId: string | null;
   selectedChannel: ChannelFilter;
   onChannelChange: (channel: ChannelFilter) => void;
+  selectedInstagramAccountId?: string | null;
+  onInstagramAccountChange?: (accountId: string | null) => void;
 }
 
 /** Aba dos canais no celular, aberta pelo item "Canais" do dock: os mesmos círculos do desktop. */
@@ -26,6 +28,8 @@ export function ChatChannelsSheet({
   trackingId,
   selectedChannel,
   onChannelChange,
+  selectedInstagramAccountId,
+  onInstagramAccountChange,
 }: ChatChannelsSheetProps) {
   const selectChannel = (channel: ChannelFilter) => {
     onChannelChange(channel);
@@ -45,6 +49,8 @@ export function ChatChannelsSheet({
             trackingId={trackingId}
             selectedChannel={selectedChannel}
             onChannelChange={selectChannel}
+            selectedInstagramAccountId={selectedInstagramAccountId}
+            onInstagramAccountChange={onInstagramAccountChange}
             className="gap-3"
           />
           {selectedChannel !== "ALL" && (
