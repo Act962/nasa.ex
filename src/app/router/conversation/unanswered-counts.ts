@@ -3,30 +3,10 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma/client";
 import { resolveChatListTrackingIds } from "@/features/tracking-chat/server/unified-chat-scope";
+import { awaitingReplyFilter } from "@/features/tracking-chat/server/awaiting-reply-filter";
 
-/**
- * Leads sem resposta por canal, para o contador nos ícones do Tracking Chat.
- *
- * "Sem resposta" = a última mensagem da conversa é do lead: mandou algo
- * (`lastInboundAt`) e ninguém respondeu depois (`lastOutboundAt` vazio ou
- * anterior). Mesma régua do alerta "lead esperando" do ASTRO (spec 0029).
- */
-/**
- * Lead esperando: mandou algo (`lastInboundAt`) e ninguém respondeu depois.
- * Função porque `prisma.lead.fields` precisa do cliente já carregado.
- */
-function awaitingReplyFilter(): Prisma.LeadWhereInput {
-  return {
-    isArchived: false,
-    lastInboundAt: { not: null },
-    OR: [
-      { lastOutboundAt: null },
-      { lastOutboundAt: { lt: prisma.lead.fields.lastInboundAt } },
-    ],
-  };
-}
+// Leads sem resposta por canal, para o contador nos ícones do Tracking Chat.
 
 export const getUnansweredCounts = base
   .use(requiredAuthMiddleware)
