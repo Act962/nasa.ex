@@ -68,22 +68,22 @@ function describeUndelivered(errorReason: string | undefined): string {
   }
 }
 
-/** Volta o ganhador para "não avisado", com o motivo, e registra na auditoria qual wamid falhou. */
-async function releaseNotices(failures: Array<{ messageId: string; error: string }>): Promise<number> {
-  if (failures.length === 0) return 0;
+/** Volta o ganhador para "não avisado", com o motivo, e registra na auditoria qual wamid falhou. Devolve os wamids que acharam ganhador. */
+async function releaseNotices(failures: Array<{ messageId: string; error: string }>): Promise<Set<string>> {
+  const matchedMessageIds = new Set<string>();
+  if (failures.length === 0) return matchedMessageIds;
   const draws = await prisma.loyaltyCampaignDraw.findMany({
     where: { revokedAt: null, notifiedAt: { not: null }, notifyMessageId: { in: failures.map((failure) => failure.messageId) } },
     select: { id: true, position: true, memberName: true, notifyMessageId: true, campaign: { select: { organizationId: true, name: true } } },
   });
-  let released = 0;
   for (const draw of draws) {
+    if (draw.notifyMessageId) matchedMessageIds.add(draw.notifyMessageId);
     const error = failures.find((failure) => failure.messageId === draw.notifyMessageId)?.error ?? UNDELIVERED_NOTICE_ERROR;
     const updated = await prisma.loyaltyCampaignDraw.updateMany({
       where: { id: draw.id, revokedAt: null, notifyMessageId: draw.notifyMessageId },
       data: { notifiedAt: null, notifyMessageId: null, notifyError: error },
     });
     if (updated.count === 0) continue;
-    released += updated.count;
     await auditLoyaltyAction({
       organizationId: draw.campaign.organizationId,
       actor: SYSTEM_ACTOR,
@@ -93,8 +93,10 @@ async function releaseNotices(failures: Array<{ messageId: string; error: string
       metadata: { messageId: draw.notifyMessageId, error },
     }).catch((auditError: unknown) => console.error("[star-friends] notice_undelivered_audit_failed", auditError));
   }
-  return released;
+  return matchedMessageIds;
 }
+
+const UNLINKED_FAILURE_RETRY_MS = 2_000;
 
 /**
  * Webhook oficial: a Meta aceita o modelo e só depois avisa que não entregou (sem forma de pagamento no número,
@@ -104,7 +106,13 @@ export async function applyWinnerNoticeStatusUpdates(statusUpdates: ReadonlyArra
   const failures = (statusUpdates ?? [])
     .filter((update) => update.status === "failed")
     .map((update) => ({ messageId: update.externalMessageId, error: describeUndelivered(update.errorReason) }));
-  return releaseNotices(failures);
+  const matched = await releaseNotices(failures);
+  // A recusa pode chegar antes de o envio gravar o wamid no ganhador (milissegundos depois da resposta da Meta). Uma
+  // segunda tentativa curta cobre essa corrida; só roda quando há falha sem dono, o que é raro.
+  const unlinked = failures.filter((failure) => !matched.has(failure.messageId));
+  if (unlinked.length === 0) return matched.size;
+  await new Promise((resolve) => setTimeout(resolve, UNLINKED_FAILURE_RETRY_MS));
+  return matched.size + (await releaseNotices(unlinked)).size;
 }
 
 /**
@@ -122,7 +130,7 @@ export async function releaseUndeliveredWinnerNotices(campaignId: string): Promi
     where: { messageId: { in: messageIds }, status: "FAILED" },
     select: { messageId: true },
   });
-  return releaseNotices(failedMessages.map((message) => ({ messageId: message.messageId, error: UNDELIVERED_NOTICE_ERROR })));
+  return (await releaseNotices(failedMessages.map((message) => ({ messageId: message.messageId, error: UNDELIVERED_NOTICE_ERROR })))).size;
 }
 
 export async function notifyCampaignWinners(params: {
