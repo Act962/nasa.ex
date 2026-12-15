@@ -64,6 +64,7 @@ import { persistCanonicalInbound } from "@/features/tracking-chat/lib/inbound/pe
 import { applyStatusUpdates } from "@/features/tracking-chat/lib/inbound/apply-status-updates";
 import { applyBroadcastStatusUpdates } from "@/features/campanhas/server/lib/apply-broadcast-status-updates";
 import { applyDunningStatusUpdates } from "@/features/payment/server/dunning/apply-dunning-status-updates";
+import { applyWinnerNoticeStatusUpdates } from "@/features/star-friends/lib/campaign/notify-winners";
 import {
   buildMetaDownloadInboundMedia,
   buildMetaFetchProfilePicture,
@@ -326,6 +327,13 @@ export async function POST(request: NextRequest) {
     // E os avisos da régua de cobrança do financeiro (entregue/lido/falhou).
     await applyDunningStatusUpdates(normalized.statusUpdates).catch((error) => {
       console.error("[webhook:official:POST] apply_dunning_status_failed", {
+        phoneNumberId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+    // E os avisos aos ganhadores do Star Friends: falha devolve o ganhador para "não avisado" (spec 0148, CA-9).
+    await applyWinnerNoticeStatusUpdates(normalized.statusUpdates).catch((error) => {
+      console.error("[webhook:official:POST] apply_winner_notice_status_failed", {
         phoneNumberId,
         error: error instanceof Error ? error.message : String(error),
       });

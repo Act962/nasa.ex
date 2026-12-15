@@ -7,7 +7,8 @@ import { chargeMessageOutbound } from "@/features/stars/lib/charge-message-outbo
 import { decryptStoredMetaCredentialsPartial } from "@/features/tracking-chat/lib/providers/meta-credentials";
 import { getMessageTemplates } from "@/http/whats-oficial";
 import { summarizeTemplate } from "@/app/router/integrations/list-whatsapp-templates";
-import type { LoyaltyActor } from "../actor";
+import { SYSTEM_ACTOR, type LoyaltyActor } from "../actor";
+import type { CanonicalInboundStatusUpdate } from "@/features/tracking-chat/lib/providers";
 import { auditLoyaltyAction } from "../audit";
 import {
   hasEmptyFixedText,
@@ -53,6 +54,85 @@ async function findApprovedTemplate(trackingId: string, templateName: string, la
   return template ? summarizeTemplate(template) : null;
 }
 
+const UNDELIVERED_NOTICE_ERROR = "A Meta aceitou o envio, mas não entregou. Dá para avisar de novo.";
+
+/** "A Meta não entregou (131042: ...)": o código e o texto vêm do `errorReason` do webhook, quando ele chega. */
+function describeUndelivered(errorReason: string | undefined): string {
+  if (!errorReason) return UNDELIVERED_NOTICE_ERROR;
+  try {
+    const parsed = JSON.parse(errorReason) as { code?: number | string; title?: string; message?: string };
+    const detail = [parsed.code, parsed.title ?? parsed.message].filter(Boolean).join(": ");
+    return detail ? `A Meta não entregou (${detail}). Dá para avisar de novo.`.slice(0, ERROR_MAX_LENGTH) : UNDELIVERED_NOTICE_ERROR;
+  } catch {
+    return `A Meta não entregou (${errorReason}). Dá para avisar de novo.`.slice(0, ERROR_MAX_LENGTH);
+  }
+}
+
+/** Volta o ganhador para "não avisado", com o motivo, e registra na auditoria qual wamid falhou. Devolve os wamids que acharam ganhador. */
+async function releaseNotices(failures: Array<{ messageId: string; error: string }>): Promise<Set<string>> {
+  const matchedMessageIds = new Set<string>();
+  if (failures.length === 0) return matchedMessageIds;
+  const draws = await prisma.loyaltyCampaignDraw.findMany({
+    where: { revokedAt: null, notifiedAt: { not: null }, notifyMessageId: { in: failures.map((failure) => failure.messageId) } },
+    select: { id: true, position: true, memberName: true, notifyMessageId: true, campaign: { select: { organizationId: true, name: true } } },
+  });
+  for (const draw of draws) {
+    if (draw.notifyMessageId) matchedMessageIds.add(draw.notifyMessageId);
+    const error = failures.find((failure) => failure.messageId === draw.notifyMessageId)?.error ?? UNDELIVERED_NOTICE_ERROR;
+    const updated = await prisma.loyaltyCampaignDraw.updateMany({
+      where: { id: draw.id, revokedAt: null, notifyMessageId: draw.notifyMessageId },
+      data: { notifiedAt: null, notifyMessageId: null, notifyError: error },
+    });
+    if (updated.count === 0) continue;
+    await auditLoyaltyAction({
+      organizationId: draw.campaign.organizationId,
+      actor: SYSTEM_ACTOR,
+      action: "campaign.winner_notice_undelivered",
+      actionLabel: `${draw.campaign.name}: aviso do ${draw.position}º ganhador (${draw.memberName}) não foi entregue pela Meta`,
+      resourceId: draw.id,
+      metadata: { messageId: draw.notifyMessageId, error },
+    }).catch((auditError: unknown) => console.error("[star-friends] notice_undelivered_audit_failed", auditError));
+  }
+  return matchedMessageIds;
+}
+
+const UNLINKED_FAILURE_RETRY_MS = 2_000;
+
+/**
+ * Webhook oficial: a Meta aceita o modelo e só depois avisa que não entregou (sem forma de pagamento no número,
+ * número inválido). Casa pelo wamid gravado no ganhador, sem depender da mensagem do chat.
+ */
+export async function applyWinnerNoticeStatusUpdates(statusUpdates: ReadonlyArray<CanonicalInboundStatusUpdate> | undefined): Promise<number> {
+  const failures = (statusUpdates ?? [])
+    .filter((update) => update.status === "failed")
+    .map((update) => ({ messageId: update.externalMessageId, error: describeUndelivered(update.errorReason) }));
+  const matched = await releaseNotices(failures);
+  // A recusa pode chegar antes de o envio gravar o wamid no ganhador (milissegundos depois da resposta da Meta). Uma
+  // segunda tentativa curta cobre essa corrida; só roda quando há falha sem dono, o que é raro.
+  const unlinked = failures.filter((failure) => !matched.has(failure.messageId));
+  if (unlinked.length === 0) return matched.size;
+  await new Promise((resolve) => setTimeout(resolve, UNLINKED_FAILURE_RETRY_MS));
+  return matched.size + (await releaseNotices(unlinked)).size;
+}
+
+/**
+ * Avisos enviados antes do tratamento no webhook: a falha só ficou na mensagem do chat (`Message.status`). Roda ao
+ * enviar de novo e ao abrir a campanha, para o botão "Avisar ganhadores" reaparecer.
+ */
+export async function releaseUndeliveredWinnerNotices(campaignId: string): Promise<number> {
+  const notifiedDraws = await prisma.loyaltyCampaignDraw.findMany({
+    where: { campaignId, revokedAt: null, notifiedAt: { not: null }, notifyMessageId: { not: null } },
+    select: { notifyMessageId: true },
+  });
+  const messageIds = notifiedDraws.map((draw) => draw.notifyMessageId).filter((messageId): messageId is string => Boolean(messageId));
+  if (messageIds.length === 0) return 0;
+  const failedMessages = await prisma.message.findMany({
+    where: { messageId: { in: messageIds }, status: "FAILED" },
+    select: { messageId: true },
+  });
+  return (await releaseNotices(failedMessages.map((message) => ({ messageId: message.messageId, error: UNDELIVERED_NOTICE_ERROR })))).size;
+}
+
 export async function notifyCampaignWinners(params: {
   organizationId: string;
   campaignId: string;
@@ -79,6 +159,7 @@ export async function notifyCampaignWinners(params: {
     return { ok: false as const, reason: "template_mismatch" as NotifyWinnersFailure, missingPositions: [] };
   }
 
+  await releaseUndeliveredWinnerNotices(campaign.id);
   const pendingDraws = await prisma.loyaltyCampaignDraw.findMany({
     where: { campaignId: campaign.id, revokedAt: null, notifiedAt: null },
     orderBy: { position: "asc" },

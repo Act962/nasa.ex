@@ -59,6 +59,9 @@ export async function applyStatusUpdates(
 
       if (nextStatus === MessageStatus.FAILED) {
         if (message.status === MessageStatus.SEEN) continue;
+      } else if (message.status === MessageStatus.FAILED && nextStatus === MessageStatus.SENT) {
+        // "sent" atrasado, fora de ordem, não apaga a falha que a Meta já avisou.
+        continue;
       } else {
         const current = PROGRESSION[message.status] ?? 0;
         const next = PROGRESSION[nextStatus] ?? 0;

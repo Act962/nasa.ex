@@ -7,7 +7,7 @@ import { drawNextWinner, getCampaignDrawPool, revokeCampaignDraw, setCampaignPri
 import { approveReceipt, rejectReceipt } from "@/features/star-friends/lib/campaign/review-receipt";
 import { registerManualReceipt, voidAcceptedReceipt } from "@/features/star-friends/lib/campaign/manual-receipt";
 import { sweepCampaignDuplicates } from "@/features/star-friends/lib/campaign/sweep-duplicates";
-import { notifyCampaignWinners } from "@/features/star-friends/lib/campaign/notify-winners";
+import { notifyCampaignWinners, releaseUndeliveredWinnerNotices } from "@/features/star-friends/lib/campaign/notify-winners";
 import { WINNER_VARIABLE_SOURCES } from "@/features/star-friends/utils/winner-notice";
 import { onlyDigits, rulesVersionOf } from "@/features/star-friends/utils/campaign";
 import { firstAndLastName, maskPhone } from "@/features/star-friends/utils/live-draw";
@@ -66,6 +66,7 @@ export const getStarFriendsCampaign = starFriendsWith("canView")
       select: { id: true, name: true },
     });
     if (!campaign) return { campaign: null, stats: null, winners: [], draws: [], trackings };
+    await releaseUndeliveredWinnerNotices(campaign.id);
 
     const [participants, receiptsByStatus, flaggedReceipts, validNumbers, voidedNumbers, receiptsAfterSweep, winners, draws] = await Promise.all([
       prisma.loyaltyCampaignEntry.count({ where: { campaignId: campaign.id } }),
