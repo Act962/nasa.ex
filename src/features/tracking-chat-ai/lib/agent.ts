@@ -537,12 +537,12 @@ export async function runWhatsappAgent({ step, data }: RunArgs) {
       }
       if (!text) console.error("[tracking-chat-ai] resposta vazia mesmo depois de pedir de novo", { leadId: ctx.lead.id, trackingId: ctx.trackingId });
     }
-    // `result.usage` é só a última volta; o consumo de todas as voltas é tratado à parte (ver PR).
-    const turnInputTokens = result.usage?.inputTokens ?? 0;
-    const turnOutputTokens = result.usage?.outputTokens ?? 0;
+    // `totalUsage` soma todas as voltas da rodada; `usage` seria só a última.
+    const turnInputTokens = result.totalUsage?.inputTokens ?? 0;
+    const turnOutputTokens = result.totalUsage?.outputTokens ?? 0;
     const inputTokens = turnInputTokens + missingReplyTokens.inputTokens;
     const outputTokens = turnOutputTokens + missingReplyTokens.outputTokens;
-    const totalTokens = (result.usage?.totalTokens ?? turnInputTokens + turnOutputTokens) + missingReplyTokens.inputTokens + missingReplyTokens.outputTokens;
+    const totalTokens = (result.totalUsage?.totalTokens ?? turnInputTokens + turnOutputTokens) + missingReplyTokens.inputTokens + missingReplyTokens.outputTokens;
     return {
       sectionNotes: notes,
       // Transferiu e não escreveu nada: o cliente não pode ficar sem saber que alguém vai continuar.

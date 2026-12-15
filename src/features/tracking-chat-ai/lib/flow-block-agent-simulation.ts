@@ -173,8 +173,8 @@ export async function runSimulatedAiFlowBlockTurn(params: {
     }
   }
 
-  const turnInputTokens = result.usage?.inputTokens ?? 0;
-  const turnOutputTokens = result.usage?.outputTokens ?? 0;
+  const turnInputTokens = result.totalUsage?.inputTokens ?? 0;
+  const turnOutputTokens = result.totalUsage?.outputTokens ?? 0;
   const inputTokens = turnInputTokens + missingReplyTokens.inputTokens;
   const outputTokens = turnOutputTokens + missingReplyTokens.outputTokens;
   await recordUsageEvent({
@@ -186,7 +186,7 @@ export async function runSimulatedAiFlowBlockTurn(params: {
     provider: resolved.provider === "NASA_DEFAULT" ? undefined : resolved.provider.toLowerCase(),
     modelId: resolved.modelId,
     usingCustomKey: resolved.usingCustom,
-    tokens: { inputTokens, outputTokens, totalTokens: (result.usage?.totalTokens ?? turnInputTokens + turnOutputTokens) + missingReplyTokens.inputTokens + missingReplyTokens.outputTokens },
+    tokens: { inputTokens, outputTokens, totalTokens: (result.totalUsage?.totalTokens ?? turnInputTokens + turnOutputTokens) + missingReplyTokens.inputTokens + missingReplyTokens.outputTokens },
     trackingId: trackingId || undefined,
   }).catch((error: unknown) => console.error("[flow-block-agent-simulation] usage event failed", error));
 

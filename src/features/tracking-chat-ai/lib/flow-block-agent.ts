@@ -258,11 +258,11 @@ export async function runAiFlowBlockTurn(params: {
     }
   }
 
-  const turnInputTokens = result.usage?.inputTokens ?? 0;
-  const turnOutputTokens = result.usage?.outputTokens ?? 0;
+  const turnInputTokens = result.totalUsage?.inputTokens ?? 0;
+  const turnOutputTokens = result.totalUsage?.outputTokens ?? 0;
   const inputTokens = turnInputTokens + missingReplyTokens.inputTokens;
   const outputTokens = turnOutputTokens + missingReplyTokens.outputTokens;
-  const totalTokens = (result.usage?.totalTokens ?? turnInputTokens + turnOutputTokens) + missingReplyTokens.inputTokens + missingReplyTokens.outputTokens;
+  const totalTokens = (result.totalUsage?.totalTokens ?? turnInputTokens + turnOutputTokens) + missingReplyTokens.inputTokens + missingReplyTokens.outputTokens;
   const toolCalls = result.steps.reduce((total, agentStep) => total + agentStep.toolCalls.length, 0);
   await prisma.aiChatRun
     .create({

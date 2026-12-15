@@ -47,7 +47,7 @@ export async function generateMissingReply(params: {
   });
   return {
     text: result.text.trim(),
-    inputTokens: result.usage?.inputTokens ?? 0,
-    outputTokens: result.usage?.outputTokens ?? 0,
+    inputTokens: result.totalUsage?.inputTokens ?? 0,
+    outputTokens: result.totalUsage?.outputTokens ?? 0,
   };
 }
