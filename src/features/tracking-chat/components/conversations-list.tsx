@@ -23,6 +23,7 @@ interface ConversationListCursor {
   cursorValue: string;
 }
 import { ImportFromWhatsAppButton } from "./import-from-whatsapp-button";
+import { useHasUazapiOnlyActions } from "@/features/tracking-settings/hooks/use-whatsapp-provider";
 import {
   PhoneIcon,
   SettingsIcon,
@@ -294,6 +295,7 @@ export function ConversationsList() {
   const noInstance = !whatsappInstance;
   const instanceDisconnected =
     whatsappInstance?.status === WhatsAppInstanceStatus.DISCONNECTED;
+  const hasUazapiOnlyActions = useHasUazapiOnlyActions(currentTracking?.id);
 
   useEffect(() => {
     if (isLoadingTrackings || trackings.length === 0 || selectedTracking) return;
@@ -656,11 +658,12 @@ export function ConversationsList() {
                         </Button>
                       )}
                       {/* Importação direta da uazapi — só faz sentido se
-                          a instância está conectada. Esconde o botão se
-                          tracking não tem instância ou está desconectada. */}
+                          a instância está conectada e não é API Oficial
+                          (a Meta não oferece busca de conversas). */}
                       {selectedTracking &&
                         !noInstance &&
-                        !instanceDisconnected && (
+                        !instanceDisconnected &&
+                        hasUazapiOnlyActions && (
                           <ImportFromWhatsAppButton
                             trackingId={selectedTracking}
                           />

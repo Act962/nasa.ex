@@ -8,6 +8,7 @@ import { requireUazapiToken } from "@/features/tracking-chat/lib/providers/uazap
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import {
   WhatsAppInstanceStatus,
+  WhatsAppProvider,
   LeadSource,
   MessageChannel,
 } from "@/generated/prisma/enums";
@@ -78,26 +79,7 @@ export const importExistingChats = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
-    // ── 1. Cobrança upfront ──────────────────────────────────────────────
-    // 5★ fixo por batch. Se saldo insuficiente, falha antes de bater na
-    // uazapi (sem custo do nosso lado, sem rate quota gasta).
-    const charge = await chargeStarsByAction(
-      context.org.id,
-      "chat_import_existing",
-      {
-        userId: context.user.id,
-        appSlug: "chat_import_existing",
-        description: "Importação de conversas existentes do WhatsApp",
-      },
-    );
-    if (!charge.success) {
-      throw errors.BAD_REQUEST({
-        message: "Saldo de STARs insuficiente (5★ por batch).",
-        data: { code: "INSUFFICIENT_STARS" },
-      });
-    }
-
-    // ── 2. Valida tracking + instância WA ────────────────────────────────
+    // ── 1. Valida tracking + instância WA ────────────────────────────────
     const tracking = await prisma.tracking.findUnique({
       where: { id: input.trackingId },
       include: {
@@ -118,6 +100,12 @@ export const importExistingChats = base
           "Instância WhatsApp está desconectada — reconecte antes de importar.",
       });
     }
+    // A busca de conversas é da Uazapi; a API Oficial não oferece. Recusa antes de cobrar.
+    if (tracking.whatsappInstance.provider === WhatsAppProvider.META_CLOUD) {
+      throw errors.BAD_REQUEST({
+        message: "Importar conversas não está disponível em número da API Oficial.",
+      });
+    }
 
     // Status inicial (primeira coluna do tracking) pra novos leads criados
     // na importação. Sem status, leads não conseguem entrar no kanban.
@@ -130,6 +118,25 @@ export const importExistingChats = base
       throw errors.BAD_REQUEST({
         message:
           "Tracking não tem nenhuma coluna de status. Crie uma coluna inicial antes de importar.",
+      });
+    }
+
+    // ── 2. Cobrança ──────────────────────────────────────────────────────
+    // 5★ fixo por batch, só depois das validações: pedido que nunca vai
+    // funcionar não paga. Saldo insuficiente falha antes de bater na uazapi.
+    const charge = await chargeStarsByAction(
+      context.org.id,
+      "chat_import_existing",
+      {
+        userId: context.user.id,
+        appSlug: "chat_import_existing",
+        description: "Importação de conversas existentes do WhatsApp",
+      },
+    );
+    if (!charge.success) {
+      throw errors.BAD_REQUEST({
+        message: "Saldo de STARs insuficiente (5★ por batch).",
+        data: { code: "INSUFFICIENT_STARS" },
       });
     }
 

@@ -17,44 +17,53 @@ export const finishLead = base
   })
   .input(
     z.object({
-      trackingId: z.string(),
+      /**
+       * @deprecated Ignorado: o funil é o do próprio lead (a conversa pode ter ficado em outro funil).
+       */
+      trackingId: z.string().optional(),
       leadId: z.string(),
     }),
   )
   .handler(async ({ input, context }) => {
-    const { trackingId } = input;
-    // Só quem é da empresa dona do funil, e só lead daquele funil.
-    const leadToFinish = await prisma.lead.findFirst({ where: { id: input.leadId, trackingId }, select: { id: true } });
-    if (!leadToFinish || !(await canAccessTracking(trackingId, context.user.id))) {
+    // O funil vem do lead, não do pedido: a tela manda o funil da conversa, que fica para trás quando
+    // o lead muda de funil, e aí o Finalizar era recusado sem aviso. A permissão é conferida no funil do lead.
+    const leadToFinish = await prisma.lead.findUnique({ where: { id: input.leadId }, select: { id: true, trackingId: true } });
+    if (!leadToFinish || !(await canAccessTracking(leadToFinish.trackingId, context.user.id))) {
       throw new ORPCError("NOT_FOUND", { message: "Lead não encontrado" });
     }
+    const { trackingId } = leadToFinish;
 
-    try {
-      const leadFinished = await prisma.lead.update({
-        where: {
-          id: input.leadId,
-        },
+    // Estado de atendimento (spec 0113) antes da gravação direta: ele precisa ver o estado anterior,
+    // senão acha que nada mudou e não troca a etiqueta para "Finalizado" nem fecha a seção.
+    await applyFinishedAttendance({ leadId: input.leadId, outcome: "FINISHED" }).catch((error: unknown) =>
+      console.warn("[rodizio.finishLead] attendance state failed", error),
+    );
+    const leadFinished = await prisma.lead.update({
+      where: {
+        id: input.leadId,
+      },
 
-        data: {
-          statusFlow: "FINISHED",
-        },
-        select: {
-          conversation: {
-            select: {
-              id: true,
-            },
+      data: {
+        statusFlow: "FINISHED",
+      },
+      select: {
+        conversation: {
+          select: {
+            id: true,
           },
-          tracking: { select: { organizationId: true } },
         },
-      });
-      const { organizationId } = leadFinished.tracking;
-      // Estado de atendimento (spec 0113): "Finalizado" na etiqueta e a seção da conversa fechada.
-      await applyFinishedAttendance({ leadId: input.leadId, outcome: "FINISHED" }).catch((error: unknown) =>
-        console.warn("[rodizio.finishLead] attendance state failed", error),
-      );
-      // Encerrar muda a taxa de resolução do lead (spec 0035).
-      await requestLeadMetricsRecompute(input.leadId);
+        tracking: { select: { organizationId: true } },
+      },
+    });
+    const { organizationId } = leadFinished.tracking;
+    // Encerrar muda a taxa de resolução do lead (spec 0035).
+    await requestLeadMetricsRecompute(input.leadId).catch((error: unknown) =>
+      console.warn("[rodizio.finishLead] metrics recompute failed", error),
+    );
 
+    // Daqui em diante é só passar o próximo da fila: o atendimento já está finalizado, então uma falha
+    // aqui não pode virar erro de "não finalizou" na tela.
+    try {
       // 1. Pega o lead mais antigo na lista de espera (WAITING)
       const leadInQueue = await prisma.lead.findFirst({
         where: rodizioQueueWhere({ organizationId, trackingId }),
@@ -120,8 +129,8 @@ export const finishLead = base
         lead: leadFinished,
       };
     } catch (error) {
-      console.error("Error in newLead handler:", error);
-      throw new Error("Failed to assign lead");
+      console.error("[rodizio.finishLead] queue hand-off failed", error);
+      return { status: "handoff-failed" };
     }
   });
 
