@@ -414,6 +414,7 @@ export function Body({ messageSelected, onSelectMessage, conversationId: convers
       messageId: string;
       conversationId: string;
       status?: string;
+      metadata?: Message["metadata"];
     }) => {
       if (payload.conversationId !== conversationId) return;
       queryClient.setQueryData(
@@ -434,6 +435,8 @@ export function Body({ messageSelected, onSelectMessage, conversationId: convers
                         // backend já fez isso, mas garante consistência
                         // se a notificação chegar antes da resposta.
                         status: (payload.status ?? msg.status) as MessageStatus,
+                        // Leitura de foto/PDF pela IA chega depois da mensagem.
+                        ...(payload.metadata !== undefined && { metadata: payload.metadata }),
                         ...(payload.status === "DELETED" && {
                           body: null,
                           mediaUrl: null,
