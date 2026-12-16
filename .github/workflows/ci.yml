@@ -91,11 +91,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # BuildKit pelo espelho do Google: o Docker Hub limita downloads anônimos por IP e os
-      # runners do GitHub dividem IP (deploy falhou com 429 em 2026-12-16).
+      # Docker Hub pelo espelho do Google: ele limita downloads anônimos por IP e os runners
+      # do GitHub dividem IP (deploy falhou com 429 em 2026-12-16). Imagem que faltar no
+      # espelho o BuildKit busca no Docker Hub; a do próprio BuildKit não tem essa volta.
       - uses: docker/setup-buildx-action@v3
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       # Lê o cache de build que o deploy da main grava no GHCR (dependências já instaladas).
       # Não grava: a camada do build muda a cada commit e exportá-la custava ~4 min por run.

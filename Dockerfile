@@ -1,4 +1,4 @@
-# syntax=mirror.gcr.io/docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7
 #
 # Imagem de produção do NASA. Construída no GitHub Actions (.github/workflows/deploy-image.yml)
 # e publicada no GHCR — o Coolify só faz `pull`, sem compilar nada na VPS.
@@ -15,7 +15,7 @@ ARG PRISMA_VERSION=7.7.0
 ARG DOTENV_VERSION=17.3.1
 
 # ─── base ────────────────────────────────────────────────────────────────────
-FROM mirror.gcr.io/library/node:${NODE_VERSION}-bookworm-slim AS base
+FROM node:${NODE_VERSION}-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm \
 	PATH=/pnpm:$PATH \
 	COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
@@ -52,7 +52,7 @@ RUN --mount=type=secret,id=public_env,target=/app/.env.production,required=false
 	&& rm -rf .next/cache
 
 # ─── runner ──────────────────────────────────────────────────────────────────
-FROM mirror.gcr.io/library/node:${NODE_VERSION}-bookworm-slim AS runner
+FROM node:${NODE_VERSION}-bookworm-slim AS runner
 ARG PRISMA_VERSION
 ARG DOTENV_VERSION
 ENV NODE_ENV=production \
