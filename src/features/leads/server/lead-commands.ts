@@ -35,6 +35,7 @@ interface ActorContext {
 
 const withVia = (label: string, via?: string) => (via ? `${label} (via ${via})` : label);
 const viaMetadata = (via?: string) => (via ? { via } : {});
+const ATTENDANCE_STATE_LABEL = { WAITING: "aguardando", ACTIVE: "em atendimento", FINISHED: "finalizado" } as const;
 
 export interface CreateLeadInput {
   name: string;
@@ -190,6 +191,7 @@ export async function updateLeadRecord({ actor, via, input }: ActorContext & { i
       trackingId: true,
       responsibleId: true,
       isActive: true,
+      statusFlow: true,
       leadTags: { select: { tagId: true } },
       tracking: { select: { organizationId: true } },
     },
@@ -380,6 +382,16 @@ export async function updateLeadRecord({ actor, via, input }: ActorContext & { i
       actionLabel = input.active ? `Ligou a IA do lead "${result.lead.name}"` : `Desligou a IA do lead "${result.lead.name}"`;
       featureKey = "lead.field.updated";
       changedFields.push("isActive");
+    } else if (
+      // Só com `via` (pedido explícito pela IA): pela tela o statusFlow vem da reabertura automática do navegador, que não é escolha de ninguém.
+      via &&
+      input.statusFlow &&
+      input.statusFlow !== leadExists.statusFlow &&
+      !isAttendanceStateEnabled(leadExists.tracking.organizationId)
+    ) {
+      actionLabel = `Mudou o atendimento de "${result.lead.name}" para ${ATTENDANCE_STATE_LABEL[input.statusFlow]}`;
+      featureKey = "lead.field.updated";
+      changedFields.push("statusFlow");
     } else if (input.amount !== undefined) {
       actionLabel = `Atualizou o valor do lead "${result.lead.name}"`;
       featureKey = "lead.field.updated";
