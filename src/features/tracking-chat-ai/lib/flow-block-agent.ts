@@ -13,10 +13,12 @@ import { flowLog } from "@/features/attendance-flows/lib/flow-log";
 import {
   AI_AGENT_INTENT_PREFIX,
   AI_AGENT_OUTPUTS,
+  isSilentExit,
   type AiAgentData,
 } from "@/features/attendance-flows/lib/nodes";
 import { sendAgentText, sendLeadVoiceReply } from "./agent";
 import { transcribePendingLeadAudio } from "./audio-transcription";
+import { readPendingClientFiles } from "./client-file-reading";
 import { loadAgentContext } from "./context";
 import { resolveModel } from "./model";
 import { buildSystemPrompt } from "./system-prompt";
@@ -42,7 +44,8 @@ export function describeBlock(block: AiAgentData, knownValues: Record<string, st
   // Valores digitados pelo cliente: curtos e marcados como dado, para não virarem instrução.
   const knownLines = Object.entries(knownValues).map(([name, value]) => `- ${name}: ${JSON.stringify(value.slice(0, MAX_KNOWN_VALUE_CHARS))}`);
   const intentLines = block.intents.map(
-    (intent) => `- "${AI_AGENT_INTENT_PREFIX}${intent.id}": ${intent.label}${intent.description ? ` — ${intent.description}` : ""}`,
+    (intent) =>
+      `- "${AI_AGENT_INTENT_PREFIX}${intent.id}": ${intent.label}${intent.description ? ` — ${intent.description}` : ""}${intent.isSilent ? " (saída calada: chame finish_step sem escrever nada ao cliente)" : ""}`,
   );
   const fieldLines = block.fields.map((field) => `- ${field.variableName}${field.description ? `: ${field.description}` : ""}`);
   return [
@@ -56,7 +59,7 @@ export function describeBlock(block: AiAgentData, knownValues: Record<string, st
       : "",
     "## Como sair da etapa",
     [
-      `Quando a etapa terminar, chame finish_step com a saída certa e escreva só a mensagem de transição, se fizer sentido:`,
+      `Quando a etapa terminar, chame finish_step com a saída certa e escreva só a mensagem de transição, se fizer sentido. Se for escrever, escreva na mesma resposta em que chama finish_step: depois dele a etapa acaba. Saída calada não leva mensagem nenhuma:`,
       `- "${AI_AGENT_OUTPUTS.objectiveDone}": o objetivo da etapa foi cumprido.`,
       `- "${AI_AGENT_OUTPUTS.wantsHuman}": o cliente pediu para falar com uma pessoa.`,
       ...intentLines,
@@ -176,7 +179,11 @@ export async function runAiFlowBlockTurn(params: {
     organizationId,
     understandAudio: params.block.assistant?.capabilities.understandAudio,
   });
-  const ctx = transcribed > 0 ? { ...checkedCtx, history: (await loadTurnContext()).history } : checkedCtx;
+  // Foto ou PDF do cliente é lido no mesmo ponto e pelo mesmo motivo, só com a opção ligada no bloco.
+  const { read: filesRead } = checkedCtx.capabilities.readClientFiles
+    ? await readPendingClientFiles({ conversationId: conversation.id, organizationId, trackingId: params.trackingId, leadId: params.leadId })
+    : { read: 0 };
+  const ctx = transcribed + filesRead > 0 ? { ...checkedCtx, history: (await loadTurnContext()).history } : checkedCtx;
 
   const knowledgeBlock = await loadAttendanceKnowledgeBlock({
     organizationId,
@@ -306,7 +313,8 @@ export async function runAiFlowBlockTurn(params: {
 
   // Nem a chamada extra escreveu: o bloco sai por "Erro" (que chama a equipe) em vez de esperar sem ter respondido.
   if (!replyText && exitOutput === null) return errorOf("empty_reply", "A IA usou as ferramentas e não escreveu resposta ao cliente.");
-  if (replyText) {
+  // Saída calada (ex.: "Não é comprovante"): segue o fluxo sem mandar nada, mesmo que a IA tenha escrito.
+  if (replyText && !isSilentExit(params.block, exitOutput)) {
     // Cliente mandou áudio e a etapa responde em voz: nota de voz antes do texto, igual à IA do funil (spec 0084, RF-3).
     if (ctx.capabilities.voiceReply && ctx.isLastInboundAudio) {
       await sendLeadVoiceReply({ organizationId, trackingId: params.trackingId, leadPhone, text: replyText, voiceName: ctx.capabilities.voiceName });
