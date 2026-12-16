@@ -414,9 +414,14 @@ export function Body({ messageSelected, onSelectMessage, conversationId: convers
       messageId: string;
       conversationId: string;
       status?: string;
-      metadata?: Message["metadata"];
+      hasFileReading?: boolean;
     }) => {
       if (payload.conversationId !== conversationId) return;
+      // Leitura de foto/PDF pela IA chega depois da mensagem. O evento só avisa (o canal é público), e a leitura vem pela API.
+      if (payload.hasFileReading) {
+        void queryClient.invalidateQueries({ queryKey: ["message.list", conversationId] });
+        return;
+      }
       queryClient.setQueryData(
         ["message.list", conversationId],
         (old: any) => {
@@ -435,8 +440,6 @@ export function Body({ messageSelected, onSelectMessage, conversationId: convers
                         // backend já fez isso, mas garante consistência
                         // se a notificação chegar antes da resposta.
                         status: (payload.status ?? msg.status) as MessageStatus,
-                        // Leitura de foto/PDF pela IA chega depois da mensagem.
-                        ...(payload.metadata !== undefined && { metadata: payload.metadata }),
                         ...(payload.status === "DELETED" && {
                           body: null,
                           mediaUrl: null,

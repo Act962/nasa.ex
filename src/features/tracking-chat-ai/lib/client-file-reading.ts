@@ -110,8 +110,9 @@ export async function readPendingClientFiles(params: {
       const metadata = { ...toMessageMetadata(message.metadata), fileReading: reading.text };
       await prisma.message.update({ where: { id: message.id }, data: { metadata } });
       // O arquivo já está na tela do atendente: sem o aviso, a leitura só aparece depois de recarregar a página.
+      // O canal também é ouvido pelo widget público do cliente: vai só o sinal, e o chat da equipe busca a leitura pela API.
       await pusherServer
-        .trigger(params.conversationId, "message:updated", { messageId: message.id, conversationId: params.conversationId, metadata })
+        .trigger(params.conversationId, "message:updated", { messageId: message.id, conversationId: params.conversationId, hasFileReading: true })
         .catch((pusherError: unknown) => console.warn("[tracking-chat-ai/file] aviso ao chat falhou", pusherError));
       await recordAiUsage({
         resourceId: "attendance-flow.client-file",
