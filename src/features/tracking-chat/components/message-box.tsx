@@ -31,6 +31,7 @@ import {
 } from "./selected-message-options";
 import { MessageReactionPicker } from "./message-reaction-picker";
 import { useMutationDeleteMessage } from "../hooks/use-messages";
+import { useHasUazapiOnlyActions } from "@/features/tracking-settings/hooks/use-whatsapp-provider";
 
 import { useMessageStore } from "../context/use-message";
 import { toast } from "sonner";
@@ -97,6 +98,7 @@ export function MessageBox({
     message.mimetype?.startsWith("audio") ? readAudioTranscription(message.metadata) : null;
   const clientFileReading = isOwn ? null : readClientFileReading(message.metadata);
   const instanceId = useMessageStore((state) => state.instanceId);
+  const hasUazapiOnlyActions = useHasUazapiOnlyActions(trackingId);
   const deleteMessage = useMutationDeleteMessage({
     conversationId,
   });
@@ -252,6 +254,7 @@ export function MessageBox({
         message={message}
         onSelectMessage={onSelectMessage}
         onDeleteMessage={onDeleteMessage}
+        hasUazapiOnlyActions={hasUazapiOnlyActions}
         onCopyMessage={copyMessage}
         onSaveToNBox={onSaveToNBox ? () => onSaveToNBox(message) : undefined}
         onForwardMessage={
@@ -585,6 +588,7 @@ export function MessageBox({
                   message={message}
                   onSelectMessage={onSelectMessage}
                   onDeleteMessage={onDeleteMessage}
+                  hasUazapiOnlyActions={hasUazapiOnlyActions}
                   onCopyMessage={copyMessage}
                   onForwardMessage={
                     trackingId && isForwardable(message)

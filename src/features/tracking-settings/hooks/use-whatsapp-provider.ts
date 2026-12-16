@@ -32,6 +32,33 @@ export const useWhatsAppProviderSettings = (trackingId: string) => {
   );
 };
 
+const useProviderSettingsQuery = (trackingId: string | undefined) =>
+  useQuery({
+    ...orpc.integrations.getProviderSettings.queryOptions({
+      input: { trackingId: trackingId ?? "" },
+    }),
+    enabled: !!trackingId,
+  });
+
+/**
+ * True quando o número do tracking usa a API Oficial (Meta Cloud). Enquanto
+ * carrega, ou sem `trackingId`, devolve false.
+ */
+export const useIsOfficialWhatsApp = (trackingId: string | undefined) => {
+  return useProviderSettingsQuery(trackingId).data?.provider === "META_CLOUD";
+};
+
+/**
+ * Ações que só existem no número não oficial (editar, apagar, sincronizar,
+ * importar). Só libera com o provider já conhecido: enquanto carrega, se a
+ * consulta falhar ou se o funil não tem número (`null`), esconde, para não
+ * mostrar botão que daria erro.
+ */
+export const useHasUazapiOnlyActions = (trackingId: string | undefined) => {
+  const provider = useProviderSettingsQuery(trackingId).data?.provider;
+  return !!provider && provider !== "META_CLOUD";
+};
+
 export const useUpdateWhatsAppProviderSettings = (trackingId: string) => {
   const queryClient = useQueryClient();
 

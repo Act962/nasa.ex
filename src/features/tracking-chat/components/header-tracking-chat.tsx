@@ -40,6 +40,7 @@ import {
 import { StatusFlow } from "@/generated/prisma/enums";
 import { useMutationRodizio } from "../hooks/use-rodizio";
 import { SyncMessagesButton } from "./sync-messages-button";
+import { useHasUazapiOnlyActions } from "@/features/tracking-settings/hooks/use-whatsapp-provider";
 import { ExportConversationMenu } from "./export-conversation-menu";
 import { ExportConversationDialog } from "./export-conversation-dialog";
 import type { ExportFormat } from "../lib/export-conversation";
@@ -106,6 +107,8 @@ export function Header({
   const mutation = useMutationRodizio(conversationId);
   const qc = useQueryClient();
   const [syncOpen, setSyncOpen] = useState(false);
+  // A API Oficial não guarda histórico para buscar: "Sincronizar" só existe no número não oficial.
+  const hasUazapiOnlyActions = useHasUazapiOnlyActions(trackingId);
   // Estado controlado do Resumo: o item "Resumo" do dropdown "..." abre o Popover.
   const [summaryOpen, setSummaryOpen] = useState(false);
   // Aberto com o menu ainda montado, o painel perde o foco para ele e fecha na hora:
@@ -180,10 +183,17 @@ export function Header({
   };
 
   const handleFinishLead = () => {
-    mutation.mutate({
-      leadId,
-      trackingId,
-    });
+    mutation.mutate(
+      {
+        leadId,
+        trackingId,
+      },
+      {
+        onError: (error) => {
+          toast.error(error.message || "Não foi possível finalizar o atendimento.");
+        },
+      },
+    );
   };
 
   // Inicia uma chamada LiveKit (vídeo, padrão). O backend mint o token
@@ -367,11 +377,13 @@ export function Header({
             isCompactHeader ? "hidden" : "flex",
           )}
         >
-          <SyncMessagesButton
-            conversationId={conversationId}
-            open={syncOpen}
-            onOpenChange={setSyncOpen}
-          />
+          {hasUazapiOnlyActions && (
+            <SyncMessagesButton
+              conversationId={conversationId}
+              open={syncOpen}
+              onOpenChange={setSyncOpen}
+            />
+          )}
           {isAttendanceManaged ? (
             <AttendanceStateBadge
               statusFlow={statusFlow}
@@ -446,10 +458,12 @@ export function Header({
               Chamada de vídeo
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setSyncOpen(true)}>
-              <RefreshCwIcon className="size-4" />
-              Sincronizar mensagens
-            </DropdownMenuItem>
+            {hasUazapiOnlyActions && (
+              <DropdownMenuItem onClick={() => setSyncOpen(true)}>
+                <RefreshCwIcon className="size-4" />
+                Sincronizar mensagens
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => setSeiOpen(true)}>
               <LandmarkIcon className="size-4" />
               Processos SEI

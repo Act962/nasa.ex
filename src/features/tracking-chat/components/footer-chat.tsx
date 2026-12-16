@@ -66,7 +66,7 @@ import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { useExtractBudget } from "../hooks/use-extract-budget";
 import { formatCurrency } from "@/features/payment/lib/format";
-import { useWhatsAppProviderSettings } from "@/features/tracking-settings/hooks/use-whatsapp-provider";
+import { useIsOfficialWhatsApp } from "@/features/tracking-settings/hooks/use-whatsapp-provider";
 import { useCustomerWindow } from "../hooks/use-customer-window";
 import { TemplatePicker } from "./template-picker";
 import { ExternalLinkIcon, FileBadgeIcon } from "lucide-react";
@@ -122,8 +122,7 @@ export function Footer({
 
   // ── Provider + janela de 24h (Fase 9) ──────────────────────────────
   // Templates HSM e o gating de janela só valem pra trackings META_CLOUD.
-  const providerSettings = useWhatsAppProviderSettings(trackingId);
-  const isMeta = providerSettings.data?.provider === "META_CLOUD";
+  const isMeta = useIsOfficialWhatsApp(trackingId);
   const isInstagram = channel === "INSTAGRAM";
   const customerWindow = useCustomerWindow(conversationId, { enabled: isMeta || isInstagram });
   const outsideWindow =

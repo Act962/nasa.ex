@@ -59,6 +59,11 @@ interface Props {
    * Essas ações só aparecem em mensagens RECEBIDAS de grupos.
    */
   isGroup?: boolean;
+  /**
+   * Provider conhecido e não oficial. Na API Oficial a Meta não permite editar
+   * nem apagar mensagem enviada; enquanto o provider carrega, também esconde.
+   */
+  hasUazapiOnlyActions: boolean;
   onChange: (open: boolean) => void;
   disabled?: boolean;
 }
@@ -81,8 +86,8 @@ interface Props {
  *  9. Adicionar Novo Lead      (só grupo + !fromMe)
  *  10. Salvar N-Box            (NASA específico, mantido)
  *  11. (separador)
- *  12. Editar                  (só fromMe + dentro de janela editável)
- *  13. Apagar                  (só fromMe)
+ *  12. Editar                  (só fromMe + dentro de janela editável + não Oficial)
+ *  13. Apagar                  (só fromMe + não Oficial)
  */
 function useMenuItems(props: Props) {
   const {
@@ -99,10 +104,12 @@ function useMenuItems(props: Props) {
     onAddSenderAsLead,
     onDeleteMessage,
     isGroup,
+    hasUazapiOnlyActions,
   } = props;
 
   const startEditing = useMessageStore((state) => state.startEditing);
   const canEdit =
+    hasUazapiOnlyActions &&
     message.fromMe &&
     differenceInMinutes(new Date(), new Date(message.createdAt)) < 4 &&
     message.status !== MessageStatus.SENT;
@@ -174,7 +181,7 @@ function useMenuItems(props: Props) {
             onClick: () => startEditing(message),
           }
         : null,
-      delete: message.fromMe
+      delete: message.fromMe && hasUazapiOnlyActions
         ? {
             label: "Apagar",
             icon: Trash2Icon,

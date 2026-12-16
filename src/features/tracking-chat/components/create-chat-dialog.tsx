@@ -15,6 +15,7 @@ import { useQueryLeadsWithoutConversation } from "../hooks/use-leads-conversatio
 import { useCreateConversation } from "../hooks/use-conversation";
 import { Spinner } from "@/components/ui/spinner";
 import { ImportFromWhatsAppButton } from "./import-from-whatsapp-button";
+import { useHasUazapiOnlyActions } from "@/features/tracking-settings/hooks/use-whatsapp-provider";
 interface CreateChatProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -43,6 +44,7 @@ export function CreateChatDialog({
 
   const { customers, isLoading } = useQueryLeadsWithoutConversation(trackingId);
   const createConversation = useCreateConversation({ trackingId });
+  const hasUazapiOnlyActions = useHasUazapiOnlyActions(trackingId);
 
   const filteredLeads = customers?.filter((customer) => {
     return (
@@ -99,20 +101,23 @@ export function CreateChatDialog({
         )}
         {/* Atalho pra importar conversas existentes do WhatsApp via uazapi.
             Útil quando o usuário acaba de conectar a instância e quer
-            puxar o histórico de uma vez (independe de webhook). */}
-        <div className="rounded-lg border bg-muted/30 px-3 py-2.5 flex items-center justify-between gap-3">
-          <div className="text-xs leading-relaxed">
-            <p className="font-semibold">Importar do WhatsApp</p>
-            <p className="text-muted-foreground">
-              Puxa até 50 conversas/grupos por vez.
-            </p>
+            puxar o histórico de uma vez (independe de webhook). A API Oficial
+            não oferece essa busca, então o bloco some nesse caso. */}
+        {hasUazapiOnlyActions && (
+          <div className="rounded-lg border bg-muted/30 px-3 py-2.5 flex items-center justify-between gap-3">
+            <div className="text-xs leading-relaxed">
+              <p className="font-semibold">Importar do WhatsApp</p>
+              <p className="text-muted-foreground">
+                Puxa até 50 conversas/grupos por vez.
+              </p>
+            </div>
+            <ImportFromWhatsAppButton
+              trackingId={trackingId}
+              variant="default"
+              label="Importar"
+            />
           </div>
-          <ImportFromWhatsAppButton
-            trackingId={trackingId}
-            variant="default"
-            label="Importar"
-          />
-        </div>
+        )}
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
