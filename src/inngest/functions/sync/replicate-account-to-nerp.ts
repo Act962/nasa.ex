@@ -25,6 +25,7 @@ export const replicateAccountToNerp = inngest.createFunction(
     const payload = await step.run("load-account", async () => {
       const account = await prisma.account.findUnique({
         where: { id: accountId },
+        include: { user: { select: { email: true } } },
       });
       if (!account) return null;
       return {
@@ -43,6 +44,7 @@ export const replicateAccountToNerp = inngest.createFunction(
         password: account.password,
         createdAt: account.createdAt.toISOString(),
         updatedAt: account.updatedAt.toISOString(),
+        userEmail: account.user.email,
       };
     });
     if (!payload) return { skipped: "account_not_found", accountId };
