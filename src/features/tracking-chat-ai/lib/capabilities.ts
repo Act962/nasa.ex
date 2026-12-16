@@ -66,6 +66,8 @@ export const aiCapabilitiesSchema = z.object({
     })
     .default({ isEnabled: false, items: [] }),
   receiveDocuments: z.boolean().default(false),
+  /** A IA lê fotos e PDFs que o cliente manda (comprovante, pedido, documento). Só no bloco do FlowAstro. */
+  readClientFiles: z.boolean().default(false),
   /** PIX copia e cola de ficha finalizada do próprio cliente. */
   recordPix: z.boolean().default(false),
   /** O que o agente não resolve vira demanda no Workspace escolhido. */
@@ -122,6 +124,7 @@ export const BLOCK_CAPABILITY_KEYS = [
   "myRecordsLink",
   "links",
   "receiveDocuments",
+  "readClientFiles",
   "recordPix",
   "teamRequest",
   "singleMessageReply",

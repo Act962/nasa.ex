@@ -33,6 +33,8 @@ export type SyncAccountPayload = {
   password: string | null;
   createdAt: string;
   updatedAt: string;
+  // E-mail do dono: deixa o destino achar o usuário local quando o id dele é outro (spec 0181).
+  userEmail?: string;
 };
 
 export type SyncOrgPayload = {
@@ -50,6 +52,7 @@ export type SyncMemberPayload = {
   userId: string;
   role: string;
   createdAt: string;
+  userEmail?: string;
 };
 
 export type SyncEnvelope =

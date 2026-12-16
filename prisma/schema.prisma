@@ -2747,6 +2747,10 @@ model Conversation {
   // atômica via updateMany condicional — evita race em envios concorrentes.
   firstUserMessageAt DateTime? @map("first_user_message_at")
 
+  /// Conta do Instagram por onde o cliente falou por último (spec 0179). Nula fora do Instagram.
+  socialChannelId String?        @map("social_channel_id")
+  socialChannel   SocialChannel? @relation(fields: [socialChannelId], references: [id], onDelete: SetNull)
+
   lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
   leadId     String   @unique @map("lead_id")
   trackingId String   @map("tracking_id")
@@ -2763,6 +2767,7 @@ model Conversation {
   @@index([isActive])
   @@index([lastMessageAt])
   @@index([trackingId])
+  @@index([trackingId, socialChannelId])
   @@map("conversations")
 }
 
@@ -11616,6 +11621,7 @@ model SocialChannel {
   contacts      SocialContact[]
   inboundEvents SocialInboundEvent[]
   runs          SocialAutomationRun[]
+  conversations Conversation[]
 
   /// Impede que duas organizações conectem a mesma conta (spec 0024 CB-12).
   @@unique([provider, externalAccountId])

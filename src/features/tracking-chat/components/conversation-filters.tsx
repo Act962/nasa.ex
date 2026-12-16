@@ -24,7 +24,9 @@ import {
   ShoppingBasket,
 } from "lucide-react";
 import { useUnansweredCounts } from "../hooks/use-unanswered-counts";
-import { isMultiTrackingSelection, toSingleTrackingId } from "../lib/unified-chat";
+import { isAllOrganizationsSelection, isMultiTrackingSelection, toSingleTrackingId } from "../lib/unified-chat";
+import { InstagramAccountAvatar, InstagramAccountMenu } from "./instagram-account-menu";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import {
   useGmailStatus,
   useLeadEmailThreads,
@@ -56,6 +58,9 @@ interface ConversationFiltersProps {
   onArchivedOnlyChange: (value: boolean) => void;
   selectedTagIds: string[];
   onSelectedTagIdsChange: (tagIds: string[]) => void;
+  /** Conta do Instagram escolhida no menu do ícone (spec 0179). */
+  selectedInstagramAccountId?: string | null;
+  onInstagramAccountChange?: (accountId: string | null) => void;
 }
 
 /** Canais com recebimento real no Tracking Chat. */
@@ -70,6 +75,8 @@ export function ConversationFilters({
   onArchivedOnlyChange,
   selectedTagIds,
   onSelectedTagIdsChange,
+  selectedInstagramAccountId,
+  onInstagramAccountChange,
 }: ConversationFiltersProps) {
   const { statusFlows, toggleStatusFlow, activeCount, sortBy, setSortBy } =
     useConversationFilters();
@@ -89,6 +96,8 @@ export function ConversationFilters({
         selectedChannel={selectedChannel}
         onChannelChange={onChannelChange}
         hasMoreChannelsLink={false}
+        selectedInstagramAccountId={selectedInstagramAccountId}
+        onInstagramAccountChange={onInstagramAccountChange}
       />
 
       <div className="flex items-center gap-1.5 pt-1">
@@ -186,6 +195,9 @@ interface ConversationChannelCirclesProps {
   className?: string;
   /** "Todos os canais" (leva às integrações). A barra do desktop não mostra; a gaveta do celular mostra. */
   hasMoreChannelsLink?: boolean;
+  /** Com mais de uma conta, o ícone do Instagram abre o menu de contas (spec 0179, RF-7). */
+  selectedInstagramAccountId?: string | null;
+  onInstagramAccountChange?: (accountId: string | null) => void;
 }
 
 /** Círculos dos canais com contador de "sem resposta": fileira no desktop, aba do dock no celular. */
@@ -195,6 +207,8 @@ export function ConversationChannelCircles({
   onChannelChange,
   className,
   hasMoreChannelsLink = true,
+  selectedInstagramAccountId = null,
+  onInstagramAccountChange,
 }: ConversationChannelCirclesProps) {
   const { installedSlugs } = useMarketplace();
   // Só canais que o Tracking Chat recebe de verdade. O catálogo tem Telegram,
@@ -217,6 +231,14 @@ export function ConversationChannelCircles({
   const instagramAccounts = (socialAccounts?.accounts ?? []).filter((account) => account.provider === "INSTAGRAM");
   const isInstagramReady = instagramAccounts.some((account) => account.status === "ACTIVE");
   const instagramNeedsReconnect = instagramAccounts.length > 0 && !isInstagramReady;
+  const isUnifiedOrganizationsView = isAllOrganizationsSelection(trackingId);
+  // As contas são da empresa ativa: na visão de todas as empresas o ícone filtra só o canal (spec 0179, CB-4).
+  const hasInstagramAccountMenu =
+    Boolean(onInstagramAccountChange) && instagramAccounts.length > 1 && !isUnifiedOrganizationsView;
+  const selectedInstagramAccount =
+    selectedChannel === "INSTAGRAM"
+      ? instagramAccounts.find((account) => account.id === selectedInstagramAccountId) ?? null
+      : null;
   const [instagramDialogOpen, setInstagramDialogOpen] = useState(false);
 
   // Contadores de "sem resposta" por canal e o estado do Gmail da empresa.
@@ -240,21 +262,24 @@ export function ConversationChannelCircles({
           channelId === "INSTAGRAM" && !isInstagramReady;
 
         const unansweredCount = unanswered.byChannel[channelId] ?? 0;
+        const isInstagramMenu = channelId === "INSTAGRAM" && !isDisconnectedInstagram && hasInstagramAccountMenu;
 
-        return (
-          <span key={integration.slug} className="relative">
+        const channelButton = (
             <button
               type="button"
+              data-guide={isInstagramMenu ? GUIDE_ANCHORS.chatInstagramAccountMenu.id : undefined}
               title={
                 isDisconnectedInstagram
                   ? "Instagram não conectado — conectar pelo COMMENTS"
-                  : integration.name
+                  : isInstagramMenu
+                    ? "Instagram — escolher a conta"
+                    : integration.name
               }
-              onClick={() =>
-                isDisconnectedInstagram
-                  ? setInstagramDialogOpen(true)
-                  : onChannelChange(isActive ? "ALL" : channelId)
-              }
+              onClick={() => {
+                if (isInstagramMenu) return;
+                if (isDisconnectedInstagram) setInstagramDialogOpen(true);
+                else onChannelChange(isActive ? "ALL" : channelId);
+              }}
               className={cn(
                 "flex size-11 items-center justify-center rounded-full border transition-colors overflow-hidden bg-background",
                 isActive
@@ -270,6 +295,37 @@ export function ConversationChannelCircles({
                 <span className="text-base">{integration.icon}</span>
               )}
             </button>
+        );
+
+        return (
+          <span key={integration.slug} className="relative">
+            {isInstagramMenu ? (
+              <InstagramAccountMenu
+                accounts={instagramAccounts}
+                selectedAccountId={selectedInstagramAccountId}
+                isChannelActive={isActive}
+                unansweredByAccount={unanswered.byInstagramAccount}
+                unansweredTotal={unansweredCount}
+                onSelectAccount={(accountId) => {
+                  onInstagramAccountChange?.(accountId);
+                  onChannelChange("INSTAGRAM");
+                }}
+                onClearChannel={() => {
+                  onInstagramAccountChange?.(null);
+                  onChannelChange("ALL");
+                }}
+              >
+                {channelButton}
+              </InstagramAccountMenu>
+            ) : (
+              channelButton
+            )}
+            {selectedInstagramAccount && channelId === "INSTAGRAM" && (
+              <InstagramAccountAvatar
+                account={selectedInstagramAccount}
+                className="pointer-events-none absolute -bottom-1 -right-1 size-5 text-[10px] ring-2 ring-background"
+              />
+            )}
             <UnansweredBadge
               count={unansweredCount}
               label={`${unansweredCount} lead(s) sem resposta no ${integration.name}`}

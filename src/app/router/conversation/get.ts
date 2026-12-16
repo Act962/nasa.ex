@@ -7,6 +7,7 @@ import { canAccessTracking } from "@/features/workflows/server/workflow-access";
 import { ORPCError } from "@orpc/server";
 import { isAttendanceStateEnabled } from "@/features/org-defaults/lib/attendance/flag";
 import { findPendingAppointmentCheck } from "@/features/org-defaults/lib/attendance/appointment";
+import { SOCIAL_CHANNEL_BADGE_SELECT } from "@/features/tracking-chat/lib/social-channel-badge";
 
 export const getConversation = base
   .use(requiredAuthMiddleware)
@@ -38,6 +39,8 @@ export const getConversation = base
               metrics: true,
             },
           },
+          // Conta do Instagram da conversa, no topo (spec 0179, RF-6).
+          socialChannel: { select: SOCIAL_CHANNEL_BADGE_SELECT },
           tracking: {
             select: {
               id: true,

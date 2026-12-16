@@ -69,7 +69,8 @@ import { formatCurrency } from "@/features/payment/lib/format";
 import { useIsOfficialWhatsApp } from "@/features/tracking-settings/hooks/use-whatsapp-provider";
 import { useCustomerWindow } from "../hooks/use-customer-window";
 import { TemplatePicker } from "./template-picker";
-import { FileBadgeIcon } from "lucide-react";
+import { ExternalLinkIcon, FileBadgeIcon } from "lucide-react";
+import { readInstagramMetadata } from "../lib/instagram-message-metadata";
 
 import { StarFriendsRedeemDialog } from "@/features/star-friends/components/star-friends-redeem-dialog";
 import { useStarFriendsPermissions } from "@/features/star-friends/hooks/use-star-friends-permissions";
@@ -90,6 +91,16 @@ interface FooterProps {
     source?: string | null;
   };
   trackingId: string;
+  /** Canal da conversa: Instagram só envia texto e não depende do WhatsApp do funil (spec 0179). */
+  channel?: string;
+  /** "@conta" do Instagram que recebeu a conversa: o atendente abre o app com ela (spec 0179, RF-10). */
+  instagramAccountLabel?: string | null;
+}
+
+const INSTAGRAM_INBOX_URL = "https://www.instagram.com/direct/inbox/";
+
+function buildInstagramDirectUrl(customerUsername: string | null | undefined): string {
+  return customerUsername ? `https://ig.me/m/${encodeURIComponent(customerUsername)}` : INSTAGRAM_INBOX_URL;
 }
 
 export function Footer({
@@ -98,6 +109,8 @@ export function Footer({
   trackingId,
   messageSelected,
   closeMessageSelected,
+  channel,
+  instagramAccountLabel,
 }: FooterProps & {
   messageSelected: MarkedMessage | undefined;
   closeMessageSelected: () => void;
@@ -110,11 +123,23 @@ export function Footer({
   // ── Provider + janela de 24h (Fase 9) ──────────────────────────────
   // Templates HSM e o gating de janela só valem pra trackings META_CLOUD.
   const isMeta = useIsOfficialWhatsApp(trackingId);
-  const customerWindow = useCustomerWindow(conversationId, { enabled: isMeta });
+  const isInstagram = channel === "INSTAGRAM";
+  const customerWindow = useCustomerWindow(conversationId, { enabled: isMeta || isInstagram });
   const outsideWindow =
+    !isInstagram &&
     isMeta &&
     customerWindow.data?.applicable === true &&
+    customerWindow.data.channel === "WHATSAPP" &&
     customerWindow.data.withinWindow === false;
+  const instagramWindow =
+    isInstagram && customerWindow.data?.applicable === true && customerWindow.data.channel === "INSTAGRAM"
+      ? customerWindow.data
+      : null;
+  const instagramOutsideWindow =
+    instagramWindow != null && instagramWindow.lastInboundAt != null && instagramWindow.withinWindow === false;
+  // Fora das 24h só a mensagem direta trava: responder a um comentário marcado continua valendo (spec 0179, RF-10).
+  const isQuotingInstagramComment = readInstagramMetadata(messageSelected?.metadata)?.kind === "COMMENT";
+  const isInstagramDirectBlocked = instagramOutsideWindow && !isQuotingInstagramComment;
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
 
   useEffect(() => {
@@ -227,7 +252,8 @@ export function Footer({
   const isDisabled = !instance.instance;
   // Pedido do catálogo NERP: sem WhatsApp, o texto vai pela página do pedido (o servidor decide o canal).
   const canReplyInPortal = lead.source === "NERP_CATALOG";
-  const isTextDisabled = isDisabled && !canReplyInPortal;
+  // Instagram envia pela conta da conversa, não pelo WhatsApp do funil (spec 0179, RF-1).
+  const isTextDisabled = isDisabled && !canReplyInPortal && !isInstagram;
 
   const handleSubmitAudio = async (blob: Blob) => {
     if (!instance.instance) return toast.error("Instância não encontrada");
@@ -277,8 +303,10 @@ export function Footer({
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isTextDisabled) return toast.error("Instância não encontrada");
+    if (isInstagramDirectBlocked) return toast.error("Fora da janela de 24h do Instagram. Responda pelo app do Instagram.");
 
-    const messageBody = `*${session?.user.name}*\n${message}`;
+    // O Instagram não tem negrito com asterisco: o nome iria com os asteriscos à mostra.
+    const messageBody = isInstagram ? `${session?.user.name}:\n${message}` : `*${session?.user.name}*\n${message}`;
 
     if (message.trim().length > 0) {
       mutation.mutate({
@@ -514,6 +542,22 @@ export function Footer({
           </div>
         )}
 
+        {isInstagramDirectBlocked && (
+          <div className="w-full flex flex-col sm:flex-row sm:items-center gap-2 rounded-xl bg-warning/10 dark:bg-warning/15 border border-warning/30 dark:border-warning/40 px-3 py-2">
+            <p className="flex-1 text-xs text-warning">
+              Passaram 24h da última mensagem deste cliente e o Instagram não aceita mais mensagem pelo chat. Responda pelo
+              app do Instagram{instagramAccountLabel ? ` entrando com ${instagramAccountLabel}` : ""}, ou marque um
+              comentário dele para responder ali.
+            </p>
+            <Button asChild size="sm" variant="outline" className="shrink-0 gap-1.5">
+              <a href={buildInstagramDirectUrl(instagramWindow?.customerUsername)} target="_blank" rel="noopener noreferrer">
+                <ExternalLinkIcon className="size-4" />
+                Abrir no Instagram
+              </a>
+            </Button>
+          </div>
+        )}
+
         <div className="w-full h-full flex items-center gap-2 lg:gap-4 relative">
           {showNBox && (
             <NBoxPanel
@@ -607,7 +651,7 @@ export function Footer({
                 "has-[[data-slot=input-group-control]:focus-visible]:border-0 has-[[data-slot=input-group-control]:focus-visible]:ring-0",
               )}
             >
-              {isDisabled && (
+              {isDisabled && !isInstagram && (
                 <div className="px-2 pt-2">
                   <Button
                     type="button"
@@ -651,13 +695,17 @@ export function Footer({
                 placeholder={
                   outsideWindow
                     ? "Fora da janela de 24h — envie um template"
-                    : isTextDisabled
-                      ? ""
-                      : isDisabled
-                        ? "Responder pela página do pedido"
-                        : "Mensagem"
+                    : isInstagramDirectBlocked
+                      ? "Fora da janela de 24h do Instagram"
+                      : isInstagram
+                      ? "Mensagem pelo Instagram"
+                      : isTextDisabled
+                        ? ""
+                        : isDisabled
+                          ? "Responder pela página do pedido"
+                          : "Mensagem"
                 }
-                disabled={isTextDisabled || outsideWindow}
+                disabled={isTextDisabled || outsideWindow || isInstagramDirectBlocked}
                 className={cn(
                   "min-h-12 max-h-50 resize-none px-3 py-3 text-base",
                   shortcuts.highlight && "relative text-transparent caret-foreground",
@@ -684,7 +732,7 @@ export function Footer({
                 />
 
                 <div className="flex items-center gap-0.5">
-                  {!isDisabled && (
+                  {!isDisabled && !isInstagram && (
                     <>
                       <ComposerActionButton label="Anexar" onClick={() => setOpen(true)}>
                         <PlusIcon />
@@ -729,13 +777,13 @@ export function Footer({
                     </>
                   )}
 
-                  {message.trim().length > 0 ? (
+                  {message.trim().length > 0 || isInstagram ? (
                     <Button
                       type="submit"
                       size="icon"
                       aria-label="Enviar mensagem"
                       className="size-10 rounded-full transition-transform duration-150 hover:scale-105 active:scale-95"
-                      disabled={isTextDisabled || outsideWindow}
+                      disabled={isTextDisabled || outsideWindow || message.trim().length === 0}
                     >
                       <SendIcon className="size-4" />
                     </Button>

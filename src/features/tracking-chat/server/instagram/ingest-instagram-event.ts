@@ -15,6 +15,7 @@ import type { ChannelEventObserver } from "@/modules/social/process-channel-even
 import type { InstagramMessageMetadata } from "../../lib/instagram-message-metadata";
 import { fetchInstagramMediaCard, fetchInstagramUserProfile } from "./instagram-graph-lookups";
 import { recordLeadOrigin } from "@/features/leads/lib/lead-origin/record-lead-origin";
+import { SOCIAL_CHANNEL_BADGE_SELECT } from "../../lib/social-channel-badge";
 
 /**
  * Comentários e DMs do Instagram viram conversa no tracking-chat (spec 0062), para toda conta
@@ -193,7 +194,12 @@ export const ingestInstagramEventToChat: ChannelEventObserver = async ({ channel
     });
     await prisma.conversation.update({
       where: { id: lead.conversationId },
-      data: { lastMessage: { connect: { id: inbound.id } }, lead: { update: { updatedAt: new Date(), lastInboundAt: new Date() } } },
+      data: {
+        lastMessage: { connect: { id: inbound.id } },
+        // A conversa aponta para a conta por onde o cliente falou por último (spec 0179, RF-5).
+        socialChannel: { connect: { id: channel.id } },
+        lead: { update: { updatedAt: new Date(), lastInboundAt: new Date() } },
+      },
     });
 
     await ensureInstagramTag(channel.organizationId, lead.leadId).catch((error) => console.error("[instagram-chat] tag_failed", error));
@@ -208,7 +214,10 @@ export const ingestInstagramEventToChat: ChannelEventObserver = async ({ channel
     await trackLeadEvent({ leadId: lead.leadId, kind: "message_in", metadata: { channel: "INSTAGRAM", messageId: event.externalEventId } }).catch(() => undefined);
 
     if (lead.isNew) {
-      const conversation = await prisma.conversation.findUnique({ where: { id: lead.conversationId }, include: { lead: { include: { leadTags: { include: { tag: true } } } } } });
+      const conversation = await prisma.conversation.findUnique({
+        where: { id: lead.conversationId },
+        include: { lead: { include: { leadTags: { include: { tag: true } } } }, socialChannel: { select: SOCIAL_CHANNEL_BADGE_SELECT } },
+      });
       if (conversation) await pusherServer.trigger(trackingId, "conversation:new", conversation).catch(() => undefined);
     }
     await publishMessage(trackingId, lead.conversationId, inbound.id);

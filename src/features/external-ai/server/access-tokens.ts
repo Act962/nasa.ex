@@ -31,6 +31,8 @@ export const FORMS_SCOPE = "formularios";
 export const FORGE_SCOPE = "forge";
 /** Destinos de webhook (spec 0176). Mesma regra: só chave criada depois dele. */
 export const WEBHOOKS_SCOPE = "webhooks";
+/** Conversas e atendimento do Chat, sem envio ao cliente (spec 0179). Mesma regra: só chave criada depois dele. */
+export const CHAT_SCOPE = "chat";
 
 /** Começo de toda chave do ÓRBITA; o que não começa assim é tratado como token OAuth (spec 0135, CB-11). */
 export const isAccessKeyToken = (token: string) => token.startsWith(TOKEN_PREFIX);
@@ -63,8 +65,8 @@ export async function createExternalAiToken(input: {
       tokenPrefix: token.slice(0, VISIBLE_PREFIX_LENGTH),
       organizationIds: input.organizationIds,
       scopes: input.includeTrafego
-        ? [PLANNER_SCOPE, FLOWASTRO_SCOPE, WORKSPACE_SCOPE, FINANCE_SCOPE, TRACKING_SCOPE, AGENDA_SCOPE, NBOX_SCOPE, FORMS_SCOPE, FORGE_SCOPE, WEBHOOKS_SCOPE, TRAFEGO_SCOPE]
-        : [PLANNER_SCOPE, FLOWASTRO_SCOPE, WORKSPACE_SCOPE, FINANCE_SCOPE, TRACKING_SCOPE, AGENDA_SCOPE, NBOX_SCOPE, FORMS_SCOPE, FORGE_SCOPE, WEBHOOKS_SCOPE],
+        ? [PLANNER_SCOPE, FLOWASTRO_SCOPE, WORKSPACE_SCOPE, FINANCE_SCOPE, TRACKING_SCOPE, AGENDA_SCOPE, NBOX_SCOPE, FORMS_SCOPE, FORGE_SCOPE, WEBHOOKS_SCOPE, CHAT_SCOPE, TRAFEGO_SCOPE]
+        : [PLANNER_SCOPE, FLOWASTRO_SCOPE, WORKSPACE_SCOPE, FINANCE_SCOPE, TRACKING_SCOPE, AGENDA_SCOPE, NBOX_SCOPE, FORMS_SCOPE, FORGE_SCOPE, WEBHOOKS_SCOPE, CHAT_SCOPE],
     },
     select: { id: true },
   });

@@ -3,7 +3,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import { WhatsAppProvider } from "@/generated/prisma/enums";
-import { getCustomerWindow } from "@/features/tracking-chat/lib/customer-window";
+import { getCustomerWindow, getInstagramCustomerWindow } from "@/features/tracking-chat/lib/customer-window";
 import z from "zod";
 
 /**
@@ -28,6 +28,7 @@ export const getCustomerWindowState = base
       where: { id: input.conversationId },
       select: {
         trackingId: true,
+        channel: true,
         tracking: {
           select: {
             organizationId: true,
@@ -45,6 +46,21 @@ export const getCustomerWindowState = base
       throw errors.FORBIDDEN({ message: "Sem permissão" });
     }
 
+    // Instagram tem janela própria e só avisa, não trava (spec 0179, RF-2).
+    if (conversation.channel === "INSTAGRAM") {
+      const [instagramWindow, latestNamedInbound] = await Promise.all([
+        getInstagramCustomerWindow(input.conversationId),
+        prisma.message.findFirst({
+          where: { conversationId: input.conversationId, fromMe: false, senderName: { startsWith: "@" } },
+          orderBy: { createdAt: "desc" },
+          select: { senderName: true },
+        }),
+      ]);
+      // O @ do cliente só fica no remetente das mensagens: serve para abrir a conversa no app (spec 0179, RF-10).
+      const customerUsername = latestNamedInbound?.senderName?.slice(1) || null;
+      return { applicable: true as const, channel: "INSTAGRAM" as const, customerUsername, ...instagramWindow };
+    }
+
     const provider = conversation.tracking?.whatsappInstance?.provider;
     if (provider !== WhatsAppProvider.META_CLOUD) {
       return { applicable: false as const };
@@ -56,6 +72,7 @@ export const getCustomerWindowState = base
 
     return {
       applicable: true as const,
+      channel: "WHATSAPP" as const,
       withinWindow,
       lastInboundAt,
       expiresAt,

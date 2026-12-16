@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server";
 import prisma from "@/lib/prisma";
 import { createChannelGateway, socialRepositoriesForOrganization } from "@/modules/social";
 import { readInstagramMetadata, type InstagramMessageMetadata } from "../../lib/instagram-message-metadata";
+import { getInstagramCustomerWindow } from "../../lib/customer-window";
 
 const RECENT_INBOUND_LOOKBACK = 20;
 
@@ -14,6 +15,30 @@ async function findLegacyDefaultChannelId(organizationId: string): Promise<strin
   const { channels } = socialRepositoriesForOrganization(organizationId);
   const [oldestChannel] = await channels.listForTenant("INSTAGRAM");
   return oldestChannel?.id ?? null;
+}
+
+export const INSTAGRAM_WINDOW_CLOSED_MESSAGE =
+  "Passaram 24h da última mensagem direta deste cliente e o Instagram não aceita mais mensagem pelo chat. Responda pelo app do Instagram ou marque um comentário dele para responder ali.";
+
+/**
+ * Recusa antes de cobrar a estrela a mensagem direta que a Meta vai recusar (spec 0179, RF-10). Resposta a comentário
+ * vale depois das 24h, e a resposta privada a comentário (lead sem DM) tem prazo próprio, conferido pela Meta.
+ */
+export async function assertInstagramDirectWindowOpen(input: {
+  conversationId: string;
+  quotedMessageInternalId?: string;
+}): Promise<void> {
+  if (input.quotedMessageInternalId) {
+    const quoted = await prisma.message.findFirst({
+      where: { id: input.quotedMessageInternalId, conversationId: input.conversationId },
+      select: { metadata: true },
+    });
+    if (readInstagramMetadata(quoted?.metadata)?.kind === "COMMENT") return;
+  }
+  const directWindow = await getInstagramCustomerWindow(input.conversationId);
+  if (directWindow.lastInboundAt && !directWindow.withinWindow) {
+    throw new ORPCError("BAD_REQUEST", { message: INSTAGRAM_WINDOW_CLOSED_MESSAGE });
+  }
 }
 
 type ReplyChannelRef = { channelId: string; isFromConversation: boolean };
@@ -36,6 +61,12 @@ async function resolveReplyChannel(input: {
     .map((message) => readInstagramMetadata(message.metadata)?.channelId)
     .find(Boolean);
   if (latestChannelId) return { channelId: latestChannelId, isFromConversation: true };
+  // Conta gravada na conversa (spec 0179, RF-5): vale também para as antigas, preenchidas pela migration.
+  const conversation = await prisma.conversation.findUnique({
+    where: { id: input.conversationId },
+    select: { socialChannelId: true },
+  });
+  if (conversation?.socialChannelId) return { channelId: conversation.socialChannelId, isFromConversation: true };
   const legacyChannelId = await findLegacyDefaultChannelId(input.organizationId);
   return legacyChannelId ? { channelId: legacyChannelId, isFromConversation: false } : null;
 }

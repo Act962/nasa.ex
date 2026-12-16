@@ -254,9 +254,17 @@ function AiAgentForm({ data, onChange }: FormProps) {
               </Button>
             </div>
             <Input value={intent.description} placeholder="Quando o cliente pergunta preço ou forma de pagamento" onChange={(event) => setIntents(rawIntents.map((item, itemIndex) => (itemIndex === index ? { ...item, description: event.target.value } : item)))} />
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={intent.isSilent === true}
+                onChange={(event) => setIntents(rawIntents.map((item, itemIndex) => (itemIndex === index ? { ...item, isSilent: event.target.checked } : item)))}
+              />
+              Sair sem responder ao cliente
+            </label>
           </div>
         ))}
-        <Button variant="outline" size="sm" disabled={rawIntents.length >= 5} onClick={() => setIntents([...rawIntents, { id: createId().slice(0, 8), label: "", description: "" }])}>
+        <Button variant="outline" size="sm" disabled={rawIntents.length >= 5} onClick={() => setIntents([...rawIntents, { id: createId().slice(0, 8), label: "", description: "", isSilent: false }])}>
           <PlusIcon className="size-4" /> Intenção
         </Button>
       </div>

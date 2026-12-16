@@ -7,7 +7,7 @@ import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { hasStarsCredit } from "@/features/stars/lib/stars-credit";
 import { hasProductCheckCoordinator } from "@/features/nerp-catalog/lib/approvals/product-check";
 import { getActiveProgram } from "@/features/star-friends/lib/program";
-import { AI_AGENT_OUTPUTS, type AiAgentData } from "@/features/attendance-flows/lib/nodes";
+import { AI_AGENT_OUTPUTS, isSilentExit, type AiAgentData } from "@/features/attendance-flows/lib/nodes";
 import { loadAttendanceKnowledgeBlock } from "./attendance-knowledge";
 import { mergeBlockCapabilities, parseAiCapabilities } from "./capabilities";
 import { loadAgendaAndFormCatalog, loadAvailableButtonPresets, loadAvailableTags, toModelConfig, type AgentContext } from "./context";
@@ -191,6 +191,11 @@ export async function runSimulatedAiFlowBlockTurn(params: {
   }).catch((error: unknown) => console.error("[flow-block-agent-simulation] usage event failed", error));
 
   if (!replyText && exitOutput === null) return { kind: "error", reason: "A IA usou as ferramentas e não escreveu resposta ao cliente.", capturedValues };
-  const parts = !replyText ? [] : capabilities.singleMessageReply ? [replyText] : splitForWhatsapp(replyText);
+  // A foto do celular de teste não tem arquivo: sem este aviso, a resposta parece a da produção, que leria o conteúdo.
+  const lastClientMessage = params.history.filter((message) => message.role === "user").at(-1);
+  if (capabilities.readClientFiles && typeof lastClientMessage?.content === "string" && lastClientMessage.content.includes("📷")) {
+    record.actions.push({ kind: "notice", text: "No teste a foto não tem arquivo. No atendimento real, a IA leria a foto ou o PDF antes de responder." });
+  }
+  const parts = !replyText || isSilentExit(params.block, exitOutput) ? [] : capabilities.singleMessageReply ? [replyText] : splitForWhatsapp(replyText);
   return { kind: "replied", parts, exitOutput, capturedValues, actions: record.actions, appliedTagIds: record.appliedTagIds };
 }

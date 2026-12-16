@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useConstructUrl } from "@/hooks/use-construct-url";
 import { FileMessageBox } from "./file-message-box";
 import { AudioMessageBox } from "./audio-message-box";
-import { readAudioTranscription } from "@/features/tracking-chat-ai/lib/audio-metadata";
+import { readAudioTranscription, readClientFileReading } from "@/features/tracking-chat-ai/lib/audio-metadata";
 import { FlowOriginLink } from "./flow-origin-link";
 import { VideoMessageBox } from "./video-message-box";
 import { LocationMessageBox } from "./location-message-box";
@@ -96,6 +96,7 @@ export function MessageBox({
   const isOwn = message.fromMe;
   const audioTranscription =
     message.mimetype?.startsWith("audio") ? readAudioTranscription(message.metadata) : null;
+  const clientFileReading = isOwn ? null : readClientFileReading(message.metadata);
   const instanceId = useMessageStore((state) => state.instanceId);
   const hasUazapiOnlyActions = useHasUazapiOnlyActions(trackingId);
   const deleteMessage = useMutationDeleteMessage({
@@ -471,6 +472,11 @@ export function MessageBox({
                       {audioTranscription && (
                         <p className="mt-1 max-w-xs text-xs italic text-muted-foreground">
                           Transcrição: “{audioTranscription}”
+                        </p>
+                      )}
+                      {clientFileReading && (
+                        <p className="mt-1 max-w-xs whitespace-pre-wrap text-xs italic text-muted-foreground">
+                          Lido pela IA: {clientFileReading}
                         </p>
                       )}
                       {message.mediaUrl &&

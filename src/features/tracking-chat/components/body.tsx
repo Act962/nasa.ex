@@ -414,8 +414,14 @@ export function Body({ messageSelected, onSelectMessage, conversationId: convers
       messageId: string;
       conversationId: string;
       status?: string;
+      hasFileReading?: boolean;
     }) => {
       if (payload.conversationId !== conversationId) return;
+      // Leitura de foto/PDF pela IA chega depois da mensagem. O evento só avisa (o canal é público), e a leitura vem pela API.
+      if (payload.hasFileReading) {
+        void queryClient.invalidateQueries({ queryKey: ["message.list", conversationId] });
+        return;
+      }
       queryClient.setQueryData(
         ["message.list", conversationId],
         (old: any) => {

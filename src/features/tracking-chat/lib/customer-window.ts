@@ -1,6 +1,6 @@
 import "server-only";
 import prisma from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 
 /**
  * Janela de 24h de atendimento da Meta: texto livre e mídia só são aceitos até
@@ -51,6 +51,22 @@ export async function getCustomerWindow(
   conversationId: string,
 ): Promise<CustomerWindow> {
   return windowFromLastInbound({ ...inboundThatOpensWindow({}), conversationId });
+}
+
+/**
+ * Janela do Instagram (spec 0179, RF-2): conta só a mensagem direta do cliente. Comentário não abre janela de
+ * mensagem direta, mas a resposta no próprio comentário continua valendo depois das 24h, então a tela só avisa.
+ */
+export async function getInstagramCustomerWindow(conversationId: string): Promise<CustomerWindow> {
+  return windowFromLastInbound({
+    conversationId,
+    fromMe: false,
+    // A integração antiga "Instagram DM" grava a mensagem direta sem metadata.
+    OR: [
+      { metadata: { path: ["instagram", "kind"], equals: "DIRECT_MESSAGE" } },
+      { metadata: { equals: Prisma.DbNull } },
+    ],
+  });
 }
 
 /** Um telefone tem uma ou poucas conversas por funil; o limite só protege de um caso anômalo. */

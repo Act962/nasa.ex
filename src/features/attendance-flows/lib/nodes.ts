@@ -259,6 +259,15 @@ export interface AiAgentIntent {
   id: string;
   label: string;
   description: string;
+  /** Sair por esta intenção sem mandar nada ao cliente (ex.: "Não é comprovante"). O que a IA escreveu é descartado. */
+  isSilent: boolean;
+}
+
+/** A saída escolhida pela IA é uma intenção marcada para sair calada. */
+export function isSilentExit(block: AiAgentData, exitOutput: string | null): boolean {
+  if (!exitOutput?.startsWith(AI_AGENT_INTENT_PREFIX)) return false;
+  const intentId = exitOutput.slice(AI_AGENT_INTENT_PREFIX.length);
+  return block.intents.some((intent) => intent.id === intentId && intent.isSilent);
 }
 
 export interface AiAgentField {
@@ -301,7 +310,12 @@ export function parseAiAgent(data: unknown): AiAgentData {
     .map((intent) => asFields(intent))
     .filter((intent) => asText(intent.id) && asText(intent.label).trim())
     .slice(0, 5)
-    .map((intent) => ({ id: asText(intent.id), label: asText(intent.label).trim(), description: asText(intent.description).trim() }));
+    .map((intent) => ({
+      id: asText(intent.id),
+      label: asText(intent.label).trim(),
+      description: asText(intent.description).trim(),
+      isSilent: intent.isSilent === true,
+    }));
   const capturedFields = (Array.isArray(fields.fields) ? (fields.fields as unknown[]) : [])
     .map((field) => asFields(field))
     .map((field) => {
