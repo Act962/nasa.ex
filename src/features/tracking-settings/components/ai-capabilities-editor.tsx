@@ -539,6 +539,17 @@ export function AiCapabilitiesEditor({
             setCapabilities({ ...capabilities, receiveDocuments })
           }
         />
+        {/* Leitura de foto e PDF só existe na etapa de IA do FlowAstro: a IA do funil não chama a leitura. */}
+        {isBlock && (
+          <CapabilityRow
+            title="Ler fotos e PDFs do cliente"
+            description="A IA lê o arquivo que o cliente manda (comprovante, pedido, documento) e responde com base nele. A leitura aparece no atendimento. Cobra Stars por arquivo lido."
+            isEnabled={capabilities.readClientFiles}
+            onToggle={(readClientFiles) =>
+              setCapabilities({ ...capabilities, readClientFiles })
+            }
+          />
+        )}
       </section>
 
       <section>

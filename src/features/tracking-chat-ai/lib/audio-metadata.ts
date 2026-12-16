@@ -12,6 +12,12 @@ export function readAudioTranscription(rawMetadata: unknown): string | null {
   return typeof transcription === "string" && transcription.trim() ? transcription.trim() : null;
 }
 
+/** O que a IA leu de uma foto ou PDF do cliente (bloco Agente de IA do FlowAstro, opção "Ler fotos e PDFs"). */
+export function readClientFileReading(rawMetadata: unknown): string | null {
+  const fileReading = toMessageMetadata(rawMetadata).fileReading;
+  return typeof fileReading === "string" && fileReading.trim() ? fileReading.trim() : null;
+}
+
 export function isAudioTooLong(rawMetadata: unknown): boolean {
   return toMessageMetadata(rawMetadata).transcriptionSkipped === "too_long";
 }
