@@ -50,12 +50,13 @@ export const useIsOfficialWhatsApp = (trackingId: string | undefined) => {
 
 /**
  * Ações que só existem no número não oficial (editar, apagar, sincronizar,
- * importar). Só libera com o provider já conhecido: enquanto carrega ou se a
- * consulta falhar, esconde, para não mostrar botão que daria erro.
+ * importar). Só libera com o provider já conhecido: enquanto carrega, se a
+ * consulta falhar ou se o funil não tem número (`null`), esconde, para não
+ * mostrar botão que daria erro.
  */
 export const useHasUazapiOnlyActions = (trackingId: string | undefined) => {
-  const providerSettings = useProviderSettingsQuery(trackingId);
-  return providerSettings.isSuccess && providerSettings.data?.provider !== "META_CLOUD";
+  const provider = useProviderSettingsQuery(trackingId).data?.provider;
+  return !!provider && provider !== "META_CLOUD";
 };
 
 export const useUpdateWhatsAppProviderSettings = (trackingId: string) => {
