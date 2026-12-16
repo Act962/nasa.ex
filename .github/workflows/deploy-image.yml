@@ -44,7 +44,15 @@ jobs:
           sudo swapon /mnt/swapfile
           free -h
 
+      # Docker Hub pelo espelho do Google: ele limita downloads anônimos por IP e os runners
+      # do GitHub dividem IP (deploy falhou com 429 em 2026-12-16). Imagem que faltar no
+      # espelho o BuildKit busca no Docker Hub; a do próprio BuildKit não tem essa volta.
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - uses: docker/login-action@v3
         with:
