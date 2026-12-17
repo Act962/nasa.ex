@@ -13,6 +13,7 @@ import { WhatsAppInstanceStatus, WhatsAppProvider } from "@/generated/prisma/enu
 import prisma from "@/lib/prisma";
 import { invalidateOutboundProvider } from "@/features/tracking-chat/lib/providers/resolve-outbound-provider";
 import { encryptMetaCredentialsInput } from "@/features/tracking-chat/lib/providers/meta-credentials";
+import { requestCoexistenceSync, type CoexistenceSyncOutcome } from "./coexistence-sync";
 import { logEmbeddedSignup } from "./logger";
 
 /**
@@ -22,13 +23,16 @@ import { logEmbeddedSignup } from "./logger";
  *
  *   1. Troca `code` por Business Integration System User Access Token.
  *   2. Inscreve o App da NASA pra receber webhooks da WABA do cliente.
- *   3. Gera PIN aleatório 6 dígitos e registra o número na Cloud API.
- *   4. Lê metadados da WABA + lista de números (confirma acesso).
+ *   3. Lê metadados da WABA + lista de números (confirma acesso e acha o
+ *      número quando o evento da coexistência não traz o `phone_number_id`).
+ *   4. Gera PIN aleatório 6 dígitos e registra o número na Cloud API — pulado
+ *      na coexistência (spec 0182): o número já está registrado no app.
  *   5. Atualiza `WhatsAppInstance` com `provider=META_CLOUD` + tokens
  *      cifrados. **Apaga** `metaAppSecret`/`metaAppId`/`metaVerifyToken` de
  *      uma conexão anterior pelo app do próprio cliente: o número passa a
  *      usar só as envs globais do App da NASA (Fase 7.3).
  *   6. Invalida caches (lookup do webhook + outbound).
+ *   7. Na coexistência, pede à Meta o histórico e a agenda do app (spec 0182).
  *
  * **Decisão de escopo:** este helper só *preenche* as credenciais de uma
  * `WhatsAppInstance` já existente pra esse tracking — não cria a row. Com a
@@ -45,8 +49,13 @@ interface OnboardInput {
   code: string;
   /** `waba_id` retornado no `postMessage WA_EMBEDDED_SIGNUP`. */
   wabaId: string;
-  /** `phone_number_id` retornado no `postMessage WA_EMBEDDED_SIGNUP`. */
-  phoneNumberId: string;
+  /**
+   * `phone_number_id` retornado no `postMessage WA_EMBEDDED_SIGNUP`. O evento da coexistência pode vir sem ele:
+   * o número é achado na WABA (spec 0182, RF-3).
+   */
+  phoneNumberId?: string;
+  /** O cliente concluiu o fluxo do app WhatsApp Business (`FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`). */
+  isCoexistence?: boolean;
   /** `business_id` retornado no `postMessage` (opcional — nem todo flow expõe). */
   businessId?: string;
   /** Org dona do tracking (vem do contexto de auth do oRPC). */
@@ -59,6 +68,9 @@ export interface OnboardResult {
   wabaName: string | null;
   displayPhoneNumber: string | null;
   verifiedName: string | null;
+  isCoexistence: boolean;
+  /** Só na coexistência: se a Meta aceitou o pedido do histórico e da agenda. */
+  coexistenceSync: CoexistenceSyncOutcome | null;
 }
 
 export class EmbeddedSignupConfigError extends Error {
@@ -104,6 +116,13 @@ export class EmbeddedSignupPhoneMismatchError extends Error {
   }
 }
 
+export class EmbeddedSignupAmbiguousPhoneError extends Error {
+  constructor() {
+    super("Esta conta do WhatsApp tem mais de um número. Fale com o suporte para conectar o número certo.");
+    this.name = "EmbeddedSignupAmbiguousPhoneError";
+  }
+}
+
 export async function onboardWhatsAppEmbeddedSignup(
   input: OnboardInput,
 ): Promise<OnboardResult> {
@@ -114,7 +133,12 @@ export async function onboardWhatsAppEmbeddedSignup(
     organizationId: input.organizationId,
     wabaId: input.wabaId,
     phoneNumberId: input.phoneNumberId,
+    detail: input.isCoexistence ? "coexistence" : undefined,
   });
+
+  if (!input.isCoexistence && !input.phoneNumberId) {
+    throw new EmbeddedSignupPhoneMismatchError("(não informado)", []);
+  }
 
   const clientId = process.env.META_APP_ID;
   const clientSecret = process.env.META_APP_SECRET;
@@ -200,53 +224,30 @@ export async function onboardWhatsAppEmbeddedSignup(
     elapsedMs: Date.now() - startedAt,
   });
 
-  // ── Passo 3: gerar PIN + registrar número ─────────────────────────────
-  // PIN é gerado server-side, usado uma vez aqui, descartado (decisão #3
-  // do plano Fase 7). Cliente nunca precisa ver. Se Meta exigir reset,
-  // cliente faz no painel Meta direto.
-  const pin = generateTwoFactorPin();
-  try {
-    await registerPhone({
-      phoneNumberId: input.phoneNumberId,
-      pin,
-      accessToken,
-    });
-  } catch (error) {
-    // Tratar "already registered" como sucesso silencioso. Meta retorna
-    // erro distinto mas o efeito prático é o mesmo — número operacional.
-    if (!isAlreadyRegisteredError(error)) {
-      logEmbeddedSignup({
-        event: "failed",
-        trackingId: input.trackingId,
-        organizationId: input.organizationId,
-        failureKind: "register_failed",
-        elapsedMs: Date.now() - startedAt,
-        detail: error instanceof Error ? error.message : "unknown",
-        fbtraceId: extractFbtrace(error),
-      });
-      throw error;
-    }
-  }
-  logEmbeddedSignup({
-    event: "registered",
-    trackingId: input.trackingId,
-    phoneNumberId: input.phoneNumberId,
-    elapsedMs: Date.now() - startedAt,
-  });
-
-  // ── Passo 4: confirmar acesso + capturar metadados ───────────────────
+  // ── Passo 3: confirmar acesso + capturar metadados ───────────────────
   // getWaba serve de smoke test (se token não tem permissão na WABA,
   // falha aqui antes da gente persistir). getPhoneNumbers confirma que
   // o phone_number_id está mesmo nessa WABA — defesa contra postMessage
   // adulterado (mesmo com origin-check, fan-out de defesa).
   const [wabaInfo, phoneNumbersList] = await Promise.all([
     getWaba({ wabaId: input.wabaId, accessToken }),
-    getPhoneNumbers({ wabaId: input.wabaId, accessToken }),
+    getPhoneNumbers({ wabaId: input.wabaId, accessToken, fields: PHONE_FIELDS }),
   ]);
 
-  const matchedPhone = phoneNumbersList.data.find(
-    (phone) => phone.id === input.phoneNumberId,
-  );
+  if (!input.phoneNumberId && phoneNumbersList.data.length > 1) {
+    logEmbeddedSignup({
+      event: "failed",
+      trackingId: input.trackingId,
+      organizationId: input.organizationId,
+      failureKind: "phone_ambiguous",
+      elapsedMs: Date.now() - startedAt,
+      detail: `${phoneNumbersList.data.length} numbers in WABA`,
+    });
+    throw new EmbeddedSignupAmbiguousPhoneError();
+  }
+  const matchedPhone = input.phoneNumberId
+    ? phoneNumbersList.data.find((phone) => phone.id === input.phoneNumberId)
+    : phoneNumbersList.data[0];
 
   if (!matchedPhone) {
     logEmbeddedSignup({
@@ -255,19 +256,59 @@ export async function onboardWhatsAppEmbeddedSignup(
       organizationId: input.organizationId,
       failureKind: "phone_mismatch",
       elapsedMs: Date.now() - startedAt,
-      detail: `Phone ${input.phoneNumberId} not in WABA`,
+      detail: `Phone ${input.phoneNumberId ?? "(none)"} not in WABA`,
     });
     throw new EmbeddedSignupPhoneMismatchError(
-      input.phoneNumberId,
+      input.phoneNumberId ?? "(não informado)",
       phoneNumbersList.data.map((phone) => phone.id),
     );
   }
+  const phoneNumberId = matchedPhone.id;
+  // O que a Meta diz do número vale mais que o evento da janela: registrar um número que segue no app quebraria o app.
+  const isCoexistence = input.isCoexistence === true || matchedPhone.is_on_biz_app === true;
   logEmbeddedSignup({
     event: "phone_validated",
     trackingId: input.trackingId,
-    phoneNumberId: input.phoneNumberId,
+    phoneNumberId,
     elapsedMs: Date.now() - startedAt,
+    detail: isCoexistence ? "coexistence" : undefined,
   });
+
+  // ── Passo 4: gerar PIN + registrar número (fora da coexistência) ──────────
+  // PIN é gerado server-side, usado uma vez aqui, descartado (decisão #3
+  // do plano Fase 7). Cliente nunca precisa ver. Se Meta exigir reset,
+  // cliente faz no painel Meta direto.
+  if (!isCoexistence) {
+    const pin = generateTwoFactorPin();
+    try {
+      await registerPhone({
+        phoneNumberId,
+        pin,
+        accessToken,
+      });
+    } catch (error) {
+      // Tratar "already registered" como sucesso silencioso. Meta retorna
+      // erro distinto mas o efeito prático é o mesmo — número operacional.
+      if (!isAlreadyRegisteredError(error)) {
+        logEmbeddedSignup({
+          event: "failed",
+          trackingId: input.trackingId,
+          organizationId: input.organizationId,
+          failureKind: "register_failed",
+          elapsedMs: Date.now() - startedAt,
+          detail: error instanceof Error ? error.message : "unknown",
+          fbtraceId: extractFbtrace(error),
+        });
+        throw error;
+      }
+    }
+    logEmbeddedSignup({
+      event: "registered",
+      trackingId: input.trackingId,
+      phoneNumberId,
+      elapsedMs: Date.now() - startedAt,
+    });
+  }
 
   // ── Passo 5: persistir cifrado ────────────────────────────────────────
   // O token novo é do App da NASA. Credenciais de um app próprio do cliente (conexão anterior "cole suas chaves",
@@ -275,7 +316,7 @@ export async function onboardWhatsAppEmbeddedSignup(
   // pelo App da NASA — e avisos recusados em volume prejudicam a entrega para todos os clientes do app.
   const credentials = encryptMetaCredentialsInput({
     accessToken,
-    phoneNumberId: input.phoneNumberId,
+    phoneNumberId,
     businessAccountId: input.wabaId,
   });
 
@@ -289,6 +330,9 @@ export async function onboardWhatsAppEmbeddedSignup(
       metaAppSecret: null,
       metaAppId: null,
       metaVerifyToken: null,
+      metaCoexistence: isCoexistence,
+      // Conexão nova pela janela libera um novo pedido de histórico e agenda (CB-8).
+      metaCoexistenceSyncRequestedAt: null,
       // Portfólio da Meta: monta os links de cartão e fatura (spec 0040).
       ...(input.businessId ? { metaBusinessId: input.businessId } : {}),
     },
@@ -301,13 +345,26 @@ export async function onboardWhatsAppEmbeddedSignup(
   // direto em coluna `@unique`).
   invalidateOutboundProvider(input.trackingId);
 
+  // ── Passo 7: histórico e agenda do app (coexistência) ─────────────────
+  // Logo depois de salvar: a Meta só aceita o pedido nas 24 h seguintes. Falha não desfaz a conexão (CB-9).
+  const coexistenceSync = isCoexistence
+    ? await requestCoexistenceSync(updated.id).catch((error: unknown): CoexistenceSyncOutcome => {
+        console.error("[embedded-signup] coexistence_sync_threw", {
+          instanceId: updated.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return "failed";
+      })
+    : null;
+
   logEmbeddedSignup({
     event: "completed",
     trackingId: input.trackingId,
     organizationId: input.organizationId,
     wabaId: input.wabaId,
-    phoneNumberId: input.phoneNumberId,
+    phoneNumberId,
     elapsedMs: Date.now() - startedAt,
+    detail: coexistenceSync ? `coexistence_sync=${coexistenceSync}` : undefined,
   });
 
   return {
@@ -316,8 +373,12 @@ export async function onboardWhatsAppEmbeddedSignup(
     wabaName: wabaInfo.name ?? null,
     displayPhoneNumber: matchedPhone.display_phone_number ?? null,
     verifiedName: matchedPhone.verified_name ?? null,
+    isCoexistence,
+    coexistenceSync,
   };
 }
+
+const PHONE_FIELDS = ["id", "display_phone_number", "verified_name", "platform_type", "is_on_biz_app"].join(",");
 
 function extractFbtrace(error: unknown): string | undefined {
   if (!error || typeof error !== "object") return undefined;

@@ -68,6 +68,7 @@ export { subscribeApp } from "./subscribe-app";
 export { registerPhone } from "./register-phone";
 export { getPhoneNumbers } from "./get-phone-numbers";
 export { getWaba } from "./get-waba";
+export { requestSmbAppDataSync } from "./request-smb-app-data-sync";
 
 // Analytics (Fase 10) — mensagens, conversas e custo.
 export { getMessageAnalytics } from "./get-message-analytics";

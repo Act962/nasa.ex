@@ -138,6 +138,8 @@ export interface PhoneNumberMetadata {
   messaging_limit_tier?: string;
   /** "CLOUD_API" | "ON_PREMISE" — esperado sempre CLOUD_API para Embedded Signup. */
   platform_type?: string;
+  /** `true` quando o número também segue no app WhatsApp Business do celular (coexistência, spec 0182). */
+  is_on_biz_app?: boolean;
 }
 
 export interface PhoneNumbersListResponse {
@@ -407,4 +409,10 @@ export interface ConversationAnalyticsResponse {
   conversation_analytics?: {
     data: Array<{ data_points: ConversationAnalyticsDataPoint[] }>;
   };
+}
+
+/** Resposta do pedido de sincronização da agenda ou do histórico do app (coexistência, spec 0182). */
+export interface SmbAppDataSyncResponse {
+  messaging_product: "whatsapp";
+  request_id: string;
 }

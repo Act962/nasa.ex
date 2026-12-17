@@ -5,6 +5,7 @@ import { Lock, ShieldCheck, ExternalLink, BarChart3Icon, ChevronDown } from "luc
 import { OrbitaSpinner } from "@/components/orbita-spinner";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import {
   useWhatsAppProviderSettings,
   useUpdateWhatsAppProviderSettings,
   useMetaPhoneStatus,
+  useRetryCoexistenceSync,
 } from "../hooks/use-whatsapp-provider";
 import { WhatsAppEmbeddedSignupButton } from "./whatsapp-embedded-signup-button";
 
@@ -215,6 +217,9 @@ export function WhatsAppProviderSettings({
             qualityRating={phoneStatus.qualityRating}
             codeVerificationStatus={phoneStatus.codeVerificationStatus}
             messagingLimitTier={phoneStatus.messagingLimitTier}
+            trackingId={trackingId}
+            isCoexistence={phoneStatus.isCoexistence}
+            isCoexistenceSyncRequested={phoneStatus.isCoexistenceSyncRequested}
           />
         )}
 
@@ -518,13 +523,20 @@ function MetaPhoneStatusCard({
   qualityRating,
   codeVerificationStatus,
   messagingLimitTier,
+  trackingId,
+  isCoexistence,
+  isCoexistenceSyncRequested,
 }: {
   displayPhoneNumber: string;
   verifiedName: string;
   qualityRating: string | null;
   codeVerificationStatus: string | null;
   messagingLimitTier: string | null;
+  trackingId: string;
+  isCoexistence: boolean;
+  isCoexistenceSyncRequested: boolean;
 }) {
+  const retrySync = useRetryCoexistenceSync(trackingId);
   const qualityColor =
     qualityRating === "GREEN"
       ? "bg-success/10 text-success border-success/30"
@@ -568,6 +580,38 @@ function MetaPhoneStatusCard({
           </div>
         )}
       </div>
+      {isCoexistence && (
+        <div className="rounded-lg border border-border/50 bg-background/60 p-3 space-y-2 text-xs">
+          <p>
+            <span className="font-semibold">Coexistência:</span> o número continua no app WhatsApp Business do
+            celular. Mensagens enviadas pelo celular aparecem no chat do ÓRBITA.
+          </p>
+          {!isCoexistenceSyncRequested && (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">
+                As conversas do celular ainda não foram trazidas. A Meta só aceita o pedido nas 24 horas depois da
+                conexão.
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={retrySync.isPending}
+                onClick={() =>
+                  retrySync.mutate(
+                    { trackingId },
+                    {
+                      onSuccess: () => toast.success("Pedido enviado. As conversas chegam aos poucos."),
+                      onError: (error) => toast.error(error.message),
+                    },
+                  )
+                }
+              >
+                Trazer conversas
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

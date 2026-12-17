@@ -1,8 +1,8 @@
 ---
-id: 0179
+id: 0182
 titulo: Conectar o número do WhatsApp Business sem tirar o app do celular (coexistência)
 dominio: tracking-chat
-status: rascunho
+status: implementada
 autor: João Gabriel
 criada: 2026-12-17
 atualizada: 2026-12-17
@@ -11,7 +11,7 @@ pr:
 peso: completa
 ---
 
-# 0179 — Coexistência: API oficial e app WhatsApp Business no mesmo número
+# 0182 — Coexistência: API oficial e app WhatsApp Business no mesmo número
 
 ## 1. Contexto
 
@@ -23,8 +23,8 @@ por ali. Pedir que ele largue o app é a maior barreira para migrar do número n
 
 A Meta oferece a **coexistência**: o mesmo número continua no app do celular e passa a funcionar também pela API. As
 mensagens enviadas pelo celular chegam para o parceiro por webhook, e o parceiro pode puxar a agenda e até 6 meses de
-conversas. Requisito da Meta: ser Tech Provider. O ÓRBITA HUB APP está em análise para isso (submissão
-`2077335886940699`, enviada em 2026-12-16) e a coexistência não exige outra permissão.
+conversas. Requisito da Meta: ser Tech Provider. O ÓRBITA HUB APP foi aprovado em 2026-12-17 (submissão `2077335886940699`) e a
+coexistência não exige outra permissão.
 
 Fonte: documentação da Meta "Onboard WhatsApp Business app users", lida em 2026-12-17.
 
@@ -154,15 +154,23 @@ o que o dono responde pelo celular.
   - gravar dentro do webhook (estoura o tempo de resposta);
   - mandar o histórico inteiro no evento do Inngest (passa do tamanho máximo de evento);
   - descartar o histórico. O pedido de histórico só pode ser feito uma vez: descartar perde as conversas para sempre.
-- **Consequência**: arquivos no R2 com retenção de 7 dias (apagados pela própria função ao terminar com sucesso).
+- **Consequência**: o arquivo no R2 é apagado pela própria função ao terminar com sucesso. Se a função falhar nas 3
+  tentativas, o arquivo fica (para reprocessar à mão); não há limpeza automática.
+- **Implementação**: `src/inngest/functions/chat/coexistence-history.ts`, 50 conversas por passo; cada passo relê o
+  arquivo do R2, para o passo não carregar o histórico inteiro.
 
 ### D-4 — Histórico não dispara nada
 
-- **Escolha**: as mensagens do histórico passam pela gravação canônica com a marca `isHistorical`, que pula IA, Fluxo de
-  Atendimento, Gatilhos Automáticos, notificações, Pusher por mensagem e mudança de coluna. No fim de cada lote sai um
-  só aviso de atualização para o chat.
-- **Motivo**: sem isso, importar 6 meses de conversa faria a IA responder mensagens velhas e os gatilhos dispararem em
-  massa para clientes reais.
+- **Escolha** (revista na implementação): o histórico tem gravador próprio
+  (`src/features/tracking-chat/lib/coexistence/import-history.ts`), que grava lead, conversa e mensagens direto no
+  banco (`createMany` com `skipDuplicates`). Ele **não** passa pela gravação das mensagens ao vivo.
+- **Alternativa descartada**: a marca `isHistorical` na gravação canônica. Cada efeito colateral (IA, Fluxo de
+  Atendimento, gatilhos, notificação, rodízio, `lead.arrived`, Pusher) teria que respeitar a marca, e um efeito novo
+  que esquecesse a marca responderia conversa velha de cliente real. Com gravador próprio, isso é garantido por
+  construção.
+- **Consequência**: o lead importado nasce com `statusFlow = FINISHED` (não entra como "aguardando atendimento"), sem
+  rodízio e sem foto; a conversa importada mantém a data da última mensagem, para não subir ao topo da lista do chat.
+  Sem aviso em tempo real: a conversa aparece ao abrir ou recarregar o chat.
 
 ### D-5 — Só os últimos 90 dias criam lead
 
@@ -222,8 +230,25 @@ dele; sem runner, viram scripts em `scripts/` rodados com `tsx`, como `scripts/a
 - **Rollback**: tirar o `featureType` (RF-1) volta o botão ao fluxo normal. Instâncias já em coexistência continuam
   funcionando; os ecos seguem tratados. As colunas novas podem ficar.
 
+## 9.1 Divergências da implementação (2026-12-17)
+
+- **RF-4**: confere só `is_on_biz_app` (ele decide pular o registro); `platform_type` não é conferido.
+- **RF-10 / CA-14**: a instância fica desconectada e o cache de envio é invalidado, mas **não** sai o evento
+  `whatsapp/instance.disconnected`: a função que o recebe é da Uazapi (consulta o status na Uazapi e liga o modo
+  In-Chat) e quebraria com instância oficial. O aviso ao dono também ficou de fora.
+- **RF-13**: **não implementado**. Gravar o aviso como mensagem recebida faria a IA responder ao texto do aviso; precisa
+  de um tipo de mensagem de sistema que a gravação ainda não tem.
+- **CA-11**: o histórico recusado (`2593109`) só fica no log; o card não mostra o aviso (precisaria de coluna nova).
+- **CB-9**: o botão "Trazer conversas" aparece enquanto o pedido não foi aceito, sem contar as 24 h; fora do prazo a
+  Meta recusa e a tela mostra o motivo.
+- **Edição pelo celular** (`edit` no eco): ignorada, como previsto nos não-objetivos. **Apagar pelo celular**
+  (`revoke`) apaga também no ÓRBITA.
+- **Testes**: nenhum CA virou teste automatizado (não há runner; ver regra 20 do CLAUDE.md). Verificado só por
+  checagem de tipos e lint.
+
 ## 10. Changelog da spec
 
 | Data | Autor | Mudança |
 | --- | --- | --- |
+| 2026-12-17 | João Gabriel (com Claude) | Renumerada de 0179 para 0182 (0179 já era usado). Implementada; D-3 e D-4 revistos e divergências na seção 9.1 |
 | 2026-12-17 | João Gabriel (com Claude) | Criada, a partir da documentação da Meta lida em 2026-12-17 |

@@ -30,13 +30,22 @@ import { toast } from "sonner";
  *    fechou o pop-up — silently cancela (sem toast).
  *  - Se o postMessage chega antes do callback ou vice-versa, juntamos
  *    quando o segundo chega (`pendingRef`).
+ *  - Coexistência (spec 0182): `launchSignup("coexistence")` abre a janela
+ *    para o número que segue no app WhatsApp Business do celular. O evento
+ *    final (`FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`) pode vir sem
+ *    `phone_number_id`; o servidor acha o número na WABA.
  */
+
+export type EmbeddedSignupMode = "standard" | "coexistence";
+
+const COEXISTENCE_FINISH_EVENT = "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING";
 
 interface EmbeddedSignupPayload {
   code: string;
   wabaId: string;
-  phoneNumberId: string;
+  phoneNumberId?: string;
   businessId?: string;
+  isCoexistence?: boolean;
 }
 
 interface PartialPayload {
@@ -44,6 +53,7 @@ interface PartialPayload {
   wabaId?: string;
   phoneNumberId?: string;
   businessId?: string;
+  isCoexistence?: boolean;
 }
 
 interface FBLoginResponse {
@@ -110,6 +120,11 @@ export function useEmbeddedSignup({
             ? `WhatsApp Oficial conectado: ${data.displayPhoneNumber}`
             : "WhatsApp Oficial conectado.",
         );
+        if (data.coexistenceSync === "failed") {
+          toast.warning(
+            "O número foi conectado, mas a Meta não aceitou trazer as conversas do celular agora. Tente de novo pelo card do número nas próximas 24 horas.",
+          );
+        }
         queryClient.invalidateQueries({
           queryKey: orpc.integrations.getProviderSettings.queryKey({
             input: { trackingId },
@@ -169,15 +184,18 @@ export function useEmbeddedSignup({
         };
       };
       // Eventos intermediários (cancel / current_step) não nos interessam
-      // — só os finais que carregam waba_id/phone_number_id.
+      // — só os finais que carregam waba_id/phone_number_id. O final da
+      // coexistência pode vir só com waba_id.
       const wabaId = payload.data?.waba_id;
       const phoneNumberId = payload.data?.phone_number_id;
-      if (!wabaId || !phoneNumberId) return;
+      const isCoexistence = payload.event === COEXISTENCE_FINISH_EVENT;
+      if (!wabaId || (!phoneNumberId && !isCoexistence)) return;
 
       pendingRef.current = {
         ...pendingRef.current,
         wabaId,
         phoneNumberId,
+        isCoexistence,
         businessId: payload.data?.business_id ?? pendingRef.current.businessId,
       };
 
@@ -196,7 +214,7 @@ export function useEmbeddedSignup({
     if (
       !partial.code ||
       !partial.wabaId ||
-      !partial.phoneNumberId ||
+      (!partial.phoneNumberId && !partial.isCoexistence) ||
       mutation.isPending
     ) {
       return;
@@ -204,13 +222,14 @@ export function useEmbeddedSignup({
     const payload: EmbeddedSignupPayload = {
       code: partial.code,
       wabaId: partial.wabaId,
-      phoneNumberId: partial.phoneNumberId,
+      ...(partial.phoneNumberId ? { phoneNumberId: partial.phoneNumberId } : {}),
       ...(partial.businessId ? { businessId: partial.businessId } : {}),
+      ...(partial.isCoexistence ? { isCoexistence: true } : {}),
     };
     mutation.mutate({ trackingId, ...payload });
   }
 
-  const launchSignup = useCallback(() => {
+  const launchSignup = useCallback((mode: EmbeddedSignupMode = "standard") => {
     if (typeof window === "undefined") return;
     if (!window.FB) {
       toast.error(
@@ -248,7 +267,7 @@ export function useEmbeddedSignup({
         override_default_response_type: true,
         extras: {
           setup: {},
-          featureType: "",
+          featureType: mode === "coexistence" ? "whatsapp_business_app_onboarding" : "",
           sessionInfoVersion: "3",
         },
       },

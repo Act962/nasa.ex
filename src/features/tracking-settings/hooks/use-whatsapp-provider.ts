@@ -16,6 +16,20 @@ export const useMetaPhoneStatus = (trackingId: string, enabled = true) => {
   });
 };
 
+/** Tenta de novo trazer o histórico e a agenda do app do celular (coexistência, spec 0182). */
+export const useRetryCoexistenceSync = (trackingId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    orpc.integrations.retryWhatsAppCoexistenceSync.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries({
+          queryKey: orpc.integrations.getMetaPhoneStatus.queryKey({ input: { trackingId } }),
+        });
+      },
+    }),
+  );
+};
+
 /**
  * Hooks Fase 4 — Roadmap WhatsApp Oficial.
  *

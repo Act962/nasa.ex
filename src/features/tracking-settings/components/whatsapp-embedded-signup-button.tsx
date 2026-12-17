@@ -1,7 +1,7 @@
 "use client";
 
 import Script from "next/script";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Smartphone } from "lucide-react";
 import { OrbitaSpinner } from "@/components/orbita-spinner";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,14 @@ import { useEmbeddedSignup } from "../hooks/use-embedded-signup";
  */
 
 const FB_SDK_URL = "https://connect.facebook.net/en_US/sdk.js";
+
+/** O que muda no app do celular ao conectar em coexistência (spec 0182, RF-12). */
+const COEXISTENCE_NOTICES = [
+  "Grupos, ligações e catálogo continuam só no celular.",
+  "Mensagens temporárias, de visualização única e listas de transmissão são desligadas no app.",
+  "Os aparelhos conectados (WhatsApp Web e outros) são desconectados uma vez; o WhatsApp para Windows não funciona.",
+  "Deixe o app aberto no celular enquanto as conversas são trazidas para o ÓRBITA.",
+];
 
 export function WhatsAppEmbeddedSignupButton({
   trackingId,
@@ -66,6 +74,7 @@ function EmbeddedSignupReady({
   });
 
   const busy = isLaunching || isCompleting;
+  const busyLabel = isCompleting ? "Finalizando..." : "Aguardando Meta...";
 
   return (
     <>
@@ -92,19 +101,32 @@ function EmbeddedSignupReady({
           </div>
         </div>
         <div className="flex justify-end">
-          <Button
-            size="sm"
-            onClick={launchSignup}
-            disabled={busy}
-           
-          >
+          <Button size="sm" onClick={() => launchSignup("standard")} disabled={busy}>
             {busy && <OrbitaSpinner className="size-3.5 mr-1.5" />}
-            {isCompleting
-              ? "Finalizando..."
-              : isLaunching
-                ? "Aguardando Meta..."
-                : "Conectar via Meta"}
+            {busy ? busyLabel : "Conectar via Meta"}
           </Button>
+        </div>
+        <div className="rounded-lg border border-border/50 bg-background/60 p-3 space-y-2">
+          <div className="flex items-start gap-2">
+            <Smartphone className="size-4 text-muted-foreground mt-0.5" />
+            <div className="flex-1">
+              <p className="text-xs font-semibold">Já usa este número no app WhatsApp Business?</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Conecte sem tirar o número do celular: as conversas aparecem no ÓRBITA e você continua respondendo
+                pelo app. Ao conectar:
+              </p>
+              <ul className="text-xs text-muted-foreground mt-1 list-disc pl-4 space-y-0.5">
+                {COEXISTENCE_NOTICES.map((notice) => (
+                  <li key={notice}>{notice}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button size="sm" variant="outline" onClick={() => launchSignup("coexistence")} disabled={busy}>
+              Conectar mantendo o app no celular
+            </Button>
+          </div>
         </div>
       </div>
     </>

@@ -10,8 +10,10 @@ import {
   EmbeddedSignupConfigError,
   EmbeddedSignupInstanceMissingError,
   EmbeddedSignupPhoneMismatchError,
+  EmbeddedSignupAmbiguousPhoneError,
 } from "@/features/integrations/lib/whatsapp-embedded-signup/onboard";
 import { checkEmbeddedSignupRateLimit } from "@/features/integrations/lib/whatsapp-embedded-signup/logger";
+import { requestCoexistenceSync } from "@/features/integrations/lib/whatsapp-embedded-signup/coexistence-sync";
 import prisma from "@/lib/prisma";
 import { WhatsAppProvider } from "@/generated/prisma/enums";
 import { decryptStoredMetaCredentialsPartial } from "@/features/tracking-chat/lib/providers/meta-credentials";
@@ -33,7 +35,10 @@ const completeEmbeddedSignupInput = z.object({
   trackingId: z.string(),
   code: z.string().min(1),
   wabaId: z.string().min(1),
-  phoneNumberId: z.string().min(1),
+  /** Pode faltar na coexistência: o número é achado na WABA (spec 0182). */
+  phoneNumberId: z.string().min(1).optional(),
+  /** O cliente concluiu o fluxo do app WhatsApp Business (coexistência, spec 0182). */
+  isCoexistence: z.boolean().optional(),
   /** `business_id` do postMessage — opcional, nem todo flow retorna. */
   businessId: z.string().min(1).optional(),
 });
@@ -80,6 +85,7 @@ export const completeWhatsAppEmbeddedSignup = base
         wabaId: input.wabaId,
         phoneNumberId: input.phoneNumberId,
         businessId: input.businessId,
+        isCoexistence: input.isCoexistence,
         organizationId: context.org.id,
       });
 
@@ -104,6 +110,8 @@ export const completeWhatsAppEmbeddedSignup = base
           wabaName: result.wabaName,
           displayPhoneNumber: result.displayPhoneNumber,
           verifiedName: result.verifiedName,
+          isCoexistence: result.isCoexistence,
+          coexistenceSync: result.coexistenceSync,
         },
       }).catch(() => {});
 
@@ -114,6 +122,8 @@ export const completeWhatsAppEmbeddedSignup = base
         wabaName: result.wabaName,
         displayPhoneNumber: result.displayPhoneNumber,
         verifiedName: result.verifiedName,
+        isCoexistence: result.isCoexistence,
+        coexistenceSync: result.coexistenceSync,
       };
     } catch (error) {
       // Erros estruturados viram BAD_REQUEST com `code` semântico pro
@@ -130,6 +140,12 @@ export const completeWhatsAppEmbeddedSignup = base
         throw errors.BAD_REQUEST({
           message: error.message,
           data: { code: "EMBEDDED_SIGNUP_INSTANCE_MISSING" },
+        });
+      }
+      if (error instanceof EmbeddedSignupAmbiguousPhoneError) {
+        throw errors.BAD_REQUEST({
+          message: error.message,
+          data: { code: "EMBEDDED_SIGNUP_PHONE_AMBIGUOUS" },
         });
       }
       if (error instanceof EmbeddedSignupPhoneMismatchError) {
@@ -173,6 +189,8 @@ export const getMetaPhoneStatus = base
         metaAppSecret: true,
         metaVerifyToken: true,
         metaBusinessAccountId: true,
+        metaCoexistence: true,
+        metaCoexistenceSyncRequestedAt: true,
       },
     });
 
@@ -223,6 +241,8 @@ export const getMetaPhoneStatus = base
         codeVerificationStatus: matched.code_verification_status ?? null,
         messagingLimitTier: matched.messaging_limit_tier ?? null,
         platformType: matched.platform_type ?? null,
+        isCoexistence: instance.metaCoexistence,
+        isCoexistenceSyncRequested: instance.metaCoexistenceSyncRequestedAt !== null,
       };
     } catch (error) {
       // Erro da Graph (token expirado, WABA sumiu, etc.) — devolve null
@@ -233,4 +253,39 @@ export const getMetaPhoneStatus = base
       });
       return null;
     }
+  });
+
+/**
+ * Tenta de novo pedir à Meta o histórico e a agenda do app do celular (spec 0182, CB-9). A Meta só aceita nas
+ * 24 h depois da conexão; fora disso ela recusa e a tela mostra o motivo.
+ */
+export const retryWhatsAppCoexistenceSync = base
+  .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
+  .route({
+    method: "POST",
+    path: "/integrations/whatsapp-embedded-signup/coexistence-sync",
+    summary: "Retry the coexistence history and contacts sync request.",
+    tags: ["Integrations", "WhatsApp Provider", "Embedded Signup"],
+  })
+  .input(z.object({ trackingId: z.string() }))
+  .handler(async ({ input, context, errors }) => {
+    const allowed = await canToggleInChatManual(context.user.id, context.org.id);
+    if (!allowed) {
+      throw errors.FORBIDDEN({ message: "Apenas owner, admin ou moderador." });
+    }
+    const instance = await prisma.whatsAppInstance.findUnique({
+      where: { trackingId: input.trackingId },
+      select: { id: true, organizationId: true },
+    });
+    if (!instance || instance.organizationId !== context.org.id) {
+      throw errors.NOT_FOUND({ message: "Instância não encontrada" });
+    }
+    const outcome = await requestCoexistenceSync(instance.id);
+    if (outcome === "failed") {
+      throw errors.BAD_REQUEST({
+        message: "A Meta não aceitou o pedido. Ela só aceita nas 24 horas depois da conexão do número.",
+      });
+    }
+    return { outcome };
   });

@@ -24,6 +24,7 @@ import {
 import {
   completeWhatsAppEmbeddedSignup,
   getMetaPhoneStatus,
+  retryWhatsAppCoexistenceSync,
 } from "./whatsapp-embedded-signup";
 import { listWhatsAppTemplates } from "./list-whatsapp-templates";
 
@@ -52,5 +53,6 @@ export const integrationsRouter = {
   setProviderSettings,
   completeWhatsAppEmbeddedSignup,
   getMetaPhoneStatus,
+  retryWhatsAppCoexistenceSync,
   listWhatsAppTemplates,
 };
