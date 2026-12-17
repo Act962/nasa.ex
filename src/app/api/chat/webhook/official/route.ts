@@ -355,10 +355,12 @@ export async function POST(request: NextRequest) {
   }
 
   // ── 6. Provider + normalizeInbound ──────────────────────────────────
+  // Número do cadastro incorporado não tem App Secret próprio (usa o do app, `META_APP_SECRET`): o schema do
+  // provider recusa `null`, e passar o da instância derrubava toda mensagem recebida com ZodError.
   const provider = createProvider("meta-cloud", {
     accessToken: instance.accessToken,
     phoneNumberId: instance.phoneNumberId,
-    appSecret: instance.appSecret,
+    appSecret,
   });
 
   const normalizedRaw = provider.normalizeInbound(parsed);
