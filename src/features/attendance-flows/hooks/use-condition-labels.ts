@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { authClient } from "@/lib/auth-client";
 import { useTags } from "@/features/tags/hooks/use-tags";
-import { fieldOptionOf, OPERATOR_LABELS, parseTimeRange, TEMPERATURE_LABELS, VALUELESS_OPERATORS, WEEKDAY_LABELS, type ConditionRule } from "../lib/conditions";
+import { fieldOptionOf, formatIsoDay, OPERATOR_LABELS, parseDateRange, parseTimeRange, TEMPERATURE_LABELS, VALUELESS_OPERATORS, WEEKDAY_LABELS, type ConditionRule } from "../lib/conditions";
 import { useAttendanceNumberOptions } from "./use-attendance-flows";
 
 export interface ConditionChoice {
@@ -57,6 +57,15 @@ export function useDescribeConditionRule() {
         case "time": {
           const range = parseTimeRange(rule.value);
           valueLabel = range ? String(firstValue).replace("-", " às ") : "(escolha)";
+          break;
+        }
+        case "date": {
+          const range = parseDateRange(rule.value);
+          valueLabel = !range
+            ? "(escolha)"
+            : range.startDay === range.endDay
+              ? formatIsoDay(range.startDay)
+              : `${formatIsoDay(range.startDay)} até ${formatIsoDay(range.endDay)}`;
           break;
         }
         default:
