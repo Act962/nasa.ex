@@ -30,8 +30,9 @@ Fora do escopo: perfil comercial do número, WhatsApp Flows, opt-out de marketin
 - **RF-1:** a IA mostra "digitando…" (que também marca como lida) dentro da etapa `run-agent`, só na mensagem do cliente e só no número oficial.
 - **RF-2:** `message/mark-read` manda o visto azul da última mensagem não lida, só em conversa de WhatsApp, sem esperar a Meta.
 - **RF-3:** os avisos da conta são conferidos pela assinatura da WABA (mesma regra do `account_update`), cada WABA à parte. WABA que não é de nenhuma instância recebe 200 sem conferir.
-- **RF-4:** o aviso vai para admins e donos de cada empresa com instância na WABA, tipo `WHATSAPP_ACCOUNT_ALERT`, com dedupe de 7 dias pela chave do aviso, que inclui o `entry.time`.
-- **RNF-1:** nenhuma tabela nova e nenhuma função nova no Inngest. Tudo roda no webhook e nunca lança: uma falha no aviso não pode fazer a Meta reentregar.
+- **RF-4:** o aviso vai para admins e donos de cada empresa com instância na WABA, tipo `WHATSAPP_ACCOUNT_ALERT`, com dedupe de 7 dias por pessoa e pela chave do aviso, que inclui o `entry.time`. Se a gravação falhar no meio, o webhook responde 500 e a reentrega da Meta completa só quem ficou sem o aviso.
+- **RF-5:** em `phone_number_quality_update`, o `THROUGHPUT_UPGRADE` (mais velocidade de envio) tem aviso próprio, separado da mudança do limite diário; `ONBOARDING` não gera aviso.
+- **RNF-1:** nenhuma tabela nova e nenhuma função nova no Inngest. Tudo roda no webhook. O visto nunca lança; o aviso que falha no meio responde 500 para a Meta reentregar (RF-4).
 
 ## 4. Critérios de aceite
 
@@ -58,3 +59,4 @@ Fora do escopo: perfil comercial do número, WhatsApp Flows, opt-out de marketin
 | Data | Mudança |
 | --- | --- |
 | 2026-12-17 | Criada junto com a implementação. |
+| 2026-12-17 | Revisão do Codex: aumento de vazão separado do limite diário (RF-5); dedupe por pessoa e 500 quando o aviso falha no meio (RF-4). |

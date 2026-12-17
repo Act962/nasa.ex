@@ -621,7 +621,15 @@ async function handleAccountUpdates(
     if (wabaUpdates.length > 0) outcomes.push(...(await applyCoexistenceAccountUpdates(instances, wabaUpdates)));
     // Modelo aprovado ou recusado, limite do número, alertas e bloqueio da conta: aviso no sino dos admins.
     const wabaAlerts = alerts.filter((alert) => alert.wabaId === wabaId);
-    if (wabaAlerts.length > 0) outcomes.push(...(await notifyWabaAlerts(instances, wabaAlerts)));
+    if (wabaAlerts.length > 0) {
+      const alertOutcomes = await notifyWabaAlerts(instances, wabaAlerts);
+      // Aviso que falhou no meio: 500 faz a Meta reentregar. O dedupe é por pessoa e a desconexão é idempotente,
+      // então a reentrega só completa quem ficou sem o aviso.
+      if (alertOutcomes.some((outcome) => outcome.startsWith("failed:"))) {
+        return { rejection: NextResponse.json({ ok: false, reason: "waba_alert_notify_failed" }, { status: 500 }), outcomes: [] };
+      }
+      outcomes.push(...alertOutcomes);
+    }
   }
   return { rejection: null, outcomes };
 }

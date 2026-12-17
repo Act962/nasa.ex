@@ -100,9 +100,22 @@ function buildTemplateNotice(event: WabaAlertEvent): WabaAlertNotice | null {
 }
 
 function buildLimitNotice(event: WabaAlertEvent): WabaAlertNotice | null {
+  const limitEvent = readString(event.value, "event");
+  const phone = readString(event.value, "display_phone_number");
+  // Aumento de vazão (mensagens por segundo) não é o limite diário de conversas: aviso próprio.
+  if (limitEvent === "THROUGHPUT_UPGRADE") {
+    return {
+      title: "WhatsApp oficial envia mais rápido",
+      body: `A Meta aumentou a velocidade de envio${phone ? ` do número ${phone}` : ""}. Campanhas grandes saem mais rápido.`,
+      severity: "info",
+      dedupeKey: `throughput:${event.wabaId}:${phone ?? ""}:${event.time ?? ""}`,
+      target: "number",
+    };
+  }
+  // Número ainda em cadastro: o limite inicial não é novidade para o dono.
+  if (limitEvent === "ONBOARDING") return null;
   const limit = readString(event.value, "max_daily_conversations_per_business") ?? readString(event.value, "current_limit");
   if (!limit || !LIMIT_LABELS[limit]) return null;
-  const phone = readString(event.value, "display_phone_number");
   return {
     title: "Limite do WhatsApp oficial mudou",
     body: `O limite diário de conversas iniciadas pela empresa${phone ? ` (número ${phone})` : ""} agora é ${LIMIT_LABELS[limit]}.`,
@@ -188,20 +201,22 @@ export async function notifyWabaAlerts(
       const organizationIds = [...new Set(instances.map((instance) => instance.organizationId))];
       for (const organizationId of organizationIds) {
         const trackingId = instances.find((instance) => instance.organizationId === organizationId)?.trackingId;
-        const alreadySent = await prisma.adminNotification.findFirst({
-          where: {
-            type: "WHATSAPP_ACCOUNT_ALERT",
-            organizationId,
-            createdAt: { gte: new Date(Date.now() - DEDUPE_WINDOW_MS) },
-            metadata: { path: ["dedupeKey"], equals: notice.dedupeKey },
-          },
-          select: { id: true },
-        });
-        if (alreadySent) continue;
         const actionUrl = notice.target === "templates" || !trackingId ? "/campanhas" : `/tracking/${trackingId}/settings?tab=instance`;
-        // A Meta reentrega em paralelo: a checagem acima não fecha a corrida, então duas entregas simultâneas podem
-        // gerar o mesmo aviso duas vezes. Risco aceito: é só um aviso repetido, raro, e uma trava pediria tabela nova.
+        // Dedupe por pessoa: se a entrega cair no meio, a reentrega da Meta completa só quem ficou sem o aviso.
+        // A checagem não fecha a corrida de duas entregas simultâneas (aviso repetido, raro): risco aceito, uma
+        // trava pediria tabela nova.
         for (const userId of await resolveOrgAdmins(organizationId)) {
+          const alreadySent = await prisma.adminNotification.findFirst({
+            where: {
+              type: "WHATSAPP_ACCOUNT_ALERT",
+              organizationId,
+              targetId: userId,
+              createdAt: { gte: new Date(Date.now() - DEDUPE_WINDOW_MS) },
+              metadata: { path: ["dedupeKey"], equals: notice.dedupeKey },
+            },
+            select: { id: true },
+          });
+          if (alreadySent) continue;
           await createNotification({
             userId,
             organizationId,
