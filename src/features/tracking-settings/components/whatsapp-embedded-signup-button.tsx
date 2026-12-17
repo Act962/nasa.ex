@@ -1,10 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import Script from "next/script";
-import { MessageSquare, Smartphone } from "lucide-react";
+import { ChevronDown, MessageSquare, Smartphone } from "lucide-react";
 import { OrbitaSpinner } from "@/components/orbita-spinner";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useEmbeddedSignup } from "../hooks/use-embedded-signup";
 
 /**
@@ -73,8 +76,15 @@ function EmbeddedSignupReady({
     onSuccess,
   });
 
+  // Só o botão clicado mostra "Aguardando Meta…"; o outro fica parado (antes os dois mostravam).
+  const [launchedMode, setLaunchedMode] = useState<"standard" | "coexistence">("standard");
+  const [isNoticesOpen, setIsNoticesOpen] = useState(false);
   const busy = isLaunching || isCompleting;
   const busyLabel = isCompleting ? "Finalizando..." : "Aguardando Meta...";
+  const launch = (mode: "standard" | "coexistence") => {
+    setLaunchedMode(mode);
+    launchSignup(mode);
+  };
 
   return (
     <>
@@ -86,47 +96,65 @@ function EmbeddedSignupReady({
         defer
         crossOrigin="anonymous"
       />
-      <div className="rounded-xl border border-success/30 bg-success/5 p-4 space-y-2.5">
+      <div className="rounded-xl border border-success/30 bg-success/5 p-4 space-y-3">
         <div className="flex items-start gap-3">
           <div className="rounded-lg bg-success/10 p-2 mt-0.5">
             <MessageSquare className="size-4 text-success" />
           </div>
           <div className="flex-1">
-            <h4 className="text-sm font-semibold">Conectar via Meta</h4>
+            <h4 className="text-sm font-semibold">Conectar o WhatsApp oficial</h4>
             <p className="text-xs text-muted-foreground mt-1">
-              Fluxo oficial: faça login com sua conta Meta, escolha a WABA
-              e o número, e a ÓRBITA recebe as credenciais automaticamente
-              (sem colar token manualmente).
+              Faça login com sua conta Meta e a ÓRBITA recebe tudo sozinha, sem colar token.
             </p>
           </div>
         </div>
-        <div className="flex justify-end">
-          <Button size="sm" onClick={() => launchSignup("standard")} disabled={busy}>
-            {busy && <OrbitaSpinner className="size-3.5 mr-1.5" />}
-            {busy ? busyLabel : "Conectar via Meta"}
-          </Button>
-        </div>
-        <div className="rounded-lg border border-border/50 bg-background/60 p-3 space-y-2">
+
+        {/* Coexistência primeiro: a maioria dos clientes já usa o número no app WhatsApp Business. */}
+        <div className="rounded-lg border-2 border-primary/40 bg-background/60 p-3 space-y-2">
+          <Badge variant="secondary" className="text-[10px]">
+            Recomendado
+          </Badge>
           <div className="flex items-start gap-2">
             <Smartphone className="size-4 text-muted-foreground mt-0.5" />
             <div className="flex-1">
               <p className="text-xs font-semibold">Já usa este número no app WhatsApp Business?</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Conecte sem tirar o número do celular: as conversas aparecem no ÓRBITA e você continua respondendo
-                pelo app. Ao conectar:
+                Comece por aqui. O número continua no celular e as conversas aparecem também na ÓRBITA.
               </p>
-              <ul className="text-xs text-muted-foreground mt-1 list-disc pl-4 space-y-0.5">
+            </div>
+          </div>
+          <Collapsible open={isNoticesOpen} onOpenChange={setIsNoticesOpen}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CollapsibleTrigger asChild>
+                <button type="button" className="flex items-center gap-1 text-xs text-primary hover:underline">
+                  Ver o que muda no app
+                  <ChevronDown className={`size-3.5 transition-transform ${isNoticesOpen ? "rotate-180" : ""}`} />
+                </button>
+              </CollapsibleTrigger>
+              <Button size="sm" onClick={() => launch("coexistence")} disabled={busy}>
+                {busy && launchedMode === "coexistence" && <OrbitaSpinner className="size-3.5 mr-1.5" />}
+                {busy && launchedMode === "coexistence" ? busyLabel : "Conectar mantendo o app no celular"}
+              </Button>
+            </div>
+            <CollapsibleContent>
+              <ul className="text-xs text-muted-foreground mt-2 list-disc pl-4 space-y-0.5">
                 {COEXISTENCE_NOTICES.map((notice) => (
                   <li key={notice}>{notice}</li>
                 ))}
               </ul>
-            </div>
+            </CollapsibleContent>
+          </Collapsible>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold">Número novo ou que já está na API oficial</p>
+            <p className="text-xs text-muted-foreground">O número sai do app do celular e funciona só pela ÓRBITA.</p>
           </div>
-          <div className="flex justify-end">
-            <Button size="sm" variant="outline" onClick={() => launchSignup("coexistence")} disabled={busy}>
-              Conectar mantendo o app no celular
-            </Button>
-          </div>
+          <Button size="sm" variant="outline" onClick={() => launch("standard")} disabled={busy}>
+            {busy && launchedMode === "standard" && <OrbitaSpinner className="size-3.5 mr-1.5" />}
+            {busy && launchedMode === "standard" ? busyLabel : "Conectar via Meta"}
+          </Button>
         </div>
       </div>
     </>
