@@ -53,6 +53,7 @@ import prisma from "@/lib/prisma";
 import { isAttendanceStateEnabled } from "@/features/org-defaults/lib/attendance/flag";
 import { recordWhatsappLeadOrigin } from "@/features/leads/lib/lead-origin/resolve-whatsapp-origin";
 import { waIdLookupVariants } from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
+import { isPlaceholderLeadName } from "@/features/tracking-chat/lib/lead-placeholder-name";
 import { tryHandleApproverInbound } from "@/features/nerp-catalog/lib/approvals/order-approvals";
 import { tryStartGuidedOrderFromInbound } from "@/features/nerp-catalog/lib/guided-order-contact";
 import { pusherServer } from "@/lib/pusher";
@@ -268,6 +269,26 @@ export async function persistCanonicalInbound(
       if (!lead) {
         return { ok: false, reason: "lead_reload_failed" };
       }
+    }
+
+    // Lead sem nome de verdade (ex.: criado pelo histórico da coexistência, que não traz nome) ganha o nome do
+    // perfil do WhatsApp na primeira mensagem do cliente. Nome dado pela equipe nunca é trocado.
+    const profileName = canonical.sender.displayName?.trim();
+    if (
+      !canonical.sender.fromMe &&
+      profileName &&
+      lead.phone &&
+      !lead.phone.includes("@") &&
+      isPlaceholderLeadName(lead.name, lead.phone)
+    ) {
+      lead = await prisma.lead.update({
+        where: { id: lead.id },
+        data: { name: profileName },
+        include: {
+          conversation: true,
+          leadTags: { include: { tag: true } },
+        },
+      });
     }
 
     // Com o estado de atendimento, quem reabre é o módulo de atendimento, como "Aguard. atendimento" (spec 0113).
