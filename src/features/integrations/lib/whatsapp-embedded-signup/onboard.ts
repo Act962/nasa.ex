@@ -25,8 +25,9 @@ import { logEmbeddedSignup } from "./logger";
  *   3. Gera PIN aleatório 6 dígitos e registra o número na Cloud API.
  *   4. Lê metadados da WABA + lista de números (confirma acesso).
  *   5. Atualiza `WhatsAppInstance` com `provider=META_CLOUD` + tokens
- *      cifrados. **NÃO** preenche `metaAppSecret`/`metaVerifyToken` —
- *      esses passam a vir de env globais (Fase 7.3).
+ *      cifrados. **Apaga** `metaAppSecret`/`metaAppId`/`metaVerifyToken` de
+ *      uma conexão anterior pelo app do próprio cliente: o número passa a
+ *      usar só as envs globais do App da NASA (Fase 7.3).
  *   6. Invalida caches (lookup do webhook + outbound).
  *
  * **Decisão de escopo:** este helper só *preenche* as credenciais de uma
@@ -269,16 +270,13 @@ export async function onboardWhatsAppEmbeddedSignup(
   });
 
   // ── Passo 5: persistir cifrado ────────────────────────────────────────
-  // Só preenchemos os 3 campos auto-providos. metaAppSecret e
-  // metaVerifyToken ficam NULL — vão usar env global (Fase 7.3
-  // implementará o fallback no webhook). Instâncias da Fase 4 continuam
-  // funcionando porque o webhook prioriza coluna sobre env.
+  // O token novo é do App da NASA. Credenciais de um app próprio do cliente (conexão anterior "cole suas chaves",
+  // spec 0040) precisam sair: o webhook prioriza a coluna sobre a env e recusaria, com 401, os avisos assinados
+  // pelo App da NASA — e avisos recusados em volume prejudicam a entrega para todos os clientes do app.
   const credentials = encryptMetaCredentialsInput({
     accessToken,
     phoneNumberId: input.phoneNumberId,
     businessAccountId: input.wabaId,
-    // metaAppSecret e metaVerifyToken NÃO informados → undefined →
-    // Prisma não toca nessas colunas (preserva NULL pra novas instâncias).
   });
 
   const updated = await prisma.whatsAppInstance.update({
@@ -288,6 +286,9 @@ export async function onboardWhatsAppEmbeddedSignup(
       // Na API oficial o número definido já é a conexão: conta como conectado nas telas (spec 0112).
       status: WhatsAppInstanceStatus.CONNECTED,
       ...credentials,
+      metaAppSecret: null,
+      metaAppId: null,
+      metaVerifyToken: null,
       // Portfólio da Meta: monta os links de cartão e fatura (spec 0040).
       ...(input.businessId ? { metaBusinessId: input.businessId } : {}),
     },
