@@ -29,6 +29,7 @@ import {
   sendOfficialMedia,
   sendOfficialTemplate,
   sendOfficialText,
+  markOfficialMessageRead,
   sendOfficialInteractive,
   uploadOfficialMedia,
   type MetaApiError,
@@ -377,6 +378,13 @@ export class OfficialProvider implements WhatsAppChatProvider {
       externalMessageId: extractWamid(response, "sendText"),
       raw: response,
     };
+  }
+
+  async markInboundRead(input: { externalMessageId: string; showTyping?: boolean }): Promise<void> {
+    await markOfficialMessageRead(this.config.accessToken, this.config.phoneNumberId, {
+      wamid: input.externalMessageId,
+      showTyping: input.showTyping,
+    });
   }
 
   async sendInteractive(input: SendCanonicalInteractive): Promise<SendResult> {

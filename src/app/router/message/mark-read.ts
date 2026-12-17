@@ -3,6 +3,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { MessageStatus } from "@/features/tracking-chat/types";
 import prisma from "@/lib/prisma";
+import { markInboundReadOnWhatsapp } from "@/features/tracking-chat/lib/providers/mark-inbound-read";
 import z from "zod";
 
 export const markReadMessageHandler = base
@@ -24,7 +25,7 @@ export const markReadMessageHandler = base
   .handler(async ({ input, context, errors }) => {
     const conversation = await prisma.conversation.findUnique({
       where: { id: input.conversationId },
-      select: { tracking: { select: { organizationId: true } } },
+      select: { trackingId: true, channel: true, tracking: { select: { organizationId: true } } },
     });
 
     if (!conversation) {
@@ -37,6 +38,12 @@ export const markReadMessageHandler = base
       throw errors.FORBIDDEN({ message: "Sem permissão" });
     }
 
+    const latestUnseenInbound = await prisma.message.findFirst({
+      where: { conversationId: input.conversationId, fromMe: false, seen: false },
+      orderBy: { createdAt: "desc" },
+      select: { messageId: true },
+    });
+
     await prisma.message.updateMany({
       where: {
         conversationId: input.conversationId,
@@ -48,6 +55,14 @@ export const markReadMessageHandler = base
         status: MessageStatus.SEEN,
       },
     });
+
+    // Visto azul para o cliente quando alguém da equipe abre a conversa (só no número oficial). Não espera a Meta.
+    if (latestUnseenInbound && conversation.channel === "WHATSAPP") {
+      void markInboundReadOnWhatsapp({
+        trackingId: conversation.trackingId,
+        externalMessageId: latestUnseenInbound.messageId,
+      });
+    }
 
     return { success: true };
   });

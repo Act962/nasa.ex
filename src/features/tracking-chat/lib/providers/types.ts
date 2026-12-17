@@ -378,6 +378,11 @@ export interface WhatsAppChatProvider {
    * Opcional: só a Meta Cloud implementa. Evita expor o arquivo em URL pública.
    */
   uploadMedia?(input: UploadCanonicalMedia): Promise<{ mediaId: string }>;
+  /**
+   * Marca a mensagem recebida como lida no WhatsApp do cliente e, com `showTyping`, mostra "digitando…".
+   * Opcional: só a Meta Cloud implementa (a Uazapi já marca como lida ao enviar).
+   */
+  markInboundRead?(input: { externalMessageId: string; showTyping?: boolean }): Promise<void>;
 
   // ── Webhook inbound ─────────────────────────────────────────────────────
 

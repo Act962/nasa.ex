@@ -18,6 +18,7 @@ import {
 import { inngest } from "@/inngest/client";
 import { recordUsageEvent } from "@/features/stars/lib/metering";
 import prisma from "@/lib/prisma";
+import { markInboundReadOnWhatsapp } from "@/features/tracking-chat/lib/providers/mark-inbound-read";
 import { loadAgentContext, type AgentEventData, type AgentTrigger } from "./context";
 import { isAttendanceStateEnabled } from "@/features/org-defaults/lib/attendance/flag";
 import { isAiHeldByAttendance, markAiReplied } from "@/features/org-defaults/lib/attendance/state";
@@ -491,6 +492,14 @@ export async function runWhatsappAgent({ step, data }: RunArgs) {
     : agentHistory;
 
   const aiResult = await step.run("run-agent", async () => {
+    // "digitando…" enquanto o modelo pensa, dentro da etapa: fora dela, uma nova volta do Inngest repetiria o aviso
+    // depois da resposta já enviada. Só na mensagem do cliente e só no número oficial (o provider decide).
+    if (inboundMessageId && isInboundTrigger && ctx.instance && !ctx.catalogOrder) {
+      const inbound = await prisma.message.findUnique({ where: { id: inboundMessageId }, select: { messageId: true, fromMe: true } });
+      if (inbound && !inbound.fromMe) {
+        await markInboundReadOnWhatsapp({ trackingId: ctx.trackingId, externalMessageId: inbound.messageId, showTyping: true });
+      }
+    }
     const agentTools = buildAgentTools(assistantCtx);
     const result = await generateText({
       model: resolved.model,

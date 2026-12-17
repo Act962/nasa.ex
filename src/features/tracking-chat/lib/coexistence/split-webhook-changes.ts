@@ -1,7 +1,7 @@
 /**
  * Separa, no corpo do webhook oficial, os avisos da coexistência (spec 0182) dos avisos de sempre.
  * Os ecos do celular (`smb_message_echoes`) viram mensagens comuns, para seguirem o mesmo caminho de gravação;
- * histórico, agenda e `account_update` saem do corpo e são tratados à parte.
+ * histórico, agenda, `account_update` e os avisos da conta (modelo, limite, alertas) saem do corpo e são tratados à parte.
  */
 
 type RawObject = Record<string, unknown>;
@@ -24,6 +24,17 @@ export interface CoexistenceAccountUpdate {
   event: string;
 }
 
+/** Avisos da conta inteira (sem número): modelo aprovado ou recusado, limite do número e alertas da Meta. */
+export const WABA_ALERT_FIELDS = new Set(["message_template_status_update", "phone_number_quality_update", "account_alerts"]);
+
+export interface WabaAlertEvent {
+  wabaId: string;
+  field: string;
+  value: RawObject;
+  /** `entry.time` da Meta: entra na chave de dedupe, porque a Meta reentrega o mesmo aviso. */
+  time: number | null;
+}
+
 export interface CoexistenceWebhookSplit {
   /** Corpo sem os avisos da coexistência, com os ecos reescritos como `messages`. */
   liveBody: RawObject;
@@ -34,6 +45,8 @@ export interface CoexistenceWebhookSplit {
   historyValues: RawObject[];
   stateSyncValues: RawObject[];
   accountUpdates: CoexistenceAccountUpdate[];
+  /** Avisos que viram notificação para os admins; inclui os `account_update` de bloqueio e violação. */
+  wabaAlerts: WabaAlertEvent[];
   hasLiveChanges: boolean;
 }
 
@@ -84,6 +97,7 @@ export function splitCoexistenceWebhookChanges(body: unknown): CoexistenceWebhoo
     historyValues: [],
     stateSyncValues: [],
     accountUpdates: [],
+    wabaAlerts: [],
     hasLiveChanges: false,
   };
   if (!isObject(body) || !Array.isArray(body.entry)) return split;
@@ -91,6 +105,7 @@ export function splitCoexistenceWebhookChanges(body: unknown): CoexistenceWebhoo
   const liveEntries: RawObject[] = [];
   for (const entry of body.entry) {
     if (!isObject(entry) || !Array.isArray(entry.changes)) continue;
+    const entryTime = typeof entry.time === "number" ? entry.time : null;
     const liveChanges: RawObject[] = [];
     for (const change of entry.changes) {
       if (!isObject(change) || !isObject(change.value)) continue;
@@ -107,12 +122,21 @@ export function splitCoexistenceWebhookChanges(body: unknown): CoexistenceWebhoo
         case "smb_app_state_sync":
           split.stateSyncValues.push(value);
           break;
-        case "account_update":
-          if (typeof entry.id === "string" && typeof value.event === "string") {
-            split.accountUpdates.push({ wabaId: entry.id, event: value.event });
+        case "account_update": {
+          // Nos eventos PARTNER_* o `entry.id` é o portfólio do parceiro; a conta do cliente vem em `waba_info.waba_id`.
+          const wabaInfo = isObject(value.waba_info) ? value.waba_info : null;
+          const wabaId = typeof wabaInfo?.waba_id === "string" ? wabaInfo.waba_id : entry.id;
+          if (typeof wabaId === "string" && typeof value.event === "string") {
+            split.accountUpdates.push({ wabaId, event: value.event });
+            split.wabaAlerts.push({ wabaId, field: "account_update", value, time: entryTime });
           }
           break;
+        }
         default:
+          if (typeof change.field === "string" && WABA_ALERT_FIELDS.has(change.field)) {
+            if (typeof entry.id === "string") split.wabaAlerts.push({ wabaId: entry.id, field: change.field, value, time: entryTime });
+            break;
+          }
           liveChanges.push(change);
       }
     }

@@ -25,6 +25,7 @@ export {
 } from "./client";
 
 export { sendOfficialText } from "./send-text";
+export { markOfficialMessageRead } from "./mark-message-read";
 export { sendOfficialInteractive } from "./send-interactive";
 export type { InteractiveOption, SendInteractiveInput } from "./send-interactive";
 export { sendOfficialMedia } from "./send-media";
