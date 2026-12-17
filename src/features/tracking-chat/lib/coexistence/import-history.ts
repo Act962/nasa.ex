@@ -61,6 +61,9 @@ export async function loadHistoryInstance(instanceId: string): Promise<HistoryIn
   });
 }
 
+/** Avisos que a Meta manda no histórico sem conteúdo de conversa (falha ao ler a mensagem no celular). */
+const NON_CONTENT_TYPES = new Set(["errors", "unsupported"]);
+
 export interface HistoryThread {
   phone: string;
   phase: number;
@@ -78,7 +81,9 @@ export function extractHistoryThreads(value: RawObject): HistoryThread[] {
       if (!isObject(thread)) continue;
       const phone = toDigits((isObject(thread.context) ? thread.context.wa_id : undefined) ?? thread.id);
       if (!phone) continue;
-      const messages = Array.isArray(thread.messages) ? thread.messages.filter(isObject) : [];
+      const messages = Array.isArray(thread.messages)
+        ? thread.messages.filter((message) => isObject(message) && !NON_CONTENT_TYPES.has(String(message.type)))
+        : [];
       if (messages.length > 0) threads.push({ phone, phase, messages });
     }
   }

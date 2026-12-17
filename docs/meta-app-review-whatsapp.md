@@ -65,4 +65,5 @@ Mostrar o cliente clicando em "Conectar WhatsApp oficial", passando pela janela 
 
 - Deploy: `NEXT_PUBLIC_META_APP_ID=2031791361495152`, `NEXT_PUBLIC_META_LOGIN_CONFIG_ID=<config_id>`, `META_APP_ID`/`META_APP_SECRET` deste app e `META_VERIFY_TOKEN_GLOBAL`. As `NEXT_PUBLIC_*` vão no secret `NEXT_PUBLIC_ENV` do GitHub (regra 24b do CLAUDE.md).
 - Testar o cadastro incorporado com o número de um cliente real.
+- **Coexistência ("Conectar mantendo o app no celular"):** no teste de 2026-12-17, o app do celular respondia "Código de acesso não reconhecido" ao código ou QR da janela até o número ser cadastrado antes na **conta de anúncios** do portfólio do cliente (Gerenciador de Negócios). Feito isso, o fluxo completou. Não está na documentação da Meta; foi o que funcionou na prática. Requisitos da Meta: app WhatsApp Business 2.24.17 ou mais novo, QR lido no celular principal do número.
 - Abrir o segundo pedido: Instagram (ativar antes, no caso de uso Instagram, `instagram_business_basic`, `instagram_business_manage_messages`, `instagram_business_manage_comments`).
