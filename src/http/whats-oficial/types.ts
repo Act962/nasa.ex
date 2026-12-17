@@ -158,6 +158,8 @@ export interface WabaInfo {
   timezone_id?: string;
   message_template_namespace?: string;
   account_review_status?: string;
+  /** Forma de pagamento principal da conta (cartão). Ausente quando o cliente ainda não cadastrou. */
+  primary_funding_id?: string;
 }
 
 // ─── Templates HSM (Fase 9) ──────────────────────────────────────────────

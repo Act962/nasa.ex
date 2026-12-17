@@ -23,6 +23,7 @@ import {
   useRetryCoexistenceSync,
 } from "../hooks/use-whatsapp-provider";
 import { WhatsAppEmbeddedSignupButton } from "./whatsapp-embedded-signup-button";
+import { MissingPaymentMethodNotice } from "@/features/campanhas/components/self-service/missing-payment-method-notice";
 
 /**
  * Fase 4 — Seletor de provider WhatsApp + form de credenciais Meta.
@@ -220,6 +221,8 @@ export function WhatsAppProviderSettings({
             trackingId={trackingId}
             isCoexistence={phoneStatus.isCoexistence}
             isCoexistenceSyncRequested={phoneStatus.isCoexistenceSyncRequested}
+            paymentMethod={phoneStatus.paymentMethod}
+            paymentMethodsUrl={phoneStatus.paymentMethodsUrl}
           />
         )}
 
@@ -526,6 +529,8 @@ function MetaPhoneStatusCard({
   trackingId,
   isCoexistence,
   isCoexistenceSyncRequested,
+  paymentMethod,
+  paymentMethodsUrl,
 }: {
   displayPhoneNumber: string;
   verifiedName: string;
@@ -535,6 +540,8 @@ function MetaPhoneStatusCard({
   trackingId: string;
   isCoexistence: boolean;
   isCoexistenceSyncRequested: boolean;
+  paymentMethod: "present" | "missing" | "unknown";
+  paymentMethodsUrl: string;
 }) {
   const retrySync = useRetryCoexistenceSync(trackingId);
   const qualityColor =
@@ -580,6 +587,7 @@ function MetaPhoneStatusCard({
           </div>
         )}
       </div>
+      {paymentMethod === "missing" && <MissingPaymentMethodNotice href={paymentMethodsUrl} />}
       {isCoexistence && (
         <div className="rounded-lg border border-border/50 bg-background/60 p-3 space-y-2 text-xs">
           <p>

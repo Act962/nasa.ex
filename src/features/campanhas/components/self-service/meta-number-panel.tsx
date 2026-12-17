@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { useMetaNumberPanel } from "../../hooks/use-official-number";
 import { WhatsappIcon } from "@/components/whatsapp";
 import { META_PRICING_CATEGORY_LABELS } from "../../lib/meta-pricing-categories";
+import { MissingPaymentMethodNotice } from "./missing-payment-method-notice";
 
 const QUALITY_STYLES: Record<string, { label: string; dotClass: string }> = {
   GREEN: { label: "Alta", dotClass: "bg-success" },
@@ -72,6 +73,7 @@ export function MetaNumberPanel({
             Conectado
           </span>
         </div>
+        {data.paymentMethod === "missing" && <MissingPaymentMethodNotice href={data.links.paymentMethods} />}
         <div className="scroll-hidden-x -mx-3 flex gap-1.5 overflow-x-auto px-3">
           <Button size="sm" variant="outline" className="shrink-0 rounded-full" asChild>
             <a href={data.links.paymentMethods} target="_blank" rel="noreferrer">
@@ -104,6 +106,8 @@ export function MetaNumberPanel({
           <span className={cn("size-2 rounded-full", quality.dotClass)} /> Qualidade {quality.label}
         </span>
       </div>
+
+      {data.paymentMethod === "missing" && <MissingPaymentMethodNotice href={data.links.paymentMethods} />}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-lg bg-muted/40 p-3">
