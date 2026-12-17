@@ -69,6 +69,14 @@ import {
   buildMetaDownloadInboundMedia,
   buildMetaFetchProfilePicture,
 } from "@/features/tracking-chat/lib/inbound/meta-strategies";
+import { splitCoexistenceWebhookChanges } from "@/features/tracking-chat/lib/coexistence/split-webhook-changes";
+import {
+  applyCoexistenceAccountUpdates,
+  applyCoexistenceContactSync,
+  findMetaInstancesByWabaId,
+  storeCoexistenceHistory,
+} from "@/features/tracking-chat/lib/coexistence/handle-coexistence-events";
+import type { CanonicalInboundMessage } from "@/features/tracking-chat/lib/providers/types";
 
 // ── GET: verify handshake ────────────────────────────────────────────
 export async function GET(request: NextRequest) {
@@ -184,6 +192,26 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // ── 2a. Coexistência (spec 0182): ecos do celular, histórico, agenda e desconexão pelo app ─
+  const coexistence = splitCoexistenceWebhookChanges(json);
+  if (coexistence.accountUpdates.length > 0) {
+    const accountUpdateResult = await handleAccountUpdates(
+      rawBody,
+      request.headers.get("x-hub-signature-256"),
+      coexistence.accountUpdates,
+    );
+    if (accountUpdateResult.rejection) return accountUpdateResult.rejection;
+    // A Meta pode mandar o account_update junto com outras mudanças no mesmo POST: elas seguem o caminho normal.
+    const hasOtherChanges =
+      coexistence.hasLiveChanges ||
+      coexistence.historyValues.length > 0 ||
+      coexistence.stateSyncValues.length > 0 ||
+      coexistence.echoRevokedMessageIds.length > 0;
+    if (!hasOtherChanges) {
+      return NextResponse.json({ ok: true, accountUpdates: accountUpdateResult.outcomes }, { status: 200 });
+    }
+  }
+
   const phoneNumberIds = extractDistinctPhoneNumberIds(json);
   if (phoneNumberIds.length === 0) {
     // Body válido mas sem `metadata.phone_number_id` — provavelmente
@@ -251,6 +279,36 @@ export async function POST(request: NextRequest) {
     return new NextResponse("Invalid signature", { status: 401 });
   }
 
+  // ── 3a. Histórico e agenda do app do celular (spec 0182) ────────────
+  // Já com a assinatura conferida. O histórico só é guardado aqui; a importação roda no Inngest.
+  if (coexistence.historyValues.length > 0 || coexistence.stateSyncValues.length > 0) {
+    try {
+      const storedHistoryCount = await storeCoexistenceHistory(instance.instanceId, coexistence.historyValues);
+      const renamedLeadCount = await applyCoexistenceContactSync(instance.trackingId, coexistence.stateSyncValues);
+      console.log("[webhook:official:POST] coexistence_sync", {
+        instanceId: instance.instanceId,
+        storedHistoryCount,
+        renamedLeadCount,
+      });
+    } catch (error) {
+      // 500: a Meta reentrega e o histórico, que só vem uma vez, não se perde.
+      console.error("[webhook:official:POST] coexistence_sync_failed", error);
+      return NextResponse.json({ ok: false, reason: "coexistence_sync_failed" }, { status: 500 });
+    }
+  }
+  if (!coexistence.hasLiveChanges && coexistence.echoRevokedMessageIds.length === 0) {
+    return NextResponse.json({ ok: true, handled: "coexistence" }, { status: 200 });
+  }
+  for (const revokedMessageId of coexistence.echoRevokedMessageIds) {
+    await persistCanonicalInbound(buildEchoRevoke(revokedMessageId, phoneNumberId), {
+      trackingId: instance.trackingId,
+      providerId: "meta-cloud",
+    }).catch((error: unknown) => console.error("[webhook:official:POST] echo_revoke_failed", error));
+  }
+  if (!coexistence.hasLiveChanges) {
+    return NextResponse.json({ ok: true, handled: "coexistence_revoke" }, { status: 200 });
+  }
+
   // ── 3b. Chamadas de voz (spec 0086) ─────────────────────────────────
   // Evento à parte das mensagens, já com a assinatura conferida. Sem a função
   // ligada no ambiente, a chamada é só recusada; o resto do webhook não muda.
@@ -269,7 +327,7 @@ export async function POST(request: NextRequest) {
   }
 
   // ── 4. Parse Zod ────────────────────────────────────────────────────
-  const parsed = parseWhatsAppOfficialWebhook(json);
+  const parsed = parseWhatsAppOfficialWebhook(coexistence.liveBody);
   if (!parsed) {
     // Body assinado certo mas shape inesperado — log e 200 pra Meta
     // não retry (é evento de outro tipo, ou shape novo que não
@@ -303,7 +361,16 @@ export async function POST(request: NextRequest) {
     appSecret: instance.appSecret,
   });
 
-  const normalized = provider.normalizeInbound(parsed);
+  const normalizedRaw = provider.normalizeInbound(parsed);
+  // Eco do celular: mensagem da empresa digitada por gente (D-2). Sem a marca de API, a IA se cala (spec 0113).
+  const normalized = normalizedRaw && {
+    ...normalizedRaw,
+    messages: normalizedRaw.messages.map((message) =>
+      coexistence.echoMessageIds.has(message.externalMessageId)
+        ? ({ ...message, sender: { ...message.sender, fromMe: true, isSentByApi: false } } as CanonicalInboundMessage)
+        : message,
+    ),
+  };
 
   // ── Status updates (Fase 9 / #4) ────────────────────────────────────
   // Persiste sent/delivered/read/failed no Message.status (ticks). Roda
@@ -380,8 +447,9 @@ export async function POST(request: NextRequest) {
   );
   // Documento/imagem único de membro allow-listado também passa pelo gate
   // (spec 0019); o handler só intercepta com `financeEnabled`.
+  // Eco do celular é fala da empresa, nunca comando para o Astro.
   const singleMessage =
-    normalized.messages.length === 1 ? normalized.messages[0] : undefined;
+    normalized.messages.length === 1 && !normalized.messages[0].sender.fromMe ? normalized.messages[0] : undefined;
   const singleBotMedia =
     singleMessage?.type === "media" &&
     // Áudio de membro vinculado: o bot transcreve (spec 0036).
@@ -517,6 +585,48 @@ export async function POST(request: NextRequest) {
 }
 
 // ── helpers ──────────────────────────────────────────────────────────
+
+/**
+ * `account_update` não traz `phone_number_id`: a instância sai da WABA (`entry.id`). A assinatura é conferida
+ * antes de mexer em qualquer coisa (RNF-3). WABA que não é de nenhuma instância é aviso de outro número do app.
+ */
+async function handleAccountUpdates(
+  rawBody: string,
+  signatureHeader: string | null,
+  updates: ReturnType<typeof splitCoexistenceWebhookChanges>["accountUpdates"],
+): Promise<{ rejection: NextResponse | null; outcomes: string[] }> {
+  const wabaIds = [...new Set(updates.map((update) => update.wabaId))];
+  if (wabaIds.length !== 1) {
+    console.warn("[webhook:official:POST] account_update_multi_waba", { wabaIds });
+    return { rejection: null, outcomes: ["skipped:account_update_multi_waba"] };
+  }
+  const instances = await findMetaInstancesByWabaId(wabaIds[0]);
+  // Aviso de WABA que não é nossa (outro app apontando para esta URL): 200 como antes, sem conferir assinatura.
+  // Um 401 aqui faria a Meta penalizar as entregas daquele app.
+  if (instances.length === 0) {
+    return { rejection: null, outcomes: ["skipped:account_update_unknown_waba"] };
+  }
+  const instanceSecret = instances.find((instance) => instance.metaAppSecret)?.metaAppSecret;
+  const appSecret = instanceSecret ? decryptSecret(instanceSecret) : (process.env.META_APP_SECRET ?? null);
+  if (!appSecret || !isMetaSignatureValid(rawBody, signatureHeader, appSecret)) {
+    console.warn("[webhook:official:POST] account_update_invalid_signature", { wabaId: wabaIds[0] });
+    return { rejection: new NextResponse("Invalid signature", { status: 401 }), outcomes: [] };
+  }
+  const outcomes = await applyCoexistenceAccountUpdates(instances, updates);
+  return { rejection: null, outcomes };
+}
+
+/** Mensagem apagada pelo celular: some do chat do ÓRBITA também, pela mesma regra do revoke da Uazapi. */
+function buildEchoRevoke(revokedMessageId: string, phoneNumberId: string): CanonicalInboundMessage {
+  return {
+    type: "revoke",
+    targetExternalMessageId: revokedMessageId,
+    externalMessageId: revokedMessageId,
+    sentAt: new Date(),
+    sender: { phone: "", fromMe: true, isSentByApi: false },
+    instance: { externalId: phoneNumberId },
+  };
+}
 
 /**
  * Peek no JSON pra extrair todos os `phone_number_id` distintos. A

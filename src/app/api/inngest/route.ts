@@ -68,6 +68,7 @@ import {
   confirmDisconnectAndActivate,
   checkInChatRecovery,
 } from "@/inngest/functions/chat/whatsapp-in-chat";
+import { coexistenceHistoryImport } from "@/inngest/functions/chat/coexistence-history";
 import { detectLowMetrics } from "@/inngest/functions/crons/detect-low-metrics";
 import { snapshotMetaDailySpendCron } from "@/inngest/functions/campanhas/snapshot-meta-daily-spend";
 import { formSendWhatsappNotification } from "@/inngest/functions/form/send-whatsapp-notification";
@@ -206,6 +207,8 @@ export const { GET, POST, PUT } = serve({
     // ── In-Chat (fallback anti-ban): confirma queda → ativa; recuperação preguiçosa ──
     confirmDisconnectAndActivate,
     checkInChatRecovery,
+    // ── WhatsApp oficial em coexistência: importa o histórico do app do celular (spec 0182) ──
+    coexistenceHistoryImport,
     // ── Calendário Público: auto-resolução de reivindicações expiradas ──
     autoResolveExpiredClaims,
     // ── Forms: notificação WhatsApp ao submeter ──

@@ -2919,6 +2919,10 @@ model WhatsAppInstance {
   metaAppId             String? @map("meta_app_id")
   /// PIN de verificação em duas etapas do número, cifrado (AES-256-GCM). Sem ele não dá pra re-registrar.
   metaTwoStepPin        String? @map("meta_two_step_pin")
+  /// Número conectado em coexistência: segue no app WhatsApp Business do celular e na API (spec 0182).
+  metaCoexistence                Boolean   @default(false) @map("meta_coexistence")
+  /// Quando a agenda e o histórico do app foram pedidos à Meta. Ela só aceita uma vez por conexão, nas 24 h seguintes.
+  metaCoexistenceSyncRequestedAt DateTime? @map("meta_coexistence_sync_requested_at")
 
   // ── In-Chat Fallback (anti-ban) ──────────────────────────────────────
   // `inChatModeActive` = true quando o cron `detect-whatsapp-ban` detecta
