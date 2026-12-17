@@ -195,7 +195,21 @@ export async function POST(request: NextRequest) {
   // ── 2a. Coexistência (spec 0182): ecos do celular, histórico, agenda e desconexão pelo app ─
   const coexistence = splitCoexistenceWebhookChanges(json);
   if (coexistence.accountUpdates.length > 0) {
-    return handleAccountUpdates(rawBody, request.headers.get("x-hub-signature-256"), coexistence.accountUpdates);
+    const accountUpdateResult = await handleAccountUpdates(
+      rawBody,
+      request.headers.get("x-hub-signature-256"),
+      coexistence.accountUpdates,
+    );
+    if (accountUpdateResult.rejection) return accountUpdateResult.rejection;
+    // A Meta pode mandar o account_update junto com outras mudanças no mesmo POST: elas seguem o caminho normal.
+    const hasOtherChanges =
+      coexistence.hasLiveChanges ||
+      coexistence.historyValues.length > 0 ||
+      coexistence.stateSyncValues.length > 0 ||
+      coexistence.echoRevokedMessageIds.length > 0;
+    if (!hasOtherChanges) {
+      return NextResponse.json({ ok: true, accountUpdates: accountUpdateResult.outcomes }, { status: 200 });
+    }
   }
 
   const phoneNumberIds = extractDistinctPhoneNumberIds(json);
@@ -580,26 +594,26 @@ async function handleAccountUpdates(
   rawBody: string,
   signatureHeader: string | null,
   updates: ReturnType<typeof splitCoexistenceWebhookChanges>["accountUpdates"],
-): Promise<NextResponse> {
+): Promise<{ rejection: NextResponse | null; outcomes: string[] }> {
   const wabaIds = [...new Set(updates.map((update) => update.wabaId))];
   if (wabaIds.length !== 1) {
     console.warn("[webhook:official:POST] account_update_multi_waba", { wabaIds });
-    return NextResponse.json({ ok: true, skipped: "account_update_multi_waba" }, { status: 200 });
+    return { rejection: null, outcomes: ["skipped:account_update_multi_waba"] };
   }
   const instances = await findMetaInstancesByWabaId(wabaIds[0]);
   // Aviso de WABA que não é nossa (outro app apontando para esta URL): 200 como antes, sem conferir assinatura.
   // Um 401 aqui faria a Meta penalizar as entregas daquele app.
   if (instances.length === 0) {
-    return NextResponse.json({ ok: true, skipped: "account_update_unknown_waba" }, { status: 200 });
+    return { rejection: null, outcomes: ["skipped:account_update_unknown_waba"] };
   }
   const instanceSecret = instances.find((instance) => instance.metaAppSecret)?.metaAppSecret;
   const appSecret = instanceSecret ? decryptSecret(instanceSecret) : (process.env.META_APP_SECRET ?? null);
   if (!appSecret || !isMetaSignatureValid(rawBody, signatureHeader, appSecret)) {
     console.warn("[webhook:official:POST] account_update_invalid_signature", { wabaId: wabaIds[0] });
-    return new NextResponse("Invalid signature", { status: 401 });
+    return { rejection: new NextResponse("Invalid signature", { status: 401 }), outcomes: [] };
   }
   const outcomes = await applyCoexistenceAccountUpdates(instances, updates);
-  return NextResponse.json({ ok: true, accountUpdates: outcomes }, { status: 200 });
+  return { rejection: null, outcomes };
 }
 
 /** Mensagem apagada pelo celular: some do chat do ÓRBITA também, pela mesma regra do revoke da Uazapi. */

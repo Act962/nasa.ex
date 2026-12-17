@@ -59,8 +59,12 @@ export const coexistenceHistoryImport = inngest.createFunction(
     for (let start = 0; start < plan.threadCount; start += THREADS_PER_STEP) {
       const counts = await step.run(`import-threads-${start}`, async () => {
         const instance = await loadHistoryInstance(instanceId);
+        // Desconectado no meio da importação: os lotes seguintes param (CB-7).
+        if (!instance || instance.status === "DISCONNECTED") {
+          return { importedMessages: 0, createdOrMatchedConversations: 0, skippedThreads: 0 };
+        }
         const value = await loadHistoryValue(storageKey);
-        if (!instance || !value) return { importedMessages: 0, createdOrMatchedConversations: 0, skippedThreads: 0 };
+        if (!value) return { importedMessages: 0, createdOrMatchedConversations: 0, skippedThreads: 0 };
         const threads = extractHistoryThreads(value).slice(start, start + THREADS_PER_STEP);
         return importHistoryThreads(instance, threads);
       });
@@ -69,8 +73,9 @@ export const coexistenceHistoryImport = inngest.createFunction(
 
     const attachMedia = async () => {
       const instance = await loadHistoryInstance(instanceId);
+      if (!instance || instance.status === "DISCONNECTED") return { attached: 0, missing: 0 };
       const value = await loadHistoryValue(storageKey);
-      if (!instance || !value) return { attached: 0, missing: 0 };
+      if (!value) return { attached: 0, missing: 0 };
       return attachHistoryMedia(instance, extractHistoryMediaMessages(value));
     };
     let mediaCounts = plan.mediaCount > 0 ? await step.run("attach-media", attachMedia) : { attached: 0, missing: 0 };
