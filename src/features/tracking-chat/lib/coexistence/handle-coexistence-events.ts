@@ -9,6 +9,7 @@ import prisma from "@/lib/prisma";
 import { S3 } from "@/lib/s3-client";
 import { invalidateOutboundProvider } from "@/features/tracking-chat/lib/providers/resolve-outbound-provider";
 import { waIdLookupVariants } from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
+import { isPlaceholderLeadName } from "@/features/tracking-chat/lib/lead-placeholder-name";
 
 import type { CoexistenceAccountUpdate } from "./split-webhook-changes";
 
@@ -17,8 +18,6 @@ type RawObject = Record<string, unknown>;
 export const COEXISTENCE_HISTORY_EVENT = "whatsapp/coexistence.history";
 /** A Meta avisa assim quando o cliente não aceitou compartilhar o histórico (spec 0182, CA-11). */
 const HISTORY_DECLINED_ERROR_CODE = 2593109;
-/** Nome que o ÓRBITA dá ao lead sem nome; a agenda do celular pode trocar (RF-9). */
-const PLACEHOLDER_LEAD_NAME = "Sem nome";
 
 const DISCONNECT_EVENTS = new Set(["PARTNER_REMOVED", "ACCOUNT_OFFBOARDED"]);
 const RECONNECT_EVENTS = new Set(["ACCOUNT_RECONNECTED"]);
@@ -68,12 +67,6 @@ export async function applyCoexistenceAccountUpdates(
   return outcomes;
 }
 
-function isPlaceholderName(name: string | null, phone: string): boolean {
-  const trimmed = name?.trim() ?? "";
-  if (!trimmed || trimmed === PLACEHOLDER_LEAD_NAME) return true;
-  return trimmed.replace(/\D/g, "") === phone;
-}
-
 /**
  * Agenda do celular (RF-9): só completa o nome de lead que já existe no funil do número e está sem nome.
  * Nunca cria lead. Volume baixo por aviso (a agenda chega em pedaços), por isso roda dentro do webhook.
@@ -91,7 +84,7 @@ export async function applyCoexistenceContactSync(trackingId: string, stateSyncV
         where: { trackingId, phone: { in: waIdLookupVariants(phone) } },
         select: { id: true, name: true },
       });
-      if (!lead || !isPlaceholderName(lead.name, phone)) continue;
+      if (!lead || !isPlaceholderLeadName(lead.name, phone)) continue;
       await prisma.lead.update({ where: { id: lead.id }, data: { name: fullName } });
       renamedCount += 1;
     }

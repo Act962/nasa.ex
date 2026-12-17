@@ -250,5 +250,6 @@ dele; sem runner, viram scripts em `scripts/` rodados com `tsx`, como `scripts/a
 
 | Data | Autor | Mudança |
 | --- | --- | --- |
+| 2026-12-17 | João Gabriel (com Claude) | Testada em produção. Itens `errors`/`unsupported` do histórico deixam de virar mensagem "[errors]" |
 | 2026-12-17 | João Gabriel (com Claude) | Renumerada de 0179 para 0182 (0179 já era usado). Implementada; D-3 e D-4 revistos e divergências na seção 9.1 |
 | 2026-12-17 | João Gabriel (com Claude) | Criada, a partir da documentação da Meta lida em 2026-12-17 |
