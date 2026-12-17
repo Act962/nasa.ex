@@ -132,7 +132,9 @@ export default async function Page({
 
   return (
     <ToastProvider>
-      <div className="w-full">
+      {/* A página rola aqui dentro: o layout tem a altura da tela, e rolando a página inteira o cabeçalho
+          (sticky dentro dessa altura) sumia nas abas longas, como a do WhatsApp. */}
+      <div className="min-h-0 w-full flex-1 overflow-y-auto">
         <div className="flex justify-end px-4 pt-3 sm:px-6">
           <AppReportButton appModule="tracking" />
         </div>
