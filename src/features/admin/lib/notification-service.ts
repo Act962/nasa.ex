@@ -54,6 +54,7 @@ export const NOTIF_TYPES = {
   // ── Agenda: aviso à equipe quando o cliente mexe no horário (spec 0167) ─
   AGENDA_APPOINTMENT_CHANGE: "AGENDA_APPOINTMENT_CHANGE",
   FORGE_PROPOSAL_EVENT: "FORGE_PROPOSAL_EVENT",
+  WHATSAPP_ACCOUNT_ALERT: "WHATSAPP_ACCOUNT_ALERT",
 } as const;
 
 export type NotifType = (typeof NOTIF_TYPES)[keyof typeof NOTIF_TYPES];
@@ -95,6 +96,7 @@ export const NOTIF_META: Record<NotifType, { label: string; appKey: string; desc
   ATTENDANCE_FLOW_NOTICE:    { label: "Aviso de fluxo de atendimento",     appKey: "tracking",   description: "Um fluxo do FlowAstro avisou você sobre um cliente" },
   AGENDA_APPOINTMENT_CHANGE: { label: "Agendamento marcado, remarcado ou cancelado", appKey: "spacetime", description: "Um cliente mexeu num horário de uma agenda em que você é responsável" },
   FORGE_PROPOSAL_EVENT: { label: "Proposta enviada, aberta, aceita, recusada ou assinada", appKey: "forge", description: "O cliente mexeu numa proposta em que você é responsável" },
+  WHATSAPP_ACCOUNT_ALERT: { label: "Alerta do WhatsApp oficial", appKey: "tracking", description: "Modelo aprovado ou recusado, limite do número ou problema na conta do WhatsApp oficial" },
 };
 
 interface CreateNotificationOptions {
