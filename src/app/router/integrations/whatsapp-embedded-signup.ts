@@ -18,6 +18,8 @@ import prisma from "@/lib/prisma";
 import { WhatsAppProvider } from "@/generated/prisma/enums";
 import { decryptStoredMetaCredentialsPartial } from "@/features/tracking-chat/lib/providers/meta-credentials";
 import { getPhoneNumbers } from "@/http/whats-oficial";
+import { readMetaPaymentMethod } from "@/features/campanhas/server/lib/meta-payment-method";
+import { metaPaymentMethodsUrl } from "@/features/campanhas/lib/meta-links";
 
 /**
  * Procedure oRPC do Embedded Signup (Fase 7 — Roadmap WhatsApp Oficial).
@@ -191,6 +193,7 @@ export const getMetaPhoneStatus = base
         metaBusinessAccountId: true,
         metaCoexistence: true,
         metaCoexistenceSyncRequestedAt: true,
+        metaBusinessId: true,
       },
     });
 
@@ -233,6 +236,7 @@ export const getMetaPhoneStatus = base
         (phone) => phone.id === plain!.phoneNumberId,
       );
       if (!matched) return null;
+      const paymentMethod = await readMetaPaymentMethod({ wabaId: plain.businessAccountId, accessToken: plain.accessToken });
       return {
         phoneNumberId: matched.id,
         displayPhoneNumber: matched.display_phone_number,
@@ -243,6 +247,8 @@ export const getMetaPhoneStatus = base
         platformType: matched.platform_type ?? null,
         isCoexistence: instance.metaCoexistence,
         isCoexistenceSyncRequested: instance.metaCoexistenceSyncRequestedAt !== null,
+        paymentMethod,
+        paymentMethodsUrl: metaPaymentMethodsUrl({ businessId: instance.metaBusinessId, wabaId: plain.businessAccountId }),
       };
     } catch (error) {
       // Erro da Graph (token expirado, WABA sumiu, etc.) — devolve null

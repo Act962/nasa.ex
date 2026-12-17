@@ -17,6 +17,7 @@ import {
 } from "@/features/campanhas/lib/meta-links";
 import { resolveCampaignMetaCredentials } from "./broadcast-access";
 import { remainingDailyContacts } from "./daily-quota";
+import { readMetaPaymentMethod } from "./meta-payment-method";
 
 export interface SpendByCategory {
   category: string;
@@ -36,7 +37,7 @@ export async function loadMetaNumberPanel(trackingId: string, organizationId: st
   });
   const now = new Date();
 
-  const [phoneResult, pricingResult, orbitaFeesResult] = await Promise.allSettled([
+  const [phoneResult, pricingResult, orbitaFeesResult, fundingResult] = await Promise.allSettled([
     getPhoneNumbers({ wabaId: credentials.wabaId, accessToken: credentials.accessToken }),
     getPricingAnalytics({
       wabaId: credentials.wabaId,
@@ -53,7 +54,9 @@ export async function loadMetaNumberPanel(trackingId: string, organizationId: st
       },
       _sum: { serviceFeeBrlCents: true },
     }),
+    readMetaPaymentMethod({ wabaId: credentials.wabaId, accessToken: credentials.accessToken }),
   ]);
+  const paymentMethod = fundingResult.status === "fulfilled" ? fundingResult.value : "unknown";
 
   const phone =
     phoneResult.status === "fulfilled"
@@ -100,6 +103,7 @@ export async function loadMetaNumberPanel(trackingId: string, organizationId: st
       totalBrl:
         orbitaFeesResult.status === "fulfilled" ? (orbitaFeesResult.value._sum.serviceFeeBrlCents ?? 0) / 100 : 0,
     },
+    paymentMethod,
     links: {
       paymentMethods: metaPaymentMethodsUrl(refs),
       billingActivity: metaBillingActivityUrl(refs),
