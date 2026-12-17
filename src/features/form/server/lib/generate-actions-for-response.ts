@@ -8,9 +8,13 @@
  *  - Título = tokens (campo→valor da resposta / literal→texto) concatenados.
  *  - Capa = imagem de um campo ImageUpload (índice escolhido), key verbatim.
  *  - Vencimento = preset relativo ao horário do envio.
+ *  - Descrição = resumo das perguntas escolhidas (nunca campo de senha).
+ *  - Checklist = itens do modelo que passam na condição, em blocos por seção
+ *    (spec 0180). Responsável só se ainda for membro do quadro (RF-5).
  *  - Sem workspace/coluna resolvível → skip gracioso (conexão é opcional).
  *  - createdBy = dono do form (submit é anônimo).
  */
+import { randomUUID } from "node:crypto";
 import dayjs from "dayjs";
 import { Prisma } from "@/generated/prisma/client";
 import { LeadAction } from "@/generated/prisma/enums";
@@ -19,9 +23,14 @@ import { readValue } from "@/features/form/lib/derive-response-label";
 import {
   resolveGenerateActionsConfig,
   type ActionTemplate,
-  type DueDatePreset,
   type TitleToken,
 } from "@/features/form/lib/generate-actions-config";
+import {
+  buildChecklistPlan,
+  resolveDueDatePreset,
+  type ChecklistPlan,
+} from "@/features/form/lib/build-action-checklist";
+import { buildResponseSummary, summaryToDescription } from "@/features/form/lib/build-response-summary";
 import { recordLeadHistory } from "@/app/router/leads/utils/history";
 
 type GenerateActionsInput = {
@@ -100,22 +109,6 @@ function resolveCoverKey(
   return null;
 }
 
-function resolveDueDate(preset: DueDatePreset | null, now: dayjs.Dayjs): Date | null {
-  if (!preset) return null;
-  switch (preset.preset) {
-    case "today":
-      return now.endOf("day").toDate();
-    case "tomorrow":
-      return now.add(1, "day").endOf("day").toDate();
-    case "in_days":
-      return now.add(preset.days, "day").endOf("day").toDate();
-    case "end_of_week":
-      return now.endOf("week").toDate();
-    default:
-      return null;
-  }
-}
-
 async function resolveTarget(
   template: ActionTemplate,
   form: GenerateActionsInput["form"],
@@ -187,6 +180,76 @@ async function resolvePautaFormIds(
   return [form.id, ...extraIds.filter((formId) => attachableIds.has(formId))];
 }
 
+async function loadWorkspaceMemberIds(
+  plan: ChecklistPlan,
+  workspaceId: string,
+): Promise<Set<string>> {
+  const requestedIds = new Set(
+    [...plan.ungrouped, ...plan.groups.flatMap((group) => group.items)].flatMap(
+      (item) => item.responsibleIds,
+    ),
+  );
+  if (requestedIds.size === 0) return new Set();
+  const members = await prisma.workspaceMember.findMany({
+    where: { workspaceId, userId: { in: [...requestedIds] } },
+    select: { userId: true },
+  });
+  return new Set(members.map((member) => member.userId));
+}
+
+/** Gerais no topo, depois um bloco por seção; ids gerados aqui para ligar os responsáveis. */
+async function createChecklist(
+  tx: Prisma.TransactionClient,
+  actionId: string,
+  plan: ChecklistPlan,
+  memberIds: Set<string>,
+): Promise<void> {
+  if (plan.ungrouped.length === 0 && plan.groups.length === 0) return;
+
+  const groupRows = plan.groups.map((group, index) => ({
+    id: randomUUID(),
+    name: group.title,
+    order: index,
+    actionId,
+  }));
+  if (groupRows.length > 0) {
+    await tx.subActionGroup.createMany({ data: groupRows });
+  }
+
+  const itemRows: Prisma.SubActionsCreateManyInput[] = [];
+  const responsibleRows: Prisma.SubActionUserResponsibleCreateManyInput[] = [];
+  const pushItems = (
+    items: ChecklistPlan["ungrouped"],
+    groupId: string | null,
+  ) => {
+    for (const item of items) {
+      const subActionId = randomUUID();
+      itemRows.push({
+        id: subActionId,
+        title: item.title,
+        finishDate: item.finishDate,
+        actionId,
+        groupId,
+        order: itemRows.length,
+      });
+      for (const userId of item.responsibleIds) {
+        if (memberIds.has(userId)) responsibleRows.push({ userId, subActionId });
+      }
+    }
+  };
+
+  pushItems(plan.ungrouped, null);
+  plan.groups.forEach((group, index) => pushItems(group.items, groupRows[index].id));
+
+  await tx.subActions.createMany({ data: itemRows });
+  if (responsibleRows.length > 0) {
+    await tx.subActionUserResponsible.createMany({
+      data: responsibleRows,
+      skipDuplicates: true,
+    });
+  }
+}
+
 export async function generateActionsForResponse(
   input: GenerateActionsInput,
 ): Promise<GenerateActionsResult> {
@@ -203,7 +266,22 @@ export async function generateActionsForResponse(
   const coverImage = template.coverImage
     ? resolveCoverKey(response[template.coverImage.blockId], template.coverImage.index)
     : null;
-  const dueDate = resolveDueDate(template.dueDate, dayjs());
+  const submittedAt = dayjs();
+  const dueDate = resolveDueDatePreset(template.dueDate, submittedAt);
+  const checklistPlan = buildChecklistPlan({
+    checklist: template.checklist,
+    jsonBlock: form.jsonBlock,
+    response,
+    now: submittedAt,
+  });
+  const description = summaryToDescription(
+    buildResponseSummary({
+      fieldIds: template.descriptionFieldIds,
+      jsonBlock: form.jsonBlock,
+      response,
+    }),
+  );
+  const memberIds = await loadWorkspaceMemberIds(checklistPlan, target.workspaceId);
 
   const firstAction = await prisma.action.findFirst({
     where: { columnId: target.columnId },
@@ -220,6 +298,7 @@ export async function generateActionsForResponse(
     const created = await tx.action.create({
       data: {
         title,
+        description,
         coverImage,
         dueDate,
         workspaceId: target.workspaceId,
@@ -249,6 +328,8 @@ export async function generateActionsForResponse(
       })),
       skipDuplicates: true,
     });
+
+    await createChecklist(tx, created.id, checklistPlan, memberIds);
 
     if (formResponse.leadId) {
       await recordLeadHistory({

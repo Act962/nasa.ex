@@ -24,6 +24,7 @@ import { useBuilderStore } from "@/features/form/context/builder-form-provider";
 import { FormSettings } from "@/generated/prisma/client";
 import type { FormSettingsTyped } from "@/features/form/types";
 import { getContrastColor } from "@/utils/get-contrast-color";
+import { SectionTasksPanel } from "@/features/form/components/common/action-checklist/block-tasks-panels";
 
 /**
  * Page Break — separador visual entre seções de um form. Bloco DECORATIVO
@@ -235,6 +236,7 @@ function PropertiesView({
           />
         </form>
       </Form>
+      <SectionTasksPanel sectionId={blockInstance.id} />
     </div>
   );
 }
