@@ -63,7 +63,7 @@ export function createChannelGateway(channel: Channel): ChannelGateway {
           channel.credentials.accessToken,
         );
       }
-      if (isFacebookGraphToken(channel.credentials.accessToken)) {
+      if (channel.credentials.authMode === "UNIFIED_LOGIN" || isFacebookGraphToken(channel.credentials.accessToken)) {
         return new FacebookGraphInstagramChannelGateway(channel.externalAccountId, channel.credentials.accessToken);
       }
       return new InstagramGraphChannelGateway(
@@ -92,7 +92,9 @@ export function createContentPublisher(channel: Channel): ContentPublisher {
         );
       }
       return new InstagramContentPublisher(
-        isFacebookGraphToken(channel.credentials.accessToken) ? META_LOGIN_GRAPH_URL : INSTAGRAM_LOGIN_GRAPH_URL,
+        channel.credentials.authMode === "UNIFIED_LOGIN" || isFacebookGraphToken(channel.credentials.accessToken)
+          ? META_LOGIN_GRAPH_URL
+          : INSTAGRAM_LOGIN_GRAPH_URL,
         channel.externalAccountId,
         channel.credentials.accessToken,
         channel.externalAccountId,
@@ -113,6 +115,7 @@ export function createGatewayForCredentials(
   externalAccountId: string,
   accessToken: string,
   metaLogin?: { pageId: string },
+  unifiedLogin?: { clientBusinessId?: string },
 ): ChannelGateway {
   return createChannelGateway({
     id: "",
@@ -125,7 +128,9 @@ export function createGatewayForCredentials(
     status: "ACTIVE",
     credentials: metaLogin
       ? { authMode: "META_LOGIN", accessToken, appSecret: "", verifyToken: "", pageId: metaLogin.pageId }
-      : { accessToken, appSecret: "", verifyToken: "" },
+      : unifiedLogin
+        ? { authMode: "UNIFIED_LOGIN", accessToken, appSecret: "", verifyToken: "", clientBusinessId: unifiedLogin.clientBusinessId }
+        : { accessToken, appSecret: "", verifyToken: "" },
   });
 }
 

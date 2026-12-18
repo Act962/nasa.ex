@@ -10,6 +10,7 @@ import {
 } from "@/modules/social";
 import { connectChannel } from "@/modules/social/application/connect-channel";
 import { InvalidCredentialsError } from "@/modules/social/domain/errors";
+import { isUnifiedLoginConfigured } from "./instagram-unified-login";
 
 /** Conta do Instagram conectada pela conexão da Meta da org (spec 0061): usa o token de página guardado em MetaPublishAccount. */
 
@@ -33,6 +34,7 @@ export async function listMetaInstagramAccounts(organizationId: string) {
       pageName: account.pageName,
     })),
     isPlatformWebhookReady: isMetaCommentsWebhookConfigured(),
+    isUnifiedLoginReady: isUnifiedLoginConfigured(),
   };
 }
 

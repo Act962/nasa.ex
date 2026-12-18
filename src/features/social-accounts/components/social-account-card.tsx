@@ -89,7 +89,9 @@ export function SocialAccountCard({
   const needsReconnect = account.status === "NEEDS_RECONNECT";
   const isDisabled = account.status === "DISABLED";
   const isActive = account.status === "ACTIVE";
-  const isMetaLogin = account.authMode === "META_LOGIN";
+  const isUnifiedLogin = account.authMode === "UNIFIED_LOGIN";
+  // As duas conexões da plataforma: sem credencial própria, webhook e chat da plataforma.
+  const isMetaLogin = account.authMode === "META_LOGIN" || isUnifiedLogin;
   const accountLabel = socialAccountLabel(account);
 
   return (
@@ -103,7 +105,7 @@ export function SocialAccountCard({
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[15px] font-semibold">{accountLabel}</h3>
           <p className="text-xs text-muted-foreground">
-            {isMetaLogin ? "Conectada pela Meta da empresa" : "Conectada pelo passo a passo"}
+            {isUnifiedLogin ? "Conectada pelo botão Conectar Instagram" : isMetaLogin ? "Conectada pela Meta da empresa" : "Conectada pelo passo a passo"}
           </p>
         </div>
         {isSelected && <span className="rounded-full bg-knob px-2.5 py-0.5 text-xs">Em uso aqui</span>}
@@ -120,7 +122,11 @@ export function SocialAccountCard({
             <span className="font-medium">A Meta recusou a credencial.</span>{" "}
             <span className="text-muted-foreground">
               {account.lastErrorMessage ??
-                (isMetaLogin ? "Reconecte a Meta nos Satélites." : "Gere um novo token e troque a credencial.")}
+                (isUnifiedLogin
+                  ? "Clique em Conectar Instagram de novo."
+                  : isMetaLogin
+                    ? "Reconecte a Meta nos Satélites."
+                    : "Gere um novo token e troque a credencial.")}
             </span>
           </p>
         </div>
@@ -140,7 +146,7 @@ export function SocialAccountCard({
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <AccountFact label="ID da conta" value={account.externalAccountId} />
-        <AccountFact label="Token" value={isMetaLogin ? "Da conexão da Meta" : `••••${account.accessTokenLast4}`} />
+        <AccountFact label="Token" value={isUnifiedLogin ? "Do login do Instagram" : isMetaLogin ? "Da conexão da Meta" : `••••${account.accessTokenLast4}`} />
         <AccountFact
           label="Automações"
           value={account.automationCount > 0 ? `${account.automationCount} no Comments` : "Nenhuma"}
@@ -176,7 +182,9 @@ export function SocialAccountCard({
         <p className="rounded-[14px] bg-warning/10 px-3 py-2.5 text-xs">
           <span className="font-medium">Falta a permissão de publicar.</span>{" "}
           <span className="text-muted-foreground">
-            {isMetaLogin
+            {isUnifiedLogin
+              ? "O login do Instagram ainda não pede a permissão de publicação."
+              : isMetaLogin
               ? "A conexão da Meta desta empresa não pediu a permissão de publicação."
               : "No app da Meta, adicione instagram_business_content_publish ao caso de uso do Instagram, gere um token novo e troque a credencial."}
           </span>

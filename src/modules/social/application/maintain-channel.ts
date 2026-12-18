@@ -66,8 +66,8 @@ export async function renewChannelCredentials(channelId: string, deps: RenewCred
   const summary = await deps.channels.findById(channelId);
   if (!summary) return { status: "skipped", reason: "not-found" };
   if (summary.status === "DISABLED") return { status: "skipped", reason: "disabled" };
-  // O token de página da conexão da Meta não vence por tempo.
-  if (summary.authMode === "META_LOGIN") return { status: "skipped", reason: "not-renewable" };
+  // O token de página da Meta e o do login unificado (configurado sem validade) não vencem por tempo.
+  if (summary.authMode === "META_LOGIN" || summary.authMode === "UNIFIED_LOGIN") return { status: "skipped", reason: "not-renewable" };
   if (!isCredentialRenewalDue(summary.credentialsExpiresAt, deps.now())) return { status: "skipped", reason: "not-due" };
 
   const channel = await deps.channels.findWithCredentialsById(channelId);

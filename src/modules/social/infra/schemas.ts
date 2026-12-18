@@ -8,17 +8,19 @@ import { z } from "zod";
 
 export const channelCredentialsSchema = z
   .object({
-    authMode: z.enum(["INSTAGRAM_LOGIN", "META_LOGIN"]).optional(),
+    authMode: z.enum(["INSTAGRAM_LOGIN", "META_LOGIN", "UNIFIED_LOGIN"]).optional(),
     accessToken: z.string().min(1),
     appSecret: z.string().default(""),
     verifyToken: z.string().default(""),
     pageId: z.string().optional(),
+    clientBusinessId: z.string().optional(),
   })
   .refine(
-    (credentials) =>
-      credentials.authMode === "META_LOGIN"
-        ? Boolean(credentials.pageId)
-        : Boolean(credentials.appSecret && credentials.verifyToken),
+    (credentials) => {
+      if (credentials.authMode === "UNIFIED_LOGIN") return true;
+      if (credentials.authMode === "META_LOGIN") return Boolean(credentials.pageId);
+      return Boolean(credentials.appSecret && credentials.verifyToken);
+    },
     { message: "Credenciais incompletas para o modo de conexão." },
   );
 

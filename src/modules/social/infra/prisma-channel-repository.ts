@@ -5,7 +5,7 @@ import prisma from "@/lib/prisma";
 import { last4 } from "@/lib/crypto";
 import { tenantScope, type TenantScope } from "@/modules/shared/domain/tenant-scope";
 import { ChannelAlreadyTakenError } from "../domain/errors";
-import type { Channel, ChannelAuthModeValue, SocialProviderValue } from "../domain/types";
+import { isPlatformAppChannel, type Channel, type ChannelAuthModeValue, type SocialProviderValue } from "../domain/types";
 import type {
   ChannelLookupRepository,
   ChannelMaintenanceRepository,
@@ -148,7 +148,7 @@ export class PrismaChannelLookupRepository implements ChannelLookupRepository {
     return rows.some((row) => {
       try {
         const credentials = decryptCredentials(row.credentials);
-        if (credentials.authMode === "META_LOGIN" || !credentials.verifyToken) return false;
+        if (isPlatformAppChannel(credentials.authMode) || !credentials.verifyToken) return false;
         const expectedBuffer = Buffer.from(credentials.verifyToken);
         return expectedBuffer.length === receivedBuffer.length && timingSafeEqual(expectedBuffer, receivedBuffer);
       } catch {

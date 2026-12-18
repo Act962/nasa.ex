@@ -1,6 +1,6 @@
 import "server-only";
 import { getInboundTranslator, socialLogger } from "@/modules/social";
-import type { Channel } from "@/modules/social/domain/types";
+import { isPlatformAppChannel, type Channel } from "@/modules/social/domain/types";
 import { dispatchInstagramEventsByAccount } from "./instagram-event-dispatch";
 
 /**
@@ -13,8 +13,8 @@ export function acceptsChannelSignedWithOwnSecret(input: { rawBody: string; sign
   const signatureByAppSecret = new Map<string, boolean>();
 
   return (channel: Channel): boolean => {
-    // Conta conectada pela Meta tem o webhook da plataforma (/api/social/webhook/meta).
-    if (channel.credentials.authMode === "META_LOGIN") return false;
+    // Conta conectada pelos logins da plataforma tem o webhook dela (/api/social/webhook/meta).
+    if (isPlatformAppChannel(channel.credentials.authMode)) return false;
 
     const { appSecret } = channel.credentials;
     let isSignatureValid = signatureByAppSecret.get(appSecret);
