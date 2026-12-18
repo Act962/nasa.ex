@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, Instagram } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -29,7 +31,10 @@ export function MetaConnectOption({
     (account) => !connectedExternalAccountIds.includes(account.igUserId),
   );
 
-  if (isLoading || availableAccounts.length === 0) return null;
+  const isUnifiedLoginReady = Boolean(data?.isUnifiedLoginReady);
+  useUnifiedLoginResultToast();
+
+  if (isLoading || (availableAccounts.length === 0 && !isUnifiedLoginReady)) return null;
 
   const connect = (metaPublishAccountId: string) =>
     connectWithMeta.mutate(
@@ -49,7 +54,10 @@ export function MetaConnectOption({
 
   return (
     <div className={cn("space-y-2", className)}>
-      <p className="text-sm text-muted-foreground">Use o Instagram que esta empresa já conectou na Meta. Não precisa de token nem de configurar nada na Meta.</p>
+      {isUnifiedLoginReady && <UnifiedLoginButton organizationId={organizationId} />}
+      {availableAccounts.length > 0 && (
+        <p className="text-sm text-muted-foreground">Ou use o Instagram que esta empresa já conectou na Meta. Não precisa de token nem de configurar nada na Meta.</p>
+      )}
       <div className="flex flex-wrap gap-2">
         {availableAccounts.map((account) => (
           <Button
@@ -79,4 +87,43 @@ export function MetaConnectOption({
       )}
     </div>
   );
+}
+
+/** Login unificado do app ÓRBITA HUB SOCIAL (spec 0184, RF-7): o cliente entra pelo Instagram ou pelo Facebook. */
+function UnifiedLoginButton({ organizationId }: { organizationId?: string }) {
+  const pathname = usePathname();
+  const startParams = new URLSearchParams({ returnUrl: pathname });
+  if (organizationId) startParams.set("organizationId", organizationId);
+
+  return (
+    <div className="space-y-1.5">
+      <Button asChild className="rounded-full">
+        <a href={`/api/oauth/instagram/start?${startParams.toString()}`}>
+          <Instagram className="size-4" />
+          Conectar Instagram
+        </a>
+      </Button>
+      <p className="text-xs text-muted-foreground">Entre com o Instagram ou o Facebook e escolha a conta. Não precisa de página nem de token.</p>
+    </div>
+  );
+}
+
+/** A volta da Meta traz o resultado na URL: mostra o aviso uma vez e limpa os parâmetros. */
+function useUnifiedLoginResultToast() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const connectedHandles = searchParams.get("instagram_connected");
+  const errorMessage = searchParams.get("instagram_error");
+
+  useEffect(() => {
+    if (!connectedHandles && !errorMessage) return;
+    if (connectedHandles) toast.success(`Instagram conectado: ${connectedHandles}.`, { id: "instagram-unified-connected" });
+    if (errorMessage) toast.error(`Não deu para conectar o Instagram: ${errorMessage}`, { id: "instagram-unified-error" });
+    const remainingParams = new URLSearchParams(searchParams.toString());
+    remainingParams.delete("instagram_connected");
+    remainingParams.delete("instagram_error");
+    const query = remainingParams.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [connectedHandles, errorMessage, pathname, router, searchParams]);
 }

@@ -131,8 +131,15 @@ export type Automation = {
  * `INSTAGRAM_LOGIN`: app próprio do cliente, colado à mão (spec 0024).
  * `META_LOGIN`: token de página da conexão da Meta do ÓRBITA (spec 0061) — sem
  * app secret nem verify token próprios, porque o webhook é o da plataforma.
+ * `UNIFIED_LOGIN`: token da empresa do cliente pelo login unificado do app
+ * ÓRBITA HUB SOCIAL (spec 0184) — sem página, webhook também da plataforma.
  */
-export type ChannelAuthModeValue = "INSTAGRAM_LOGIN" | "META_LOGIN";
+export type ChannelAuthModeValue = "INSTAGRAM_LOGIN" | "META_LOGIN" | "UNIFIED_LOGIN";
+
+/** Conta que recebe pelo webhook único da plataforma, não pela rota do app do cliente. */
+export function isPlatformAppChannel(authMode: ChannelAuthModeValue | undefined): boolean {
+  return authMode === "META_LOGIN" || authMode === "UNIFIED_LOGIN";
+}
 
 export type ChannelCredentials = {
   authMode?: ChannelAuthModeValue;
@@ -140,6 +147,8 @@ export type ChannelCredentials = {
   appSecret: string;
   verifyToken: string;
   pageId?: string;
+  /** Portfólio do cliente no login unificado: é a chave para renovar ou trocar o token. */
+  clientBusinessId?: string;
 };
 
 export type Channel = {

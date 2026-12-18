@@ -110,7 +110,7 @@ function CommentsPageContent() {
                 onAccountConnected={selectAccount}
                 // Só contas conectadas pela Meta viram lead no chat (spec 0062).
                 renderAccountExtra={(account) =>
-                  account.authMode === "META_LOGIN" ? (
+                  account.authMode === "META_LOGIN" || account.authMode === "UNIFIED_LOGIN" ? (
                     <LeadTrackingSelect channelId={account.id} isDisabled={!canManage} />
                   ) : null
                 }

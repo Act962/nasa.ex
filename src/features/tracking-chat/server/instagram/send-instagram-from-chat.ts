@@ -2,6 +2,7 @@ import "server-only";
 import { ORPCError } from "@orpc/server";
 import prisma from "@/lib/prisma";
 import { createChannelGateway, socialRepositoriesForOrganization } from "@/modules/social";
+import { isPlatformAppChannel } from "@/modules/social/domain/types";
 import { readInstagramMetadata, type InstagramMessageMetadata } from "../../lib/instagram-message-metadata";
 import { getInstagramCustomerWindow } from "../../lib/customer-window";
 
@@ -109,7 +110,7 @@ export async function sendInstagramFromChat(input: {
         message: "A conta do Instagram desta conversa está desativada ou precisa ser reconectada. Reative em Satélites › Instagram para responder.",
       });
     }
-  } else if (!channel || channel.credentials.authMode !== "META_LOGIN" || channel.status !== "ACTIVE") {
+  } else if (!channel || !isPlatformAppChannel(channel.credentials.authMode) || channel.status !== "ACTIVE") {
     return null;
   }
   const gateway = createChannelGateway(channel);

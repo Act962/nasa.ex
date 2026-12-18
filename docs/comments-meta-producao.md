@@ -65,6 +65,16 @@ Painel do app → **Webhooks** (ou caso de uso do Instagram → Configurar webho
 2. Pedir aos clientes que **reconectem a Meta** nos Satélites — o token antigo não tem as permissões novas.
 3. Conferir num cliente: `/comments` mostra **Usar @conta**; conectar; comentar a palavra-chave num post com outra conta; ver a DM e a resposta em **Comments → Execuções**.
 
+## Login unificado do Instagram (spec 0184)
+
+Botão **"Conectar Instagram"**: o cliente entra pelo Instagram ou pelo Facebook, escolhe a conta, e o ÓRBITA recebe um token da empresa dele que não expira. Não precisa de página do Facebook. Usa um app só para o Instagram, o **ÓRBITA HUB SOCIAL** (`1188562523721871`), para não arriscar o app do WhatsApp.
+
+- Configuração no painel: aba "API setup with Unified login", `config_id` `1595598685734496`, permissões `instagram_basic`, `instagram_manage_messages` e `instagram_manage_comments`, retorno `https://orbita.nasaex.com/api/oauth/instagram/callback`.
+- Coolify: `META_SOCIAL_APP_ID=1188562523721871`, `META_SOCIAL_LOGIN_CONFIG_ID=1595598685734496` e `META_SOCIAL_APP_SECRET` (Configurações do app → Básico).
+- Depois do deploy, na mesma aba → **Configurar webhooks**: URL `https://orbita.nasaex.com/api/social/webhook/meta`, o mesmo `META_WEBHOOK_VERIFY_TOKEN`, campos `comments` e `messages`.
+- A conta fica com `authMode = UNIFIED_LOGIN`. O webhook único confere a assinatura dos dois apps e entrega cada evento só às contas do app que assinou.
+- Até a análise da Meta aprovar as 3 permissões, só conecta quem tem papel no app.
+
 ## Erros conhecidos e a saída
 
 | Sintoma | Causa | Saída |
