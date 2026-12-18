@@ -208,7 +208,8 @@ export function InstagramAccountsPage() {
                     disabled={hasReachedLimit}
                     onClick={openAddGuide}
                   />
-                  {hasMetaAccountToConnect ? (
+                  {/* Login unificado (spec 0184): não depende de a empresa já ter conectado a Meta nos Satélites. */}
+                  {(hasMetaAccountToConnect || metaAccounts?.isUnifiedLoginReady) && (
                     <div className="rounded-[16px] bg-panel p-3">
                       <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
                         <ZapIcon className="size-4" />
@@ -216,7 +217,8 @@ export function InstagramAccountsPage() {
                       </p>
                       <MetaConnectOption connectedExternalAccountIds={connectedExternalAccountIds} />
                     </div>
-                  ) : (
+                  )}
+                  {hasMetaAccountToConnect ? null : (
                     <Link
                       href="/integrations?connect=META"
                       className="flex w-full items-center gap-3 rounded-[16px] bg-panel p-3 transition-colors hover:bg-knob"

@@ -6,7 +6,7 @@ import {
   socialLogger,
   socialRepositoriesForOrganization,
 } from "@/modules/social";
-import { connectChannel } from "@/modules/social/application/connect-channel";
+import { connectChannel, MAX_CHANNELS_PER_PROVIDER } from "@/modules/social/application/connect-channel";
 
 /**
  * Conexão do Instagram pelo login unificado do app ÓRBITA HUB SOCIAL (spec 0184).
@@ -15,6 +15,8 @@ import { connectChannel } from "@/modules/social/application/connect-channel";
 
 const GRAPH_URL = "https://graph.facebook.com/v27.0";
 const REQUEST_TIMEOUT_MS = 10_000;
+/** Contas conectadas ao mesmo tempo na volta do login: mantém a volta rápida sem rajada na Meta. */
+const CONNECT_BATCH_SIZE = 5;
 export const UNIFIED_LOGIN_CALLBACK_PATH = "/api/oauth/instagram/callback";
 
 type UnifiedLoginConfig = { appId: string; appSecret: string; configId: string };
@@ -80,7 +82,7 @@ async function fetchClientBusinessId(accessToken: string): Promise<string | unde
 async function fetchAssignedInstagramAccounts(accessToken: string): Promise<{ id: string; username?: string }[]> {
   const result = await getGraphJson<{ data?: { id: string; username?: string }[] }>("/me/assigned_instagram_accounts", {
     fields: "id,username",
-    limit: "50",
+    limit: String(MAX_CHANNELS_PER_PROVIDER),
     access_token: accessToken,
   });
   return result.data ?? [];
@@ -115,7 +117,9 @@ export async function completeUnifiedLogin(input: {
   const { channels } = socialRepositoriesForOrganization(input.organizationId);
   const outcome: UnifiedLoginOutcome = { connectedHandles: [], failures: [] };
 
-  for (const instagramAccount of instagramAccounts) {
+  // Uma empresa não passa do teto de contas por rede; acima disso cada uma falharia no limite.
+  const accountsToConnect = instagramAccounts.slice(0, MAX_CHANNELS_PER_PROVIDER);
+  const connectAccount = async (instagramAccount: { id: string; username?: string }) => {
     const handle = instagramAccount.username ? `@${instagramAccount.username}` : instagramAccount.id;
     try {
       const result = await connectChannel(
@@ -141,6 +145,11 @@ export async function completeUnifiedLogin(input: {
     } catch (error) {
       outcome.failures.push({ handle, reason: error instanceof Error ? error.message : "Falha ao conectar." });
     }
+  };
+
+  // Em lotes, não uma a uma: com várias contas a volta do login não pode ficar minutos esperando a Meta.
+  for (let batchStart = 0; batchStart < accountsToConnect.length; batchStart += CONNECT_BATCH_SIZE) {
+    await Promise.all(accountsToConnect.slice(batchStart, batchStart + CONNECT_BATCH_SIZE).map(connectAccount));
   }
   return outcome;
 }
