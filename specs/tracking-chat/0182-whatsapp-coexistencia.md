@@ -145,17 +145,23 @@ o que o dono responde pelo celular.
   - **Assíncrono**: necessário. Um webhook pode trazer milhares de mensagens, e a Meta pede para guardar e processar
     depois.
   - **Por evento, sem cron.**
-  - **Execuções**: cerca de 1 a 20 por conexão em coexistência, uma vez na vida de cada número. Com 50 conexões por mês,
-    uns 1.000 por mês.
-  - **Lotes**: `step.run` por lote de 500 mensagens, nunca por mensagem.
+  - **Execuções**: a estimativa original (1 a 20 por conexão) estava errada. A Meta manda o histórico em centenas de
+    avisos por número (um por pedaço de conversas e **um por mídia** dos últimos 14 dias), e cada aviso virava uma
+    execução de 4 a 6 passos, em fila uma atrás da outra. Em 2026-12-19 dois números levaram o plano do Inngest a 100%.
+    Agora o evento só acorda a função, com `debounce` por número (2 min, no máximo 15 min de espera): cada rajada vira
+    **uma** execução, que lê todos os arquivos guardados do número. Esperado: de 1 a algumas dezenas de execuções por
+    número durante a sincronização (uma a cada 15 min enquanto a Meta não para), uma vez na vida do número.
+  - **Lotes**: `step.run` por lote de 50 conversas e por lote de 25 mídias, atravessando arquivos; nunca um passo por
+    arquivo ou por mensagem.
   - **Concorrência**: 1 por instância (`concurrency` com chave na instância), para os chunks de um número não disputarem
     o mesmo lead.
 - **Alternativas descartadas**:
   - gravar dentro do webhook (estoura o tempo de resposta);
   - mandar o histórico inteiro no evento do Inngest (passa do tamanho máximo de evento);
   - descartar o histórico. O pedido de histórico só pode ser feito uma vez: descartar perde as conversas para sempre.
-- **Consequência**: o arquivo no R2 é apagado pela própria função ao terminar com sucesso. Se a função falhar nas 3
-  tentativas, o arquivo fica (para reprocessar à mão); não há limpeza automática.
+- **Consequência**: os arquivos no R2 (`whatsapp-coexistence/history/<instância>/`) são apagados pela própria função ao
+  terminar. Se ela falhar nas 3 tentativas, os arquivos ficam e entram na próxima execução do número (o próximo aviso
+  que chegar); não há limpeza automática.
 - **Implementação**: `src/inngest/functions/chat/coexistence-history.ts`, 50 conversas por passo; cada passo relê o
   arquivo do R2, para o passo não carregar o histórico inteiro.
 
@@ -250,6 +256,7 @@ dele; sem runner, viram scripts em `scripts/` rodados com `tsx`, como `scripts/a
 
 | Data | Autor | Mudança |
 | --- | --- | --- |
+| 2026-12-19 | Claude | D-3: um aviso da Meta disparava uma execução no Inngest; com centenas de avisos por número, o plano chegou a 100%. A função passa a ter `debounce` por número e importa todos os arquivos guardados numa execução |
 | 2026-12-17 | João Gabriel (com Claude) | Testada em produção. Itens `errors`/`unsupported` do histórico deixam de virar mensagem "[errors]" |
 | 2026-12-17 | João Gabriel (com Claude) | Renumerada de 0179 para 0182 (0179 já era usado). Implementada; D-3 e D-4 revistos e divergências na seção 9.1 |
 | 2026-12-17 | João Gabriel (com Claude) | Criada, a partir da documentação da Meta lida em 2026-12-17 |

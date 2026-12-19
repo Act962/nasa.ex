@@ -1,6 +1,6 @@
 import "server-only";
 
-import { DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, NoSuchKey } from "@aws-sdk/client-s3";
 
 import { LeadSource, MessageStatus, WhatsAppInstanceStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
@@ -40,10 +40,15 @@ function toDigits(value: unknown): string {
   return typeof value === "string" ? value.replace(/\D/g, "") : "";
 }
 
+/** `null` quando o arquivo já foi apagado: outra execução do mesmo número pode tê-lo importado antes. */
 export async function loadHistoryValue(storageKey: string): Promise<RawObject | null> {
   const response = await S3.send(
     new GetObjectCommand({ Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES, Key: storageKey }),
-  );
+  ).catch((error: unknown) => {
+    if (error instanceof NoSuchKey) return null;
+    throw error;
+  });
+  if (!response) return null;
   const text = await response.Body?.transformToString();
   if (!text) return null;
   const parsed: unknown = JSON.parse(text);
@@ -52,6 +57,29 @@ export async function loadHistoryValue(storageKey: string): Promise<RawObject | 
 
 export async function deleteHistoryValue(storageKey: string): Promise<void> {
   await S3.send(new DeleteObjectCommand({ Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES, Key: storageKey }));
+}
+
+/** Pasta do R2 com os avisos de histórico ainda não importados de um número. */
+export function historyStoragePrefix(instanceId: string): string {
+  return `whatsapp-coexistence/history/${instanceId}/`;
+}
+
+/** Todos os avisos guardados de um número: a importação junta todos numa execução só. */
+export async function listHistoryStorageKeys(instanceId: string): Promise<string[]> {
+  const keys: string[] = [];
+  let continuationToken: string | undefined;
+  do {
+    const response = await S3.send(
+      new ListObjectsV2Command({
+        Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES,
+        Prefix: historyStoragePrefix(instanceId),
+        ContinuationToken: continuationToken,
+      }),
+    );
+    for (const object of response.Contents ?? []) if (object.Key) keys.push(object.Key);
+    continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
+  } while (continuationToken);
+  return keys.sort();
 }
 
 export async function loadHistoryInstance(instanceId: string): Promise<HistoryInstance | null> {
