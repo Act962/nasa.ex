@@ -119,10 +119,18 @@ async function listKeys(prefix: string, maxKeys?: number): Promise<string[]> {
 }
 
 async function moveHistoryValue(fromKey: string, toKey: string): Promise<void> {
-  await S3.send(
+  const isCopied = await S3.send(
     new CopyObjectCommand({ Bucket: HISTORY_BUCKET(), CopySource: `${HISTORY_BUCKET()}/${encodeURI(fromKey)}`, Key: toKey }),
+  ).then(
+    () => true,
+    (error: unknown) => {
+      // Origem já não existe: o passo está sendo repetido e este arquivo já foi movido. Sem isso, a repetição falha
+      // sempre e a execução inteira vai para a quarentena.
+      if (error instanceof Error && error.name === "NoSuchKey") return false;
+      throw error;
+    },
   );
-  await deleteHistoryValue(fromKey);
+  if (isCopied) await deleteHistoryValue(fromKey);
 }
 
 export async function hasPendingHistory(instanceId: string): Promise<boolean> {
@@ -156,11 +164,34 @@ export async function releaseHistoryFiles(instanceId: string, storageKeys: strin
   );
 }
 
-/** Tira da fila os arquivos de uma execução que falhou, para um arquivo ruim não travar o resto do histórico. */
-export async function quarantineHistoryFiles(instanceId: string, runId: string): Promise<number> {
+/** Marca no nome de arquivo que já voltou uma vez para a fila depois de uma execução que falhou. */
+const RETRIED_FILE_MARK = "retry-";
+
+/**
+ * Arquivos de uma execução que falhou em todas as tentativas. Na primeira vez voltam para a fila, marcados: a falha
+ * pode ter sido passageira (banco ou R2 fora por alguns minutos) e a Meta não manda o histórico de novo. Se falharem
+ * outra vez, saem da fila para `history-failed/`, para um arquivo ruim não travar o resto do número.
+ */
+export async function handleFailedRunFiles(
+  instanceId: string,
+  runId: string,
+): Promise<{ requeuedFiles: number; quarantinedFiles: number }> {
   const keys = await listKeys(historyProcessingPrefix(instanceId, runId));
-  await Promise.all(keys.map((key) => moveHistoryValue(key, `${historyFailedPrefix(instanceId)}${runId}-${fileNameOf(key)}`)));
-  return keys.length;
+  let requeuedFiles = 0;
+  let quarantinedFiles = 0;
+  await Promise.all(
+    keys.map(async (key) => {
+      const fileName = fileNameOf(key);
+      if (fileName.startsWith(RETRIED_FILE_MARK)) {
+        await moveHistoryValue(key, `${historyFailedPrefix(instanceId)}${runId}-${fileName}`);
+        quarantinedFiles += 1;
+        return;
+      }
+      await moveHistoryValue(key, `${historyStoragePrefix(instanceId)}${RETRIED_FILE_MARK}${fileName}`);
+      requeuedFiles += 1;
+    }),
+  );
+  return { requeuedFiles, quarantinedFiles };
 }
 
 export async function loadHistoryInstance(instanceId: string): Promise<HistoryInstance | null> {

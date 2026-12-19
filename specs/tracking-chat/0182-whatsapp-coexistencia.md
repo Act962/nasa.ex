@@ -168,8 +168,10 @@ o que o dono responde pelo celular.
 - **Consequência**: a fila de cada número é a pasta `whatsapp-coexistence/history/<instância>/` do R2. Cada execução
   **reserva** até 200 arquivos, movendo-os para `history-processing/<instância>/<execução>/` (outra execução do mesmo
   número não os lê de novo), importa no máximo 200 passos de 200 conversas, apaga o que importou, devolve o resto à fila
-  e avisa a próxima execução. Se falhar nas 3 tentativas, os arquivos dela vão para `history-failed/<instância>/`
-  (fora da fila, para olhar à mão) e a importação segue com o resto. Arquivo com JSON corrompido é pulado e apagado.
+  e avisa a próxima execução. Se falhar nas 3 tentativas, os arquivos dela voltam **uma vez** para a fila (marcados
+  `retry-`, porque a falha pode ter sido passageira e a Meta não manda o histórico de novo); se falharem outra vez, vão
+  para `history-failed/<instância>/` (fora da fila, para olhar à mão) e a importação segue com o resto. A importação
+  aplica de novo o corte de 60 dias, para arquivos guardados antes do corte no webhook. Arquivo com JSON corrompido é pulado e apagado.
   `history-failed/` não tem limpeza automática: vale uma regra de expiração no bucket.
 - **Implementação**: `src/inngest/functions/chat/coexistence-history.ts`, 200 conversas por passo; cada passo relê o
   arquivo do R2, para o passo não carregar o histórico inteiro.
@@ -266,6 +268,7 @@ dele; sem runner, viram scripts em `scripts/` rodados com `tsx`, como `scripts/a
 
 | Data | Autor | Mudança |
 | --- | --- | --- |
+| 2026-12-19 | Claude | Segunda revisão: arquivo de execução que falhou volta uma vez à fila antes da quarentena; corte de 60 dias também na importação; mover arquivo no R2 pode ser repetido; falha sem arquivo reservado não dispara nova execução |
 | 2026-12-19 | Claude | RF-8 revisto: histórico limitado aos últimos 60 dias (fase 2 descartada no webhook) e lotes de 200 conversas por passo |
 | 2026-12-19 | Claude | Revisão do código: execução reserva os arquivos (sem leitura dupla entre execuções), teto de 200 arquivos e 400 passos por execução com continuação, e arquivo que falha sempre vai para `history-failed/` sem travar o número |
 | 2026-12-19 | Claude | Histórico deixa de baixar arquivos: mídia vira aviso "veja no celular" (CA-12 revisto) e os webhooks só de mídia são ignorados. Decidido manter o R2 (não o banco) para guardar os avisos |

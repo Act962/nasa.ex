@@ -5,12 +5,13 @@ import {
   deleteHistoryValue,
   discardPendingHistory,
   extractHistoryThreads,
+  handleFailedRunFiles,
   hasPendingHistory,
   importHistoryThreads,
   loadHistoryInstance,
   loadHistoryValue,
-  quarantineHistoryFiles,
   releaseHistoryFiles,
+  trimHistoryToWindow,
 } from "@/features/tracking-chat/lib/coexistence/import-history";
 
 /** Conversas por passo: uns 10 s por passo (3 consultas por conversa), longe do tempo limite. */
@@ -37,7 +38,7 @@ async function loadActiveInstance(instanceId: string): Promise<HistoryInstance |
 }
 
 /** Grava até THREADS_PER_STEP conversas a partir do cursor e devolve onde parou. */
-async function importThreadsFrom(instanceId: string, storageKeys: string[], cursor: ThreadCursor) {
+async function importThreadsFrom(instanceId: string, storageKeys: string[], windowNowMs: number, cursor: ThreadCursor) {
   const instance = await loadActiveInstance(instanceId);
   if (!instance) return { importedMessages: 0, next: null };
   let importedMessages = 0;
@@ -45,7 +46,10 @@ async function importThreadsFrom(instanceId: string, storageKeys: string[], curs
   let { fileIndex, threadOffset } = cursor;
   while (fileIndex < storageKeys.length && budget > 0) {
     const value = await loadHistoryValue(storageKeys[fileIndex]);
-    const threads = value ? extractHistoryThreads(value) : [];
+    // Arquivos guardados antes do corte no webhook (deploy no meio de uma sincronização) também respeitam a janela.
+    // O instante vem do passo de reserva, para o corte ser o mesmo em todos os passos e o cursor não pular conversa.
+    const windowed = value ? trimHistoryToWindow(value, windowNowMs) : null;
+    const threads = windowed ? extractHistoryThreads(windowed) : [];
     const batch = threads.slice(threadOffset, threadOffset + budget);
     if (batch.length > 0) importedMessages += (await importHistoryThreads(instance, batch)).importedMessages;
     budget -= batch.length;
@@ -73,29 +77,35 @@ export const coexistenceHistoryImport = inngest.createFunction(
     // Espera a rajada parar por 2 min; com avisos sem parar, roda no máximo a cada 15 min com o que já chegou.
     debounce: { key: "event.data.instanceId", period: "2m", timeout: "15m" },
     concurrency: { limit: 1, key: "event.data.instanceId" },
-    // Falhou em todas as tentativas: os arquivos desta execução saem da fila, para não travarem o resto do número.
+    // Falhou em todas as tentativas: os arquivos voltam uma vez para a fila; na segunda falha, vão para a quarentena.
     onFailure: async ({ event, error }) => {
       const { instanceId } = event.data.event.data as CoexistenceHistoryEventData;
-      const quarantinedFiles = await quarantineHistoryFiles(instanceId, event.data.run_id);
+      const { requeuedFiles, quarantinedFiles } = await handleFailedRunFiles(instanceId, event.data.run_id);
       console.error("[coexistence] history_run_failed", {
         instanceId,
         runId: event.data.run_id,
+        requeuedFiles,
         quarantinedFiles,
         error: error.message,
       });
-      await inngest.send({ name: COEXISTENCE_HISTORY_EVENT, data: { instanceId } });
+      // Só avisa a próxima execução se tirou algo desta: falha antes da reserva (ex.: banco fora) não pode virar
+      // um ciclo de execuções falhando sem parar.
+      if (requeuedFiles + quarantinedFiles > 0) {
+        await inngest.send({ name: COEXISTENCE_HISTORY_EVENT, data: { instanceId } });
+      }
     },
   },
   { event: COEXISTENCE_HISTORY_EVENT },
   async ({ event, step, runId }) => {
     const { instanceId } = event.data as CoexistenceHistoryEventData;
 
-    const storageKeys = await step.run("claim-stored-history", async () => {
+    const { storageKeys, windowNowMs } = await step.run("claim-stored-history", async () => {
+      const claimedAtMs = Date.now();
       if (!(await loadActiveInstance(instanceId))) {
         await discardPendingHistory(instanceId);
-        return [];
+        return { storageKeys: [] as string[], windowNowMs: claimedAtMs };
       }
-      return claimHistoryFiles(instanceId, runId, MAX_FILES_PER_RUN);
+      return { storageKeys: await claimHistoryFiles(instanceId, runId, MAX_FILES_PER_RUN), windowNowMs: claimedAtMs };
     });
     if (storageKeys.length === 0) return { files: 0, importedMessages: 0 };
 
@@ -104,7 +114,7 @@ export const coexistenceHistoryImport = inngest.createFunction(
     for (let iteration = 0; threadCursor && iteration < MAX_IMPORT_STEPS_PER_RUN; iteration += 1) {
       const cursor: ThreadCursor = threadCursor;
       const result = await step.run(`import-threads-${iteration}`, () =>
-        importThreadsFrom(instanceId, storageKeys, cursor),
+        importThreadsFrom(instanceId, storageKeys, windowNowMs, cursor),
       );
       importedMessages += result.importedMessages;
       threadCursor = result.next;
