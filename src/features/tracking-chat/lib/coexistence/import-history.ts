@@ -1,14 +1,17 @@
 import "server-only";
 
-import { DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import {
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  NoSuchKey,
+} from "@aws-sdk/client-s3";
 
 import { LeadSource, MessageStatus, WhatsAppInstanceStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import { S3 } from "@/lib/s3-client";
-import { decryptSecret } from "@/lib/crypto";
-import { buildMetaDownloadInboundMedia } from "@/features/tracking-chat/lib/inbound/meta-strategies";
 import { waIdLookupVariants } from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
-import type { CanonicalInboundMedia } from "@/features/tracking-chat/lib/providers/types";
 
 /**
  * Importação do histórico do app do celular (spec 0182, RF-7 e RF-8). Grava direto no banco, sem passar pela
@@ -19,9 +22,20 @@ import type { CanonicalInboundMedia } from "@/features/tracking-chat/lib/provide
 type RawObject = Record<string, unknown>;
 
 export const IMPORTED_LEAD_TAG_NAME = "importado-whatsapp";
-/** Fases 0 e 1 da Meta: até 90 dias antes da conexão. Só elas criam lead (RF-8). */
+/** Fases 0 e 1 da Meta: até 90 dias antes da conexão. Só elas criam lead (RF-8). A fase 2 nem é guardada. */
 const LAST_PHASE_THAT_CREATES_LEADS = 1;
-const MEDIA_KINDS = new Set(["image", "video", "audio", "document", "sticker"]);
+/** Janela do histórico importado: mensagem mais antiga que isso fica só no celular. */
+const HISTORY_WINDOW_DAYS = 60;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Arquivos do histórico não são baixados: a mensagem vira um aviso para ver no celular. */
+const MEDIA_NOTICES: Record<string, string> = {
+  image: "📷 Foto do histórico do WhatsApp. Veja no celular.",
+  video: "🎥 Vídeo do histórico do WhatsApp. Veja no celular.",
+  audio: "🎤 Áudio do histórico do WhatsApp. Ouça no celular.",
+  document: "📄 Documento do histórico do WhatsApp. Veja no celular.",
+  sticker: "Figurinha do histórico do WhatsApp. Veja no celular.",
+  media_placeholder: "📎 Arquivo do histórico do WhatsApp. Veja no celular.",
+};
 const BUSINESS_SENDER_NAME = "WhatsApp Business";
 
 interface HistoryInstance {
@@ -29,7 +43,6 @@ interface HistoryInstance {
   trackingId: string;
   organizationId: string;
   status: WhatsAppInstanceStatus;
-  metaAccessToken: string | null;
 }
 
 function isObject(value: unknown): value is RawObject {
@@ -40,24 +53,151 @@ function toDigits(value: unknown): string {
   return typeof value === "string" ? value.replace(/\D/g, "") : "";
 }
 
+/** `null` quando o arquivo já foi apagado: outra execução do mesmo número pode tê-lo importado antes. */
 export async function loadHistoryValue(storageKey: string): Promise<RawObject | null> {
   const response = await S3.send(
     new GetObjectCommand({ Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES, Key: storageKey }),
-  );
+  ).catch((error: unknown) => {
+    if (error instanceof NoSuchKey) return null;
+    throw error;
+  });
+  if (!response) return null;
   const text = await response.Body?.transformToString();
   if (!text) return null;
-  const parsed: unknown = JSON.parse(text);
-  return isObject(parsed) ? parsed : null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isObject(parsed) ? parsed : null;
+  } catch (error) {
+    // Arquivo corrompido não fica válido tentando de novo: sem isso, travaria a importação do número para sempre.
+    if (!(error instanceof SyntaxError)) throw error;
+    console.error("[coexistence] history_file_unreadable", { storageKey });
+    return null;
+  }
 }
 
 export async function deleteHistoryValue(storageKey: string): Promise<void> {
   await S3.send(new DeleteObjectCommand({ Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES, Key: storageKey }));
 }
 
+const HISTORY_BUCKET = () => process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES;
+
+/** Fila de um número: avisos guardados pelo webhook e ainda não reservados por nenhuma execução. */
+export function historyStoragePrefix(instanceId: string): string {
+  return `whatsapp-coexistence/history/${instanceId}/`;
+}
+
+/** Arquivos reservados por uma execução: outra execução do mesmo número não os enxerga. */
+function historyProcessingPrefix(instanceId: string, runId: string): string {
+  return `whatsapp-coexistence/history-processing/${instanceId}/${runId}/`;
+}
+
+/** Arquivos de uma execução que falhou em todas as tentativas: ficam fora da fila, para olhar à mão. */
+function historyFailedPrefix(instanceId: string): string {
+  return `whatsapp-coexistence/history-failed/${instanceId}/`;
+}
+
+function fileNameOf(storageKey: string): string {
+  return storageKey.slice(storageKey.lastIndexOf("/") + 1);
+}
+
+async function listKeys(prefix: string, maxKeys?: number): Promise<string[]> {
+  const keys: string[] = [];
+  let continuationToken: string | undefined;
+  do {
+    const response = await S3.send(
+      new ListObjectsV2Command({
+        Bucket: HISTORY_BUCKET(),
+        Prefix: prefix,
+        ContinuationToken: continuationToken,
+        ...(maxKeys ? { MaxKeys: maxKeys - keys.length } : {}),
+      }),
+    );
+    for (const object of response.Contents ?? []) if (object.Key) keys.push(object.Key);
+    continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
+  } while (continuationToken && (!maxKeys || keys.length < maxKeys));
+  return keys.sort();
+}
+
+async function moveHistoryValue(fromKey: string, toKey: string): Promise<void> {
+  const isCopied = await S3.send(
+    new CopyObjectCommand({ Bucket: HISTORY_BUCKET(), CopySource: `${HISTORY_BUCKET()}/${encodeURI(fromKey)}`, Key: toKey }),
+  ).then(
+    () => true,
+    (error: unknown) => {
+      // Origem já não existe: o passo está sendo repetido e este arquivo já foi movido. Sem isso, a repetição falha
+      // sempre e a execução inteira vai para a quarentena.
+      if (error instanceof Error && error.name === "NoSuchKey") return false;
+      throw error;
+    },
+  );
+  if (isCopied) await deleteHistoryValue(fromKey);
+}
+
+export async function hasPendingHistory(instanceId: string): Promise<boolean> {
+  return (await listKeys(historyStoragePrefix(instanceId), 1)).length > 0;
+}
+
+export async function discardPendingHistory(instanceId: string): Promise<void> {
+  const keys = await listKeys(historyStoragePrefix(instanceId));
+  await Promise.all(keys.map((key) => deleteHistoryValue(key)));
+}
+
+/**
+ * Reserva até `limit` arquivos da fila para a execução, movendo-os para a pasta dela. Idempotente: repetido depois
+ * de uma falha no meio, completa a reserva e devolve tudo o que a execução já tem.
+ */
+export async function claimHistoryFiles(instanceId: string, runId: string, limit: number): Promise<string[]> {
+  const processingPrefix = historyProcessingPrefix(instanceId, runId);
+  const alreadyClaimed = await listKeys(processingPrefix);
+  const remaining = limit - alreadyClaimed.length;
+  if (remaining > 0) {
+    const pendingKeys = await listKeys(historyStoragePrefix(instanceId), remaining);
+    await Promise.all(pendingKeys.map((key) => moveHistoryValue(key, `${processingPrefix}${fileNameOf(key)}`)));
+  }
+  return listKeys(processingPrefix);
+}
+
+/** Devolve à fila os arquivos reservados que a execução não chegou a importar. */
+export async function releaseHistoryFiles(instanceId: string, storageKeys: string[]): Promise<void> {
+  await Promise.all(
+    storageKeys.map((key) => moveHistoryValue(key, `${historyStoragePrefix(instanceId)}${fileNameOf(key)}`)),
+  );
+}
+
+/** Marca no nome de arquivo que já voltou uma vez para a fila depois de uma execução que falhou. */
+const RETRIED_FILE_MARK = "retry-";
+
+/**
+ * Arquivos de uma execução que falhou em todas as tentativas. Na primeira vez voltam para a fila, marcados: a falha
+ * pode ter sido passageira (banco ou R2 fora por alguns minutos) e a Meta não manda o histórico de novo. Se falharem
+ * outra vez, saem da fila para `history-failed/`, para um arquivo ruim não travar o resto do número.
+ */
+export async function handleFailedRunFiles(
+  instanceId: string,
+  runId: string,
+): Promise<{ requeuedFiles: number; quarantinedFiles: number }> {
+  const keys = await listKeys(historyProcessingPrefix(instanceId, runId));
+  let requeuedFiles = 0;
+  let quarantinedFiles = 0;
+  await Promise.all(
+    keys.map(async (key) => {
+      const fileName = fileNameOf(key);
+      if (fileName.startsWith(RETRIED_FILE_MARK)) {
+        await moveHistoryValue(key, `${historyFailedPrefix(instanceId)}${runId}-${fileName}`);
+        quarantinedFiles += 1;
+        return;
+      }
+      await moveHistoryValue(key, `${historyStoragePrefix(instanceId)}${RETRIED_FILE_MARK}${fileName}`);
+      requeuedFiles += 1;
+    }),
+  );
+  return { requeuedFiles, quarantinedFiles };
+}
+
 export async function loadHistoryInstance(instanceId: string): Promise<HistoryInstance | null> {
   return prisma.whatsAppInstance.findUnique({
     where: { id: instanceId },
-    select: { id: true, trackingId: true, organizationId: true, status: true, metaAccessToken: true },
+    select: { id: true, trackingId: true, organizationId: true, status: true },
   });
 }
 
@@ -68,6 +208,32 @@ export interface HistoryThread {
   phone: string;
   phase: number;
   messages: RawObject[];
+}
+
+/**
+ * Corta o aviso de histórico para a janela importada: sai a fase 2 (90 a 180 dias) e, nas fases 0 e 1, as mensagens
+ * com mais de 60 dias. Roda no webhook, antes de guardar: o que fica de fora não gasta R2 nem Inngest.
+ * `null` quando não sobra nenhuma conversa.
+ */
+export function trimHistoryToWindow(value: RawObject, nowMs: number): RawObject | null {
+  const cutoffSeconds = (nowMs - HISTORY_WINDOW_DAYS * DAY_MS) / 1000;
+  const chunks = Array.isArray(value.history) ? value.history : [];
+  const keptChunks: RawObject[] = [];
+  for (const chunk of chunks) {
+    if (!isObject(chunk) || !isObject(chunk.metadata) || typeof chunk.metadata.phase !== "number") continue;
+    if (chunk.metadata.phase > LAST_PHASE_THAT_CREATES_LEADS) continue;
+    const threads = (Array.isArray(chunk.threads) ? chunk.threads : []).flatMap((thread) => {
+      if (!isObject(thread) || !Array.isArray(thread.messages)) return [];
+      const messages = thread.messages.filter(
+        (message) => isObject(message) && Number(message.timestamp) >= cutoffSeconds,
+      );
+      return messages.length > 0 ? [{ ...thread, messages }] : [];
+    });
+    if (threads.length > 0) keptChunks.push({ ...chunk, threads });
+  }
+  if (keptChunks.length === 0) return null;
+  const trimmed = { ...value, history: keptChunks };
+  return extractHistoryThreads(trimmed).length > 0 ? trimmed : null;
 }
 
 /** Conversas do aviso de histórico, já com o telefone do cliente e a fase. Sem telefone, fica de fora (CB-6). */
@@ -90,20 +256,14 @@ export function extractHistoryThreads(value: RawObject): HistoryThread[] {
   return threads;
 }
 
-/** Mídias que chegam depois, num aviso `history` à parte, para mensagens dos últimos 14 dias (CA-12). */
-export function extractHistoryMediaMessages(value: RawObject): RawObject[] {
-  const lists = [value.messages, value.message_echoes];
-  return lists.flatMap((list) =>
-    Array.isArray(list) ? list.filter((message) => isObject(message) && MEDIA_KINDS.has(String(message.type))) : [],
-  ) as RawObject[];
-}
-
 function describeMessage(message: RawObject): string {
   const type = String(message.type);
   const content = isObject(message[type]) ? (message[type] as RawObject) : null;
   if (type === "text" && typeof content?.body === "string") return content.body;
-  if (typeof content?.caption === "string" && content.caption) return content.caption;
-  if (type === "media_placeholder" || MEDIA_KINDS.has(type)) return "[mídia]";
+  const mediaNotice = MEDIA_NOTICES[type];
+  const caption = typeof content?.caption === "string" ? content.caption.trim() : "";
+  if (mediaNotice) return caption ? `${mediaNotice}\n\n${caption}` : mediaNotice;
+  if (caption) return caption;
   if (type === "location") return "[localização]";
   return `[${type}]`;
 }
@@ -228,61 +388,6 @@ export async function importHistoryThreads(
     if (rows.length === 0) continue;
     const result = await prisma.message.createMany({ data: rows, skipDuplicates: true });
     counts.importedMessages += result.count;
-  }
-  return counts;
-}
-
-export interface HistoryMediaCounts {
-  attached: number;
-  /** Mídia cuja mensagem ainda não foi importada: o aviso da mídia pode chegar antes do da conversa. */
-  missing: number;
-}
-
-/** Completa com o arquivo as mensagens "[mídia]" já importadas (CA-12). Mensagem já com arquivo é pulada. */
-export async function attachHistoryMedia(
-  instance: HistoryInstance,
-  mediaMessages: RawObject[],
-): Promise<HistoryMediaCounts> {
-  const counts: HistoryMediaCounts = { attached: 0, missing: 0 };
-  if (!instance.metaAccessToken || mediaMessages.length === 0) return counts;
-  const download = buildMetaDownloadInboundMedia(decryptSecret(instance.metaAccessToken));
-  for (const message of mediaMessages) {
-    const kind = String(message.type) as CanonicalInboundMedia["kind"];
-    const content = isObject(message[kind]) ? (message[kind] as RawObject) : null;
-    if (typeof message.id !== "string" || typeof content?.id !== "string") continue;
-    const stored = await prisma.message.findUnique({
-      where: { messageId: message.id },
-      select: { id: true, mediaUrl: true },
-    });
-    if (!stored) {
-      counts.missing += 1;
-      continue;
-    }
-    if (stored.mediaUrl) continue;
-    const canonical: CanonicalInboundMedia = {
-      type: "media",
-      kind,
-      mediaId: content.id,
-      mimetype: typeof content.mime_type === "string" ? content.mime_type : undefined,
-      caption: typeof content.caption === "string" ? content.caption : undefined,
-      fileName: typeof content.filename === "string" ? content.filename : undefined,
-      externalMessageId: message.id,
-      sentAt: new Date(Number(message.timestamp) * 1000),
-      sender: { phone: toDigits(message.from), fromMe: false },
-      instance: { externalId: instance.id },
-    };
-    const upload = await download(canonical);
-    if (!upload) continue;
-    await prisma.message.update({
-      where: { id: stored.id },
-      data: {
-        mediaUrl: upload.key,
-        mimetype: upload.mimetype,
-        fileName: upload.fileName ?? canonical.fileName ?? null,
-        ...(canonical.caption ? { body: canonical.caption } : {}),
-      },
-    });
-    counts.attached += 1;
   }
   return counts;
 }
