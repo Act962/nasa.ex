@@ -22,8 +22,11 @@ import { waIdLookupVariants } from "@/features/tracking-chat/lib/providers/adapt
 type RawObject = Record<string, unknown>;
 
 export const IMPORTED_LEAD_TAG_NAME = "importado-whatsapp";
-/** Fases 0 e 1 da Meta: até 90 dias antes da conexão. Só elas criam lead (RF-8). */
+/** Fases 0 e 1 da Meta: até 90 dias antes da conexão. Só elas criam lead (RF-8). A fase 2 nem é guardada. */
 const LAST_PHASE_THAT_CREATES_LEADS = 1;
+/** Janela do histórico importado: mensagem mais antiga que isso fica só no celular. */
+const HISTORY_WINDOW_DAYS = 60;
+const DAY_MS = 24 * 60 * 60 * 1000;
 /** Arquivos do histórico não são baixados: a mensagem vira um aviso para ver no celular. */
 const MEDIA_NOTICES: Record<string, string> = {
   image: "📷 Foto do histórico do WhatsApp. Veja no celular.",
@@ -174,6 +177,32 @@ export interface HistoryThread {
   phone: string;
   phase: number;
   messages: RawObject[];
+}
+
+/**
+ * Corta o aviso de histórico para a janela importada: sai a fase 2 (90 a 180 dias) e, nas fases 0 e 1, as mensagens
+ * com mais de 60 dias. Roda no webhook, antes de guardar: o que fica de fora não gasta R2 nem Inngest.
+ * `null` quando não sobra nenhuma conversa.
+ */
+export function trimHistoryToWindow(value: RawObject, nowMs: number): RawObject | null {
+  const cutoffSeconds = (nowMs - HISTORY_WINDOW_DAYS * DAY_MS) / 1000;
+  const chunks = Array.isArray(value.history) ? value.history : [];
+  const keptChunks: RawObject[] = [];
+  for (const chunk of chunks) {
+    if (!isObject(chunk) || !isObject(chunk.metadata) || typeof chunk.metadata.phase !== "number") continue;
+    if (chunk.metadata.phase > LAST_PHASE_THAT_CREATES_LEADS) continue;
+    const threads = (Array.isArray(chunk.threads) ? chunk.threads : []).flatMap((thread) => {
+      if (!isObject(thread) || !Array.isArray(thread.messages)) return [];
+      const messages = thread.messages.filter(
+        (message) => isObject(message) && Number(message.timestamp) >= cutoffSeconds,
+      );
+      return messages.length > 0 ? [{ ...thread, messages }] : [];
+    });
+    if (threads.length > 0) keptChunks.push({ ...chunk, threads });
+  }
+  if (keptChunks.length === 0) return null;
+  const trimmed = { ...value, history: keptChunks };
+  return extractHistoryThreads(trimmed).length > 0 ? trimmed : null;
 }
 
 /** Conversas do aviso de histórico, já com o telefone do cliente e a fase. Sem telefone, fica de fora (CB-6). */

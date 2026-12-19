@@ -13,11 +13,11 @@ import {
   releaseHistoryFiles,
 } from "@/features/tracking-chat/lib/coexistence/import-history";
 
-/** Conversas por passo: o passo fica curto mesmo com aviso grande. */
-const THREADS_PER_STEP = 50;
+/** Conversas por passo: uns 10 s por passo (3 consultas por conversa), longe do tempo limite. */
+const THREADS_PER_STEP = 200;
 /** Arquivos reservados por execução e passos de importação por execução: o Inngest corta a execução perto de 1.000 passos. */
 const MAX_FILES_PER_RUN = 200;
-const MAX_IMPORT_STEPS_PER_RUN = 400;
+const MAX_IMPORT_STEPS_PER_RUN = 200;
 
 interface CoexistenceHistoryEventData {
   instanceId: string;
@@ -63,7 +63,7 @@ async function importThreadsFrom(instanceId: string, storageKeys: string[], curs
  * Importa o histórico da coexistência guardado no R2 (spec 0182, D-3). A Meta manda o histórico em muitos avisos
  * (um por pedaço de conversas); arquivos não são importados (o webhook nem guarda os avisos de mídia). O `debounce`
  * por número junta a rajada numa execução. A execução reserva até 200 arquivos (move para a pasta dela, então outra
- * execução do mesmo número não os lê de novo), importa no máximo 400 passos e devolve o que sobrou à fila, avisando
+ * execução do mesmo número não os lê de novo), importa no máximo 200 passos e devolve o que sobrou à fila, avisando
  * a próxima execução. Assim nenhuma execução cresce com o tamanho do histórico.
  */
 export const coexistenceHistoryImport = inngest.createFunction(
