@@ -70,7 +70,7 @@ o que o dono responde pelo celular.
 | RF-5 | Logo depois de salvar a conexão, o servidor pede a sincronização da agenda (`sync_type: smb_app_state_sync`) e do histórico (`sync_type: history`), uma vez cada, e guarda que pediu. A Meta só aceita esse pedido uma vez e só nas 24 h depois da conexão. |
 | RF-6 | O webhook trata `smb_message_echoes`: cada mensagem enviada pelo celular entra no chat do lead como mensagem da empresa (`fromMe`), digitada por humano. Ela tem o mesmo efeito de uma fala da equipe: a IA se cala (spec 0113). |
 | RF-7 | O webhook trata `history`: as conversas antigas entram no chat sem disparar nada. Sem IA, sem Fluxo de Atendimento, sem Gatilhos Automáticos, sem notificação e sem mover o lead de coluna. |
-| RF-8 | O histórico cria lead apenas para conversas com mensagem nos últimos 90 dias (fases 0 e 1 da Meta). O lead nasce na coluna inicial do funil, com a tag `importado-whatsapp`. Conversas da fase 2 (90 a 180 dias) só entram se o lead já existir. |
+| RF-8 | O histórico importa só os **últimos 60 dias** (revisto em 2026-12-19): a fase 2 da Meta (90 a 180 dias) é descartada no webhook, e nas fases 0 e 1 ficam só as mensagens com até 60 dias. Cada conversa que sobra cria lead se não existir, na coluna inicial do funil, com a tag `importado-whatsapp`. O que fica de fora continua só no celular. |
 | RF-9 | O webhook trata `smb_app_state_sync` com `action: add`: se existir lead com aquele telefone no funil do número e o nome do lead for vazio ou igual ao telefone, o nome da agenda substitui. Nada mais acontece. |
 | RF-10 | O webhook trata `account_update` com `PARTNER_REMOVED` ou `ACCOUNT_OFFBOARDED`: a instância passa para desconectada, o cache de envio é invalidado e sai o mesmo evento `whatsapp/instance.disconnected` que o webhook da Uazapi já dispara (`src/app/api/chat/webhook/route.ts`). Com `ACCOUNT_RECONNECTED`, volta para conectada. |
 | RF-11 | O card "Provider WhatsApp" mostra que o número está em coexistência e explica o que muda no app do celular (lista do RF-12). |
@@ -96,10 +96,10 @@ o que o dono responde pelo celular.
 - [ ] **CA-6** — Dado um `smb_message_echoes` de texto para um telefone com lead, então a mensagem aparece no chat do lead como enviada pela empresa e a IA daquela conversa se cala.
 - [ ] **CA-7** — Dado um `smb_message_echoes` para um telefone sem lead, então o lead é criado como numa mensagem recebida, com a mensagem da empresa no chat.
 - [ ] **CA-8** — Dado o mesmo `smb_message_echoes` entregue duas vezes, então existe uma só mensagem.
-- [ ] **CA-9** — Dado um `history` com conversas de 10, 60 e 120 dias atrás e nenhum lead, então são criados leads só para as de 10 e 60 dias, com a tag `importado-whatsapp`; nenhuma IA, fluxo, gatilho ou notificação roda.
-- [ ] **CA-10** — Dado um `history` com uma conversa de 120 dias de um lead que já existe, então as mensagens entram no chat dele, em ordem de data, sem mexer no lead.
+- [ ] **CA-9** — Dado um `history` com conversas de 10, 50 e 70 dias atrás e nenhum lead, então são criados leads só para as de 10 e 50 dias, com a tag `importado-whatsapp`; a de 70 dias não é guardada; nenhuma IA, fluxo, gatilho ou notificação roda.
+- [ ] **CA-10** — Dado um `history` da fase 2 (90 a 180 dias), mesmo de um lead que já existe, então nada é guardado no R2 nem dispara execução; uma conversa da fase 1 com mensagens de 30 e 70 dias entra só com a de 30.
 - [ ] **CA-11** — Dado um `history` com o erro `2593109` (cliente não compartilhou o histórico), então nada é gravado e o card mostra "Histórico não compartilhado pelo cliente".
-- [ ] **CA-12** — Dado um `history` com `media_placeholder`, então a mensagem entra como "[mídia]"; se depois chegar o webhook com a mídia (até 14 dias), a mesma mensagem ganha o arquivo.
+- [ ] **CA-12** — Dado um `history` com mídia (`media_placeholder`, foto, vídeo, áudio, documento ou figurinha), então a mensagem entra como aviso de texto ("📷 Foto do histórico do WhatsApp. Veja no celular.", com a legenda abaixo, se houver) e o arquivo **não** é baixado. O webhook que a Meta manda depois só com a mídia é ignorado (não é guardado nem dispara execução).
 - [ ] **CA-13** — Dado um `smb_app_state_sync` com `add` para um lead cujo nome é o telefone, então o nome passa a ser o da agenda; para um lead com nome preenchido, nada muda; para um telefone sem lead, nada é criado.
 - [ ] **CA-14** — Dado um `account_update` `PARTNER_REMOVED` com assinatura válida, então a instância fica desconectada e o dono recebe o aviso; com assinatura inválida, responde 401 e nada muda.
 - [ ] **CA-15** — Dado um `history` com 5.000 mensagens, então o webhook responde 200 em menos de 2 s e as mensagens aparecem no chat em seguida.
@@ -145,18 +145,35 @@ o que o dono responde pelo celular.
   - **Assíncrono**: necessário. Um webhook pode trazer milhares de mensagens, e a Meta pede para guardar e processar
     depois.
   - **Por evento, sem cron.**
-  - **Execuções**: cerca de 1 a 20 por conexão em coexistência, uma vez na vida de cada número. Com 50 conexões por mês,
-    uns 1.000 por mês.
-  - **Lotes**: `step.run` por lote de 500 mensagens, nunca por mensagem.
+  - **Execuções**: a estimativa original (1 a 20 por conexão) estava errada. A Meta manda o histórico em centenas de
+    avisos por número (um por pedaço de conversas e **um por mídia** dos últimos 14 dias), e cada aviso virava uma
+    execução de 4 a 6 passos, em fila uma atrás da outra. Em 2026-12-19 dois números levaram o plano do Inngest a 100%.
+    Agora o evento só acorda a função, com `debounce` por número (2 min, no máximo 15 min de espera): cada rajada vira
+    **uma** execução, que lê todos os arquivos guardados do número. Esperado: de 1 a algumas dezenas de execuções por
+    número durante a sincronização (uma a cada 15 min enquanto a Meta não para), uma vez na vida do número.
+  - **Lotes**: `step.run` por lote de 200 conversas, atravessando arquivos; nunca um passo por arquivo ou por mensagem.
+  - **Janela**: o webhook corta o aviso para os últimos 60 dias antes de guardar (`trimHistoryToWindow`); o que fica de
+    fora não gasta R2 nem Inngest.
+  - **Mídia**: o histórico não baixa arquivos (2026-12-19). Os avisos só de mídia nem são guardados, o que corta a maior
+    parte do volume; no chat a mensagem vira um aviso para ver no celular.
+  - **R2 em vez do banco**: o pedaço de histórico é um JSON opaco que pode ter alguns MB e vive minutos. Tabela nova
+    para isso seria migration, retenção e linhas grandes no Postgres (e no backup) sem consulta nenhuma sobre elas; a
+    pasta do número no R2 já faz o papel de fila.
   - **Concorrência**: 1 por instância (`concurrency` com chave na instância), para os chunks de um número não disputarem
     o mesmo lead.
 - **Alternativas descartadas**:
   - gravar dentro do webhook (estoura o tempo de resposta);
   - mandar o histórico inteiro no evento do Inngest (passa do tamanho máximo de evento);
   - descartar o histórico. O pedido de histórico só pode ser feito uma vez: descartar perde as conversas para sempre.
-- **Consequência**: o arquivo no R2 é apagado pela própria função ao terminar com sucesso. Se a função falhar nas 3
-  tentativas, o arquivo fica (para reprocessar à mão); não há limpeza automática.
-- **Implementação**: `src/inngest/functions/chat/coexistence-history.ts`, 50 conversas por passo; cada passo relê o
+- **Consequência**: a fila de cada número é a pasta `whatsapp-coexistence/history/<instância>/` do R2. Cada execução
+  **reserva** até 200 arquivos, movendo-os para `history-processing/<instância>/<execução>/` (outra execução do mesmo
+  número não os lê de novo), importa no máximo 200 passos de 200 conversas, apaga o que importou, devolve o resto à fila
+  e avisa a próxima execução. Se falhar nas 3 tentativas, os arquivos dela voltam **uma vez** para a fila (marcados
+  `retry-`, porque a falha pode ter sido passageira e a Meta não manda o histórico de novo); se falharem outra vez, vão
+  para `history-failed/<instância>/` (fora da fila, para olhar à mão) e a importação segue com o resto. A importação
+  aplica de novo o corte de 60 dias, para arquivos guardados antes do corte no webhook. Arquivo com JSON corrompido é pulado e apagado.
+  `history-failed/` não tem limpeza automática: vale uma regra de expiração no bucket.
+- **Implementação**: `src/inngest/functions/chat/coexistence-history.ts`, 200 conversas por passo; cada passo relê o
   arquivo do R2, para o passo não carregar o histórico inteiro.
 
 ### D-4 — Histórico não dispara nada
@@ -172,14 +189,15 @@ o que o dono responde pelo celular.
   rodízio e sem foto; a conversa importada mantém a data da última mensagem, para não subir ao topo da lista do chat.
   Sem aviso em tempo real: a conversa aparece ao abrir ou recarregar o chat.
 
-### D-5 — Só os últimos 90 dias criam lead
+### D-5 — Só os últimos 60 dias entram (revisto em 2026-12-19)
 
-- **Escolha**: as fases 0 e 1 (até 90 dias) criam lead com a tag `importado-whatsapp`; a fase 2 só completa leads que
-  já existem.
+- **Escolha**: só mensagens dos últimos 60 dias entram; cada conversa que sobra cria lead com a tag
+  `importado-whatsapp` se ainda não existir. A fase 2 (90 a 180 dias), que antes só completava leads existentes, é
+  descartada no webhook. Motivo: custo no Inngest (2026-12-19) e pouco valor de conversa com mais de 2 meses.
 - **Alternativas descartadas**:
   - Criar lead para os 180 dias: um cliente com movimento joga centenas de leads frios no funil de uma vez.
   - Não criar lead nenhum: o cliente abriria o ÓRBITA sem as conversas recentes do celular.
-- **Decisão pendente com o produto**: o corte de 90 dias e a coluna de entrada (coluna inicial do funil).
+- **Decidido com o produto (2026-12-19)**: corte de 60 dias. Pendente: a coluna de entrada (coluna inicial do funil).
 
 ### D-6 — Sem feature flag
 
@@ -250,6 +268,11 @@ dele; sem runner, viram scripts em `scripts/` rodados com `tsx`, como `scripts/a
 
 | Data | Autor | Mudança |
 | --- | --- | --- |
+| 2026-12-19 | Claude | Segunda revisão: arquivo de execução que falhou volta uma vez à fila antes da quarentena; corte de 60 dias também na importação; mover arquivo no R2 pode ser repetido; falha sem arquivo reservado não dispara nova execução |
+| 2026-12-19 | Claude | RF-8 revisto: histórico limitado aos últimos 60 dias (fase 2 descartada no webhook) e lotes de 200 conversas por passo |
+| 2026-12-19 | Claude | Revisão do código: execução reserva os arquivos (sem leitura dupla entre execuções), teto de 200 arquivos e 400 passos por execução com continuação, e arquivo que falha sempre vai para `history-failed/` sem travar o número |
+| 2026-12-19 | Claude | Histórico deixa de baixar arquivos: mídia vira aviso "veja no celular" (CA-12 revisto) e os webhooks só de mídia são ignorados. Decidido manter o R2 (não o banco) para guardar os avisos |
+| 2026-12-19 | Claude | D-3: um aviso da Meta disparava uma execução no Inngest; com centenas de avisos por número, o plano chegou a 100%. A função passa a ter `debounce` por número e importa todos os arquivos guardados numa execução |
 | 2026-12-17 | João Gabriel (com Claude) | Testada em produção. Itens `errors`/`unsupported` do histórico deixam de virar mensagem "[errors]" |
 | 2026-12-17 | João Gabriel (com Claude) | Renumerada de 0179 para 0182 (0179 já era usado). Implementada; D-3 e D-4 revistos e divergências na seção 9.1 |
 | 2026-12-17 | João Gabriel (com Claude) | Criada, a partir da documentação da Meta lida em 2026-12-17 |

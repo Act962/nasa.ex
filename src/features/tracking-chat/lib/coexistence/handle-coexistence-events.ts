@@ -10,6 +10,7 @@ import { S3 } from "@/lib/s3-client";
 import { invalidateOutboundProvider } from "@/features/tracking-chat/lib/providers/resolve-outbound-provider";
 import { waIdLookupVariants } from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
 import { isPlaceholderLeadName } from "@/features/tracking-chat/lib/lead-placeholder-name";
+import { historyStoragePrefix, trimHistoryToWindow } from "@/features/tracking-chat/lib/coexistence/import-history";
 
 import type { CoexistenceAccountUpdate } from "./split-webhook-changes";
 
@@ -93,8 +94,9 @@ export async function applyCoexistenceContactSync(trackingId: string, stateSyncV
 }
 
 /**
- * Guarda o histórico no R2 e agenda a importação (D-3): um aviso pode trazer milhares de mensagens e a Meta
- * pede para responder logo e processar depois. Histórico recusado pelo cliente não grava nada (CA-11).
+ * Guarda o histórico no R2 e avisa a importação (D-3): um aviso pode trazer milhares de mensagens e a Meta
+ * pede para responder logo e processar depois. Histórico recusado pelo cliente (CA-11) ou fora da janela de 60 dias
+ * não grava nada.
  */
 export async function storeCoexistenceHistory(instanceId: string, historyValues: RawObject[]): Promise<number> {
   let storedCount = 0;
@@ -110,17 +112,23 @@ export async function storeCoexistenceHistory(instanceId: string, historyValues:
       console.warn("[coexistence] history_declined_by_business", { instanceId });
       continue;
     }
-    const storageKey = `whatsapp-coexistence/history/${instanceId}/${randomUUID()}.json`;
+    // Fora da janela de 60 dias, ou aviso só com arquivo (a Meta manda um por mídia): nada é guardado.
+    const trimmedValue = trimHistoryToWindow(value, Date.now());
+    if (!trimmedValue) continue;
+    // Data na frente: a importação lê a pasta na ordem em que os avisos chegaram.
+    const storageKey = `${historyStoragePrefix(instanceId)}${Date.now()}-${randomUUID()}.json`;
     await S3.send(
       new PutObjectCommand({
         Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES,
         Key: storageKey,
-        Body: JSON.stringify(value),
+        Body: JSON.stringify(trimmedValue),
         ContentType: "application/json",
       }),
     );
-    await inngest.send({ name: COEXISTENCE_HISTORY_EVENT, data: { instanceId, storageKey } });
     storedCount += 1;
   }
+  // A Meta manda o histórico em muitos avisos (um por pedaço de conversas). O evento só acorda a importação,
+  // que junta tudo o que estiver guardado do número (debounce na função): um por aviso, nunca um por pedaço.
+  if (storedCount > 0) await inngest.send({ name: COEXISTENCE_HISTORY_EVENT, data: { instanceId } });
   return storedCount;
 }
