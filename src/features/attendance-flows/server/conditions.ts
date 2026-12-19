@@ -4,14 +4,14 @@ import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
 import prisma from "@/lib/prisma";
 import type { WorkflowContext } from "@/features/workflows/lib/workflow-context";
-import { isWithinTimeRange, parseCondition, parseTimeRange, VALUELESS_OPERATORS, type ConditionRule } from "../lib/conditions";
+import { isWithinDateRange, isWithinTimeRange, parseCondition, parseDateRange, parseTimeRange, VALUELESS_OPERATORS, type ConditionRule } from "../lib/conditions";
 import { simulatedLeadOf, type SimulatedLead } from "../lib/simulation";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
 // Avalia o bloco Condição do FlowAstro (spec 0139). Lê o lead do banco na hora: etiqueta e responsável mudam durante a
-// conversa e não ficam no contexto do fluxo. Dia e hora no fuso de São Paulo, como o bloco Atraso.
+// conversa e não ficam no contexto do fluxo. Dia, hora e data no fuso de São Paulo, como o bloco Atraso.
 
 const FLOW_TIMEZONE = "America/Sao_Paulo";
 
@@ -107,6 +107,11 @@ function evaluateRule(rule: ConditionRule, lead: LeadSnapshot | null, context: W
     if (!range) return false;
     return isWithinTimeRange(now.hour() * 60 + now.minute(), range) !== isNegated;
   }
+  if (rule.field === "date") {
+    const range = parseDateRange(rule.value);
+    if (!range) return false;
+    return isWithinDateRange(now.format("YYYY-MM-DD"), range) !== isNegated;
+  }
   if (rule.field.startsWith("var.")) {
     const variable = (context.vars ?? {})[rule.field.slice(4)];
     return compareText(variable === undefined || variable === null ? "" : String(variable), rule);
@@ -133,7 +138,7 @@ export async function evaluateFlowAstroCondition(data: unknown, context: Workflo
   const { match, rules } = parseCondition(data);
   if (rules.length === 0) return { passed: false, results: [] };
   const leadId = typeof context.lead?.id === "string" ? context.lead.id : null;
-  const needsLead = rules.some((rule) => !["weekday", "time"].includes(rule.field) && !rule.field.startsWith("var."));
+  const needsLead = rules.some((rule) => !["weekday", "time", "date"].includes(rule.field) && !rule.field.startsWith("var."));
   const simulatedLead = simulatedLeadOf(context.lead);
   const lead = !needsLead ? null : simulatedLead ? snapshotOfSimulatedLead(simulatedLead) : leadId ? await loadLeadSnapshot(leadId) : null;
   const now = dayjs().tz(FLOW_TIMEZONE);

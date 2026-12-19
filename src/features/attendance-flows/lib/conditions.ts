@@ -21,10 +21,10 @@ export type ConditionOperator =
 
 export interface ConditionRule {
   id: string;
-  /** `tag`, `weekday`, `time`, `responsible`, `temperature`, `column`, `lead.<campo>` ou `var.<nome>`. */
+  /** `tag`, `weekday`, `time`, `date`, `responsible`, `temperature`, `column`, `lead.<campo>` ou `var.<nome>`. */
   field: string;
   operator: ConditionOperator;
-  /** Texto, id, lista de dias ("0" = domingo) ou faixa de hora ("08:00-18:00"), conforme o campo. */
+  /** Texto, id, lista de dias ("0" = domingo), faixa de hora ("08:00-18:00") ou de datas (["2026-12-18", "2026-12-20"]), conforme o campo. */
   value: string | string[];
 }
 
@@ -33,7 +33,7 @@ export interface ConditionData {
   rules: ConditionRule[];
 }
 
-export type FieldKind = "tag" | "weekday" | "time" | "responsible" | "temperature" | "column" | "text";
+export type FieldKind = "tag" | "weekday" | "time" | "date" | "responsible" | "temperature" | "column" | "text";
 
 export interface ConditionFieldOption {
   field: string;
@@ -61,6 +61,7 @@ export const OPERATORS_BY_KIND: Record<FieldKind, ConditionOperator[]> = {
   tag: ["is", "is_not"],
   weekday: ["is", "is_not"],
   time: ["between", "not_between"],
+  date: ["between", "not_between"],
   responsible: ["assigned", "not_assigned", "is", "is_not"],
   temperature: ["is", "is_not"],
   column: ["is", "is_not"],
@@ -78,6 +79,7 @@ export const BASE_FIELD_OPTIONS: ConditionFieldOption[] = [
   { field: "tag", label: "Etiqueta", kind: "tag", group: "Operações mais usadas" },
   { field: "weekday", label: "Dia da semana ao passar por aqui", kind: "weekday", group: "Operações mais usadas" },
   { field: "time", label: "Hora ao passar por aqui", kind: "time", group: "Operações mais usadas" },
+  { field: "date", label: "Data ao passar por aqui", kind: "date", group: "Operações mais usadas" },
   { field: "responsible", label: "Atendimento atribuído a um membro", kind: "responsible", group: "Operações mais usadas" },
   { field: "temperature", label: "Temperatura do lead", kind: "temperature", group: "Operações mais usadas" },
   { field: "column", label: "Coluna do funil", kind: "column", group: "Operações mais usadas" },
@@ -137,6 +139,31 @@ export function isWithinTimeRange(minuteOfDay: number, range: { startMinutes: nu
   return range.startMinutes <= range.endMinutes
     ? minuteOfDay >= range.startMinutes && minuteOfDay < range.endMinutes
     : minuteOfDay >= range.startMinutes || minuteOfDay < range.endMinutes;
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function isRealDay(day: string): boolean {
+  if (!ISO_DAY.test(day)) return false;
+  const [year, month, dayOfMonth] = day.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, dayOfMonth));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === dayOfMonth;
+}
+
+/** Faixa de datas ["2026-12-18", "2026-12-20"], com as duas pontas valendo; um dia só ("2026-12-18") vale de início e fim. */
+export function parseDateRange(value: string | string[]): { startDay: string; endDay: string } | null {
+  const [startDay = "", endDay = startDay] = (Array.isArray(value) ? value : [value]).map((day) => day.trim());
+  if (!isRealDay(startDay) || !isRealDay(endDay)) return null;
+  return startDay <= endDay ? { startDay, endDay } : { startDay: endDay, endDay: startDay };
+}
+
+export function isWithinDateRange(isoDay: string, range: { startDay: string; endDay: string }): boolean {
+  return isoDay >= range.startDay && isoDay <= range.endDay;
+}
+
+export function formatIsoDay(isoDay: string): string {
+  const [year, month, day] = isoDay.split("-");
+  return `${day}/${month}/${year}`;
 }
 
 export const CONDITION_OUTPUTS = { matches: "true", notMatches: "false" } as const;

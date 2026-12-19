@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { cn } from "@/lib/utils";
 import {
   BASE_FIELD_OPTIONS,
+  parseDateRange,
   fieldOptionOf,
   OPERATOR_LABELS,
   OPERATORS_BY_KIND,
@@ -32,8 +33,13 @@ type NodeData = Record<string, unknown>;
 
 const DEFAULT_TIME_RANGE = "08:00-18:00";
 
+function todayInSaoPaulo(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+}
+
 function defaultValueFor(option: ConditionFieldOption): string | string[] {
   if (option.kind === "weekday") return [];
+  if (option.kind === "date") return [todayInSaoPaulo(), todayInSaoPaulo()];
   if (option.kind === "time") return DEFAULT_TIME_RANGE;
   return "";
 }
@@ -104,6 +110,17 @@ function RuleValueEditor({ rule, onChange }: { rule: ConditionRule; onChange: (v
           <Input type="time" className="h-8 bg-card text-xs" value={start} onChange={(event) => onChange(`${event.target.value}-${end}`)} />
           <span className="text-xs text-muted-foreground">às</span>
           <Input type="time" className={cn("h-8 bg-card text-xs", !isValid && "border-destructive")} value={end} onChange={(event) => onChange(`${start}-${event.target.value}`)} />
+        </div>
+      );
+    }
+    case "date": {
+      const [startDay = "", endDay = startDay] = Array.isArray(rule.value) ? rule.value : [rule.value];
+      const isValid = Boolean(parseDateRange([startDay, endDay]));
+      return (
+        <div className="flex items-center gap-2">
+          <Input type="date" className="h-8 bg-card text-xs" value={startDay} onChange={(event) => onChange([event.target.value, endDay])} />
+          <span className="text-xs text-muted-foreground">até</span>
+          <Input type="date" className={cn("h-8 bg-card text-xs", !isValid && "border-destructive")} value={endDay} onChange={(event) => onChange([startDay, event.target.value])} />
         </div>
       );
     }
