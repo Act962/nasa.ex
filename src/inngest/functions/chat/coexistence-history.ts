@@ -1,16 +1,23 @@
 import { inngest } from "@/inngest/client";
 import { COEXISTENCE_HISTORY_EVENT } from "@/features/tracking-chat/lib/coexistence/handle-coexistence-events";
 import {
+  claimHistoryFiles,
   deleteHistoryValue,
+  discardPendingHistory,
   extractHistoryThreads,
+  hasPendingHistory,
   importHistoryThreads,
-  listHistoryStorageKeys,
   loadHistoryInstance,
   loadHistoryValue,
+  quarantineHistoryFiles,
+  releaseHistoryFiles,
 } from "@/features/tracking-chat/lib/coexistence/import-history";
 
 /** Conversas por passo: o passo fica curto mesmo com aviso grande. */
 const THREADS_PER_STEP = 50;
+/** Arquivos reservados por execução e passos de importação por execução: o Inngest corta a execução perto de 1.000 passos. */
+const MAX_FILES_PER_RUN = 200;
+const MAX_IMPORT_STEPS_PER_RUN = 400;
 
 interface CoexistenceHistoryEventData {
   instanceId: string;
@@ -54,9 +61,10 @@ async function importThreadsFrom(instanceId: string, storageKeys: string[], curs
 
 /**
  * Importa o histórico da coexistência guardado no R2 (spec 0182, D-3). A Meta manda o histórico em muitos avisos
- * (um por pedaço de conversas); arquivos não são importados (o webhook nem guarda os avisos de mídia). O `debounce` por número junta essa rajada numa execução só, que lê
- * todos os arquivos guardados do número: uma execução a cada rajada, não uma por aviso. Um número de cada vez, para
- * dois pedaços do mesmo histórico não criarem o mesmo lead ao mesmo tempo.
+ * (um por pedaço de conversas); arquivos não são importados (o webhook nem guarda os avisos de mídia). O `debounce`
+ * por número junta a rajada numa execução. A execução reserva até 200 arquivos (move para a pasta dela, então outra
+ * execução do mesmo número não os lê de novo), importa no máximo 400 passos e devolve o que sobrou à fila, avisando
+ * a próxima execução. Assim nenhuma execução cresce com o tamanho do histórico.
  */
 export const coexistenceHistoryImport = inngest.createFunction(
   {
@@ -65,24 +73,35 @@ export const coexistenceHistoryImport = inngest.createFunction(
     // Espera a rajada parar por 2 min; com avisos sem parar, roda no máximo a cada 15 min com o que já chegou.
     debounce: { key: "event.data.instanceId", period: "2m", timeout: "15m" },
     concurrency: { limit: 1, key: "event.data.instanceId" },
+    // Falhou em todas as tentativas: os arquivos desta execução saem da fila, para não travarem o resto do número.
+    onFailure: async ({ event, error }) => {
+      const { instanceId } = event.data.event.data as CoexistenceHistoryEventData;
+      const quarantinedFiles = await quarantineHistoryFiles(instanceId, event.data.run_id);
+      console.error("[coexistence] history_run_failed", {
+        instanceId,
+        runId: event.data.run_id,
+        quarantinedFiles,
+        error: error.message,
+      });
+      await inngest.send({ name: COEXISTENCE_HISTORY_EVENT, data: { instanceId } });
+    },
   },
   { event: COEXISTENCE_HISTORY_EVENT },
-  async ({ event, step }) => {
+  async ({ event, step, runId }) => {
     const { instanceId } = event.data as CoexistenceHistoryEventData;
 
-    const storageKeys = await step.run("list-stored-history", async () => {
-      const keys = await listHistoryStorageKeys(instanceId);
-      if (keys.length > 0 && !(await loadActiveInstance(instanceId))) {
-        await Promise.all(keys.map((key) => deleteHistoryValue(key)));
+    const storageKeys = await step.run("claim-stored-history", async () => {
+      if (!(await loadActiveInstance(instanceId))) {
+        await discardPendingHistory(instanceId);
         return [];
       }
-      return keys;
+      return claimHistoryFiles(instanceId, runId, MAX_FILES_PER_RUN);
     });
     if (storageKeys.length === 0) return { files: 0, importedMessages: 0 };
 
     let importedMessages = 0;
     let threadCursor: ThreadCursor | null = { fileIndex: 0, threadOffset: 0 };
-    for (let iteration = 0; threadCursor; iteration += 1) {
+    for (let iteration = 0; threadCursor && iteration < MAX_IMPORT_STEPS_PER_RUN; iteration += 1) {
       const cursor: ThreadCursor = threadCursor;
       const result = await step.run(`import-threads-${iteration}`, () =>
         importThreadsFrom(instanceId, storageKeys, cursor),
@@ -91,10 +110,15 @@ export const coexistenceHistoryImport = inngest.createFunction(
       threadCursor = result.next;
     }
 
-    await step.run("delete-stored-history", async () => {
-      await Promise.all(storageKeys.map((key) => deleteHistoryValue(key)));
+    // Parou no limite de passos: o arquivo do cursor volta inteiro para a fila (regravar é idempotente pelo wamid).
+    const finishedFileCount = threadCursor ? threadCursor.fileIndex : storageKeys.length;
+    const hasMore = await step.run("finish-stored-history", async () => {
+      await Promise.all(storageKeys.slice(0, finishedFileCount).map((key) => deleteHistoryValue(key)));
+      await releaseHistoryFiles(instanceId, storageKeys.slice(finishedFileCount));
+      return hasPendingHistory(instanceId);
     });
+    if (hasMore) await step.sendEvent("continue-history-import", { name: COEXISTENCE_HISTORY_EVENT, data: { instanceId } });
 
-    return { files: storageKeys.length, importedMessages };
+    return { files: finishedFileCount, importedMessages, hasMore };
   },
 );

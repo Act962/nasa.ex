@@ -163,9 +163,12 @@ o que o dono responde pelo celular.
   - gravar dentro do webhook (estoura o tempo de resposta);
   - mandar o histórico inteiro no evento do Inngest (passa do tamanho máximo de evento);
   - descartar o histórico. O pedido de histórico só pode ser feito uma vez: descartar perde as conversas para sempre.
-- **Consequência**: os arquivos no R2 (`whatsapp-coexistence/history/<instância>/`) são apagados pela própria função ao
-  terminar. Se ela falhar nas 3 tentativas, os arquivos ficam e entram na próxima execução do número (o próximo aviso
-  que chegar); não há limpeza automática.
+- **Consequência**: a fila de cada número é a pasta `whatsapp-coexistence/history/<instância>/` do R2. Cada execução
+  **reserva** até 200 arquivos, movendo-os para `history-processing/<instância>/<execução>/` (outra execução do mesmo
+  número não os lê de novo), importa no máximo 400 passos de 50 conversas, apaga o que importou, devolve o resto à fila
+  e avisa a próxima execução. Se falhar nas 3 tentativas, os arquivos dela vão para `history-failed/<instância>/`
+  (fora da fila, para olhar à mão) e a importação segue com o resto. Arquivo com JSON corrompido é pulado e apagado.
+  `history-failed/` não tem limpeza automática: vale uma regra de expiração no bucket.
 - **Implementação**: `src/inngest/functions/chat/coexistence-history.ts`, 50 conversas por passo; cada passo relê o
   arquivo do R2, para o passo não carregar o histórico inteiro.
 
@@ -260,6 +263,7 @@ dele; sem runner, viram scripts em `scripts/` rodados com `tsx`, como `scripts/a
 
 | Data | Autor | Mudança |
 | --- | --- | --- |
+| 2026-12-19 | Claude | Revisão do código: execução reserva os arquivos (sem leitura dupla entre execuções), teto de 200 arquivos e 400 passos por execução com continuação, e arquivo que falha sempre vai para `history-failed/` sem travar o número |
 | 2026-12-19 | Claude | Histórico deixa de baixar arquivos: mídia vira aviso "veja no celular" (CA-12 revisto) e os webhooks só de mídia são ignorados. Decidido manter o R2 (não o banco) para guardar os avisos |
 | 2026-12-19 | Claude | D-3: um aviso da Meta disparava uma execução no Inngest; com centenas de avisos por número, o plano chegou a 100%. A função passa a ter `debounce` por número e importa todos os arquivos guardados numa execução |
 | 2026-12-17 | João Gabriel (com Claude) | Testada em produção. Itens `errors`/`unsupported` do histórico deixam de virar mensagem "[errors]" |

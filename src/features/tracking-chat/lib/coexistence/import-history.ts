@@ -1,6 +1,12 @@
 import "server-only";
 
-import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, NoSuchKey } from "@aws-sdk/client-s3";
+import {
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  NoSuchKey,
+} from "@aws-sdk/client-s3";
 
 import { LeadSource, MessageStatus, WhatsAppInstanceStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
@@ -55,35 +61,103 @@ export async function loadHistoryValue(storageKey: string): Promise<RawObject | 
   if (!response) return null;
   const text = await response.Body?.transformToString();
   if (!text) return null;
-  const parsed: unknown = JSON.parse(text);
-  return isObject(parsed) ? parsed : null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isObject(parsed) ? parsed : null;
+  } catch (error) {
+    // Arquivo corrompido não fica válido tentando de novo: sem isso, travaria a importação do número para sempre.
+    if (!(error instanceof SyntaxError)) throw error;
+    console.error("[coexistence] history_file_unreadable", { storageKey });
+    return null;
+  }
 }
 
 export async function deleteHistoryValue(storageKey: string): Promise<void> {
   await S3.send(new DeleteObjectCommand({ Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES, Key: storageKey }));
 }
 
-/** Pasta do R2 com os avisos de histórico ainda não importados de um número. */
+const HISTORY_BUCKET = () => process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES;
+
+/** Fila de um número: avisos guardados pelo webhook e ainda não reservados por nenhuma execução. */
 export function historyStoragePrefix(instanceId: string): string {
   return `whatsapp-coexistence/history/${instanceId}/`;
 }
 
-/** Todos os avisos guardados de um número: a importação junta todos numa execução só. */
-export async function listHistoryStorageKeys(instanceId: string): Promise<string[]> {
+/** Arquivos reservados por uma execução: outra execução do mesmo número não os enxerga. */
+function historyProcessingPrefix(instanceId: string, runId: string): string {
+  return `whatsapp-coexistence/history-processing/${instanceId}/${runId}/`;
+}
+
+/** Arquivos de uma execução que falhou em todas as tentativas: ficam fora da fila, para olhar à mão. */
+function historyFailedPrefix(instanceId: string): string {
+  return `whatsapp-coexistence/history-failed/${instanceId}/`;
+}
+
+function fileNameOf(storageKey: string): string {
+  return storageKey.slice(storageKey.lastIndexOf("/") + 1);
+}
+
+async function listKeys(prefix: string, maxKeys?: number): Promise<string[]> {
   const keys: string[] = [];
   let continuationToken: string | undefined;
   do {
     const response = await S3.send(
       new ListObjectsV2Command({
-        Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES,
-        Prefix: historyStoragePrefix(instanceId),
+        Bucket: HISTORY_BUCKET(),
+        Prefix: prefix,
         ContinuationToken: continuationToken,
+        ...(maxKeys ? { MaxKeys: maxKeys - keys.length } : {}),
       }),
     );
     for (const object of response.Contents ?? []) if (object.Key) keys.push(object.Key);
     continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
-  } while (continuationToken);
+  } while (continuationToken && (!maxKeys || keys.length < maxKeys));
   return keys.sort();
+}
+
+async function moveHistoryValue(fromKey: string, toKey: string): Promise<void> {
+  await S3.send(
+    new CopyObjectCommand({ Bucket: HISTORY_BUCKET(), CopySource: `${HISTORY_BUCKET()}/${encodeURI(fromKey)}`, Key: toKey }),
+  );
+  await deleteHistoryValue(fromKey);
+}
+
+export async function hasPendingHistory(instanceId: string): Promise<boolean> {
+  return (await listKeys(historyStoragePrefix(instanceId), 1)).length > 0;
+}
+
+export async function discardPendingHistory(instanceId: string): Promise<void> {
+  const keys = await listKeys(historyStoragePrefix(instanceId));
+  await Promise.all(keys.map((key) => deleteHistoryValue(key)));
+}
+
+/**
+ * Reserva até `limit` arquivos da fila para a execução, movendo-os para a pasta dela. Idempotente: repetido depois
+ * de uma falha no meio, completa a reserva e devolve tudo o que a execução já tem.
+ */
+export async function claimHistoryFiles(instanceId: string, runId: string, limit: number): Promise<string[]> {
+  const processingPrefix = historyProcessingPrefix(instanceId, runId);
+  const alreadyClaimed = await listKeys(processingPrefix);
+  const remaining = limit - alreadyClaimed.length;
+  if (remaining > 0) {
+    const pendingKeys = await listKeys(historyStoragePrefix(instanceId), remaining);
+    await Promise.all(pendingKeys.map((key) => moveHistoryValue(key, `${processingPrefix}${fileNameOf(key)}`)));
+  }
+  return listKeys(processingPrefix);
+}
+
+/** Devolve à fila os arquivos reservados que a execução não chegou a importar. */
+export async function releaseHistoryFiles(instanceId: string, storageKeys: string[]): Promise<void> {
+  await Promise.all(
+    storageKeys.map((key) => moveHistoryValue(key, `${historyStoragePrefix(instanceId)}${fileNameOf(key)}`)),
+  );
+}
+
+/** Tira da fila os arquivos de uma execução que falhou, para um arquivo ruim não travar o resto do histórico. */
+export async function quarantineHistoryFiles(instanceId: string, runId: string): Promise<number> {
+  const keys = await listKeys(historyProcessingPrefix(instanceId, runId));
+  await Promise.all(keys.map((key) => moveHistoryValue(key, `${historyFailedPrefix(instanceId)}${runId}-${fileNameOf(key)}`)));
+  return keys.length;
 }
 
 export async function loadHistoryInstance(instanceId: string): Promise<HistoryInstance | null> {
