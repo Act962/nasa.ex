@@ -5,6 +5,7 @@ import { markAwaitingReply } from "@/features/workflows/lib/agent-executors/conv
 import { createMessageFiller } from "@/features/workflows/lib/agent-executors/message-variables";
 import { flowOriginOf } from "@/features/workflows/lib/flow-origin";
 import { consultantLoadWhere, assignedStatusFlowPatch } from "@/features/org-defaults/lib/attendance/rodizio";
+import { hasHumanRepliedSince, isHeldByHuman, loadHumanHold } from "./human-hold";
 import type { NodeExecutionResult, NodeExecutor } from "@/features/workflows/lib/run-workflow";
 import type { WorkflowContext } from "@/features/workflows/lib/workflow-context";
 import {
@@ -241,6 +242,18 @@ export const finishAttendanceExecutor: NodeExecutor = async ({ data, context, dr
 
 interface AiAgentState {
   replies: number;
+  /** Mensagem do cliente que chegou com o atendente conversando: a IA esperou o prazo dele para responder. */
+  heldSince?: string;
+}
+
+/**
+ * Atendente falou há pouco: a IA não responde agora e confere de novo no fim do prazo dele. Mensagens seguidas
+ * do cliente não empurram o prazo: ele conta da primeira mensagem que ficou esperando.
+ */
+function holdForHuman(replies: number, heldSince: string, minutes: number, now: Date): NodeExecutionResult {
+  const elapsedMinutes = (now.getTime() - Date.parse(heldSince)) / 60_000;
+  const remainingMinutes = Math.max(1, Math.ceil(minutes - elapsedMinutes));
+  return waitForReply<AiAgentState>({ replies, heldSince }, remainingMinutes);
 }
 
 export const aiAgentExecutor: NodeExecutor = async ({ nodeId, data, context, dryRun }) => {
@@ -251,10 +264,21 @@ export const aiAgentExecutor: NodeExecutor = async ({ nodeId, data, context, dry
 
   const waiting = waitingStateOf<AiAgentState>(nodeId, context);
   const replies = waiting?.replies ?? 0;
-  if (waiting) {
-    const reply = readClientReply(context);
-    if (reply.hasTimedOut) return config.replyDeadline.hasDeadline ? finishWith(AI_AGENT_OUTPUTS.noReply, { replies }) : EXPIRED_RESULT;
-    if (replies >= config.maxReplies) return finishWith(AI_AGENT_OUTPUTS.maxReplies, { replies });
+  const hold = await loadHumanHold(ref.leadId, ref.trackingId);
+  const now = new Date();
+  const reply = waiting ? readClientReply(context) : null;
+  const isHoldDeadline = Boolean(waiting?.heldSince && reply?.hasTimedOut);
+
+  if (waiting && reply?.hasTimedOut && !isHoldDeadline) {
+    return config.replyDeadline.hasDeadline ? finishWith(AI_AGENT_OUTPUTS.noReply, { replies }) : EXPIRED_RESULT;
+  }
+  // Fim do prazo do atendente: se ele respondeu, a conversa é dele e o fluxo termina calado. Se sumiu, a IA
+  // responde agora, para o cliente não ficar sem resposta.
+  if (isHoldDeadline && waiting?.heldSince && hasHumanRepliedSince(hold, waiting.heldSince)) return EXPIRED_RESULT;
+  if (waiting && replies >= config.maxReplies) return finishWith(AI_AGENT_OUTPUTS.maxReplies, { replies });
+
+  if (!isHoldDeadline && isHeldByHuman(hold, now)) {
+    return holdForHuman(replies, waiting?.heldSince ?? now.toISOString(), hold.inServiceAiMinutes, now);
   }
 
   try {
