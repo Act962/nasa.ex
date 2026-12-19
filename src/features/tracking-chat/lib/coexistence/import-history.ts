@@ -5,10 +5,7 @@ import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, NoSuchKey 
 import { LeadSource, MessageStatus, WhatsAppInstanceStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import { S3 } from "@/lib/s3-client";
-import { decryptSecret } from "@/lib/crypto";
-import { buildMetaDownloadInboundMedia } from "@/features/tracking-chat/lib/inbound/meta-strategies";
 import { waIdLookupVariants } from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
-import type { CanonicalInboundMedia } from "@/features/tracking-chat/lib/providers/types";
 
 /**
  * Importação do histórico do app do celular (spec 0182, RF-7 e RF-8). Grava direto no banco, sem passar pela
@@ -21,7 +18,15 @@ type RawObject = Record<string, unknown>;
 export const IMPORTED_LEAD_TAG_NAME = "importado-whatsapp";
 /** Fases 0 e 1 da Meta: até 90 dias antes da conexão. Só elas criam lead (RF-8). */
 const LAST_PHASE_THAT_CREATES_LEADS = 1;
-const MEDIA_KINDS = new Set(["image", "video", "audio", "document", "sticker"]);
+/** Arquivos do histórico não são baixados: a mensagem vira um aviso para ver no celular. */
+const MEDIA_NOTICES: Record<string, string> = {
+  image: "📷 Foto do histórico do WhatsApp. Veja no celular.",
+  video: "🎥 Vídeo do histórico do WhatsApp. Veja no celular.",
+  audio: "🎤 Áudio do histórico do WhatsApp. Ouça no celular.",
+  document: "📄 Documento do histórico do WhatsApp. Veja no celular.",
+  sticker: "Figurinha do histórico do WhatsApp. Veja no celular.",
+  media_placeholder: "📎 Arquivo do histórico do WhatsApp. Veja no celular.",
+};
 const BUSINESS_SENDER_NAME = "WhatsApp Business";
 
 interface HistoryInstance {
@@ -29,7 +34,6 @@ interface HistoryInstance {
   trackingId: string;
   organizationId: string;
   status: WhatsAppInstanceStatus;
-  metaAccessToken: string | null;
 }
 
 function isObject(value: unknown): value is RawObject {
@@ -85,7 +89,7 @@ export async function listHistoryStorageKeys(instanceId: string): Promise<string
 export async function loadHistoryInstance(instanceId: string): Promise<HistoryInstance | null> {
   return prisma.whatsAppInstance.findUnique({
     where: { id: instanceId },
-    select: { id: true, trackingId: true, organizationId: true, status: true, metaAccessToken: true },
+    select: { id: true, trackingId: true, organizationId: true, status: true },
   });
 }
 
@@ -118,20 +122,14 @@ export function extractHistoryThreads(value: RawObject): HistoryThread[] {
   return threads;
 }
 
-/** Mídias que chegam depois, num aviso `history` à parte, para mensagens dos últimos 14 dias (CA-12). */
-export function extractHistoryMediaMessages(value: RawObject): RawObject[] {
-  const lists = [value.messages, value.message_echoes];
-  return lists.flatMap((list) =>
-    Array.isArray(list) ? list.filter((message) => isObject(message) && MEDIA_KINDS.has(String(message.type))) : [],
-  ) as RawObject[];
-}
-
 function describeMessage(message: RawObject): string {
   const type = String(message.type);
   const content = isObject(message[type]) ? (message[type] as RawObject) : null;
   if (type === "text" && typeof content?.body === "string") return content.body;
-  if (typeof content?.caption === "string" && content.caption) return content.caption;
-  if (type === "media_placeholder" || MEDIA_KINDS.has(type)) return "[mídia]";
+  const mediaNotice = MEDIA_NOTICES[type];
+  const caption = typeof content?.caption === "string" ? content.caption.trim() : "";
+  if (mediaNotice) return caption ? `${mediaNotice}\n\n${caption}` : mediaNotice;
+  if (caption) return caption;
   if (type === "location") return "[localização]";
   return `[${type}]`;
 }
@@ -256,61 +254,6 @@ export async function importHistoryThreads(
     if (rows.length === 0) continue;
     const result = await prisma.message.createMany({ data: rows, skipDuplicates: true });
     counts.importedMessages += result.count;
-  }
-  return counts;
-}
-
-export interface HistoryMediaCounts {
-  attached: number;
-  /** Mídia cuja mensagem ainda não foi importada: o aviso da mídia pode chegar antes do da conversa. */
-  missing: number;
-}
-
-/** Completa com o arquivo as mensagens "[mídia]" já importadas (CA-12). Mensagem já com arquivo é pulada. */
-export async function attachHistoryMedia(
-  instance: HistoryInstance,
-  mediaMessages: RawObject[],
-): Promise<HistoryMediaCounts> {
-  const counts: HistoryMediaCounts = { attached: 0, missing: 0 };
-  if (!instance.metaAccessToken || mediaMessages.length === 0) return counts;
-  const download = buildMetaDownloadInboundMedia(decryptSecret(instance.metaAccessToken));
-  for (const message of mediaMessages) {
-    const kind = String(message.type) as CanonicalInboundMedia["kind"];
-    const content = isObject(message[kind]) ? (message[kind] as RawObject) : null;
-    if (typeof message.id !== "string" || typeof content?.id !== "string") continue;
-    const stored = await prisma.message.findUnique({
-      where: { messageId: message.id },
-      select: { id: true, mediaUrl: true },
-    });
-    if (!stored) {
-      counts.missing += 1;
-      continue;
-    }
-    if (stored.mediaUrl) continue;
-    const canonical: CanonicalInboundMedia = {
-      type: "media",
-      kind,
-      mediaId: content.id,
-      mimetype: typeof content.mime_type === "string" ? content.mime_type : undefined,
-      caption: typeof content.caption === "string" ? content.caption : undefined,
-      fileName: typeof content.filename === "string" ? content.filename : undefined,
-      externalMessageId: message.id,
-      sentAt: new Date(Number(message.timestamp) * 1000),
-      sender: { phone: toDigits(message.from), fromMe: false },
-      instance: { externalId: instance.id },
-    };
-    const upload = await download(canonical);
-    if (!upload) continue;
-    await prisma.message.update({
-      where: { id: stored.id },
-      data: {
-        mediaUrl: upload.key,
-        mimetype: upload.mimetype,
-        fileName: upload.fileName ?? canonical.fileName ?? null,
-        ...(canonical.caption ? { body: canonical.caption } : {}),
-      },
-    });
-    counts.attached += 1;
   }
   return counts;
 }

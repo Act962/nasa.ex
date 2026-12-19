@@ -99,7 +99,7 @@ o que o dono responde pelo celular.
 - [ ] **CA-9** — Dado um `history` com conversas de 10, 60 e 120 dias atrás e nenhum lead, então são criados leads só para as de 10 e 60 dias, com a tag `importado-whatsapp`; nenhuma IA, fluxo, gatilho ou notificação roda.
 - [ ] **CA-10** — Dado um `history` com uma conversa de 120 dias de um lead que já existe, então as mensagens entram no chat dele, em ordem de data, sem mexer no lead.
 - [ ] **CA-11** — Dado um `history` com o erro `2593109` (cliente não compartilhou o histórico), então nada é gravado e o card mostra "Histórico não compartilhado pelo cliente".
-- [ ] **CA-12** — Dado um `history` com `media_placeholder`, então a mensagem entra como "[mídia]"; se depois chegar o webhook com a mídia (até 14 dias), a mesma mensagem ganha o arquivo.
+- [ ] **CA-12** — Dado um `history` com mídia (`media_placeholder`, foto, vídeo, áudio, documento ou figurinha), então a mensagem entra como aviso de texto ("📷 Foto do histórico do WhatsApp. Veja no celular.", com a legenda abaixo, se houver) e o arquivo **não** é baixado. O webhook que a Meta manda depois só com a mídia é ignorado (não é guardado nem dispara execução).
 - [ ] **CA-13** — Dado um `smb_app_state_sync` com `add` para um lead cujo nome é o telefone, então o nome passa a ser o da agenda; para um lead com nome preenchido, nada muda; para um telefone sem lead, nada é criado.
 - [ ] **CA-14** — Dado um `account_update` `PARTNER_REMOVED` com assinatura válida, então a instância fica desconectada e o dono recebe o aviso; com assinatura inválida, responde 401 e nada muda.
 - [ ] **CA-15** — Dado um `history` com 5.000 mensagens, então o webhook responde 200 em menos de 2 s e as mensagens aparecem no chat em seguida.
@@ -151,8 +151,12 @@ o que o dono responde pelo celular.
     Agora o evento só acorda a função, com `debounce` por número (2 min, no máximo 15 min de espera): cada rajada vira
     **uma** execução, que lê todos os arquivos guardados do número. Esperado: de 1 a algumas dezenas de execuções por
     número durante a sincronização (uma a cada 15 min enquanto a Meta não para), uma vez na vida do número.
-  - **Lotes**: `step.run` por lote de 50 conversas e por lote de 25 mídias, atravessando arquivos; nunca um passo por
-    arquivo ou por mensagem.
+  - **Lotes**: `step.run` por lote de 50 conversas, atravessando arquivos; nunca um passo por arquivo ou por mensagem.
+  - **Mídia**: o histórico não baixa arquivos (2026-12-19). Os avisos só de mídia nem são guardados, o que corta a maior
+    parte do volume; no chat a mensagem vira um aviso para ver no celular.
+  - **R2 em vez do banco**: o pedaço de histórico é um JSON opaco que pode ter alguns MB e vive minutos. Tabela nova
+    para isso seria migration, retenção e linhas grandes no Postgres (e no backup) sem consulta nenhuma sobre elas; a
+    pasta do número no R2 já faz o papel de fila.
   - **Concorrência**: 1 por instância (`concurrency` com chave na instância), para os chunks de um número não disputarem
     o mesmo lead.
 - **Alternativas descartadas**:
@@ -256,6 +260,7 @@ dele; sem runner, viram scripts em `scripts/` rodados com `tsx`, como `scripts/a
 
 | Data | Autor | Mudança |
 | --- | --- | --- |
+| 2026-12-19 | Claude | Histórico deixa de baixar arquivos: mídia vira aviso "veja no celular" (CA-12 revisto) e os webhooks só de mídia são ignorados. Decidido manter o R2 (não o banco) para guardar os avisos |
 | 2026-12-19 | Claude | D-3: um aviso da Meta disparava uma execução no Inngest; com centenas de avisos por número, o plano chegou a 100%. A função passa a ter `debounce` por número e importa todos os arquivos guardados numa execução |
 | 2026-12-17 | João Gabriel (com Claude) | Testada em produção. Itens `errors`/`unsupported` do histórico deixam de virar mensagem "[errors]" |
 | 2026-12-17 | João Gabriel (com Claude) | Renumerada de 0179 para 0182 (0179 já era usado). Implementada; D-3 e D-4 revistos e divergências na seção 9.1 |

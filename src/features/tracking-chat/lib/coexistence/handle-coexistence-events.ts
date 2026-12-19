@@ -10,7 +10,7 @@ import { S3 } from "@/lib/s3-client";
 import { invalidateOutboundProvider } from "@/features/tracking-chat/lib/providers/resolve-outbound-provider";
 import { waIdLookupVariants } from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
 import { isPlaceholderLeadName } from "@/features/tracking-chat/lib/lead-placeholder-name";
-import { historyStoragePrefix } from "@/features/tracking-chat/lib/coexistence/import-history";
+import { extractHistoryThreads, historyStoragePrefix } from "@/features/tracking-chat/lib/coexistence/import-history";
 
 import type { CoexistenceAccountUpdate } from "./split-webhook-changes";
 
@@ -111,7 +111,9 @@ export async function storeCoexistenceHistory(instanceId: string, historyValues:
       console.warn("[coexistence] history_declined_by_business", { instanceId });
       continue;
     }
-    // Data na frente: a importação lista a pasta em ordem e grava as conversas antes das mídias que chegam depois.
+    // Aviso só com arquivo (a Meta manda um por mídia dos últimos 14 dias): não importamos arquivos do histórico.
+    if (extractHistoryThreads(value).length === 0) continue;
+    // Data na frente: a importação lê a pasta na ordem em que os avisos chegaram.
     const storageKey = `${historyStoragePrefix(instanceId)}${Date.now()}-${randomUUID()}.json`;
     await S3.send(
       new PutObjectCommand({
@@ -123,7 +125,7 @@ export async function storeCoexistenceHistory(instanceId: string, historyValues:
     );
     storedCount += 1;
   }
-  // A Meta manda o histórico em centenas de avisos (um por pedaço e um por mídia). O evento só acorda a importação,
+  // A Meta manda o histórico em muitos avisos (um por pedaço de conversas). O evento só acorda a importação,
   // que junta tudo o que estiver guardado do número (debounce na função): um por aviso, nunca um por pedaço.
   if (storedCount > 0) await inngest.send({ name: COEXISTENCE_HISTORY_EVENT, data: { instanceId } });
   return storedCount;
