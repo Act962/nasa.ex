@@ -150,9 +150,11 @@ async function startChosenFlow(params: {
 const HELD_WAIT_MESSAGES_LIMIT = 20;
 const SCHEDULED_ENTRY_MODES: ReadonlySet<string> = new Set(["BROADCAST", "BIRTHDAY"]);
 
+/** Aniversário ou disparo: começa por quem dispara e não lê a mensagem do cliente. O modo fica no topo ao reservar e em `trigger` depois que a execução começa. */
 function isScheduledEntryRun(initialContext: unknown): boolean {
   if (!initialContext || typeof initialContext !== "object") return false;
-  const entryMode = (initialContext as { entryMode?: unknown }).entryMode;
+  const context = initialContext as { entryMode?: unknown; trigger?: { entryMode?: unknown } | null };
+  const entryMode = context.entryMode ?? context.trigger?.entryMode;
   return typeof entryMode === "string" && SCHEDULED_ENTRY_MODES.has(entryMode);
 }
 
@@ -171,8 +173,12 @@ export async function startFlowHeldByConsultant(params: {
 }): Promise<boolean> {
   const lock = await findAttendanceLock(params.leadId);
   if (lock) {
-    // Um fluxo já pegou o lead enquanto a checagem dormia: as mensagens da espera não são resposta dele.
-    if (lock.waitingUntil && lock.waitingUntil.getTime() >= Date.now()) return true;
+    if (lock.waitingUntil && lock.waitingUntil.getTime() >= Date.now()) {
+      // Fluxo de mensagem pegou o lead enquanto a checagem dormia: ele responde, e as mensagens da espera não são
+      // resposta dele. Aniversário ou disparo com a trava não lê o cliente: o fluxo não abre, e a IA decide.
+      const lockedRun = await prisma.workflowRun.findUnique({ where: { id: lock.id }, select: { initialContext: true } });
+      return !isScheduledEntryRun(lockedRun?.initialContext);
+    }
     flowLog("held.stale_lock_expired", { lead: params.leadId, run: lock.id });
     await endAttendanceRun(lock.id, "expired");
   }
