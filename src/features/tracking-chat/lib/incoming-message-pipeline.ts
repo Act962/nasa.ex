@@ -80,6 +80,8 @@ export interface FirePostInboundParams {
   isPlatformEcho?: boolean;
   /** O Fluxo de Atendimento pegou a mensagem: IA, inatividade e gatilhos de conversa ficam de fora (spec 0139, RF-6). */
   isHandledByAttendanceFlow?: boolean;
+  /** Um fluxo abriria, mas o consultor está conversando: agenda a checagem que abre o fluxo se ele sumir (spec 0139, CB-19). */
+  isHeldByConsultant?: boolean;
   /** Hora da mensagem no provedor; ausente usa a hora do processamento. */
   messageAt?: Date;
   /** Dados serializáveis pro Pusher per-conversation event. */
@@ -171,12 +173,13 @@ export async function firePostInboundAutomations(
     console.error("[pipeline] update_timestamps_failed", err);
   }
 
-  // A IA está calada porque um atendente falou há pouco: se ele sumir, uma checagem no fim do prazo a traz de
-  // volta. Só na primeira mensagem da espera, e só se a resposta humana pode estar dentro do prazo máximo.
+  // A IA ou o fluxo estão calados porque um atendente falou há pouco: se ele sumir, uma checagem no fim do prazo
+  // traz de volta o fluxo (se há um esperando) ou a IA. Só na primeira mensagem da espera, e só se a resposta humana
+  // pode estar dentro do prazo máximo.
   const isHandledByAttendanceFlow = params.isHandledByAttendanceFlow === true;
   if (
     inboundWait?.isFirstOfWait &&
-    params.globalAiActive &&
+    (params.globalAiActive || params.isHeldByConsultant === true) &&
     !isHandledByAttendanceFlow &&
     isHumanReplyRecent(inboundWait.lastHumanReplyAt, now, MAX_IN_SERVICE_AI_MINUTES)
   ) {

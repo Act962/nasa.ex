@@ -387,7 +387,7 @@ export async function persistCanonicalInbound(
   // ── 5.5. Fluxo de Atendimento (spec 0139): decide antes de tudo quem responde ─
   // Antes do evento da mensagem: com a trava já criada, os gatilhos de mensagem sabem que o lead está no fluxo.
   // Edição e reentrega não são mensagem nova: não abrem fluxo nem respondem pergunta.
-  const isHandledByAttendanceFlow = await resolveAttendanceFlowRouting({
+  const { isHandledByAttendanceFlow, isHeldByConsultant } = await resolveAttendanceFlowRouting({
     channel,
     isNewMessage: !isAlreadyStored && !editedExternalMessageId,
     isFromMe: canonical.sender.fromMe,
@@ -441,6 +441,7 @@ export async function persistCanonicalInbound(
     isButtonClick: Boolean(interactiveReplyIdOf(canonical)),
     isPlatformEcho,
     isHandledByAttendanceFlow,
+    isHeldByConsultant,
     messageAt: canonical.sentAt,
     // Só inbound: `leadMessage` é, por contrato, texto escrito pelo lead.
     ...(canonical.sender.fromMe
@@ -929,6 +930,14 @@ async function dispatchAgentMessageIncoming(args: DispatchArgs): Promise<void> {
   }
 }
 
+interface AttendanceFlowRouting {
+  isHandledByAttendanceFlow: boolean;
+  /** Um fluxo abriria, mas o consultor está conversando: a checagem do fim do prazo o abre se ele sumir (CB-19). */
+  isHeldByConsultant: boolean;
+}
+
+const NOT_ROUTED: AttendanceFlowRouting = { isHandledByAttendanceFlow: false, isHeldByConsultant: false };
+
 /**
  * Mensagem do cliente: o Fluxo de Atendimento pega se puder (spec 0139, RF-6). Fala da equipe pelo celular encerra o
  * fluxo do lead (RF-11). Falha aqui nunca derruba o webhook: a mensagem segue o caminho de antes.
@@ -943,15 +952,15 @@ async function resolveAttendanceFlowRouting(params: {
   conversationId: string;
   messageText: string;
   messageInternalId: string;
-}): Promise<boolean> {
-  if (params.channel !== "WHATSAPP" || !params.isNewMessage) return false;
+}): Promise<AttendanceFlowRouting> {
+  if (params.channel !== "WHATSAPP" || !params.isNewMessage) return NOT_ROUTED;
   try {
     if (params.isFromMe) {
       if (!params.isPlatformEcho) {
         const { endAttendanceFlowForLead } = await import("@/features/attendance-flows/server/lock");
         await endAttendanceFlowForLead(params.leadId, "team_took_over");
       }
-      return false;
+      return NOT_ROUTED;
     }
     const { routeInboundToAttendanceFlow } = await import("@/features/attendance-flows/server/route-inbound");
     const route = await routeInboundToAttendanceFlow({
@@ -961,9 +970,12 @@ async function resolveAttendanceFlowRouting(params: {
       messageText: params.messageText,
       messageInternalId: params.messageInternalId,
     });
-    return route.handled;
+    return {
+      isHandledByAttendanceFlow: route.handled,
+      isHeldByConsultant: !route.handled && route.isHeldByConsultant === true,
+    };
   } catch (error) {
     console.error("[persist-canonical-inbound] fluxo de atendimento falhou", error);
-    return false;
+    return NOT_ROUTED;
   }
 }

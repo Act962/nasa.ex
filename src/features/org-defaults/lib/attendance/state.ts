@@ -429,7 +429,10 @@ export async function scheduleHumanAbsentCheck(params: {
   await inngest.send({ id: ["attendance", "human-absent", params.leadId, anchorAt].join(":"), name: ATTENDANCE_CHECK_EVENT, data });
 }
 
-/** O atendente sumiu? Se ninguém respondeu desde o início da espera, a IA continua a conversa. */
+/**
+ * O atendente sumiu? Se ninguém respondeu desde o início da espera, o fluxo que ficou segurado abre com a mensagem
+ * do cliente (spec 0139, CB-19); sem fluxo para abrir, a IA continua a conversa.
+ */
 export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Promise<{ action: string }> {
   const lead = await prisma.lead.findUnique({
     where: { id: data.leadId },
@@ -437,13 +440,23 @@ export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Prom
       awaitingSince: true,
       lastHumanReplyAt: true,
       trackingId: true,
-      conversation: { select: { id: true } },
+      conversation: { select: { id: true, channel: true } },
       tracking: { select: { organizationId: true, globalAiActive: true } },
     },
   });
-  if (!lead?.conversation || !lead.tracking.globalAiActive) return { action: "disabled" };
+  if (!lead?.conversation) return { action: "disabled" };
   if (lead.awaitingSince?.toISOString() !== data.anchorAt) return { action: "stale" };
   if (lead.lastHumanReplyAt && lead.lastHumanReplyAt.toISOString() >= data.anchorAt) return { action: "human_answered" };
+  if (lead.conversation.channel === "WHATSAPP") {
+    const isStartedByFlow = await startHeldAttendanceFlow({
+      trackingId: lead.trackingId,
+      leadId: data.leadId,
+      conversationId: lead.conversation.id,
+      messageId: data.messageId,
+    });
+    if (isStartedByFlow) return { action: "human_absent_flow" };
+  }
+  if (!lead.tracking.globalAiActive) return { action: "disabled" };
   await inngest.send({
     id: ["attendance-ai", "human-absent", data.leadId, data.anchorAt].join(":"),
     name: AI_MESSAGE_EVENT,
@@ -457,6 +470,31 @@ export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Prom
     },
   });
   return { action: "human_absent_ai" };
+}
+
+/** Abre o fluxo que o consultor segurou, com a mensagem que abriu a espera. Import dinâmico: o fluxo lê este arquivo. */
+async function startHeldAttendanceFlow(params: {
+  trackingId: string;
+  leadId: string;
+  conversationId: string;
+  messageId: string;
+}): Promise<boolean> {
+  const { findAttendanceLock } = await import("@/features/attendance-flows/server/lock");
+  const lock = await findAttendanceLock(params.leadId);
+  // Um fluxo já pegou o lead enquanto a checagem dormia (ou um retry deste passo): a mensagem antiga não é
+  // resposta dele, e a IA também não entra.
+  if (lock?.waitingUntil && lock.waitingUntil.getTime() >= Date.now()) return true;
+  const message = await prisma.message.findUnique({ where: { id: params.messageId }, select: { body: true } });
+  if (!message) return false;
+  const { routeInboundToAttendanceFlow } = await import("@/features/attendance-flows/server/route-inbound");
+  const route = await routeInboundToAttendanceFlow({
+    trackingId: params.trackingId,
+    leadId: params.leadId,
+    conversationId: params.conversationId,
+    messageText: message.body ?? "",
+    messageInternalId: params.messageId,
+  });
+  return route.handled;
 }
 
 /** O próximo passo é da IA (pedido do catálogo): ela responde mesmo que um atendente tenha falado antes. */

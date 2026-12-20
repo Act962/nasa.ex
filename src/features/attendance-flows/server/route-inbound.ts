@@ -5,6 +5,7 @@ import { parseAttendanceEntry, pickEntryFlow, type ActiveEntryOfFlow } from "../
 import { flowLog, flowLogError, previewText } from "../lib/flow-log";
 import { attendanceFlowsOfTrackingWhere } from "./flow-scope";
 import { isCampaignReceiptOutsideFlow } from "./campaign-passthrough";
+import { isFlowHeldByConsultant } from "./consultant-hold";
 import { loadEntryContact } from "./entry-contact";
 import { addToInbox } from "./inbox";
 import { claimAttendanceRun, endAttendanceRun, findAttendanceLock, RELEASED_LOCK_FIELDS } from "./lock";
@@ -12,7 +13,7 @@ import { claimAttendanceRun, endAttendanceRun, findAttendanceLock, RELEASED_LOCK
 // Quem responde a mensagem do cliente (spec 0139, RF-6 e D-2). Roda antes de a IA ser acionada.
 
 export type AttendanceRouteResult =
-  | { handled: false }
+  | { handled: false; isHeldByConsultant?: boolean }
   | { handled: true; reason: "in_flow" | "started"; workflowId: string; runId: string };
 
 const NOT_HANDLED: AttendanceRouteResult = { handled: false };
@@ -93,6 +94,11 @@ export async function routeInboundToAttendanceFlow(params: {
   if (!chosen) {
     flowLog("inbound.no_entry_match", { ...logFields, flows: flows.map((flow) => `${flow.workflowName}:${flow.entry.mode}`).join(","), firstInbound: isFirstInbound });
     return NOT_HANDLED;
+  }
+  // Consultor conversando: o fluxo novo não fala por cima dele (CB-19). A checagem do fim do prazo abre o fluxo se ele sumir.
+  if (await isFlowHeldByConsultant(params.leadId)) {
+    flowLog("inbound.held_by_consultant", { ...logFields, flow: chosen.workflowName });
+    return { handled: false, isHeldByConsultant: true };
   }
 
   const runId = await claimAttendanceRun({ workflowId: chosen.workflowId, leadId: params.leadId, entryMode: chosen.entry.mode });
