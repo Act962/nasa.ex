@@ -148,6 +148,13 @@ async function startChosenFlow(params: {
 }
 
 const HELD_WAIT_MESSAGES_LIMIT = 20;
+const SCHEDULED_ENTRY_MODES: ReadonlySet<string> = new Set(["BROADCAST", "BIRTHDAY"]);
+
+function isScheduledEntryRun(initialContext: unknown): boolean {
+  if (!initialContext || typeof initialContext !== "object") return false;
+  const entryMode = (initialContext as { entryMode?: unknown }).entryMode;
+  return typeof entryMode === "string" && SCHEDULED_ENTRY_MODES.has(entryMode);
+}
 
 /**
  * O consultor segurou o fluxo e sumiu (CB-19): no fim do prazo, a checagem `human_absent` abre o fluxo com as
@@ -176,12 +183,14 @@ export async function startFlowHeldByConsultant(params: {
   const anchor = await prisma.message.findUnique({ where: { id: params.anchorMessageId }, select: { createdAt: true } });
   if (!anchor) return false;
   const waitStartsAt = params.lastHumanReplyAt && params.lastHumanReplyAt > anchor.createdAt ? params.lastHumanReplyAt : anchor.createdAt;
-  // Um fluxo já rodou nesta espera (retry deste passo, ou fluxo curto que já terminou): não repete.
-  const flowRunInWait = await prisma.workflowRun.findFirst({
+  // Um fluxo de mensagem já rodou nesta espera (retry deste passo, ou fluxo curto que já terminou): não repete.
+  // Aniversário e disparo começam por quem dispara e não respondem o cliente: não contam.
+  const flowRunsInWait = await prisma.workflowRun.findMany({
     where: { leadId: params.leadId, triggerType: "ATTENDANCE_START", status: { not: "FAILED" }, startedAt: { gte: waitStartsAt } },
-    select: { id: true },
+    select: { initialContext: true },
+    take: 10,
   });
-  if (flowRunInWait) return true;
+  if (flowRunsInWait.some((run) => !isScheduledEntryRun(run.initialContext))) return true;
 
   const waitMessages = await prisma.message.findMany({
     where: { conversationId: params.conversationId, fromMe: false, createdAt: { gte: waitStartsAt } },
