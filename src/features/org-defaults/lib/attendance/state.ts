@@ -448,11 +448,14 @@ export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Prom
   if (lead.awaitingSince?.toISOString() !== data.anchorAt) return { action: "stale" };
   if (lead.lastHumanReplyAt && lead.lastHumanReplyAt.toISOString() >= data.anchorAt) return { action: "human_answered" };
   if (lead.conversation.channel === "WHATSAPP") {
-    const isStartedByFlow = await startHeldAttendanceFlow({
+    // Import dinâmico: o fluxo lê este arquivo para saber se o consultor está conversando.
+    const { startFlowHeldByConsultant } = await import("@/features/attendance-flows/server/route-inbound");
+    const isStartedByFlow = await startFlowHeldByConsultant({
       trackingId: lead.trackingId,
       leadId: data.leadId,
       conversationId: lead.conversation.id,
-      messageId: data.messageId,
+      lastHumanReplyAt: lead.lastHumanReplyAt,
+      anchorMessageId: data.messageId,
     });
     if (isStartedByFlow) return { action: "human_absent_flow" };
   }
@@ -470,31 +473,6 @@ export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Prom
     },
   });
   return { action: "human_absent_ai" };
-}
-
-/** Abre o fluxo que o consultor segurou, com a mensagem que abriu a espera. Import dinâmico: o fluxo lê este arquivo. */
-async function startHeldAttendanceFlow(params: {
-  trackingId: string;
-  leadId: string;
-  conversationId: string;
-  messageId: string;
-}): Promise<boolean> {
-  const { findAttendanceLock } = await import("@/features/attendance-flows/server/lock");
-  const lock = await findAttendanceLock(params.leadId);
-  // Um fluxo já pegou o lead enquanto a checagem dormia (ou um retry deste passo): a mensagem antiga não é
-  // resposta dele, e a IA também não entra.
-  if (lock?.waitingUntil && lock.waitingUntil.getTime() >= Date.now()) return true;
-  const message = await prisma.message.findUnique({ where: { id: params.messageId }, select: { body: true } });
-  if (!message) return false;
-  const { routeInboundToAttendanceFlow } = await import("@/features/attendance-flows/server/route-inbound");
-  const route = await routeInboundToAttendanceFlow({
-    trackingId: params.trackingId,
-    leadId: params.leadId,
-    conversationId: params.conversationId,
-    messageText: message.body ?? "",
-    messageInternalId: params.messageId,
-  });
-  return route.handled;
 }
 
 /** O próximo passo é da IA (pedido do catálogo): ela responde mesmo que um atendente tenha falado antes. */

@@ -174,12 +174,14 @@ export async function firePostInboundAutomations(
   }
 
   // A IA ou o fluxo estão calados porque um atendente falou há pouco: se ele sumir, uma checagem no fim do prazo
-  // traz de volta o fluxo (se há um esperando) ou a IA. Só na primeira mensagem da espera, e só se a resposta humana
-  // pode estar dentro do prazo máximo.
+  // traz de volta o fluxo (se há um esperando) ou a IA. Para a IA, só a primeira mensagem da espera agenda; fluxo
+  // segurado agenda em qualquer mensagem (a primeira pode não ter aberto fluxo nenhum), e o id da checagem, pelo
+  // início da espera, descarta as repetidas. Só se a resposta humana pode estar dentro do prazo máximo.
   const isHandledByAttendanceFlow = params.isHandledByAttendanceFlow === true;
+  const isHeldByConsultant = params.isHeldByConsultant === true;
   if (
-    inboundWait?.isFirstOfWait &&
-    (params.globalAiActive || params.isHeldByConsultant === true) &&
+    inboundWait &&
+    ((inboundWait.isFirstOfWait && params.globalAiActive) || isHeldByConsultant) &&
     !isHandledByAttendanceFlow &&
     isHumanReplyRecent(inboundWait.lastHumanReplyAt, now, MAX_IN_SERVICE_AI_MINUTES)
   ) {

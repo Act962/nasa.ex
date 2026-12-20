@@ -101,6 +101,18 @@ export async function routeInboundToAttendanceFlow(params: {
     return { handled: false, isHeldByConsultant: true };
   }
 
+  return startChosenFlow({ ...params, chosen });
+}
+
+/** Pega a trava e dispara a execução do fluxo escolhido. Sem a execução, a mensagem segue o caminho de antes. */
+async function startChosenFlow(params: {
+  trackingId: string;
+  leadId: string;
+  messageText: string;
+  messageInternalId: string;
+  chosen: ActiveEntryOfFlow;
+}): Promise<AttendanceRouteResult> {
+  const { chosen } = params;
   const runId = await claimAttendanceRun({ workflowId: chosen.workflowId, leadId: params.leadId, entryMode: chosen.entry.mode });
   if (!runId) {
     // Outra mensagem do mesmo contato pegou a trava no mesmo instante (CB-1): o fluxo dela responde.
@@ -129,4 +141,65 @@ export async function routeInboundToAttendanceFlow(params: {
   }
   flowLog("flow.started", { lead: params.leadId, run: runId, flow: chosen.workflowName, entry: chosen.entry.mode });
   return { handled: true, reason: "started", workflowId: chosen.workflowId, runId };
+}
+
+const HELD_WAIT_MESSAGES_LIMIT = 20;
+
+/**
+ * O consultor segurou o fluxo e sumiu (CB-19): no fim do prazo, a checagem `human_absent` abre o fluxo com as
+ * mensagens que o cliente mandou depois da última fala dele. Palavra-chave vale em qualquer uma delas (a mais
+ * recente primeiro); boas-vindas vale se a espera começou na primeira mensagem do contato. `true` = o fluxo tem o lead.
+ */
+export async function startFlowHeldByConsultant(params: {
+  trackingId: string;
+  leadId: string;
+  conversationId: string;
+  lastHumanReplyAt: Date | null;
+  anchorMessageId: string;
+}): Promise<boolean> {
+  const lock = await findAttendanceLock(params.leadId);
+  // Um fluxo já pegou o lead enquanto a checagem dormia (ou é retry deste passo): as mensagens não são resposta dele.
+  if (lock?.waitingUntil && lock.waitingUntil.getTime() >= Date.now()) return true;
+
+  const flows = await loadActiveEntries(params.trackingId);
+  if (flows.length === 0) return false;
+  const anchor = await prisma.message.findUnique({ where: { id: params.anchorMessageId }, select: { createdAt: true } });
+  const waitStartsAfter = params.lastHumanReplyAt ?? (anchor ? new Date(anchor.createdAt.getTime() - 1) : null);
+  if (!waitStartsAfter) return false;
+  const waitMessages = await prisma.message.findMany({
+    where: { conversationId: params.conversationId, fromMe: false, createdAt: { gt: waitStartsAfter } },
+    select: { id: true, body: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+    take: HELD_WAIT_MESSAGES_LIMIT,
+  });
+  const latest = waitMessages[0];
+  const oldest = waitMessages[waitMessages.length - 1];
+  if (!latest || !oldest) return false;
+
+  const contact = await loadEntryContact({ leadId: params.leadId, trackingId: params.trackingId, flows });
+  const byKeyword = waitMessages
+    .map((message) => ({ message, flow: pickEntryFlow({ flows, messageText: message.body ?? "", isFirstInbound: false, contact }) }))
+    .find((candidate) => candidate.flow?.entry.mode === "KEYWORD");
+  let entry: { message: typeof latest; flow: ActiveEntryOfFlow } | null = byKeyword?.flow ? { message: byKeyword.message, flow: byKeyword.flow } : null;
+  if (!entry) {
+    const hasWelcome = flows.some((flow) => flow.entry.mode === "WELCOME");
+    const inboundBeforeWait = hasWelcome
+      ? await prisma.message.count({ where: { conversationId: params.conversationId, fromMe: false, createdAt: { lt: oldest.createdAt } } })
+      : 1;
+    const flow = pickEntryFlow({ flows, messageText: "", isFirstInbound: inboundBeforeWait === 0, contact });
+    entry = flow ? { message: latest, flow } : null;
+  }
+  if (!entry) {
+    flowLog("held.no_entry_match", { lead: params.leadId, messages: waitMessages.length });
+    return false;
+  }
+  flowLog("held.consultant_absent", { lead: params.leadId, flow: entry.flow.workflowName, messages: waitMessages.length });
+  const route = await startChosenFlow({
+    trackingId: params.trackingId,
+    leadId: params.leadId,
+    messageText: entry.message.body ?? "",
+    messageInternalId: entry.message.id,
+    chosen: entry.flow,
+  });
+  return route.handled;
 }

@@ -441,7 +441,8 @@ export async function persistCanonicalInbound(
     isButtonClick: Boolean(interactiveReplyIdOf(canonical)),
     isPlatformEcho,
     isHandledByAttendanceFlow,
-    isHeldByConsultant,
+    // Pedido do catálogo: quem responde é a venda guiada, nem o fluxo nem a IA depois do prazo.
+    isHeldByConsultant: isHeldByConsultant && !isGuidedOrderStart,
     messageAt: canonical.sentAt,
     // Só inbound: `leadMessage` é, por contrato, texto escrito pelo lead.
     ...(canonical.sender.fromMe
