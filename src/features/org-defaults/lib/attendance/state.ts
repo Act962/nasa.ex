@@ -429,7 +429,10 @@ export async function scheduleHumanAbsentCheck(params: {
   await inngest.send({ id: ["attendance", "human-absent", params.leadId, anchorAt].join(":"), name: ATTENDANCE_CHECK_EVENT, data });
 }
 
-/** O atendente sumiu? Se ninguém respondeu desde o início da espera, a IA continua a conversa. */
+/**
+ * O atendente sumiu? Se ninguém respondeu desde o início da espera, o fluxo que ficou segurado abre com a mensagem
+ * do cliente (spec 0139, CB-19); sem fluxo para abrir, a IA continua a conversa.
+ */
 export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Promise<{ action: string }> {
   const lead = await prisma.lead.findUnique({
     where: { id: data.leadId },
@@ -437,13 +440,34 @@ export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Prom
       awaitingSince: true,
       lastHumanReplyAt: true,
       trackingId: true,
-      conversation: { select: { id: true } },
+      conversation: { select: { id: true, channel: true } },
       tracking: { select: { organizationId: true, globalAiActive: true } },
     },
   });
-  if (!lead?.conversation || !lead.tracking.globalAiActive) return { action: "disabled" };
+  if (!lead?.conversation) return { action: "disabled" };
   if (lead.awaitingSince?.toISOString() !== data.anchorAt) return { action: "stale" };
   if (lead.lastHumanReplyAt && lead.lastHumanReplyAt.toISOString() >= data.anchorAt) return { action: "human_answered" };
+  if (lead.conversation.channel === "WHATSAPP") {
+    // Import dinâmico: o fluxo lê este arquivo para saber se o consultor está conversando.
+    // Falha no fluxo nunca tira a IA do cliente: cai no caminho de antes.
+    const conversationId = lead.conversation.id;
+    const isStartedByFlow = await import("@/features/attendance-flows/server/route-inbound")
+      .then(({ startFlowHeldByConsultant }) =>
+        startFlowHeldByConsultant({
+          trackingId: lead.trackingId,
+          leadId: data.leadId,
+          conversationId,
+          lastHumanReplyAt: lead.lastHumanReplyAt,
+          anchorMessageId: data.messageId,
+        }),
+      )
+      .catch((error: unknown) => {
+        console.error("[attendance] human_absent_flow_failed", error);
+        return false;
+      });
+    if (isStartedByFlow) return { action: "human_absent_flow" };
+  }
+  if (!lead.tracking.globalAiActive) return { action: "disabled" };
   await inngest.send({
     id: ["attendance-ai", "human-absent", data.leadId, data.anchorAt].join(":"),
     name: AI_MESSAGE_EVENT,
