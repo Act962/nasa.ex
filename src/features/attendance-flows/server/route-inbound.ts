@@ -103,7 +103,7 @@ export async function routeInboundToAttendanceFlow(params: {
     return { handled: false, isHeldByConsultant: true };
   }
 
-  return startChosenFlow({ ...params, chosen });
+  return startChosenFlow({ ...params, chosen, shouldDeliverOnLostClaim: true });
 }
 
 /** Pega a trava e dispara a execução do fluxo escolhido. Sem a execução, a mensagem segue o caminho de antes. */
@@ -113,6 +113,8 @@ async function startChosenFlow(params: {
   messageText: string;
   messageInternalId: string;
   chosen: ActiveEntryOfFlow;
+  /** Mensagem que acabou de chegar vira resposta do fluxo que ganhou a trava; mensagem antiga da espera, não. */
+  shouldDeliverOnLostClaim: boolean;
 }): Promise<AttendanceRouteResult> {
   const { chosen } = params;
   const runId = await claimAttendanceRun({ workflowId: chosen.workflowId, leadId: params.leadId, entryMode: chosen.entry.mode });
@@ -120,7 +122,7 @@ async function startChosenFlow(params: {
     // Outra mensagem do mesmo contato pegou a trava no mesmo instante (CB-1): o fluxo dela responde.
     const winner = await findAttendanceLock(params.leadId);
     flowLog("inbound.claim_lost", { lead: params.leadId, winnerRun: winner?.id });
-    if (winner) await deliverToRun(params, winner);
+    if (winner && params.shouldDeliverOnLostClaim) await deliverToRun(params, winner);
     return winner ? { handled: true, reason: "in_flow", workflowId: winner.workflowId, runId: winner.id } : NOT_HANDLED;
   }
 
@@ -149,7 +151,7 @@ const HELD_WAIT_MESSAGES_LIMIT = 20;
 
 /**
  * O consultor segurou o fluxo e sumiu (CB-19): no fim do prazo, a checagem `human_absent` abre o fluxo com as
- * mensagens que o cliente mandou depois da última fala dele, com os mesmos filtros da entrada. Palavra-chave vale em
+ * mensagens da espera (desde a que a abriu, depois da última fala dele), com os mesmos filtros da entrada. Palavra-chave vale em
  * qualquer uma (a mais recente primeiro); boas-vindas vale se a espera começou na primeira mensagem do contato.
  * `true` = um fluxo tem ou já teve o lead nesta espera, e a IA fica de fora.
  */
@@ -170,18 +172,19 @@ export async function startFlowHeldByConsultant(params: {
 
   const flows = await loadActiveEntries(params.trackingId);
   if (flows.length === 0) return false;
+  // A espera começa na mensagem que a abriu: o que veio antes já foi respondido (pela IA ou pela equipe).
   const anchor = await prisma.message.findUnique({ where: { id: params.anchorMessageId }, select: { createdAt: true } });
-  const waitStartsAfter = params.lastHumanReplyAt ?? (anchor ? new Date(anchor.createdAt.getTime() - 1) : null);
-  if (!waitStartsAfter) return false;
+  if (!anchor) return false;
+  const waitStartsAt = params.lastHumanReplyAt && params.lastHumanReplyAt > anchor.createdAt ? params.lastHumanReplyAt : anchor.createdAt;
   // Um fluxo já rodou nesta espera (retry deste passo, ou fluxo curto que já terminou): não repete.
   const flowRunInWait = await prisma.workflowRun.findFirst({
-    where: { leadId: params.leadId, triggerType: "ATTENDANCE_START", startedAt: { gt: waitStartsAfter } },
+    where: { leadId: params.leadId, triggerType: "ATTENDANCE_START", status: { not: "FAILED" }, startedAt: { gte: waitStartsAt } },
     select: { id: true },
   });
   if (flowRunInWait) return true;
 
   const waitMessages = await prisma.message.findMany({
-    where: { conversationId: params.conversationId, fromMe: false, createdAt: { gt: waitStartsAfter } },
+    where: { conversationId: params.conversationId, fromMe: false, createdAt: { gte: waitStartsAt } },
     select: { id: true, body: true, mimetype: true, createdAt: true },
     orderBy: { createdAt: "desc" },
     take: HELD_WAIT_MESSAGES_LIMIT,
@@ -227,6 +230,7 @@ export async function startFlowHeldByConsultant(params: {
     messageText: entry.message.body ?? "",
     messageInternalId: entry.message.id,
     chosen: entry.flow,
+    shouldDeliverOnLostClaim: false,
   });
   return route.handled;
 }
