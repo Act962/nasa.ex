@@ -4,6 +4,8 @@ import { sendWorkflowExecution } from "@/inngest/utils";
 import { parseAttendanceEntry, pickEntryFlow, type ActiveEntryOfFlow } from "../lib/entry-rules";
 import { flowLog, flowLogError, previewText } from "../lib/flow-log";
 import { attendanceFlowsOfTrackingWhere } from "./flow-scope";
+import { extractOrderCode } from "@/features/nerp-catalog/utils/format-order";
+import { isPhotoOrPdf } from "../lib/nodes";
 import { isCampaignReceiptOutsideFlow } from "./campaign-passthrough";
 import { isFlowHeldByConsultant } from "./consultant-hold";
 import { loadEntryContact } from "./entry-contact";
@@ -147,8 +149,9 @@ const HELD_WAIT_MESSAGES_LIMIT = 20;
 
 /**
  * O consultor segurou o fluxo e sumiu (CB-19): no fim do prazo, a checagem `human_absent` abre o fluxo com as
- * mensagens que o cliente mandou depois da última fala dele. Palavra-chave vale em qualquer uma delas (a mais
- * recente primeiro); boas-vindas vale se a espera começou na primeira mensagem do contato. `true` = o fluxo tem o lead.
+ * mensagens que o cliente mandou depois da última fala dele, com os mesmos filtros da entrada. Palavra-chave vale em
+ * qualquer uma (a mais recente primeiro); boas-vindas vale se a espera começou na primeira mensagem do contato.
+ * `true` = um fluxo tem ou já teve o lead nesta espera, e a IA fica de fora.
  */
 export async function startFlowHeldByConsultant(params: {
   trackingId: string;
@@ -158,26 +161,50 @@ export async function startFlowHeldByConsultant(params: {
   anchorMessageId: string;
 }): Promise<boolean> {
   const lock = await findAttendanceLock(params.leadId);
-  // Um fluxo já pegou o lead enquanto a checagem dormia (ou é retry deste passo): as mensagens não são resposta dele.
-  if (lock?.waitingUntil && lock.waitingUntil.getTime() >= Date.now()) return true;
+  if (lock) {
+    // Um fluxo já pegou o lead enquanto a checagem dormia: as mensagens da espera não são resposta dele.
+    if (lock.waitingUntil && lock.waitingUntil.getTime() >= Date.now()) return true;
+    flowLog("held.stale_lock_expired", { lead: params.leadId, run: lock.id });
+    await endAttendanceRun(lock.id, "expired");
+  }
 
   const flows = await loadActiveEntries(params.trackingId);
   if (flows.length === 0) return false;
   const anchor = await prisma.message.findUnique({ where: { id: params.anchorMessageId }, select: { createdAt: true } });
   const waitStartsAfter = params.lastHumanReplyAt ?? (anchor ? new Date(anchor.createdAt.getTime() - 1) : null);
   if (!waitStartsAfter) return false;
+  // Um fluxo já rodou nesta espera (retry deste passo, ou fluxo curto que já terminou): não repete.
+  const flowRunInWait = await prisma.workflowRun.findFirst({
+    where: { leadId: params.leadId, triggerType: "ATTENDANCE_START", startedAt: { gt: waitStartsAfter } },
+    select: { id: true },
+  });
+  if (flowRunInWait) return true;
+
   const waitMessages = await prisma.message.findMany({
     where: { conversationId: params.conversationId, fromMe: false, createdAt: { gt: waitStartsAfter } },
-    select: { id: true, body: true, createdAt: true },
+    select: { id: true, body: true, mimetype: true, createdAt: true },
     orderBy: { createdAt: "desc" },
     take: HELD_WAIT_MESSAGES_LIMIT,
   });
-  const latest = waitMessages[0];
   const oldest = waitMessages[waitMessages.length - 1];
-  if (!latest || !oldest) return false;
+  if (!oldest) return false;
+  // Pedido do catálogo na espera: quem responde é a venda guiada (spec 0104), não o fluxo.
+  if (waitMessages.some((message) => extractOrderCode(message.body ?? ""))) {
+    flowLog("held.guided_order", { lead: params.leadId });
+    return false;
+  }
+  // Cupom de inscrito segue para a campanha da IA do funil (spec 0140, D-3), como na entrada.
+  const candidates: typeof waitMessages = [];
+  for (const message of waitMessages) {
+    const isReceipt = isPhotoOrPdf(message.mimetype)
+      && (await isCampaignReceiptOutsideFlow({ trackingId: params.trackingId, leadId: params.leadId, messageInternalId: message.id }));
+    if (!isReceipt) candidates.push(message);
+  }
+  const latest = candidates[0];
+  if (!latest) return false;
 
   const contact = await loadEntryContact({ leadId: params.leadId, trackingId: params.trackingId, flows });
-  const byKeyword = waitMessages
+  const byKeyword = candidates
     .map((message) => ({ message, flow: pickEntryFlow({ flows, messageText: message.body ?? "", isFirstInbound: false, contact }) }))
     .find((candidate) => candidate.flow?.entry.mode === "KEYWORD");
   let entry: { message: typeof latest; flow: ActiveEntryOfFlow } | null = byKeyword?.flow ? { message: byKeyword.message, flow: byKeyword.flow } : null;
@@ -190,10 +217,10 @@ export async function startFlowHeldByConsultant(params: {
     entry = flow ? { message: latest, flow } : null;
   }
   if (!entry) {
-    flowLog("held.no_entry_match", { lead: params.leadId, messages: waitMessages.length });
+    flowLog("held.no_entry_match", { lead: params.leadId, messages: candidates.length });
     return false;
   }
-  flowLog("held.consultant_absent", { lead: params.leadId, flow: entry.flow.workflowName, messages: waitMessages.length });
+  flowLog("held.consultant_absent", { lead: params.leadId, flow: entry.flow.workflowName, messages: candidates.length });
   const route = await startChosenFlow({
     trackingId: params.trackingId,
     leadId: params.leadId,

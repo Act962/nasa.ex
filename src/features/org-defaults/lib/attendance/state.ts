@@ -449,14 +449,22 @@ export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Prom
   if (lead.lastHumanReplyAt && lead.lastHumanReplyAt.toISOString() >= data.anchorAt) return { action: "human_answered" };
   if (lead.conversation.channel === "WHATSAPP") {
     // Import dinâmico: o fluxo lê este arquivo para saber se o consultor está conversando.
-    const { startFlowHeldByConsultant } = await import("@/features/attendance-flows/server/route-inbound");
-    const isStartedByFlow = await startFlowHeldByConsultant({
-      trackingId: lead.trackingId,
-      leadId: data.leadId,
-      conversationId: lead.conversation.id,
-      lastHumanReplyAt: lead.lastHumanReplyAt,
-      anchorMessageId: data.messageId,
-    });
+    // Falha no fluxo nunca tira a IA do cliente: cai no caminho de antes.
+    const conversationId = lead.conversation.id;
+    const isStartedByFlow = await import("@/features/attendance-flows/server/route-inbound")
+      .then(({ startFlowHeldByConsultant }) =>
+        startFlowHeldByConsultant({
+          trackingId: lead.trackingId,
+          leadId: data.leadId,
+          conversationId,
+          lastHumanReplyAt: lead.lastHumanReplyAt,
+          anchorMessageId: data.messageId,
+        }),
+      )
+      .catch((error: unknown) => {
+        console.error("[attendance] human_absent_flow_failed", error);
+        return false;
+      });
     if (isStartedByFlow) return { action: "human_absent_flow" };
   }
   if (!lead.tracking.globalAiActive) return { action: "disabled" };
