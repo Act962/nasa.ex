@@ -173,12 +173,8 @@ export async function startFlowHeldByConsultant(params: {
 }): Promise<boolean> {
   const lock = await findAttendanceLock(params.leadId);
   if (lock) {
-    if (lock.waitingUntil && lock.waitingUntil.getTime() >= Date.now()) {
-      // Fluxo de mensagem pegou o lead enquanto a checagem dormia: ele responde, e as mensagens da espera não são
-      // resposta dele. Aniversário ou disparo com a trava não lê o cliente: o fluxo não abre, e a IA decide.
-      const lockedRun = await prisma.workflowRun.findUnique({ where: { id: lock.id }, select: { initialContext: true } });
-      return !isScheduledEntryRun(lockedRun?.initialContext);
-    }
+    // Outro fluxo tem o lead (mesma regra da entrada: a mensagem seria dele). As mensagens da espera não são resposta dele.
+    if (lock.waitingUntil && lock.waitingUntil.getTime() >= Date.now()) return true;
     flowLog("held.stale_lock_expired", { lead: params.leadId, run: lock.id });
     await endAttendanceRun(lock.id, "expired");
   }
