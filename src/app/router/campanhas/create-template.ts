@@ -2,13 +2,11 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { logActivity } from "@/features/admin/lib/activity-logger";
-import { createMessageTemplate } from "@/http/whats-oficial";
 import { createTemplateSchema } from "@/features/campanhas/schema/template-schemas";
-import { resolveCampaignMetaCredentials } from "@/features/campanhas/server/lib/broadcast-access";
 import {
-  buildCreateTemplateRequest,
-  validateTemplateInput,
-} from "@/features/campanhas/lib/build-template-components";
+  createWhatsAppTemplate,
+  TemplateValidationError,
+} from "@/features/campanhas/server/lib/create-whatsapp-template";
 
 /**
  * Cria um template de **marketing** ou **utilidade** na WABA do número de origem
@@ -29,21 +27,22 @@ export const createTemplate = base
     const { org, user } = context;
     const { trackingId, ...template } = input;
 
-    const validationErrors = validateTemplateInput(template);
-    if (validationErrors.length > 0) {
-      throw errors.BAD_REQUEST({
-        message: validationErrors.join(" "),
-        data: { code: "TEMPLATE_VALIDATION_FAILED" } as never,
+    let created;
+    try {
+      created = await createWhatsAppTemplate({
+        organizationId: org.id,
+        trackingId,
+        template,
       });
+    } catch (error) {
+      if (error instanceof TemplateValidationError) {
+        throw errors.BAD_REQUEST({
+          message: error.message,
+          data: { code: "TEMPLATE_VALIDATION_FAILED" } as never,
+        });
+      }
+      throw error;
     }
-
-    const credentials = await resolveCampaignMetaCredentials(trackingId, org.id);
-
-    const created = await createMessageTemplate(
-      credentials.accessToken,
-      credentials.wabaId,
-      buildCreateTemplateRequest(template),
-    );
 
     await logActivity({
       organizationId: org.id,
@@ -63,11 +62,5 @@ export const createTemplate = base
       },
     }).catch(() => {});
 
-    return {
-      id: created.id,
-      name: template.name,
-      language: template.language,
-      status: created.status,
-      category: created.category,
-    };
+    return created;
   });

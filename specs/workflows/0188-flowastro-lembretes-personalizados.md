@@ -92,6 +92,7 @@ Em **FlowAstro › Lembretes › Meus lembretes**, a empresa cria, liga, desliga
 - RF-4. A Agenda de envios (spec 0187) mostra as ocorrências dos lembretes personalizados, com status e "Enviar agora".
 - RF-5. **Desligar** apaga as ocorrências que ainda não saíram, porque elas nunca viraram envio e assim não bloqueiam a mesma vez ao religar. **Ligar** programa a próxima vez, se a data ainda não passou. **Editar** refaz as ocorrências programadas. **Excluir** apaga o lembrete e o histórico.
 - RF-6. Toda leitura e escrita filtra pela empresa e exige a permissão do FlowAstro: ver para listar, editar para mudar.
+- RF-7. O MCP do ÓRBITA (app FlowAstro) faz o mesmo que a tela, pelas mesmas funções: `flowastro_get_reminder_options`, `flowastro_search_reminder_leads`, `flowastro_list_reminder_templates`, `flowastro_list_reminders`, `flowastro_save_reminder` (cria ou altera só o que muda; destinatário por cliente, equipe ou telefones), `flowastro_set_reminder_active`, `flowastro_delete_reminder` e `flowastro_send_reminder_now`. A central ganha `flowastro_get_overview`, `flowastro_list_send_schedule`, `flowastro_list_lead_followups` e `flowastro_list_agenda_messages`. A IA confirma com o usuário antes de criar, ligar, desligar, enviar ou apagar; o modelo da Meta é conferido (aprovado e com uma variável por `{{n}}`) e o idioma dele é gravado. `flowastro_create_template` manda um modelo novo para a aprovação da Meta pela mesma função da tela de Campanhas, depois de o usuário confirmar o texto.
 
 ## 5. Não funcionais
 
@@ -114,3 +115,4 @@ Em **FlowAstro › Lembretes › Meus lembretes**, a empresa cria, liga, desliga
 | --- | --- | --- |
 | 2026-12-21 | João Gabriel | Criação. |
 | 2026-12-21 | João Gabriel | RF-5: desligar apaga as ocorrências programadas em vez de marcá-las como "Não enviada". |
+| 2026-12-21 | João Gabriel | RF-7: ferramentas do MCP para os lembretes e a central. |
