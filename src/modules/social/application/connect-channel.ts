@@ -3,7 +3,7 @@ import {
   ChannelNotFoundError,
   InvalidCredentialsError,
 } from "../domain/errors";
-import type { ChannelCredentials, SocialProviderValue } from "../domain/types";
+import { isPlatformAppChannel, type ChannelCredentials, type SocialProviderValue } from "../domain/types";
 import type { ChannelGateway } from "../ports/channel-gateway";
 import type { ChannelRepository, ChannelSummary } from "../ports/repositories";
 
@@ -56,8 +56,8 @@ export async function connectChannel(
   deps: ConnectChannelDeps,
 ): Promise<ConnectChannelResult> {
   const { accessToken, appSecret, verifyToken, authMode } = input.credentials;
-  // Pelo login da Meta (spec 0061) o webhook é o da plataforma: sem app secret nem verify token próprios.
-  const needsOwnWebhookSecrets = authMode !== "META_LOGIN";
+  // Pelos logins da plataforma (specs 0061 e 0184) o webhook é o dela: sem app secret nem verify token próprios.
+  const needsOwnWebhookSecrets = !isPlatformAppChannel(authMode);
   if (!accessToken.trim() || (needsOwnWebhookSecrets && (!appSecret.trim() || !verifyToken.trim()))) {
     throw new InvalidCredentialsError(
       "Informe token de acesso, app secret e verify token.",
@@ -142,6 +142,11 @@ export async function reconnectChannel(
   if (channel.credentials.authMode === "META_LOGIN") {
     throw new InvalidCredentialsError(
       "Esta conta usa a conexão da Meta. Reconecte a Meta para renovar o acesso.",
+    );
+  }
+  if (channel.credentials.authMode === "UNIFIED_LOGIN") {
+    throw new InvalidCredentialsError(
+      "Esta conta foi conectada pelo botão \"Conectar Instagram\". Clique nele de novo para renovar o acesso.",
     );
   }
 

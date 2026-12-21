@@ -10,6 +10,7 @@ import type { InstagramMediaCard } from "../../lib/instagram-message-metadata";
 
 const GRAPH_URL_BY_AUTH_MODE = {
   META_LOGIN: process.env.META_GRAPH_BASE_URL ?? "https://graph.facebook.com/v21.0",
+  UNIFIED_LOGIN: process.env.META_GRAPH_BASE_URL ?? "https://graph.facebook.com/v21.0",
   INSTAGRAM_LOGIN: process.env.INSTAGRAM_BASE_URL ?? "https://graph.instagram.com/v21.0",
 } as const;
 const REQUEST_TIMEOUT_MS = 8_000;

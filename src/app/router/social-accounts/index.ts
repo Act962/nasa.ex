@@ -19,6 +19,7 @@ import {
 } from "@/modules/social/application/connect-channel";
 import { refreshChannelCapabilities } from "@/modules/social/application/maintain-channel";
 import type { ChannelSummary } from "@/modules/social/ports/repositories";
+import { isPlatformAppChannel } from "@/modules/social/domain/types";
 import {
   connectMetaInstagramAccount,
   listMetaInstagramAccounts,
@@ -262,8 +263,8 @@ const getWebhookSetup = socialAccountsProcedure
     await requireOrgAdmin(context.org.id, context.user.id);
     const { channel } = await requireChannel(context.org.id, input.channelId);
 
-    // Pela Meta o webhook é o da plataforma: não há nada para o cliente colar.
-    if (channel.credentials.authMode === "META_LOGIN") {
+    // Pelos logins da plataforma o webhook é o dela: não há nada para o cliente colar.
+    if (isPlatformAppChannel(channel.credentials.authMode)) {
       return { webhookUrl: null, verifyToken: null };
     }
 
