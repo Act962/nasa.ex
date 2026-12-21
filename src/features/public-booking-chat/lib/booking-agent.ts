@@ -1,5 +1,4 @@
 import prisma from "@/lib/prisma";
-import { inngest } from "@/inngest/client";
 import { tool } from "ai";
 import { z } from "zod";
 import dayjs from "dayjs";
@@ -253,11 +252,6 @@ export function makeBookAppointmentTool(orgSlug: string, agendaSlug: string) {
       const { appointment } = inserted;
       await addAgendaTags(lead.id, agenda.tags);
 
-      // Notificação WhatsApp assíncrona — não bloqueia a resposta
-      await inngest.send({
-        name: "appointment/booking.notification",
-        data: { appointmentId: appointment.id, type: "created" },
-      });
       await recordAppointmentChange({ appointmentId: appointment.id, change: "scheduled" }).catch((error: unknown) => console.warn("[public-booking-chat] atendimento do agendamento falhou", error));
 
       return {
@@ -397,10 +391,6 @@ export function makeCancelAppointmentTool(orgSlug: string, agendaSlug: string) {
         data: { status: "CANCELLED", cancelledBy: "CLIENT" },
       });
 
-      await inngest.send({
-        name: "appointment/booking.notification",
-        data: { appointmentId: appointment.id, type: "cancelled" },
-      });
       await recordAppointmentChange({ appointmentId: appointment.id, change: "cancelled" }).catch((error: unknown) => console.warn("[public-booking-chat] atendimento do agendamento falhou", error));
 
       return {

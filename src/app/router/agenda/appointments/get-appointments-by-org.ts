@@ -10,6 +10,9 @@ export const getAppointmentsByOrg = base
   .input(
     z.object({
       agendaId: z.string().optional(),
+      // Período (spec 0184, RNF-1): sem ele vêm todas as datas.
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
     }),
   )
   .handler(async ({ context, input }) => {
@@ -19,6 +22,7 @@ export const getAppointmentsByOrg = base
           organizationId: context.org.id,
           id: input.agendaId,
         },
+        ...(input.from || input.to ? { startsAt: { ...(input.from ? { gte: input.from } : {}), ...(input.to ? { lt: input.to } : {}) } } : {}),
       },
       orderBy: { startsAt: "asc" },
       include: {

@@ -611,7 +611,7 @@ export function Availability({
       <CardHeader>
         <div className="flex items-start justify-between gap-4 flex-col sm:flex-row">
           <div>
-            <CardTitle>Disponibilidade</CardTitle>
+            <CardTitle>Horários de atendimento</CardTitle>
             <CardDescription>
               Gerencie as disponibilidades da agenda
             </CardDescription>

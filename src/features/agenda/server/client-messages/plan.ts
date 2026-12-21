@@ -1,0 +1,145 @@
+// Programa as mensagens ao cliente de um agendamento a cada mudança (spec 0185, D-2). Roda fora de transação.
+import "server-only";
+import prisma from "@/lib/prisma";
+import { inngest } from "@/inngest/client";
+import type { AgendaClientMessageKind } from "@/generated/prisma/enums";
+import { DEFAULT_AGENDA_TIMEZONE } from "@/features/agenda/server/agenda-slots";
+import { BEFORE_START_KINDS } from "@/features/agenda/lib/client-messages";
+import { getLocalParts, getTimeZoneOffsetMs, localTimeToDate } from "./time";
+
+export const CLIENT_MESSAGE_SEND_EVENT = "agenda/client-message.send";
+export interface ClientMessageSendEventData {
+  appointmentMessageId: string;
+}
+
+type PlannedChange = "scheduled" | "rescheduled" | "cancelled" | "deleted" | "done";
+
+const HOUR_MS = 60 * 60_000;
+/** CB-1: marcado depois do momento da mensagem, ainda sai se faltar mais que isto para o horário. */
+const LATE_BOOKING_MIN_LEAD_MS = 2 * HOUR_MS;
+const QUIET_START_HOUR = 21;
+const QUIET_END_HOUR = 8;
+const QUIET_FALLBACK_HOUR = 20;
+
+const IMMEDIATE_KIND_BY_CHANGE: Partial<Record<PlannedChange, AgendaClientMessageKind>> = {
+  scheduled: "BOOKED",
+  rescheduled: "RESCHEDULED",
+  cancelled: "CANCELLED",
+};
+
+export function toEventId(appointmentMessageId: string, attempts: number): string {
+  return `agenda-client-message-${appointmentMessageId}-${attempts}`;
+}
+
+/** CB-2: nada sai entre 21:00 e 08:00 no fuso da agenda; antecipa para as 20:00 da véspera (ou do mesmo dia). */
+export function moveOutOfQuietHours(sendAt: Date, timeZone = DEFAULT_AGENDA_TIMEZONE): Date {
+  const local = getLocalParts(sendAt, timeZone);
+  const isQuiet = local.hour >= QUIET_START_HOUR || local.hour < QUIET_END_HOUR;
+  if (!isQuiet) return sendAt;
+  const dayShift = local.hour < QUIET_END_HOUR ? -1 : 0;
+  return localTimeToDate({ ...local, day: local.day + dayShift, hour: QUIET_FALLBACK_HOUR, minute: 0, second: 0 }, getTimeZoneOffsetMs(sendAt, timeZone));
+}
+
+type PlannedRow = { kind: AgendaClientMessageKind; scheduledFor: Date; skipReason: string | null };
+
+function planBeforeStart(params: {
+  kind: AgendaClientMessageKind;
+  minutesBefore: number;
+  startsAt: Date;
+  now: Date;
+  isImmediateMessageSent: boolean;
+}): PlannedRow {
+  const { kind, startsAt, now } = params;
+  const ideal = moveOutOfQuietHours(new Date(startsAt.getTime() - params.minutesBefore * 60_000));
+  if (ideal.getTime() > now.getTime()) return { kind, scheduledFor: ideal, skipReason: null };
+  // A mensagem de "agendou"/"remarcou" que sai agora já traz dia e hora: não manda outra junto.
+  if (params.isImmediateMessageSent) return { kind, scheduledFor: now, skipReason: "Já avisado na mensagem do agendamento" };
+  const hasTimeLeft = startsAt.getTime() - now.getTime() > LATE_BOOKING_MIN_LEAD_MS;
+  return { kind, scheduledFor: now, skipReason: hasTimeLeft ? null : "Marcado em cima da hora" };
+}
+
+async function skipPendingMessages(appointmentId: string, reason: string): Promise<void> {
+  await prisma.appointmentMessage.updateMany({
+    where: { appointmentId, status: "SCHEDULED" },
+    data: { status: "SKIPPED", reason },
+  });
+}
+
+export async function planAppointmentMessages(params: { appointmentId: string; change: PlannedChange }): Promise<void> {
+  if (params.change === "deleted" || params.change === "done") return;
+  if (params.change === "rescheduled") await skipPendingMessages(params.appointmentId, "Agendamento remarcado");
+  if (params.change === "cancelled") await skipPendingMessages(params.appointmentId, "Agendamento cancelado");
+
+  const appointment = await prisma.appointment.findUnique({
+    where: { id: params.appointmentId },
+    select: {
+      id: true,
+      startsAt: true,
+      lead: { select: { phone: true } },
+      agenda: {
+        select: {
+          organizationId: true,
+          clientMessages: { where: { isEnabled: true }, select: { kind: true, minutesBefore: true } },
+        },
+      },
+    },
+  });
+  if (!appointment?.lead?.phone) return;
+  const enabledMessages = appointment.agenda.clientMessages;
+  if (enabledMessages.length === 0) return;
+
+  const now = new Date();
+  const planned: PlannedRow[] = [];
+  const immediateKind = IMMEDIATE_KIND_BY_CHANGE[params.change];
+  const isImmediateMessageSent = Boolean(immediateKind && enabledMessages.some((message) => message.kind === immediateKind));
+  if (immediateKind && isImmediateMessageSent) {
+    planned.push({ kind: immediateKind, scheduledFor: now, skipReason: null });
+  }
+  if (params.change !== "cancelled") {
+    for (const message of enabledMessages) {
+      if (!BEFORE_START_KINDS.includes(message.kind) || !message.minutesBefore) continue;
+      planned.push(
+        planBeforeStart({ kind: message.kind, minutesBefore: message.minutesBefore, startsAt: appointment.startsAt, now, isImmediateMessageSent }),
+      );
+    }
+  }
+  if (planned.length === 0) return;
+
+  // Remarcar e voltar ao horário de antes recria a mesma chave: a linha "Não enviada" antiga sai para a nova entrar.
+  await prisma.appointmentMessage.deleteMany({
+    where: {
+      appointmentId: appointment.id,
+      status: "SKIPPED",
+      OR: planned.map((row) => ({ kind: row.kind, scheduledFor: row.scheduledFor })),
+    },
+  });
+
+  await prisma.appointmentMessage.createMany({
+    data: planned.map((row) => ({
+      appointmentId: appointment.id,
+      organizationId: appointment.agenda.organizationId,
+      kind: row.kind,
+      scheduledFor: row.scheduledFor,
+      status: row.skipReason ? "SKIPPED" : "SCHEDULED",
+      reason: row.skipReason,
+    })),
+    skipDuplicates: true,
+  });
+
+  const toSend = await prisma.appointmentMessage.findMany({
+    where: {
+      appointmentId: appointment.id,
+      status: "SCHEDULED",
+      OR: planned.filter((row) => !row.skipReason).map((row) => ({ kind: row.kind, scheduledFor: row.scheduledFor })),
+    },
+    select: { id: true, attempts: true },
+  });
+  if (toSend.length === 0) return;
+  await inngest.send(
+    toSend.map((row) => ({
+      id: toEventId(row.id, row.attempts),
+      name: CLIENT_MESSAGE_SEND_EVENT,
+      data: { appointmentMessageId: row.id } satisfies ClientMessageSendEventData,
+    })),
+  );
+}

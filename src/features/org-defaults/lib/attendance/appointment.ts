@@ -10,6 +10,7 @@ import { resolveOrgAdmins } from "@/features/alerts/lib/audience-resolver";
 import type { AppointmentStatus } from "@/generated/prisma/enums";
 import { removeAgendaTagsAfterCancel } from "@/features/agenda/server/agenda-tags";
 import { applyAgendaRules } from "@/features/agenda/server/agenda-rules";
+import { planAppointmentMessages } from "@/features/agenda/server/client-messages/plan";
 import { isAttendanceStateEnabled } from "./flag";
 import { addHistoryTag, removeHistoryTag, type HistoryTagReason } from "./tags";
 import { findOpenSection } from "./section";
@@ -193,6 +194,10 @@ export async function recordAppointmentChange(params: {
   if (params.change === "cancelled") await removeAgendaTagsAfterCancel(appointment.id);
   // Regras da própria agenda (spec 0167): valem em todas as empresas, antes do estado de atendimento.
   if (params.change !== "deleted") {
+    // Mensagens ao cliente (spec 0185), antes das regras da agenda: uma falha não impede a outra.
+    await planAppointmentMessages({ appointmentId: appointment.id, change: params.change }).catch((error: unknown) =>
+      console.warn("[agenda.client-messages] não programou as mensagens", error),
+    );
     await applyAgendaRules({ appointmentId: appointment.id, change: params.change, actorId, previousStartsAt: params.previousStartsAt });
   }
   if (params.change === "cancelled" || params.change === "deleted") {
