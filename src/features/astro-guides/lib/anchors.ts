@@ -93,7 +93,7 @@ export const GUIDE_ANCHORS = {
   },
   flowastroHubTabs: {
     id: "flowastro.hub-tabs",
-    description: "Menu lateral da central do FlowAstro: Resumo; Atendimento (fluxos, IA, cliente sem resposta, consultores); Campanhas (disparos, modelos, contatos, analytics); Lembretes e Números",
+    description: "Menu lateral da central do FlowAstro: Resumo; Atendimento (fluxos, IA, cliente sem resposta, consultores); Campanhas (disparos, modelos, contatos, analytics); Lembretes (meus lembretes, agenda de envios, retornos do lead, mensagens da agenda, cobranças, avisos da equipe) e Números",
   },
   flowastroAttendanceNumber: {
     id: "flowastro.attendance-number",

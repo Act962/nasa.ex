@@ -35,8 +35,8 @@ export function HubReminders() {
   return (
     <>
       <HubHeader
-        title="Lembretes"
-        description="Mensagens que saem sozinhas para o cliente numa data. Hoje são os retornos marcados no lead (follow-up, retorno combinado, pagamento e pós-venda)."
+        title="Retornos do lead"
+        description="Retorno combinado, follow-up, cobrança e pós-venda marcados no lead ou pelo menu rápido da Agenda."
       />
 
       <div className="mb-3 inline-flex rounded-full border bg-card p-1">

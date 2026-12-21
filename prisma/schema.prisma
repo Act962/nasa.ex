@@ -320,6 +320,7 @@ model Organization {
   appScope String? @map("app_scope")
 
   members                Member[]
+  customReminders        Reminder[]
   seiProcessLinks        SeiProcessLink[]
   invitations            Invitation[]
   inviteLinks            OrganizationInviteLink[]
@@ -2908,17 +2909,17 @@ model WhatsAppInstance {
   //  - `metaPhoneNumberId`     — Phone Number ID do número (chave de lookup
   //    no webhook oficial; `@unique` faz `findUnique` constant-time).
   //  - `metaBusinessAccountId` — WhatsApp Business Account ID (WABA).
-  metaAccessToken       String? @map("meta_access_token")
-  metaPhoneNumberId     String? @unique @map("meta_phone_number_id")
-  metaAppSecret         String? @map("meta_app_secret")
-  metaVerifyToken       String? @map("meta_verify_token")
-  metaBusinessAccountId String? @map("meta_business_account_id")
+  metaAccessToken                String?   @map("meta_access_token")
+  metaPhoneNumberId              String?   @unique @map("meta_phone_number_id")
+  metaAppSecret                  String?   @map("meta_app_secret")
+  metaVerifyToken                String?   @map("meta_verify_token")
+  metaBusinessAccountId          String?   @map("meta_business_account_id")
   /// Portfólio (Business Manager) da Meta — links de cartão e fatura (spec 0040).
-  metaBusinessId        String? @map("meta_business_id")
+  metaBusinessId                 String?   @map("meta_business_id")
   /// ID do app Meta do próprio cliente (fluxo "cole suas chaves", spec 0040) — assina o webhook do app.
-  metaAppId             String? @map("meta_app_id")
+  metaAppId                      String?   @map("meta_app_id")
   /// PIN de verificação em duas etapas do número, cifrado (AES-256-GCM). Sem ele não dá pra re-registrar.
-  metaTwoStepPin        String? @map("meta_two_step_pin")
+  metaTwoStepPin                 String?   @map("meta_two_step_pin")
   /// Número conectado em coexistência: segue no app WhatsApp Business do celular e na API (spec 0182).
   metaCoexistence                Boolean   @default(false) @map("meta_coexistence")
   /// Quando a agenda e o histórico do app foram pedidos à Meta. Ela só aceita uma vez por conexão, nas 24 h seguintes.
@@ -3190,6 +3191,14 @@ model Reminder {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
+  // Lembrete personalizado do FlowAstro (spec 0188): empresa, destinatários e modelo da Meta por lembrete.
+  organizationId   String?  @map("organization_id")
+  title            String?
+  recipientPhones  String[] @default([]) @map("recipient_phones")
+  templateName     String?  @map("template_name")
+  templateLanguage String?  @map("template_language")
+  templateParams   String[] @default([]) @map("template_params")
+
   leadId         String? @map("lead_id")
   conversationId String? @map("conversation_id")
   trackingId     String? @map("tracking_id")
@@ -3200,6 +3209,7 @@ model Reminder {
   tracking     Tracking?            @relation(fields: [trackingId], references: [id], onDelete: SetNull)
   action       Action?              @relation("ActionReminders", fields: [actionId], references: [id], onDelete: SetNull)
   createdBy    User                 @relation("ReminderCreatedBy", fields: [createdByUserId], references: [id])
+  organization Organization?        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   occurrences  ReminderOccurrence[]
 
   @@index([nextRemindAt, isActive])
@@ -3207,6 +3217,7 @@ model Reminder {
   @@index([leadId])
   @@index([trackingId])
   @@index([actionId, isActive])
+  @@index([organizationId, isActive])
   @@map("reminders")
 }
 
@@ -3217,12 +3228,36 @@ model ReminderOccurrence {
   sent        Boolean   @default(false)
   sentAt      DateTime? @map("sent_at")
   createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  // Uma ocorrência por destinatário nos lembretes personalizados (spec 0188, D-2).
+  status            ReminderOccurrenceStatus @default(SCHEDULED)
+  recipientPhone    String?                  @map("recipient_phone")
+  recipientName     String?                  @map("recipient_name")
+  reason            String?
+  externalMessageId String?                  @map("external_message_id")
+  attempts          Int                      @default(0)
+  deliveredAt       DateTime?                @map("delivered_at")
+  readAt            DateTime?                @map("read_at")
 
   reminder Reminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
 
+  @@unique([reminderId, scheduledAt, recipientPhone])
   @@index([reminderId])
   @@index([scheduledAt, sent])
+  @@index([status, scheduledAt])
+  @@index([externalMessageId])
   @@map("reminder_occurrences")
+}
+
+enum ReminderOccurrenceStatus {
+  SCHEDULED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SKIPPED
 }
 
 model InsightShares {
@@ -3409,21 +3444,21 @@ model Appointment {
 
 /// Mensagem automática ao cliente de uma agenda (spec 0185). Linha ausente = mensagem desligada.
 model AgendaClientMessage {
-  id             String                  @id @default(cuid())
-  agendaId       String                  @map("agenda_id")
-  organizationId String                  @map("organization_id")
-  kind           AgendaClientMessageKind
-  isEnabled      Boolean                 @default(false) @map("is_enabled")
+  id               String                  @id @default(cuid())
+  agendaId         String                  @map("agenda_id")
+  organizationId   String                  @map("organization_id")
+  kind             AgendaClientMessageKind
+  isEnabled        Boolean                 @default(false) @map("is_enabled")
   /// Só Confirmação e Lembrete: quanto tempo antes do horário a mensagem sai.
-  minutesBefore  Int?                    @map("minutes_before")
-  text           String
+  minutesBefore    Int?                    @map("minutes_before")
+  text             String
   /// Modelo aprovado da Meta, usado no número oficial com a conversa fechada.
-  templateName     String?  @map("template_name")
-  templateLanguage String?  @map("template_language")
+  templateName     String?                 @map("template_name")
+  templateLanguage String?                 @map("template_language")
   /// Variável do agendamento em cada {{n}} do modelo, na ordem (ex.: ["nome","data_hora"]).
-  templateParams   String[] @default([]) @map("template_params")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  templateParams   String[]                @default([]) @map("template_params")
+  createdAt        DateTime                @default(now()) @map("created_at")
+  updatedAt        DateTime                @updatedAt @map("updated_at")
 
   agenda Agenda @relation(fields: [agendaId], references: [id], onDelete: Cascade)
 
@@ -4519,46 +4554,46 @@ model ForgeContractTemplate {
 }
 
 model ForgeSettings {
-  id                           String             @id @default(cuid())
-  organizationId               String             @unique @map("organization_id")
-  commissionPercentage         Decimal            @default(0) @map("commission_percentage") @db.Decimal(5, 2)
-  letterheadHeader             String?            @map("letterhead_header")
-  letterheadFooter             String?            @map("letterhead_footer")
-  letterheadHeaderImage        String?            @map("letterhead_header_image")
-  letterheadFooterImage        String?            @map("letterhead_footer_image")
-  logoUrl                      String?            @map("logo_url")
-  proposalBgColor              String             @default("#ffffff") @map("proposal_bg_color")
-  proposalBgImage              String?            @map("proposal_bg_image")
-  typographyColor              String             @default("#111111") @map("typography_color")
+  id                        String             @id @default(cuid())
+  organizationId            String             @unique @map("organization_id")
+  commissionPercentage      Decimal            @default(0) @map("commission_percentage") @db.Decimal(5, 2)
+  letterheadHeader          String?            @map("letterhead_header")
+  letterheadFooter          String?            @map("letterhead_footer")
+  letterheadHeaderImage     String?            @map("letterhead_header_image")
+  letterheadFooterImage     String?            @map("letterhead_footer_image")
+  logoUrl                   String?            @map("logo_url")
+  proposalBgColor           String             @default("#ffffff") @map("proposal_bg_color")
+  proposalBgImage           String?            @map("proposal_bg_image")
+  typographyColor           String             @default("#111111") @map("typography_color")
   /// Visual da proposta pública (spec 0150): modelo pronto, cores da marca, ordem das seções.
-  proposalTemplate             String             @default("modern") @map("proposal_template")
-  brandColor                   String?            @map("brand_color")
-  accentColor                  String?            @map("accent_color")
+  proposalTemplate          String             @default("modern") @map("proposal_template")
+  brandColor                String?            @map("brand_color")
+  accentColor               String?            @map("accent_color")
   /// Lista ordenada [{ id, enabled }] das seções da proposta. Configuração livre da empresa, nunca filtrada.
-  proposalSections             Json?              @map("proposal_sections")
+  proposalSections          Json?              @map("proposal_sections")
   /// Formas de pagamento aceitas [{ method, installments?, note? }], só para exibir na proposta.
-  paymentMethods               Json?              @map("payment_methods")
-  commercialTerms              String?            @map("commercial_terms")
-  securityLevel                ForgeSecurityLevel @default(PUBLICO) @map("security_level")
-  reminderDaysBefore           Int                @default(3) @map("reminder_days_before")
+  paymentMethods            Json?              @map("payment_methods")
+  commercialTerms           String?            @map("commercial_terms")
+  securityLevel             ForgeSecurityLevel @default(PUBLICO) @map("security_level")
+  reminderDaysBefore        Int                @default(3) @map("reminder_days_before")
   /// Destaque "O.S. e Orçamentos" no Forge e margem padrão por tipo, em bps (spec 0161).
-  isServiceOrdersEnabled       Boolean            @default(false) @map("is_service_orders_enabled")
-  laborMarginBps               Int                @default(0) @map("labor_margin_bps")
-  materialMarginBps            Int                @default(0) @map("material_margin_bps")
-  partMarginBps                Int                @default(0) @map("part_margin_bps")
-  serviceMarginBps             Int                @default(0) @map("service_margin_bps")
-  paymentGatewayConfigs        Json               @default("{}") @map("payment_gateway_configs")
+  isServiceOrdersEnabled    Boolean            @default(false) @map("is_service_orders_enabled")
+  laborMarginBps            Int                @default(0) @map("labor_margin_bps")
+  materialMarginBps         Int                @default(0) @map("material_margin_bps")
+  partMarginBps             Int                @default(0) @map("part_margin_bps")
+  serviceMarginBps          Int                @default(0) @map("service_margin_bps")
+  paymentGatewayConfigs     Json               @default("{}") @map("payment_gateway_configs")
   /// Fechamento da proposta (spec 0159): modelo de contrato do aceite e tags aplicadas ao lead.
-  defaultContractTemplateId    String?            @map("default_contract_template_id")
-  proposalAcceptedTagId        String?            @map("proposal_accepted_tag_id")
-  proposalRejectedTagId        String?            @map("proposal_rejected_tag_id")
-  contractSignedTagId          String?            @map("contract_signed_tag_id")
+  defaultContractTemplateId String?            @map("default_contract_template_id")
+  proposalAcceptedTagId     String?            @map("proposal_accepted_tag_id")
+  proposalRejectedTagId     String?            @map("proposal_rejected_tag_id")
+  contractSignedTagId       String?            @map("contract_signed_tag_id")
   /// Número (funil com WhatsApp) que manda os avisos à equipe da proposta e do contrato (spec 0175, RF-16). Vazio = número do funil do lead.
-  teamNoticeTrackingId         String?            @map("team_notice_tracking_id")
+  teamNoticeTrackingId      String?            @map("team_notice_tracking_id")
   /// Número que abre conversa com o cliente que ainda não tem nenhuma (RF-16). Vazio = número do funil do lead.
-  clientNoticeTrackingId       String?            @map("client_notice_tracking_id")
-  createdAt                    DateTime           @default(now()) @map("created_at")
-  updatedAt                    DateTime           @updatedAt @map("updated_at")
+  clientNoticeTrackingId    String?            @map("client_notice_tracking_id")
+  createdAt                 DateTime           @default(now()) @map("created_at")
+  updatedAt                 DateTime           @updatedAt @map("updated_at")
 
   organization            Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   defaultContractTemplate ForgeContractTemplate? @relation("ForgeSettingsDefaultContractTemplate", fields: [defaultContractTemplateId], references: [id], onDelete: SetNull)

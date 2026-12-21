@@ -84,7 +84,7 @@ export function HubSummary() {
       </HubSection>
 
       <div className={data.stats.activeCampaigns === null ? "grid gap-3" : "grid gap-3 sm:grid-cols-2"}>
-        <Link href="/flowastro/lembretes" className="rounded-3xl border bg-card px-5 py-4 transition-colors hover:bg-muted/40">
+        <Link href="/flowastro/lembretes/retornos" className="rounded-3xl border bg-card px-5 py-4 transition-colors hover:bg-muted/40">
           <p className="text-xs text-muted-foreground">Retornos do lead programados</p>
           <p className="text-2xl font-semibold tabular-nums">{data.stats.scheduledFollowUps}</p>
         </Link>

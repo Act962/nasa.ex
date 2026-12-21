@@ -55,8 +55,8 @@ export function HubRow({
   );
 }
 
-export function HubPill({ tone, children }: { tone: HubTone; children: ReactNode }) {
-  return <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-medium", ICON_TONE[tone])}>{children}</span>;
+export function HubPill({ tone, children, className, title }: { tone: HubTone; children: ReactNode; className?: string; title?: string }) {
+  return <span title={title} className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-medium", ICON_TONE[tone], className)}>{children}</span>;
 }
 
 export function HubEmpty({ icon: Icon, title, description, action }: { icon: ComponentType<{ className?: string }>; title: string; description: string; action?: ReactNode }) {

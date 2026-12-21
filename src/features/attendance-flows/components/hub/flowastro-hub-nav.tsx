@@ -43,6 +43,16 @@ const CAMPAIGN_MENU_LABELS: Record<string, string> = {
   "/flowastro/campanhas/email-templates": "Modelos de e-mail",
 };
 
+/** Grupo Lembretes (specs 0187 e 0188): cobranças só para quem vê o Financeiro. */
+const REMINDER_LINKS: { href: string; label: string; appView?: string }[] = [
+  { href: "/flowastro/lembretes/meus", label: "Meus lembretes" },
+  { href: "/flowastro/lembretes", label: "Agenda de envios" },
+  { href: "/flowastro/lembretes/retornos", label: "Retornos do lead" },
+  { href: "/flowastro/lembretes/agenda", label: "Mensagens da agenda" },
+  { href: "/flowastro/lembretes/cobrancas", label: "Cobranças", appView: "payment" },
+  { href: "/flowastro/lembretes/avisos", label: "Avisos da equipe" },
+];
+
 const ITEM_CLASS = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm transition-colors";
 
 function itemStateClass(isActive: boolean) {
@@ -218,12 +228,10 @@ function HubNavContent() {
       )}
       {canSeeCampaigns && <CampaignsGroup />}
       {canSeeHub && (
-        <NavGroup label="Lembretes" href="/flowastro/lembretes" icon={AlarmClockIcon}>
-          <NavLink
-            href="/flowastro/lembretes"
-            label="Retornos do lead"
-            isActive={pathname.startsWith("/flowastro/lembretes")}
-          />
+        <NavGroup label="Lembretes" href="/flowastro/lembretes/meus" icon={AlarmClockIcon}>
+          {REMINDER_LINKS.filter((link) => !link.appView || !isAppHidden(link.appView)).map((link) => (
+            <NavLink key={link.href} href={link.href} label={link.label} isActive={pathname === link.href} />
+          ))}
         </NavGroup>
       )}
       {canSeeHub && (

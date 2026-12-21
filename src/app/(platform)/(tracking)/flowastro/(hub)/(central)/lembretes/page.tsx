@@ -1,5 +1,5 @@
-import { HubReminders } from "@/features/attendance-flows/components/hub/hub-reminders";
+import { HubSendSchedule } from "@/features/attendance-flows/components/hub/hub-send-schedule";
 
-export default function FlowAstroRemindersPage() {
-  return <HubReminders />;
+export default function FlowAstroSendSchedulePage() {
+  return <HubSendSchedule />;
 }

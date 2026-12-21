@@ -65,6 +65,7 @@ import { applyStatusUpdates } from "@/features/tracking-chat/lib/inbound/apply-s
 import { applyBroadcastStatusUpdates } from "@/features/campanhas/server/lib/apply-broadcast-status-updates";
 import { applyDunningStatusUpdates } from "@/features/payment/server/dunning/apply-dunning-status-updates";
 import { applyAppointmentMessageStatusUpdates } from "@/features/agenda/server/client-messages/apply-status-updates";
+import { applyReminderOccurrenceStatusUpdates } from "@/features/reminders/server/apply-status-updates";
 import { applyWinnerNoticeStatusUpdates } from "@/features/star-friends/lib/campaign/notify-winners";
 import {
   buildMetaDownloadInboundMedia,
@@ -406,6 +407,13 @@ export async function POST(request: NextRequest) {
     // E as mensagens ao cliente da agenda (spec 0185).
     await applyAppointmentMessageStatusUpdates(normalized.statusUpdates).catch((error) => {
       console.error("[webhook:official:POST] apply_appointment_message_status_failed", {
+        phoneNumberId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+    // E os lembretes personalizados do FlowAstro (spec 0188).
+    await applyReminderOccurrenceStatusUpdates(normalized.statusUpdates).catch((error) => {
+      console.error("[webhook:official:POST] apply_reminder_occurrence_status_failed", {
         phoneNumberId,
         error: error instanceof Error ? error.message : String(error),
       });

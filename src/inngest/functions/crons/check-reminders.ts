@@ -7,6 +7,8 @@ import {
   toPhoneDigits,
 } from "@/features/tracking-chat/lib/providers/automated-outbound";
 import { computeNextRemindAt } from "@/lib/reminder-recurrence";
+import { deliverDueReminderOccurrences } from "@/features/reminders/server/deliver";
+import { advanceCustomReminder } from "@/features/reminders/server/occurrences";
 import { sendTemplateToLead } from "@/features/tracking-executions/lib/send-template-to-lead";
 import { parseAiCapabilities } from "@/features/tracking-chat-ai/lib/capabilities";
 import { extractReminderDetail } from "@/features/tracking-chat-ai/lib/appointment-reminder";
@@ -50,6 +52,24 @@ export const processReminder = inngest.createFunction(
 
     if (!reminder || !reminder.isActive || !reminder.nextRemindAt) {
       return { skipped: "reminder_inactive_or_not_found" };
+    }
+
+    // Lembrete personalizado do FlowAstro (spec 0188, D-3): ocorrências por destinatário, com status e modelo próprio.
+    if (reminder.recipientPhones.length > 0) {
+      const firedAt = new Date(reminder.nextRemindAt);
+      await step.sleepUntil("wait-until-remind-at", firedAt);
+      const delivery = await step.run("deliver-custom-reminder", () => deliverDueReminderOccurrences(reminderId, firedAt));
+      if (delivery.isStale) return { skipped: "custom_reminder_changed_during_sleep" };
+      const nextRemindAtIso = await step.run("advance-custom-reminder", async () => {
+        const advance = await advanceCustomReminder(reminderId, firedAt);
+        return advance.status === "advanced" ? (advance.next?.toISOString() ?? null) : null;
+      });
+      if (nextRemindAtIso) {
+        await step.run("schedule-next-custom-reminder", () =>
+          inngest.send({ name: "reminder/created", data: { reminderId } }),
+        );
+      }
+      return { sent: delivery.sent, nextRemindAt: nextRemindAtIso };
     }
 
     // 2. Hiberna exatamente até o horário do lembrete
@@ -357,6 +377,7 @@ export const processReminder = inngest.createFunction(
           scheduledAt: new Date(fresh.nextRemindAt!), // reconverte string → Date após serialização
           sent,
           sentAt: sent ? new Date() : null,
+          status: sent ? "SENT" : "SKIPPED",
         },
       }),
     );
