@@ -97,7 +97,7 @@ const SCREEN_CONTEXTS: ScreenContextEntry[] = [
     ],
   },
   {
-    pathPrefixes: ["/campanhas"],
+    pathPrefixes: ["/flowastro/campanhas"],
     screenLabel: "Nas Campanhas",
     briefingApp: "campanhas",
     heading: "Vamos falar das suas campanhas?",

@@ -51,7 +51,7 @@ export function ChatOrbitDock({
       },
     ],
     rightItems: [
-      { label: "Campanhas", href: "/campanhas", icon: <MegaphoneIcon /> },
+      { label: "Campanhas", href: "/flowastro/campanhas", icon: <MegaphoneIcon /> },
       {
         label: "Recibos",
         icon: <ReceiptIcon />,

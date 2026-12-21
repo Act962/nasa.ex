@@ -37,7 +37,7 @@ export function TemplatesList({ initialTrackingId }: { initialTrackingId?: strin
         action={
           trackingId ? (
             <Button asChild>
-              <Link href={`/campanhas/templates/new?trackingId=${trackingId}`}>
+              <Link href={`/flowastro/campanhas/templates/new?trackingId=${trackingId}`}>
                 <Plus className="size-4" /> Novo modelo
               </Link>
             </Button>
@@ -87,7 +87,7 @@ export function TemplatesList({ initialTrackingId }: { initialTrackingId?: strin
             </p>
           </div>
           <Button asChild>
-            <Link href={`/campanhas/templates/new?trackingId=${trackingId}`}>
+            <Link href={`/flowastro/campanhas/templates/new?trackingId=${trackingId}`}>
               <Plus className="size-4" /> Novo modelo
             </Link>
           </Button>

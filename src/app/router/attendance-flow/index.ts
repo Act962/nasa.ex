@@ -15,6 +15,9 @@ import {
   type AutomationAccess,
 } from "@/features/workflows/server/workflow-access";
 import prisma from "@/lib/prisma";
+import { listLeadFollowUps, loadAttendanceHubOverview } from "@/features/attendance-flows/server/hub-overview";
+import { permissionsForApp, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
+import { isAppViewAllowed } from "@/features/permissions/lib/app-view-keys";
 import { FLOW_TEMPLATES } from "@/features/attendance-flows/lib/flow-templates";
 import { createAttendanceFlow, FlowCommandError, setAttendanceFlowNumbers } from "@/features/attendance-flows/server/flow-commands";
 import { runSimulationStep, SimulationError, type SimulationStep } from "@/features/attendance-flows/server/simulator/run-simulation";
@@ -364,4 +367,21 @@ const simulate = orgProcedure
     }
   });
 
-export const attendanceFlowRoutes = { simulate, list, numberOptions, memberOptions, automationOptions, aiOptions, importFunnelAi, campaignStatus, get, create, setNumbers, duplicate, leadsByNode, leadsInNode, leadStatus, removeLead };
+/** Central do atendimento (spec 0186): Resumo, números e o que pede atenção. */
+const hubOverview = orgProcedure.handler(async ({ context, errors }) => {
+  assertAccess(await checkOrganizationAttendanceAccess(context.org.id, context.user.id, "canView"), "canView", errors);
+  const resolved = await resolveOrgPermissions(context.user.id, context.org.id);
+  const canSeeCampaigns =
+    !!resolved && isAppViewAllowed("campanhas", (appKey) => permissionsForApp(resolved, appKey).canView);
+  return loadAttendanceHubOverview(context.org.id, { canSeeCampaigns });
+});
+
+/** Aba Lembretes (spec 0186, RF-6): retornos do lead programados ou com erro, só da empresa ativa. */
+const followUps = orgProcedure
+  .input(z.object({ scope: z.enum(["upcoming", "failed"]) }))
+  .handler(async ({ context, input, errors }) => {
+    assertAccess(await checkOrganizationAttendanceAccess(context.org.id, context.user.id, "canView"), "canView", errors);
+    return listLeadFollowUps({ organizationId: context.org.id, scope: input.scope });
+  });
+
+export const attendanceFlowRoutes = { hubOverview, followUps, simulate, list, numberOptions, memberOptions, automationOptions, aiOptions, importFunnelAi, campaignStatus, get, create, setNumbers, duplicate, leadsByNode, leadsInNode, leadStatus, removeLead };

@@ -2,25 +2,22 @@
 
 import Link from "next/link";
 import { BarChart3, ExternalLink, Gauge, Receipt } from "lucide-react";
-import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMetaNumberPanel } from "../hooks/use-official-number";
 import { useActiveTrackingId } from "../hooks/use-active-tracking-id";
 import { META_PRICING_CATEGORY_LABELS } from "../lib/meta-pricing-categories";
-import { FullscreenControls } from "@/components/fullscreen-controls/fullscreen-controls";
 
-/** Barra de cima do app Campanhas: saldo do número (disponível hoje + gasto no mês) e atalho do relatório. */
+/** Números das Campanhas na faixa do FlowAstro (spec 0186): saldo do número (disponível hoje + gasto no mês) e atalho do relatório. */
 
 function formatMoney(value: number, currency = "BRL"): string {
   return value.toLocaleString("pt-BR", { style: "currency", currency });
 }
 
-export function CampanhasTopBar() {
+export function CampanhasTopBarChips() {
   const trackingId = useActiveTrackingId();
 
   return (
-    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center gap-2 bg-brand-whatsapp-deep px-3 text-white sm:px-4">
-      <SidebarTrigger className="shrink-0 text-white hover:bg-white/10 hover:text-white" />
+    <>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {trackingId ? <BalanceChips trackingId={trackingId} /> : <EmptyBalanceChips />}
       </div>
@@ -32,8 +29,7 @@ export function CampanhasTopBar() {
       >
         <BarChart3 className="size-4" />
       </Link>
-      <FullscreenControls />
-    </header>
+    </>
   );
 }
 

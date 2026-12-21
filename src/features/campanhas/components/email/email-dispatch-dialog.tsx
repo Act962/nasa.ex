@@ -96,7 +96,7 @@ export function EmailDispatchDialog({
             {templates.length === 0 && !templatesQuery.isLoading ? (
               <p className="text-sm text-muted-foreground">
                 Nenhum modelo ainda.{" "}
-                <Link href="/campanhas/email-templates" className="text-primary underline">
+                <Link href="/flowastro/campanhas/email-templates" className="text-primary underline">
                   Criar modelo de email
                 </Link>
               </p>

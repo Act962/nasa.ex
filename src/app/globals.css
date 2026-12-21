@@ -75,6 +75,7 @@
   --color-temp-very-hot: var(--temp-very-hot);
   --color-brand-whatsapp: var(--brand-whatsapp);
   --color-brand-whatsapp-deep: var(--brand-whatsapp-deep);
+  --color-brand-flowastro-deep: var(--brand-flowastro-deep);
   --color-brand-instagram: var(--brand-instagram);
   --color-brand-facebook: var(--brand-facebook);
   --color-brand-messenger: var(--brand-messenger);
@@ -135,6 +136,7 @@
   /* Marca dos canais: identidade de cada serviço, igual nos dois modos. */
   --brand-whatsapp: #25d366;
   --brand-whatsapp-deep: #103928;
+  --brand-flowastro-deep: #101d3d;
   --brand-instagram: #e1306c;
   --brand-facebook: #1877f2;
   --brand-messenger: #0082fb;

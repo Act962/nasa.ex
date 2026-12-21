@@ -21,6 +21,7 @@ import {
   Satellite,
   Fingerprint,
   Orbit,
+  Workflow,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type React from "react";
@@ -74,13 +75,23 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
     alwaysVisible: false,
     defaultVisible: true,
   },
+  // Central do atendimento (spec 0186): fluxos, IA, campanhas, lembretes e números.
+  {
+    key: "flowastro",
+    title: "FlowAstro",
+    url: "/flowastro",
+    icon: Workflow,
+    alwaysVisible: false,
+    defaultVisible: true,
+  },
+  // Campanhas virou uma aba do FlowAstro: sai do menu padrão (quem já ligou o item continua vendo).
   {
     key: "campanhas",
     title: "Campanhas",
-    url: "/campanhas",
+    url: "/flowastro/campanhas",
     icon: Send,
     alwaysVisible: false,
-    defaultVisible: true,
+    defaultVisible: false,
   },
   {
     key: "spacetime",
@@ -252,6 +263,7 @@ export const APP_TO_SIDEBAR_KEY: Record<string, string> = {
   "orbita-station": "orbita-station",
   "space-station": "space-station",
   campanhas: "campanhas",
+  flowastro: "flowastro",
   insights: "insights",
   integrations: "integrations",
   contatos: "contatos",

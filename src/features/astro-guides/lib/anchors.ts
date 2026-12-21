@@ -91,6 +91,14 @@ export const GUIDE_ANCHORS = {
     id: "workflows.attendance-template",
     description: "Botão \"Criar modelo de atendimento\" na página de fluxos de um funil, que cria um exemplo de atendimento por menu, desligado",
   },
+  flowastroHubTabs: {
+    id: "flowastro.hub-tabs",
+    description: "Menu lateral da central do FlowAstro: Resumo; Atendimento (fluxos, IA, cliente sem resposta, consultores); Campanhas (disparos, modelos, contatos, analytics); Lembretes e Números",
+  },
+  flowastroAttendanceNumber: {
+    id: "flowastro.attendance-number",
+    description: "Seletor do número nas telas de Atendimento do FlowAstro: escolhe de qual número de WhatsApp são a IA, as interações e os consultores mostrados",
+  },
   flowAstroAudience: {
     id: "flowastro.audience",
     description: "Campo \"Quem entra neste fluxo\" no bloco Início do editor do FlowAstro: todos, só leads com etiqueta ou só membros da equipe",

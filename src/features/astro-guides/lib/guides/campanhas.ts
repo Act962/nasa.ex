@@ -11,7 +11,7 @@ export const CAMPANHAS_GUIDES: GuideDef[] = [
     steps: [
       {
         anchor: "emailTemplateSaveButton",
-        route: "/campanhas/email-templates",
+        route: "/flowastro/campanhas/email-templates",
         title: "Preencha e clique em Salvar modelo",
         message: "Use {{primeiro_nome}} para o nome do cliente. \"Enviar teste para mim\" mostra como o email chega.",
         position: "top",
@@ -33,7 +33,7 @@ export const CAMPANHAS_GUIDES: GuideDef[] = [
     steps: [
       {
         anchor: "officialNumberBanner",
-        route: "/campanhas",
+        route: "/flowastro/campanhas",
         skipWhenVisible: "officialNumberWizard",
         title: "Comece por aqui",
         message:
@@ -70,7 +70,7 @@ export const CAMPANHAS_GUIDES: GuideDef[] = [
     steps: [
       {
         anchor: "campaignNewButton",
-        route: "/campanhas",
+        route: "/flowastro/campanhas",
         title: "Clique em Nova campanha",
         message: "O disparo sai pelo número oficial do WhatsApp da empresa.",
         position: "bottom",

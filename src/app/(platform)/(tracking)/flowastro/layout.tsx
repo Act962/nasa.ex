@@ -1,6 +1,8 @@
-import { requireAppView } from "@/features/permissions/server/require-app-view";
-
-export default async function FlowastroLayout({ children }: { children: React.ReactNode }) {
-  await requireAppView("flowastro");
+// Cada parte confere a própria permissão: a central e o editor pedem "flowastro"; a aba Campanhas pede "campanhas" (spec 0186).
+export default function FlowAstroLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return children;
 }

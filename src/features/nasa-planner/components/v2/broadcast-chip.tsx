@@ -29,7 +29,7 @@ export function BroadcastChip({ broadcast, isCompact = false }: { broadcast: Cal
   const date = broadcastDate(broadcast);
   return (
     <Link
-      href={`/campanhas/${broadcast.id}`}
+      href={`/flowastro/campanhas/${broadcast.id}`}
       title={`Disparo WhatsApp · ${broadcast.tracking.name}`}
       className={cn(
         "flex w-full items-center gap-1.5 rounded-[14px] bg-brand-whatsapp/10 p-1 pr-2 text-left text-[11.5px] transition hover:bg-brand-whatsapp/20",

@@ -471,7 +471,7 @@ export function TrafegoOrderAdminDetail({ orderId }: { orderId: string }) {
                 Vincular
               </Button>
               <Button asChild variant="ghost" size="sm" className="mt-2 w-full">
-                <Link href="/campanhas" target="_blank">
+                <Link href="/flowastro/campanhas" target="_blank">
                   <ExternalLink className="mr-1.5 size-4" />
                   Abrir Campanhas
                 </Link>

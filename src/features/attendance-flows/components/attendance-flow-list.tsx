@@ -196,7 +196,7 @@ export function AttendanceFlowList() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold">FlowAstro</h1>
+          <h1 className="text-xl font-semibold">Fluxos</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
             Fluxos de atendimento do WhatsApp. Um fluxo ligado responde primeiro nos números escolhidos; a IA só entra onde houver o bloco &quot;Agente de IA&quot;.
           </p>

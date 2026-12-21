@@ -376,7 +376,7 @@ function FlowCanvas({ workflowId }: { workflowId: string }) {
   return (
     <div className="flex h-full flex-col bg-card">
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3">
-        <Link href="/flowastro" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+        <Link href="/flowastro/fluxos" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
           <ChevronLeftIcon className="size-4" /> Todos os fluxos
         </Link>
         <Input

@@ -201,7 +201,7 @@ export async function notifyWabaAlerts(
       const organizationIds = [...new Set(instances.map((instance) => instance.organizationId))];
       for (const organizationId of organizationIds) {
         const trackingId = instances.find((instance) => instance.organizationId === organizationId)?.trackingId;
-        const actionUrl = notice.target === "templates" || !trackingId ? "/campanhas" : `/tracking/${trackingId}/settings?tab=instance`;
+        const actionUrl = notice.target === "templates" || !trackingId ? "/flowastro/campanhas" : `/tracking/${trackingId}/settings?tab=instance`;
         // Dedupe por pessoa: se a entrega cair no meio, a reentrega da Meta completa só quem ficou sem o aviso.
         // A checagem não fecha a corrida de duas entregas simultâneas (aviso repetido, raro): risco aceito, uma
         // trava pediria tabela nova.
