@@ -19,6 +19,9 @@ export const getManyAgendas = base
       orderBy: {
         createdAt: "desc",
       },
+      include: {
+        responsibles: { select: { userId: true, user: { select: { name: true, image: true } } } },
+      },
     });
 
     return { agendas, organization: context.org };

@@ -1,98 +1,102 @@
 "use client";
 
-import { useQueryState } from "nuqs";
-import { useSuspenseAgenda } from "../hooks/use-agenda";
-import { HeaderAgenda } from "./header";
-import { Tabs, TabsTrigger, TabsList, TabsContent } from "@/components/ui/tabs";
-import { ArrowRightIcon } from "lucide-react";
-import { Separator } from "@/components/ui/separator";
-import { Availability } from "./availability";
-import { General } from "./general";
 import { Suspense } from "react";
+import { useQueryState } from "nuqs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Spinner } from "@/components/ui/spinner";
-import { Workflow } from "./workflow";
+import { useSuspenseAgenda } from "../hooks/use-agenda";
+import { Availability } from "./availability";
+import { ClientMessages } from "./client-messages";
+import { General } from "./general";
+import { HeaderAgenda } from "./header";
 import { Notifications } from "./notifications";
+import { Workflow } from "./workflow";
+
+// Configuração de uma agenda (spec 0184, opção B): abas no topo, conteúdo na largura toda.
 
 interface EditorAgendaProps {
   agendaId: string;
 }
 
-const tags = [
-  {
-    label: "Geral",
-    value: "general",
-  },
-  {
-    label: "Disponibilidade",
-    value: "availability",
-  },
-  {
-    label: "Fluxo de trabalho",
-    value: "workflow",
-  },
-  {
-    label: "Avisos",
-    value: "notifications",
-  },
-];
+const EDITOR_TABS = [
+  { label: "Geral", value: "general" },
+  { label: "Horários", value: "availability" },
+  { label: "Funil", value: "workflow" },
+  { label: "Avisos da equipe", value: "notifications" },
+  { label: "Mensagens ao cliente", value: "client-messages" },
+] as const;
 
 export function EditorAgenda({ agendaId }: EditorAgendaProps) {
   const { data } = useSuspenseAgenda(agendaId);
-  const [tab, setTab] = useQueryState("tab", {
-    defaultValue: "general",
-  });
+  const [tab, setTab] = useQueryState("tab", { defaultValue: "general" });
+
+  const hasOpenDay = data.agenda.availabilities.some(
+    (availability) =>
+      availability.isActive && availability.timeSlots.length > 0,
+  );
+  const tabWarnings: Partial<
+    Record<(typeof EDITOR_TABS)[number]["value"], string>
+  > = hasOpenDay
+    ? {}
+    : { availability: "Nenhum dia aberto: ninguém consegue marcar." };
 
   return (
-    <div className="w-full h-full">
-      <HeaderAgenda agendaId={agendaId} />
-      <div className="h-full w-full px-5 flex gap-5 py-4">
-        <Tabs
-          defaultValue={tab}
-          onValueChange={setTab}
-          orientation="vertical"
-          className="w-full flex flex-col md:flex-row items-start h-full"
-        >
-          <TabsList className="sticky top-0 flex flex-col h-full bg-transparent w-full md:w-1/6">
-            {tags.map((tag) => (
+    <Tabs value={tab} onValueChange={setTab} className="h-full w-full gap-0">
+      {/* Cabeçalho e abas fixos juntos; z-20 fica acima do z-10 do botão do Switch. */}
+      <div className="sticky top-0 z-20 bg-background">
+        <HeaderAgenda agendaId={agendaId} />
+        <TabsList className="mx-5 h-auto w-[calc(100%-2.5rem)] justify-start overflow-x-auto gap-1 rounded-none border-0 border-b bg-transparent p-0">
+          {EDITOR_TABS.map((editorTab) => {
+            const warning = tabWarnings[editorTab.value];
+            return (
               <TabsTrigger
-                key={tag.value}
-                value={tag.value}
-                className="justify-between w-full"
+                key={editorTab.value}
+                value={editorTab.value}
+                title={warning}
+                className="-mb-px h-10 flex-none gap-2 rounded-none border-0 border-b-2 border-transparent bg-transparent px-3 text-sm text-muted-foreground shadow-none data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
               >
-                {tag.label}
-                {tab === tag.value && <ArrowRightIcon />}
+                {editorTab.label}
+                {warning && (
+                  <span
+                    className="size-1.5 rounded-full bg-warning"
+                    aria-label={warning}
+                  />
+                )}
               </TabsTrigger>
-            ))}
-          </TabsList>
-
-          <div className="w-full">
-            <TabsContent value="general">
-              <General defaultValues={data.agenda} />
-            </TabsContent>
-            <TabsContent value="availability">
-              <Suspense
-                fallback={
-                  <div className="flex items-center justify-center h-full">
-                    <Spinner />
-                  </div>
-                }
-              >
-                <Availability
-                  agendaId={agendaId}
-                  availabilities={data.agenda.availabilities}
-                  slotDuration={data.agenda.slotDuration}
-                />
-              </Suspense>
-            </TabsContent>
-            <TabsContent value="workflow">
-              <Workflow defaultValues={data.agenda} />
-            </TabsContent>
-            <TabsContent value="notifications">
-              <Notifications defaultValues={data.agenda} />
-            </TabsContent>
-          </div>
-        </Tabs>
+            );
+          })}
+        </TabsList>
       </div>
-    </div>
+
+      <div className="px-5 pb-6 pt-5">
+        <TabsContent value="general">
+          <General defaultValues={data.agenda} />
+        </TabsContent>
+        <TabsContent value="availability">
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center">
+                <Spinner />
+              </div>
+            }
+          >
+            <Availability
+              agendaId={agendaId}
+              availabilities={data.agenda.availabilities}
+              slotDuration={data.agenda.slotDuration}
+            />
+          </Suspense>
+        </TabsContent>
+        <TabsContent value="workflow">
+          <Workflow defaultValues={data.agenda} />
+        </TabsContent>
+        <TabsContent value="notifications">
+          <Notifications defaultValues={data.agenda} />
+        </TabsContent>
+        <TabsContent value="client-messages">
+          <ClientMessages agendaId={agendaId} />
+        </TabsContent>
+      </div>
+    </Tabs>
   );
 }

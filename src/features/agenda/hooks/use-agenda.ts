@@ -82,6 +82,8 @@ export const useUpdateAgenda = () => {
         queryClient.invalidateQueries(
           orpc.agenda.get.queryOptions({ input: { agendaId: data.agenda.id } }),
         );
+        // Trocar o funil muda o WhatsApp que manda as mensagens ao cliente.
+        queryClient.invalidateQueries({ queryKey: orpc.agenda.clientMessages.get.key({ input: { agendaId: data.agenda.id } }) });
       },
     }),
   );
@@ -173,16 +175,71 @@ export const useDeleteTimeSlot = () => {
 
 // Appointments
 
-export const useQueryAppointmentsByOrg = (agendaId?: string) => {
-  const { data, isLoading } = useQuery(
-    orpc.agenda.appointments.getManyByOrg.queryOptions({
-      input: { agendaId },
+export const useQueryAppointmentsByOrg = (
+  agendaId?: string,
+  period?: { from?: Date; to?: Date },
+) => {
+  const { data, isLoading, isFetching } = useQuery({
+    ...orpc.agenda.appointments.getManyByOrg.queryOptions({
+      input: { agendaId, from: period?.from, to: period?.to },
     }),
-  );
+    // Trocar de dia mantém a grade anterior até a nova chegar, sem piscar.
+    placeholderData: (previous) => previous,
+  });
   return {
     appointments: data?.appointments ?? [],
     isLoading,
+    isFetching,
   };
+};
+
+export const useAgendaWorkingHours = ({
+  agendaIds,
+  dates,
+  enabled = true,
+}: {
+  agendaIds: string[];
+  dates: string[];
+  enabled?: boolean;
+}) => {
+  const { data } = useQuery({
+    ...orpc.agenda.getWorkingHours.queryOptions({ input: { agendaIds, dates } }),
+    enabled: enabled && agendaIds.length > 0 && dates.length > 0,
+    placeholderData: (previous) => previous,
+  });
+  return data?.workingHours ?? [];
+};
+
+export const useSetAppointmentStatus = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation(
+    orpc.agenda.appointments.setStatus.mutationOptions({
+      onSuccess: (data) => {
+        toast.success(
+          data.appointment.status === "CONFIRMED"
+            ? "Agendamento confirmado"
+            : "Falta registrada",
+        );
+        queryClient.invalidateQueries(
+          orpc.agenda.appointments.get.queryOptions({
+            input: { appointmentId: data.appointment.id },
+          }),
+        );
+        queryClient.invalidateQueries(
+          orpc.agenda.appointments.getManyByTracking.queryOptions({
+            input: { trackingId: data.appointment.trackingId ?? "" },
+          }),
+        );
+        queryClient.invalidateQueries(
+          orpc.agenda.appointments.getManyByOrg.queryOptions({ input: {} }),
+        );
+      },
+      onError: (error) => {
+        toast.error(error.message);
+      },
+    }),
+  );
 };
 
 export const useQueryAgendasByTracking = (trackingId?: string) => {

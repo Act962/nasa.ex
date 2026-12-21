@@ -52,7 +52,7 @@ export function CalendarCell({
           className={cn(
             "size-full rounded-sm flex items-center justify-center text-sm font-semibold",
             finalIsDisabled ? "text-muted-foreground cursor-not-allowed" : "",
-            isSelected ? "bg-primary text-white" : "",
+            isSelected ? "bg-primary text-primary-foreground" : "",
             !isSelected && !finalIsDisabled
               ? "hover:bg-primary/10 cursor-pointer bg-secondary"
               : "",
@@ -63,7 +63,7 @@ export function CalendarCell({
             <div
               className={cn(
                 "absolute bottom-2 left-1/2 transform -translate-x-1/2 translate-y-1/2 size-1.5 bg-primary rounded-full",
-                isSelected && "bg-white",
+                isSelected && "bg-primary-foreground",
               )}
             />
           )}

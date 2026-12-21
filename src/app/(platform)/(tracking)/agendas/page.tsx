@@ -11,7 +11,7 @@ import { AppPinnedInsightsStrip } from "@/components/app-pinned-insights-strip";
 
 export default function Page() {
   return (
-    <div className="h-full w-full">
+    <div className="h-full w-full min-w-0">
       <HeaderTracking
         title="Agendas"
         isTitleHidden

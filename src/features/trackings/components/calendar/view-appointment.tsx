@@ -1,5 +1,6 @@
 "use client";
 
+import { AppointmentMessagesSection } from "@/features/agenda/components/appointment-messages";
 import {
   Sheet,
   SheetContent,
@@ -30,6 +31,7 @@ import {
   useRenameAppointment,
   useRescheduleAppointment,
   useSetAppointmentMeetingType,
+  useSetAppointmentStatus,
   useSyncAppointmentToGoogleCalendar,
 } from "@/features/agenda/hooks/use-agenda";
 import { useQueryPublicAgendaTimeSlots } from "@/features/agenda/hooks/use-public-agenda";
@@ -82,6 +84,7 @@ import {
   CalendarPlus,
   LinkIcon,
   EllipsisIcon,
+  UserXIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -147,6 +150,7 @@ export const ViewAppointment = ({
   const completeMutation = useCompleteAppointment();
   const deleteMutation = useDeleteAppointment();
   const renameMutation = useRenameAppointment();
+  const setStatusMutation = useSetAppointmentStatus();
 
   const startEditingTitle = () => {
     setTitleDraft(appointment?.title ?? "");
@@ -198,6 +202,8 @@ export const ViewAppointment = ({
 
   const isCancelled = appointment?.status === "CANCELLED";
   const isDone = appointment?.status === "DONE";
+  const isPending = appointment?.status === "PENDING";
+  const canMarkNoShow = isPending || appointment?.status === "CONFIRMED";
   const currentUserId = session?.user?.id;
   const currentMemberRole =
     (
@@ -293,11 +299,23 @@ export const ViewAppointment = ({
 
               {/* ── Ações: as duas principais à vista, o resto no menu ⋯ ── */}
               <div className="mt-4 mb-2 flex items-center gap-2 px-1">
-                {!isCancelled && !isDone && (
-                  <Button className="h-10 flex-1 gap-1.5 rounded-full" onClick={() => setCompleteOpen(true)}>
+                {isPending ? (
+                  <Button
+                    className="h-10 flex-1 gap-1.5 rounded-full"
+                    disabled={setStatusMutation.isPending}
+                    onClick={() => setStatusMutation.mutate({ appointmentId, status: "CONFIRMED" })}
+                  >
                     <CheckIcon className="size-4" />
-                    Concluir
+                    Confirmar
                   </Button>
+                ) : (
+                  !isCancelled &&
+                  !isDone && (
+                    <Button className="h-10 flex-1 gap-1.5 rounded-full" onClick={() => setCompleteOpen(true)}>
+                      <CheckIcon className="size-4" />
+                      Concluir
+                    </Button>
+                  )
                 )}
                 {!isCancelled && (
                   <Button
@@ -347,6 +365,22 @@ export const ViewAppointment = ({
                         <span className="text-[11px] text-muted-foreground">Ele reagenda ou cancela sozinho</span>
                       </span>
                     </DropdownMenuItem>
+                    {canMarkNoShow && <DropdownMenuSeparator />}
+                    {isPending && (
+                      <DropdownMenuItem onSelect={() => setCompleteOpen(true)}>
+                        <CheckIcon className="size-4" />
+                        Concluir
+                      </DropdownMenuItem>
+                    )}
+                    {canMarkNoShow && (
+                      <DropdownMenuItem
+                        disabled={setStatusMutation.isPending}
+                        onSelect={() => setStatusMutation.mutate({ appointmentId, status: "NO_SHOW" })}
+                      >
+                        <UserXIcon className="size-4" />
+                        Não compareceu
+                      </DropdownMenuItem>
+                    )}
                     {!isCancelled && (
                       <>
                         <DropdownMenuSeparator />
@@ -511,6 +545,8 @@ export const ViewAppointment = ({
                   </div>
                 </div>
               </div>
+
+              <AppointmentMessagesSection appointmentId={appointmentId} />
 
               {/* ── Notes ── */}
               {appointment.notes && (

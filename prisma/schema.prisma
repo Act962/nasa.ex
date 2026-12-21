@@ -3302,6 +3302,7 @@ model Agenda {
   dateOverrides      AgendaDateOverride[]
   dateAvailabilities AgendaDateAvailability[]
   tags               Tag[]
+  clientMessages     AgendaClientMessage[]
 
   @@unique([slug, organizationId])
   @@index([trackingId])
@@ -3396,12 +3397,87 @@ model Appointment {
   tracking   Tracking?   @relation(fields: [trackingId], references: [id], onDelete: SetNull)
   orgProject OrgProject? @relation(fields: [orgProjectId], references: [id], onDelete: SetNull)
 
+  clientMessages AppointmentMessage[]
+
   @@index([agendaId])
   @@index([leadId])
   @@index([userId])
   @@index([startsAt])
   @@index([status])
   @@map("appointments")
+}
+
+/// Mensagem automática ao cliente de uma agenda (spec 0185). Linha ausente = mensagem desligada.
+model AgendaClientMessage {
+  id             String                  @id @default(cuid())
+  agendaId       String                  @map("agenda_id")
+  organizationId String                  @map("organization_id")
+  kind           AgendaClientMessageKind
+  isEnabled      Boolean                 @default(false) @map("is_enabled")
+  /// Só Confirmação e Lembrete: quanto tempo antes do horário a mensagem sai.
+  minutesBefore  Int?                    @map("minutes_before")
+  text           String
+  /// Modelo aprovado da Meta, usado no número oficial com a conversa fechada.
+  templateName     String?  @map("template_name")
+  templateLanguage String?  @map("template_language")
+  /// Variável do agendamento em cada {{n}} do modelo, na ordem (ex.: ["nome","data_hora"]).
+  templateParams   String[] @default([]) @map("template_params")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  agenda Agenda @relation(fields: [agendaId], references: [id], onDelete: Cascade)
+
+  @@unique([agendaId, kind])
+  @@index([organizationId])
+  @@map("agenda_client_messages")
+}
+
+/// Cada mensagem ao cliente programada ou enviada para um agendamento (spec 0185).
+model AppointmentMessage {
+  id                String                   @id @default(cuid())
+  appointmentId     String                   @map("appointment_id")
+  organizationId    String                   @map("organization_id")
+  kind              AgendaClientMessageKind
+  status            AppointmentMessageStatus @default(SCHEDULED)
+  scheduledFor      DateTime                 @map("scheduled_for")
+  /// Tentativas de envio: entra no id do evento do Inngest para o "Reenviar" não ser barrado.
+  attempts          Int                      @default(0)
+  /// "text" ou "template"
+  channel           String?
+  body              String?
+  externalMessageId String?                  @unique @map("external_message_id")
+  sentAt            DateTime?                @map("sent_at")
+  deliveredAt       DateTime?                @map("delivered_at")
+  readAt            DateTime?                @map("read_at")
+  /// Motivo em português de "Falhou" e "Não enviada".
+  reason            String?
+  createdAt         DateTime                 @default(now()) @map("created_at")
+  updatedAt         DateTime                 @updatedAt @map("updated_at")
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@unique([appointmentId, kind, scheduledFor])
+  @@index([organizationId, scheduledFor])
+  @@index([organizationId, status])
+  @@map("appointment_messages")
+}
+
+enum AgendaClientMessageKind {
+  BOOKED
+  CONFIRMATION
+  REMINDER
+  RESCHEDULED
+  CANCELLED
+}
+
+enum AppointmentMessageStatus {
+  SCHEDULED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SKIPPED
 }
 
 // ─────────────────────────────────────────────
