@@ -223,6 +223,7 @@ async function loadChatSends(
     OR: [
       { tracking: { organizationId } },
       { lead: { tracking: { organizationId } } },
+      { conversation: { tracking: { organizationId } } },
     ],
     recipientPhones: { isEmpty: true },
   };

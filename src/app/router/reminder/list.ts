@@ -31,6 +31,7 @@ export const listReminders = base
           { tracking: { organizationId: context.org.id } },
           { lead: { tracking: { organizationId: context.org.id } } },
           { action: { organizationId: context.org.id } },
+          { conversation: { tracking: { organizationId: context.org.id } } },
         ],
         recipientPhones: { isEmpty: true },
         ...(actionId ? { actionId } : {}),

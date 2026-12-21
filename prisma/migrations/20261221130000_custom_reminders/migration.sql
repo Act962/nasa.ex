@@ -48,5 +48,9 @@ WHERE r."organization_id" IS NULL AND r."lead_id" = l."id";
 UPDATE "reminders" r SET "organization_id" = a."organization_id"
 FROM "actions" a WHERE r."organization_id" IS NULL AND r."action_id" = a."id" AND a."organization_id" IS NOT NULL;
 
+UPDATE "reminders" r SET "organization_id" = t."organization_id"
+FROM "conversations" c JOIN "tracking" t ON t."id" = c."tracking_id"
+WHERE r."organization_id" IS NULL AND r."conversation_id" = c."id";
+
 -- Ocorrências antigas: enviada vira SENT; o resto, SKIPPED (nunca ficam "programadas").
 UPDATE "reminder_occurrences" SET "status" = CASE WHEN "sent" THEN 'SENT'::"ReminderOccurrenceStatus" ELSE 'SKIPPED'::"ReminderOccurrenceStatus" END;

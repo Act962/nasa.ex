@@ -53,14 +53,14 @@ function addDays(localDate: string, days: number): string {
   return `${y}-${m}-${dd}`;
 }
 
-/** Avança uma data "YYYY-MM-DD" por 1 mês. */
+/** Avança uma data "YYYY-MM-DD" por 1 mês; dia 29 a 31 vira o último dia do mês seguinte em vez de pular para o outro. */
 function addOneMonth(localDate: string): string {
   const [year, month, day] = localDate.split("-").map(Number);
-  const d = new Date(Date.UTC(year, month, day)); // month (1-based) → month (0-based + 1)
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${dd}`;
+  const firstOfNextMonth = new Date(Date.UTC(year, month, 1)); // month (1-based) → mês seguinte (0-based)
+  const y = firstOfNextMonth.getUTCFullYear();
+  const m = String(firstOfNextMonth.getUTCMonth() + 1).padStart(2, "0");
+  const clampedDay = Math.min(day, daysInMonth(`${y}-${m}-01`));
+  return `${y}-${m}-${String(clampedDay).padStart(2, "0")}`;
 }
 
 // ---------------------------------------------------------------------------

@@ -27,6 +27,7 @@ export const listReminderOccurrences = base
             { tracking: { organizationId: context.org.id } },
             { lead: { tracking: { organizationId: context.org.id } } },
             { action: { organizationId: context.org.id } },
+            { conversation: { tracking: { organizationId: context.org.id } } },
           ],
         },
       },
