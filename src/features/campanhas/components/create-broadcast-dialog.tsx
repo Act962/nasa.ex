@@ -53,7 +53,7 @@ export function CreateBroadcastDialog({ triggerClassName }: { triggerClassName?:
           setOpen(false);
           setName("");
           setTrackingId("");
-          router.push(`/campanhas/${broadcast.id}`);
+          router.push(`/flowastro/campanhas/${broadcast.id}`);
           emitTourResult({ kind: GUIDE_RESULT_KINDS.broadcastCreated });
         },
         onError: (error) => {

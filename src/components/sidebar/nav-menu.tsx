@@ -61,7 +61,9 @@ export function NavMenu() {
       : SIDEBAR_NAV_ITEMS.filter(
           (item) =>
             item.alwaysVisible ||
-            isItemVisible(prefs, `app:${item.key}`, item.defaultVisible),
+            isItemVisible(prefs, `app:${item.key}`, item.defaultVisible) ||
+            // Campanhas mora no FlowAstro (spec 0186); quem não vê o FlowAstro entra pelo item próprio.
+            (item.key === "campanhas" && isAppHidden("flowastro") && isItemVisible(prefs, `app:${item.key}`, true)),
         )
   ).filter((item) => !isAppHidden(item.key));
 

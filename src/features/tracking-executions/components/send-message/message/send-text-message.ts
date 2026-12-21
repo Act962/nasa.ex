@@ -59,9 +59,10 @@ export const sendTextMessage = async ({
     ...message,
     currentUserId: "",
   };
-  await pusherServer.trigger(
-    message.conversationId,
-    "message:created",
-    messageCreated,
-  );
+  await pusherServer
+    .trigger(message.conversationId, "message:created", messageCreated)
+    .catch(() => {
+      // Pusher é best-effort: a mensagem já saiu e está no banco.
+    });
+  return { externalMessageId: message.messageId };
 };

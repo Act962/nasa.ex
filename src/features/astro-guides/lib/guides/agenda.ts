@@ -33,18 +33,10 @@ export const AGENDA_GUIDES: GuideDef[] = [
     spaceHelp: { categorySlug: "spacetime", featureSlug: "compartilhar-link-agendamento" },
     steps: [
       {
-        anchor: "agendaShowListButton",
-        route: "/agendas",
-        skipWhenVisible: "agendaNewButton",
-        title: "Abra a lista de agendas",
-        message: "A lista começa recolhida. Clique para mostrar.",
-        position: "right",
-        advanceOn: "click",
-      },
-      {
         anchor: "agendaCopyLinkButton",
+        route: "/agendas",
         title: "Clique em Copiar link",
-        message: "O link abre a página pública da agenda, onde o cliente escolhe dia e horário.",
+        message: "Fica ao lado de cada agenda, na lista à esquerda. O link abre a página pública, onde o cliente escolhe dia e horário.",
         position: "right",
         advanceOn: "click",
         missingMessage: "Você ainda não tem agenda. Me peça: \"como crio uma agenda?\"",
@@ -64,16 +56,8 @@ export const AGENDA_GUIDES: GuideDef[] = [
     spaceHelp: { categorySlug: "spacetime", featureSlug: "criar-agenda" },
     steps: [
       {
-        anchor: "agendaShowListButton",
-        route: "/agendas",
-        skipWhenVisible: "agendaNewButton",
-        title: "Abra a lista de agendas",
-        message: "A lista começa recolhida. Clique para mostrar.",
-        position: "right",
-        advanceOn: "click",
-      },
-      {
         anchor: "agendaNewButton",
+        route: "/agendas",
         title: "Clique em Nova",
         message: "Cada agenda tem o seu link, a sua duração e o tracking onde os agendamentos entram.",
         position: "right",

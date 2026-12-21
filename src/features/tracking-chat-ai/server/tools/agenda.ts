@@ -4,7 +4,6 @@ import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import prisma from "@/lib/prisma";
-import { inngest } from "@/inngest/client";
 import { listAgendaFreeSlots } from "@/features/agenda/server/agenda-slots";
 import { insertAgendaAppointment } from "@/features/agenda/server/appointment-commands";
 import { buildAppointmentPublicUrl } from "@/features/astro/actions/agenda/schedule-steps";
@@ -206,9 +205,6 @@ export function makeLeadAgendaTools(scope: LeadAgendaScope): ToolSet {
         });
         if (!inserted.ok) return { error: "Esse horário acabou de ser ocupado. Consulte os horários de novo." };
         const { appointment } = inserted;
-        await inngest
-          .send({ name: "appointment/booking.notification", data: { appointmentId: appointment.id, type: "created" } })
-          .catch((error: unknown) => console.warn("[tracking-chat-ai/agenda] aviso de agendamento falhou", error));
         await recordAppointmentChange({ appointmentId: appointment.id, change: "scheduled" }).catch((error: unknown) => console.warn("[tracking-chat-ai/agenda] atendimento do agendamento falhou", error));
         await requestLeadMetricsRecompute(scope.leadId);
         const reminderSettings = scope.reminderScope?.reminder;
@@ -264,9 +260,6 @@ export function makeLeadAgendaTools(scope: LeadAgendaScope): ToolSet {
           where: { id: appointment.id },
           data: { status: "CANCELLED", cancelledBy: "CLIENT" },
         });
-        await inngest
-          .send({ name: "appointment/booking.notification", data: { appointmentId: appointment.id, type: "cancelled" } })
-          .catch((error: unknown) => console.warn("[tracking-chat-ai/agenda] aviso de cancelamento falhou", error));
         await recordAppointmentChange({ appointmentId: appointment.id, change: "cancelled" }).catch((error: unknown) => console.warn("[tracking-chat-ai/agenda] atendimento do agendamento falhou", error));
         await requestLeadMetricsRecompute(scope.leadId);
         await cancelGoogleEventForAppointment(googleEventScope(scope, appointment.id)).catch((error: unknown) =>

@@ -60,7 +60,7 @@ export function AttachToCampaignDialog({
         );
         onDone();
         onOpenChange(false);
-        router.push(`/campanhas/${result.broadcastId}`);
+        router.push(`/flowastro/campanhas/${result.broadcastId}`);
       },
       onError: (error) =>
         toast.error(error.message ?? "Falha ao atrelar contatos."),
@@ -83,7 +83,7 @@ export function AttachToCampaignDialog({
           <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
             Nenhuma campanha em rascunho. Crie uma primeiro em{" "}
             <Link
-              href="/campanhas"
+              href="/flowastro/campanhas"
               className="font-medium text-foreground underline"
             >
               Campanhas

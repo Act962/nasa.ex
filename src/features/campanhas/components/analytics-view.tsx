@@ -164,7 +164,7 @@ export function AnalyticsView() {
                 {recent.map((broadcast) => (
                   <Link
                     key={broadcast.id}
-                    href={`/campanhas/${broadcast.id}`}
+                    href={`/flowastro/campanhas/${broadcast.id}`}
                     className="flex items-center gap-4 rounded-xl border bg-card p-4 transition-colors hover:bg-accent/40"
                   >
                     <div className="min-w-0 flex-1">

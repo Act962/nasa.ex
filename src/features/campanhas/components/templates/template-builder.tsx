@@ -275,7 +275,7 @@ export function TemplateBuilder({
       {
         onSuccess: () => {
           toast.success("Modelo enviado para análise da Meta");
-          router.push(`/campanhas/templates?trackingId=${trackingId}`);
+          router.push(`/flowastro/campanhas/templates?trackingId=${trackingId}`);
         },
         onError: (error) => {
           toast.error(error.message ?? "Não foi possível criar o modelo");
@@ -617,7 +617,7 @@ export function TemplateBuilder({
           <Button
             type="button"
             variant="outline"
-            onClick={() => router.push(`/campanhas/templates?trackingId=${trackingId}`)}
+            onClick={() => router.push(`/flowastro/campanhas/templates?trackingId=${trackingId}`)}
           >
             Cancelar
           </Button>

@@ -1,3 +1,6 @@
+import { setAppointmentStatus } from "./appointments/set-status";
+import { getClientMessages, listMessages, saveClientMessage, sendMessageNow } from "./client-messages/procedures";
+import { getAgendaWorkingHours } from "./get-working-hours";
 import { createAgenda } from "./create";
 import { duplicateAgenda } from "./duplicate";
 import { getManyAgendas } from "./get-many";
@@ -47,7 +50,16 @@ export const agendaRouter = {
   delete: deleteAgenda,
   update: updateAgenda,
   toggleActive: toggleActiveAgenda,
+  getWorkingHours: getAgendaWorkingHours,
   getAvailabilities: getAvailabilities,
+  clientMessages: {
+    get: getClientMessages,
+    save: saveClientMessage,
+  },
+  appointmentMessages: {
+    list: listMessages,
+    sendNow: sendMessageNow,
+  },
   timeslots: {
     getMany: getManyTimeSlots,
     delete: deleteTimeSlot,
@@ -78,6 +90,7 @@ export const agendaRouter = {
     reschedule: rescheduleAppointment,
     rename: renameAppointment,
     setMeetingType: setAppointmentMeetingType,
+    setStatus: setAppointmentStatus,
     syncToGoogleCalendar: syncAppointmentToGoogleCalendar,
   },
   dateOverrides: {

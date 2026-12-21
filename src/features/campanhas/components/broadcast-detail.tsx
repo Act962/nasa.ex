@@ -147,7 +147,7 @@ export function BroadcastDetail({ broadcastId }: { broadcastId: string }) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center text-muted-foreground">
         Campanha não encontrada.{" "}
-        <Link href="/campanhas?lista=1" className="underline">
+        <Link href="/flowastro/campanhas?lista=1" className="underline">
           Voltar
         </Link>
       </div>
@@ -241,7 +241,7 @@ export function BroadcastDetail({ broadcastId }: { broadcastId: string }) {
       {
         onSuccess: () => {
           toast.success("Campanha excluída.");
-          router.push("/campanhas?lista=1");
+          router.push("/flowastro/campanhas?lista=1");
         },
         onError: (error) => toast.error(error.message ?? "Falha ao excluir."),
       },
@@ -262,7 +262,7 @@ export function BroadcastDetail({ broadcastId }: { broadcastId: string }) {
   return (
     <div>
       <Link
-        href="/campanhas?lista=1"
+        href="/flowastro/campanhas?lista=1"
         className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-4" /> Voltar para campanhas
@@ -473,7 +473,7 @@ export function BroadcastDetail({ broadcastId }: { broadcastId: string }) {
             <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
               Para adicionar destinatários, vá em{" "}
               <Link
-                href="/campanhas/contatos"
+                href="/flowastro/campanhas/contatos"
                 className="font-medium text-foreground underline"
               >
                 Contatos

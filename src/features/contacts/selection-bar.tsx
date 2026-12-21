@@ -29,7 +29,7 @@ export function SelectionBar({
   const dispatch = () => {
     // Os ids viajam na URL: /campanhas monta a audiência a partir deles.
     const params = new URLSearchParams({ leads: leadIds.join(",") });
-    router.push(`/campanhas?${params.toString()}`);
+    router.push(`/flowastro/campanhas?${params.toString()}`);
   };
 
   return (

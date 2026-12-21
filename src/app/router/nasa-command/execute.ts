@@ -2349,7 +2349,7 @@ CTA: [chamada para ação]`;
         return {
           type: "query_result" as const,
           title: "Como criar uma Agenda",
-          description: "Acesse Tracking → [selecione o funil] → Configurações → Agendas → \"Nova Agenda\". Preencha nome, slug e duração do slot. Configure os dias/horários disponíveis na aba Disponibilidade. O link público fica disponível para os clientes agendarem.",
+          description: "Acesse Tracking → [selecione o funil] → Configurações → Agendas → \"Nova Agenda\". Preencha nome, slug e duração do slot. Configure os dias/horários disponíveis na aba Horários. O link público fica disponível para os clientes agendarem.",
           url: "/agenda",
           appName: "Agendas",
         } satisfies ExecuteOutput;

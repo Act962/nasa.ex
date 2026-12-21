@@ -104,7 +104,7 @@ function CampaignsListSection() {
             return (
               <Link
                 key={broadcast.id}
-                href={`/campanhas/${broadcast.id}`}
+                href={`/flowastro/campanhas/${broadcast.id}`}
                 className="group flex items-center gap-4 rounded-[20px] border bg-card p-4 transition-colors hover:border-foreground/20 hover:bg-accent/40"
               >
                 <div className="min-w-0 flex-1">

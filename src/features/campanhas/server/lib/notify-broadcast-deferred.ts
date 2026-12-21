@@ -32,7 +32,7 @@ export async function notifyBroadcastDeferredWithoutCredit(broadcastId: string):
       type: "STARS_ALERT",
       title: "Campanha agendada não saiu: empresa sem Stars",
       body: `A campanha "${broadcast.name}" está parada porque a empresa está sem crédito (Stars). Ela sai sozinha depois da recarga.`,
-      actionUrl: "/campanhas",
+      actionUrl: "/flowastro/campanhas",
       severity: "warning",
       metadata: { deferredBroadcastId: broadcastId },
     });

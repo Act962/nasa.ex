@@ -13,6 +13,8 @@ import { saveWorkflowGraph } from "@/features/workflows/server/save-workflow-gra
 import { checkOrganizationAttendanceAccess, type AutomationAction } from "@/features/workflows/server/workflow-access";
 import prisma from "@/lib/prisma";
 import { loadApprovedTemplates, TemplateListError } from "@/app/router/integrations/list-whatsapp-templates";
+import { templateBodySchema, templateButtonSchema, templateNameSchema } from "@/features/campanhas/schema/template-schemas";
+import { createWhatsAppTemplate } from "@/features/campanhas/server/lib/create-whatsapp-template";
 import { FLOWASTRO_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
 
@@ -44,7 +46,7 @@ function organizationsOf(caller: ExternalAiCaller, action: AutomationAction): Pr
   return listAttendanceOrganizationIds(caller.userId, action, caller.credential === "key" ? caller.organizationIds : undefined);
 }
 
-async function assertOrganization(caller: ExternalAiCaller, organizationId: string, action: AutomationAction): Promise<void> {
+export async function assertOrganization(caller: ExternalAiCaller, organizationId: string, action: AutomationAction): Promise<void> {
   const isOutsideKey = caller.credential === "key" && !caller.organizationIds.includes(organizationId);
   if (isOutsideKey || (await checkOrganizationAttendanceAccess(organizationId, caller.userId, action)) !== "allowed") {
     throw new Error("Empresa não encontrada, ou você não tem permissão de Automações nela (Configurações › Permissões).");
@@ -72,7 +74,7 @@ async function loadGraph(workflowId: string) {
   };
 }
 
-async function actorOf(caller: ExternalAiCaller) {
+export async function actorOf(caller: ExternalAiCaller) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: caller.userId }, select: { name: true, email: true, image: true } });
   return { userId: caller.userId, userName: user.name, userEmail: user.email, userImage: user.image };
 }
@@ -132,7 +134,7 @@ async function saveBlocks(caller: ExternalAiCaller, flowId: string, blocks: McpB
   return { version: saved.version, warnings };
 }
 
-const runFlowTool = createScopedToolRunner({ scope: FLOWASTRO_SCOPE, appName: "ao FlowAstro", rateLimitKey: "mcp-flowastro" });
+export const runFlowTool = createScopedToolRunner({ scope: FLOWASTRO_SCOPE, appName: "ao FlowAstro", rateLimitKey: "mcp-flowastro" });
 
 const blockSchema = z.object({
   id: z.string().describe("Apelido do bloco, único no fluxo (letras, números, _ e -)"),
@@ -229,6 +231,49 @@ export function registerFlowAstroMcpTools(server: McpServer, caller: ExternalAiC
           if (error instanceof TemplateListError) throw new Error(error.message);
           throw error;
         }
+      }),
+  );
+
+  server.registerTool(
+    "flowastro_create_template",
+    {
+      description:
+        "Cria um modelo de mensagem do WhatsApp num número oficial e manda para a análise da Meta. Ele fica PENDING e só pode ser usado depois de aprovado (minutos a dias): acompanhe por flowastro_list_templates. Use UTILITY para lembretes, confirmações e avisos; MARKETING para oferta e propaganda (categoria errada é recusada e pode baixar a qualidade do número). Variáveis {{1}}, {{2}}... em sequência, cada uma com um exemplo em body.examples. Modelo com botões serve aos fluxos, mas não aos lembretes. Antes, mostre ao usuário o número, o nome, a categoria e o texto e espere ele confirmar nesta conversa.",
+      inputSchema: {
+        trackingId: z.string().describe("Número oficial (flowastro_list_numbers com isOfficial)"),
+        name: templateNameSchema.describe("Só minúsculas, números e _ (ex.: lembrete_reuniao)"),
+        language: z.string().min(2).max(10).default("pt_BR"),
+        category: z.enum(["UTILITY", "MARKETING"]),
+        body: templateBodySchema.describe("text com {{1}}, {{2}}...; examples com um exemplo por variável, na ordem"),
+        headerText: z.string().max(60).optional().describe("Título opcional, sem variável"),
+        footer: z.string().max(60).optional(),
+        buttons: z.array(templateButtonSchema).max(10).optional(),
+      },
+    },
+    ({ trackingId, name, language, category, body, headerText, footer, buttons }) =>
+      runFlowTool(caller, async () => {
+        const tracking = await prisma.tracking.findUnique({ where: { id: trackingId }, select: { organizationId: true } });
+        if (!tracking) throw new Error("Número não encontrado.");
+        await assertOrganization(caller, tracking.organizationId, "canCreate");
+        const created = await createWhatsAppTemplate({
+          organizationId: tracking.organizationId,
+          trackingId,
+          template: { name, language, category, body, header: headerText ? { type: "TEXT", text: headerText } : { type: "NONE" }, footer, buttons: buttons ?? [] },
+        });
+        const actor = await actorOf(caller);
+        await logActivity({
+          organizationId: tracking.organizationId,
+          userId: actor.userId,
+          userName: actor.userName,
+          userEmail: actor.userEmail,
+          appSlug: "flowastro",
+          action: "whatsapp_template.created",
+          actionLabel: `Criou o modelo do WhatsApp "${name}" pela IA (${caller.label})`,
+          resource: name,
+          resourceId: created.id,
+          metadata: { via: caller.label, credential: caller.credential, language, category, status: created.status },
+        }).catch((error: unknown) => console.warn("[mcp/flowastro] activity log failed", error));
+        return { ...created, note: "Enviado para análise da Meta. Só pode ser usado depois de aprovado." };
       }),
   );
 

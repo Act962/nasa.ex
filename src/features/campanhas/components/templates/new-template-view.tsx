@@ -37,7 +37,7 @@ export function NewTemplateView({ trackingId, presetId }: { trackingId?: string;
           um modelo vinculado à conta certa.
         </p>
         <Button asChild variant="outline">
-          <Link href="/campanhas/templates">
+          <Link href="/flowastro/campanhas/templates">
             <ArrowLeft className="size-4" /> Voltar para Modelos
           </Link>
         </Button>
@@ -55,7 +55,7 @@ export function NewTemplateView({ trackingId, presetId }: { trackingId?: string;
     <div className="flex flex-col gap-4">
       <div>
         <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit">
-          <Link href={`/campanhas/templates?trackingId=${trackingId}`}>
+          <Link href={`/flowastro/campanhas/templates?trackingId=${trackingId}`}>
             <ArrowLeft className="size-4" /> Modelos
           </Link>
         </Button>

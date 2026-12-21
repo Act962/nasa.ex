@@ -67,7 +67,7 @@ export function DunningTemplatePicker({
           </p>
         </div>
         <Link
-          href="/campanhas/templates/new"
+          href="/flowastro/campanhas/templates/new"
           target="_blank"
           className="inline-flex shrink-0 items-center gap-1 text-[11px] text-info hover:underline"
         >

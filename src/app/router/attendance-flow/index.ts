@@ -15,6 +15,10 @@ import {
   type AutomationAccess,
 } from "@/features/workflows/server/workflow-access";
 import prisma from "@/lib/prisma";
+import { listLeadFollowUps, loadAttendanceHubOverview } from "@/features/attendance-flows/server/hub-overview";
+import { listAgendaMessageSettings, listSendSchedule } from "@/features/attendance-flows/server/send-schedule";
+import { permissionsForApp, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
+import { isAppViewAllowed } from "@/features/permissions/lib/app-view-keys";
 import { FLOW_TEMPLATES } from "@/features/attendance-flows/lib/flow-templates";
 import { createAttendanceFlow, FlowCommandError, setAttendanceFlowNumbers } from "@/features/attendance-flows/server/flow-commands";
 import { runSimulationStep, SimulationError, type SimulationStep } from "@/features/attendance-flows/server/simulator/run-simulation";
@@ -364,4 +368,43 @@ const simulate = orgProcedure
     }
   });
 
-export const attendanceFlowRoutes = { simulate, list, numberOptions, memberOptions, automationOptions, aiOptions, importFunnelAi, campaignStatus, get, create, setNumbers, duplicate, leadsByNode, leadsInNode, leadStatus, removeLead };
+/** Quais apps vizinhos a pessoa pode ver: a central só mostra dados deles com a permissão de cada um. */
+async function loadNeighborAppViews(userId: string, organizationId: string) {
+  const resolved = await resolveOrgPermissions(userId, organizationId);
+  const canSee = (viewId: string) =>
+    !!resolved && isAppViewAllowed(viewId, (appKey) => permissionsForApp(resolved, appKey).canView);
+  return { canSeeCampaigns: canSee("campanhas"), canSeePayments: canSee("payment"), canSeeAgendas: canSee("spacetime") };
+}
+
+/** Central do atendimento (spec 0186): Resumo, números e o que pede atenção. */
+const hubOverview = orgProcedure.handler(async ({ context, errors }) => {
+  assertAccess(await checkOrganizationAttendanceAccess(context.org.id, context.user.id, "canView"), "canView", errors);
+  const { canSeeCampaigns } = await loadNeighborAppViews(context.user.id, context.org.id);
+  return loadAttendanceHubOverview(context.org.id, { canSeeCampaigns });
+});
+
+/** Agenda de envios dos Lembretes (spec 0187): cobranças só para quem vê o Financeiro. */
+const sendSchedule = orgProcedure
+  .input(z.object({ scope: z.enum(["today", "next7", "sent", "failed"]) }))
+  .handler(async ({ context, input, errors }) => {
+    assertAccess(await checkOrganizationAttendanceAccess(context.org.id, context.user.id, "canView"), "canView", errors);
+    const { canSeePayments } = await loadNeighborAppViews(context.user.id, context.org.id);
+    return listSendSchedule({ organizationId: context.org.id, scope: input.scope, canSeePayments });
+  });
+
+/** Lembretes › Mensagens da agenda (spec 0187, RF-6): só para quem vê a Agenda. */
+const agendaMessageSettings = orgProcedure.handler(async ({ context, errors }) => {
+  assertAccess(await checkOrganizationAttendanceAccess(context.org.id, context.user.id, "canView"), "canView", errors);
+  const { canSeeAgendas } = await loadNeighborAppViews(context.user.id, context.org.id);
+  return { canSeeAgendas, agendas: canSeeAgendas ? await listAgendaMessageSettings(context.org.id) : [] };
+});
+
+/** Aba Lembretes (spec 0186, RF-6): retornos do lead programados ou com erro, só da empresa ativa. */
+const followUps = orgProcedure
+  .input(z.object({ scope: z.enum(["upcoming", "failed"]) }))
+  .handler(async ({ context, input, errors }) => {
+    assertAccess(await checkOrganizationAttendanceAccess(context.org.id, context.user.id, "canView"), "canView", errors);
+    return listLeadFollowUps({ organizationId: context.org.id, scope: input.scope });
+  });
+
+export const attendanceFlowRoutes = { hubOverview, followUps, sendSchedule, agendaMessageSettings, simulate, list, numberOptions, memberOptions, automationOptions, aiOptions, importFunnelAi, campaignStatus, get, create, setNumbers, duplicate, leadsByNode, leadsInNode, leadStatus, removeLead };

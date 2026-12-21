@@ -91,6 +91,14 @@ export const GUIDE_ANCHORS = {
     id: "workflows.attendance-template",
     description: "Botão \"Criar modelo de atendimento\" na página de fluxos de um funil, que cria um exemplo de atendimento por menu, desligado",
   },
+  flowastroHubTabs: {
+    id: "flowastro.hub-tabs",
+    description: "Menu lateral da central do FlowAstro: Resumo; Atendimento (fluxos, IA, cliente sem resposta, consultores); Campanhas (disparos, modelos, contatos, analytics); Lembretes (meus lembretes, agenda de envios, retornos do lead, mensagens da agenda, cobranças, avisos da equipe) e Números",
+  },
+  flowastroAttendanceNumber: {
+    id: "flowastro.attendance-number",
+    description: "Seletor do número nas telas de Atendimento do FlowAstro: escolhe de qual número de WhatsApp são a IA, as interações e os consultores mostrados",
+  },
   flowAstroAudience: {
     id: "flowastro.audience",
     description: "Campo \"Quem entra neste fluxo\" no bloco Início do editor do FlowAstro: todos, só leads com etiqueta ou só membros da equipe",
@@ -121,23 +129,31 @@ export const GUIDE_ANCHORS = {
   },
   agendaLeadMoves: {
     id: "agenda.lead-moves",
-    description: "Seção \"Movimentação do lead\" na aba Fluxo de trabalho de uma agenda: coluna para onde o lead vai ao marcar, remarcar, cancelar e concluir (spec 0167)",
+    description: "Seção \"Movimentação do lead\" na aba Funil de uma agenda: coluna para onde o lead vai ao marcar, remarcar, cancelar e concluir (spec 0167)",
+  },
+  agendaClientMessages: {
+    id: "agenda.client-messages",
+    description: "Lista \"Mensagens ao cliente\" de uma agenda: liga, desliga e edita as mensagens automáticas ao cliente (spec 0185)",
+  },
+  agendaMessagesButton: {
+    id: "agenda.messages-button",
+    description: "Botão \"Mensagens\" da tela da Agenda: abre a lista das mensagens ao cliente de hoje, dos próximos dias e com falha (spec 0185)",
   },
   agendaNoticeEvents: {
     id: "agenda.notice-events",
-    description: "Toggles \"Avisar a equipe\" na aba Avisos de uma agenda: cliente marcou, remarcou e cancelou (spec 0167)",
+    description: "Toggles \"Avisar a equipe\" na aba Avisos da equipe de uma agenda: cliente marcou, remarcou e cancelou (spec 0167)",
   },
   agendaNoticeRecipients: {
     id: "agenda.notice-recipients",
-    description: "Lista \"Quem recebe\" o aviso à equipe, na aba Avisos de uma agenda (spec 0168)",
+    description: "Lista \"Quem recebe\" o aviso à equipe, na aba Avisos da equipe de uma agenda (spec 0168)",
   },
   agendaNoticeMessage: {
     id: "agenda.notice-message",
-    description: "Campo \"Mensagem do aviso\" com as variáveis, na aba Avisos de uma agenda (spec 0168)",
+    description: "Campo \"Mensagem do aviso\" com as variáveis, na aba Avisos da equipe de uma agenda (spec 0168)",
   },
   agendaNoticeChannels: {
     id: "agenda.notice-channels",
-    description: "Toggles de WhatsApp e e-mail do aviso à equipe, na aba Avisos de uma agenda (spec 0167)",
+    description: "Toggles de WhatsApp e e-mail do aviso à equipe, na aba Avisos da equipe de uma agenda (spec 0167)",
   },
   agendaLevelsFields: {
     id: "agenda.levels-fields",
@@ -315,17 +331,13 @@ export const GUIDE_ANCHORS = {
     id: "whatsapp.qr-dialog",
     description: "Modal \"Conectar Instância\" com o QR Code",
   },
-  agendaShowListButton: {
-    id: "agenda.show-list",
-    description: "Botão que abre a lista de agendas recolhida em /agendas",
-  },
   agendaNewButton: {
     id: "agenda.new-button",
-    description: "Botão \"Nova\" na lista de agendas",
+    description: "Botão \"Nova\" na lista de agendas, à esquerda em /agendas",
   },
   agendaCopyLinkButton: {
     id: "agenda.copy-link",
-    description: "Botão \"Copiar link\" de uma agenda na lista",
+    description: "Botão \"Copiar link\" da primeira agenda na lista à esquerda",
   },
   agendaCreateTitle: {
     id: "agenda.create.title",

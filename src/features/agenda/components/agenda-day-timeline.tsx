@@ -13,6 +13,7 @@ import {
   toSoftBackground,
   type WorkspaceCalendarEvent,
 } from "../lib/mobile-calendar-events";
+import { layoutTimelineBlocks } from "../lib/timeline-layout";
 
 dayjs.locale("pt-br");
 
@@ -33,53 +34,17 @@ type TimelineItem =
   | { kind: "appointment"; id: string; startsAt: Dayjs; endsAt: Dayjs; appointment: AgendaAppointment }
   | { kind: "workspace"; id: string; startsAt: Dayjs; endsAt: Dayjs; event: WorkspaceCalendarEvent };
 
-interface PositionedTimelineItem {
-  item: TimelineItem;
-  topPx: number;
-  heightPx: number;
-  lane: number;
-  laneCount: number;
-}
-
 function toOffsetPx(date: Dayjs): number {
   const minutesFromStart = (date.hour() - FIRST_HOUR) * 60 + date.minute();
   const offsetPx = (minutesFromStart / 60) * HOUR_HEIGHT_PX;
   return Math.min(Math.max(offsetPx, 0), TIMELINE_HEIGHT_PX);
 }
 
-/** Distribui itens sobrepostos em colunas lado a lado, como no Google Agenda. */
-function layoutTimelineItems(items: TimelineItem[]): PositionedTimelineItem[] {
-  const sortedItems = [...items].sort(
-    (first, second) => first.startsAt.valueOf() - second.startsAt.valueOf(),
-  );
-  const positionedItems: PositionedTimelineItem[] = [];
-  let cluster: PositionedTimelineItem[] = [];
-  let laneEnds: number[] = [];
-  let clusterEnd = -Infinity;
-
-  const closeCluster = () => {
-    for (const positioned of cluster) positioned.laneCount = laneEnds.length;
-    positionedItems.push(...cluster);
-    cluster = [];
-    laneEnds = [];
-  };
-
-  for (const item of sortedItems) {
+function layoutTimelineItems(items: TimelineItem[]) {
+  return layoutTimelineBlocks(items, (item) => {
     const topPx = toOffsetPx(item.startsAt);
-    const bottomPx = Math.max(toOffsetPx(item.endsAt), topPx + MIN_BLOCK_HEIGHT_PX);
-    if (topPx >= clusterEnd) closeCluster();
-    let lane = laneEnds.findIndex((laneEnd) => laneEnd <= topPx);
-    if (lane === -1) {
-      lane = laneEnds.length;
-      laneEnds.push(bottomPx);
-    } else {
-      laneEnds[lane] = bottomPx;
-    }
-    clusterEnd = cluster.length === 0 ? bottomPx : Math.max(clusterEnd, bottomPx);
-    cluster.push({ item, topPx, heightPx: bottomPx - topPx, lane, laneCount: 1 });
-  }
-  closeCluster();
-  return positionedItems;
+    return { topPx, bottomPx: Math.max(toOffsetPx(item.endsAt), topPx + MIN_BLOCK_HEIGHT_PX) };
+  });
 }
 
 interface AgendaDayTimelineProps {

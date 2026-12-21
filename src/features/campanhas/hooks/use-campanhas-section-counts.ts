@@ -11,8 +11,8 @@ export function useCampanhasSectionCounts(): Record<string, number | undefined> 
   const { data: contactsPage } = useContacts({}, 1, 1);
 
   return {
-    "/campanhas?lista=1": broadcasts?.length,
-    "/campanhas/templates": activeTrackingId ? templatesResult?.templates.length : 0,
-    "/campanhas/contatos": contactsPage?.totalCount,
+    "/flowastro/campanhas?lista=1": broadcasts?.length,
+    "/flowastro/campanhas/templates": activeTrackingId ? templatesResult?.templates.length : 0,
+    "/flowastro/campanhas/contatos": contactsPage?.totalCount,
   };
 }

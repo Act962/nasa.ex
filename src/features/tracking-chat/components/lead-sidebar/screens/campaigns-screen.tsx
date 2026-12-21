@@ -78,7 +78,7 @@ export function CampaignsScreen({ leadId }: { leadId: string }) {
       {massSend?.hasOfficialNumber && <MetaNumberPanel trackingId={massSend.trackingId} />}
       {massSend?.hasOfficialNumber && (
         <Button asChild variant="outline" size="sm" className="w-fit gap-2">
-          <Link href="/campanhas">
+          <Link href="/flowastro/campanhas">
             <MegaphoneIcon className="size-4" />
             Novo disparo em massa
           </Link>

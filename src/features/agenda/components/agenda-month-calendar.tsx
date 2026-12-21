@@ -41,35 +41,19 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { imgSrc } from "@/features/public-calendar/utils/img-src";
-import {
-  buildVariableHolidays,
-  getHoliday,
-  getMobilizationEvent,
-} from "@/features/public-calendar/utils/holidays";
+import { buildVariableHolidays } from "@/features/public-calendar/utils/holidays";
 import { useRescheduleAppointment } from "../hooks/use-agenda";
 import { CreateAppointmentModal } from "@/features/agenda/components/create-appointment-modal";
 import { ViewAppointment } from "@/features/trackings/components/calendar/view-appointment";
 import { AgendaEventList } from "./agenda-event-list";
 import { AgendaMobileCalendar } from "./agenda-mobile-calendar";
-import { BirthdayReminder, type DayBirthday } from "./birthday-reminder";
+import type { DayBirthday } from "./birthday-reminder";
 import { useLeadBirthdays } from "@/features/leads/hooks/use-lead-birthday";
+import { AGENDA_PALETTE, buildAgendaColorMap } from "../lib/agenda-colors";
+import { DayMarkers, countDayMarkers } from "./day-markers";
 
 dayjs.locale("pt-br");
 
-const PALETTE = [
-  "#7c3aed",
-  "#0ea5e9",
-  "#10b981",
-  "#f59e0b",
-  "#ef4444",
-  "#8b5cf6",
-  "#06b6d4",
-  "#84cc16",
-  "#f97316",
-  "#ec4899",
-  "#14b8a6",
-  "#a855f7",
-];
 
 // Status colour rings (border-l accent)
 const STATUS_RING: Record<string, string> = {
@@ -183,6 +167,8 @@ interface Props {
   leadPhone?: string;
   leadEmail?: string;
   onAppointmentCreated?: (appointmentId: string) => void;
+  /** Dentro da tela de Agenda (spec 0184): mês e filtros vêm de fora, sem a barra própria. */
+  embedded?: { cursor: Dayjs; onCursorChange: (cursor: Dayjs) => void };
 }
 
 // ─── Drop zone ────────────────────────────────────────────────────────────────
@@ -341,6 +327,34 @@ function MiniCard({
   );
 }
 
+function MobileViewTabs({ mobileView }: { mobileView: MobileView }) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Modo de visualização"
+      className="grid h-9 grid-cols-2 rounded-full bg-muted p-1 lg:hidden"
+    >
+      {MOBILE_VIEW_OPTIONS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="tab"
+          aria-selected={mobileView === option.value}
+          onClick={() => storeMobileView(option.value)}
+          className={cn(
+            "rounded-full text-xs font-semibold transition",
+            mobileView === option.value
+              ? "bg-foreground text-background shadow-sm"
+              : "text-muted-foreground",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ─── Main grid component ──────────────────────────────────────────────────────
 
 export function AgendaMonthCalendar({
@@ -353,8 +367,16 @@ export function AgendaMonthCalendar({
   leadPhone,
   leadEmail,
   onAppointmentCreated,
+  embedded,
 }: Props) {
-  const [cursor, setCursor] = useState<Dayjs>(dayjs().startOf("month"));
+  const [ownCursor, setOwnCursor] = useState<Dayjs>(dayjs().startOf("month"));
+  const embeddedMonthKey = embedded?.cursor.format("YYYY-MM");
+  const embeddedCursor = useMemo(
+    () => (embeddedMonthKey ? dayjs(`${embeddedMonthKey}-01`) : null),
+    [embeddedMonthKey],
+  );
+  const cursor = embeddedCursor ?? ownCursor;
+  const setCursor = embedded ? embedded.onCursorChange : setOwnCursor;
   const [agendaId, setAgendaId] = useState<string>(defaultAgendaId ?? "all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const mobileView = useSyncExternalStore(
@@ -395,13 +417,7 @@ export function AgendaMonthCalendar({
   const todayCellRef = useRef<HTMLDivElement>(null);
 
   // ── Color map (por agenda) ───────────────────────────────────────────────
-  const agendaColorMap = useMemo(() => {
-    const map: Record<string, string> = {};
-    agendas.forEach((a, i) => {
-      map[a.id] = PALETTE[i % PALETTE.length];
-    });
-    return map;
-  }, [agendas]);
+  const agendaColorMap = useMemo(() => buildAgendaColorMap(agendas), [agendas]);
 
   // ── DnD setup ────────────────────────────────────────────────────────────
   const sensors = useSensors(
@@ -525,10 +541,7 @@ export function AgendaMonthCalendar({
         if (lines > maxCardLines) maxCardLines = lines;
         if (count > MAX_VISIBLE) rowHasOverflow = true;
         // Feriado, mobilização e aniversários ocupam o topo do dia mesmo sem agendamento.
-        const holiday = getHoliday(day, variableHolidays);
-        const mobilization = getMobilizationEvent(day);
-        const hasBirthdays = birthdaysByDay.has(key);
-        const labels = (holiday ? 1 : 0) + (mobilization ? 1 : 0) + (hasBirthdays ? 1 : 0);
+        const labels = countDayMarkers(day, variableHolidays, birthdaysByDay.has(key));
         const offset = DAY_HEADER_OFFSET + labels * HOLIDAY_LABEL_HEIGHT;
         if (offset > maxTopOffset) maxTopOffset = offset;
       }
@@ -566,7 +579,7 @@ export function AgendaMonthCalendar({
   }, [cursor]);
 
   const getColor = (a: AgendaAppointment) =>
-    agendaColorMap[a.agendaId] ?? PALETTE[0];
+    agendaColorMap[a.agendaId] ?? AGENDA_PALETTE[0]!;
 
   const handleSelect = useCallback(
     (a: AgendaAppointment) => {
@@ -592,6 +605,11 @@ export function AgendaMonthCalendar({
       >
         <div className="flex h-full flex-col">
           {/* Toolbar */}
+          {embedded ? (
+            <div className="pb-3 lg:hidden">
+              <MobileViewTabs mobileView={mobileView} />
+            </div>
+          ) : (
           <div className="flex flex-col gap-3 pt-1 pb-3 sm:flex-row sm:items-center sm:justify-between lg:px-4 lg:py-3">
             {/* Celular: a ação principal logo abaixo do título da página, na largura toda. */}
             <Button
@@ -639,29 +657,7 @@ export function AgendaMonthCalendar({
               </div>
             </div>
 
-            <div
-              role="tablist"
-              aria-label="Modo de visualização"
-              className="grid h-9 grid-cols-2 rounded-full bg-muted p-1 lg:hidden"
-            >
-              {MOBILE_VIEW_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={mobileView === option.value}
-                  onClick={() => storeMobileView(option.value)}
-                  className={cn(
-                    "rounded-full text-xs font-semibold transition",
-                    mobileView === option.value
-                      ? "bg-foreground text-background shadow-sm"
-                      : "text-muted-foreground",
-                  )}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <MobileViewTabs mobileView={mobileView} />
 
             <div className="flex items-center gap-2">
               <Select value={agendaId} onValueChange={setAgendaId}>
@@ -694,6 +690,7 @@ export function AgendaMonthCalendar({
               </Button>
             </div>
           </div>
+          )}
 
           {/* Weekday headers — só no desktop (mobile usa lista) */}
           <div className="hidden grid-cols-7 px-3 lg:grid">
@@ -749,9 +746,8 @@ export function AgendaMonthCalendar({
               const isOutside = !day.isSame(cursor, "month");
               const isToday = day.isSame(today, "day");
               const overflow = dayAppts.length - MAX_VISIBLE;
-              const holiday = getHoliday(day, variableHolidays);
-              const mobilization = getMobilizationEvent(day);
               const dayBirthdays = birthdaysByDay.get(dayKey) ?? [];
+              const markerCount = countDayMarkers(day, variableHolidays, dayBirthdays.length > 0);
 
               return (
                 <div
@@ -801,42 +797,13 @@ export function AgendaMonthCalendar({
                     <Plus className="size-3.5" />
                   </button>
 
-                  {(holiday || mobilization || dayBirthdays.length > 0) && (
-                    <div className="absolute left-0 right-0 top-[28px] z-20 flex flex-col gap-0.5 px-[5px]">
-                      {[holiday, mobilization].filter(Boolean).map((ev, i) => (
-                        <Popover key={i}>
-                          <PopoverTrigger asChild>
-                            <button
-                              type="button"
-                              className={cn(
-                                "w-full truncate rounded px-1.5 py-0.5 text-left text-[10px] font-medium leading-tight transition-opacity hover:opacity-80",
-                                ev!.color === "amber"
-                                  ? "bg-warning/20 text-warning dark:text-warning"
-                                  : "bg-info/20 text-info dark:text-info",
-                              )}
-                            >
-                              {ev!.label}
-                            </button>
-                          </PopoverTrigger>
-                          <PopoverContent
-                            className="w-72 p-3"
-                            align="start"
-                            side="right"
-                          >
-                            <p className="text-sm font-semibold">
-                              {ev!.title}
-                            </p>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {ev!.description}
-                            </p>
-                          </PopoverContent>
-                        </Popover>
-                      ))}
-                      {dayBirthdays.length > 0 && (
-                        <BirthdayReminder birthdays={dayBirthdays} discount={birthdayDiscount} />
-                      )}
-                    </div>
-                  )}
+                  <DayMarkers
+                    day={day}
+                    variableHolidays={variableHolidays}
+                    birthdays={dayBirthdays}
+                    discount={birthdayDiscount}
+                    className="absolute left-0 right-0 top-[28px] z-20 px-[5px]"
+                  />
 
                   {dayAppts.length > 0 && (
                     <div
@@ -847,9 +814,7 @@ export function AgendaMonthCalendar({
                         gridAutoRows: `${CARD_HEIGHT}px`,
                         alignContent: "start",
                         paddingTop:
-                          DAY_HEADER_OFFSET +
-                          ((holiday ? 1 : 0) + (mobilization ? 1 : 0) + (dayBirthdays.length > 0 ? 1 : 0)) *
-                            HOLIDAY_LABEL_HEIGHT,
+                          DAY_HEADER_OFFSET + markerCount * HOLIDAY_LABEL_HEIGHT,
                       }}
                     >
                       {dayAppts.slice(0, MAX_VISIBLE).map((a) => (

@@ -7,7 +7,6 @@ import {
   pollingTickerHourly,
 } from "@/inngest/functions/crons/polling-tickers";
 import { executeWorkspaceWorkflow } from "@/inngest/functions/workspace-workflow-executor";
-import { bookingNotification } from "@/inngest/functions/booking-notification";
 import { processUserAction } from "@/inngest/functions/process-user-action";
 import { detectAbsence } from "@/inngest/functions/crons/detect-absence";
 import { markOverdueReceivablesCron } from "@/inngest/functions/crons/mark-overdue-receivables";
@@ -80,6 +79,7 @@ import { sendEmailCampaign } from "@/inngest/functions/campanhas/send-email-camp
 import { awaitReplyTagCheck } from "@/inngest/functions/org-defaults/await-reply-tag";
 import { attendanceCheck } from "@/inngest/functions/org-defaults/attendance-check";
 import { appointmentWatch } from "@/inngest/functions/org-defaults/appointment-watch";
+import { agendaClientMessageSend } from "@/inngest/functions/agenda/client-message-send";
 import { astroBotInactivityNotice } from "@/inngest/functions/astro-bot/inactivity-notice";
 import { seedSampleContent } from "@/inngest/functions/org-defaults/seed-sample-content";
 import { watchCatalogOrderPayment } from "@/inngest/functions/nerp-catalog/watch-order-payment";
@@ -200,6 +200,7 @@ export const { GET, POST, PUT } = serve({
     awaitReplyTagCheck,
     attendanceCheck,
     appointmentWatch,
+    agendaClientMessageSend,
     astroBotInactivityNotice,
     seedSampleContent,
     // ── STAR FRIENDS: validade das stars ──
@@ -251,7 +252,6 @@ export const { GET, POST, PUT } = serve({
     // ── SEI — consultas SOAP fora do ciclo das rotas HTTP ──
     syncSeiProcess,
     testSeiConnection,
-    // bookingNotification,
     // processUserAction,
     // detectAbsence,
     // detectOverdue,

@@ -312,6 +312,51 @@ export async function completeAgendaAppointment({ organizationId, actor, via, ap
   return updated;
 }
 
+export type AgendaAppointmentManualStatus = "CONFIRMED" | "NO_SHOW";
+
+const MANUAL_STATUS_RULES: Record<AgendaAppointmentManualStatus, { from: AppointmentStatus[]; action: string; label: string; refusal: string }> = {
+  CONFIRMED: { from: ["PENDING"], action: "appointment.confirmed", label: "Confirmou", refusal: "Só agendamento a confirmar pode ser confirmado." },
+  NO_SHOW: { from: ["PENDING", "CONFIRMED"], action: "appointment.no_show", label: "Marcou falta no", refusal: "Agendamento concluído ou cancelado não pode virar falta." },
+};
+
+/** Confirmar e "não compareceu" (spec 0184, D-4). Não move o lead nem dispara webhook. */
+export async function setAgendaAppointmentStatus({
+  organizationId,
+  actor,
+  via,
+  appointmentId,
+  status,
+}: ActorContext & { appointmentId: string; status: AgendaAppointmentManualStatus }) {
+  const rule = MANUAL_STATUS_RULES[status];
+  const appointment = await prisma.appointment.findFirst({ where: { id: appointmentId, agenda: { organizationId } } });
+  if (!appointment) throw new ORPCError("NOT_FOUND", { message: "Agendamento não encontrado" });
+  if (!rule.from.includes(appointment.status)) throw new ORPCError("BAD_REQUEST", { message: rule.refusal });
+
+  // Troca condicional: dois cliques ao mesmo tempo gravam uma vez só.
+  const { count } = await prisma.appointment.updateMany({ where: { id: appointmentId, status: { in: rule.from } }, data: { status } });
+  if (count === 0) throw new ORPCError("BAD_REQUEST", { message: "Este agendamento acabou de ser alterado. Atualize a tela." });
+  const updated = await prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
+
+  await logActivity({
+    organizationId,
+    userId: actor.id,
+    userName: actor.name,
+    userEmail: actor.email,
+    userImage: actor.image,
+    appSlug: "spacetime",
+    action: rule.action,
+    actionLabel: withVia(`${rule.label} agendamento "${appointment.title ?? appointmentId}"`, via),
+    resourceId: appointmentId,
+    metadata: { previousStatus: appointment.status, ...viaMetadata(via) },
+  });
+
+  if (status === "NO_SHOW" && appointment.leadId) {
+    await trackLeadEvent({ leadId: appointment.leadId, kind: "appointment_no_show", actorId: actor.id, metadata: { appointmentId, title: appointment.title } });
+  }
+
+  return updated;
+}
+
 /** Título, observação e tipo (online ou presencial). Não mexe em horário nem status. */
 export async function updateAgendaAppointmentDetails({
   organizationId,

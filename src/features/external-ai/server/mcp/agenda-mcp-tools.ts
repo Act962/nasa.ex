@@ -14,9 +14,18 @@ import {
   completeAgendaAppointment,
   createAgendaAppointment,
   rescheduleAgendaAppointment,
+  setAgendaAppointmentStatus,
   updateAgendaAppointmentDetails,
   type AgendaActor,
 } from "@/features/agenda/server/appointment-commands";
+import { CLIENT_MESSAGE_KINDS, CLIENT_MESSAGE_VARIABLES, MINUTES_BEFORE_OPTIONS } from "@/features/agenda/lib/client-messages";
+import {
+  getAgendaClientMessages,
+  listAppointmentMessages,
+  saveAgendaClientMessage,
+  sendAppointmentMessageNow,
+} from "@/features/agenda/server/client-messages/queries";
+import { loadApprovedTemplates } from "@/app/router/integrations/list-whatsapp-templates";
 import { isOrgActionAllowed, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
 import { AGENDA_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
@@ -147,6 +156,16 @@ async function freeTimesIgnoring(
       return !others.some(overlaps);
     })
     .map((slot) => slot.startTime);
+}
+
+const CLIENT_MESSAGES_LIMIT = 100;
+const MESSAGE_VARIABLE_KEYS = CLIENT_MESSAGE_VARIABLES.map((variable) => variable.key) as [string, ...string[]];
+const MINUTES_BEFORE_VALUES: number[] = MINUTES_BEFORE_OPTIONS.map((option) => option.minutes);
+
+/** Modelos da Meta que a mensagem ao cliente consegue mandar: os mesmos que a tela oferece. */
+async function loadClientMessageTemplates(agenda: { trackingId: string; organizationId: string }) {
+  const templates = await loadApprovedTemplates({ trackingId: agenda.trackingId, organizationId: agenda.organizationId });
+  return templates.filter((template) => template.flowSendable && template.headerVariableCount === 0);
 }
 
 const toLocal = (date: Date) => dayjs(date).tz(TZ).format("YYYY-MM-DD HH:mm");
@@ -465,6 +484,183 @@ export function registerAgendaMcpTools(server: McpServer, caller: ExternalAiCall
             ? { stillBooked, warning: `${stillBooked.length} compromisso(s) continuam marcados neste dia. Pergunte ao usuário se deve cancelar.` }
             : {}),
         };
+      }),
+  );
+  server.registerTool(
+    "agenda_set_appointment_status",
+    {
+      description:
+        "Confirma o compromisso (CONFIRMED, só se estiver a confirmar) ou marca que o cliente não compareceu (NO_SHOW, só depois do início). Não move o lead no funil. Confirme com o usuário antes.",
+      inputSchema: { appointmentId: z.string(), status: z.enum(["CONFIRMED", "NO_SHOW"]) },
+    },
+    ({ appointmentId, status }) =>
+      runAgendaTool(caller, async () => {
+        const appointment = await loadAppointment(caller, appointmentId, "edit");
+        if (status === "NO_SHOW" && appointment.startsAt > new Date()) {
+          throw new Error(`Este compromisso ainda não começou (${toLocal(appointment.startsAt)}): só dá para marcar falta depois do início.`);
+        }
+        const updated = await setAgendaAppointmentStatus({
+          organizationId: appointment.agenda.organizationId,
+          actor: await loadActor(caller),
+          via: caller.label,
+          appointmentId,
+          status,
+        });
+        return { appointmentId: updated.id, status: updated.status };
+      }),
+  );
+
+  server.registerTool(
+    "agenda_get_client_messages",
+    {
+      description:
+        "Mensagens automáticas ao cliente de uma agenda (WhatsApp): BOOKED (agendou), CONFIRMATION e REMINDER (antes do horário, minutesBefore), RESCHEDULED e CANCELLED. Traz se cada uma está ligada, o texto, o modelo da Meta usado quando a conversa está fechada, o número que envia, as variáveis do texto e os modelos aprovados que podem ser escolhidos.",
+      inputSchema: { agendaId: z.string() },
+    },
+    ({ agendaId }) =>
+      runAgendaTool(caller, async () => {
+        const agenda = await loadAgenda(caller, agendaId, "view");
+        const config = await getAgendaClientMessages({ organizationId: agenda.organizationId, agendaId: agenda.id });
+        const templates = config.whatsapp?.isOfficial ? await loadClientMessageTemplates(agenda).catch(() => []) : [];
+        return {
+          agendaId: agenda.id,
+          name: agenda.name,
+          whatsApp: config.whatsapp ?? "Sem WhatsApp conectado no funil desta agenda: as mensagens não saem.",
+          aiReminderAlsoOn: config.isAiReminderEnabled,
+          messages: config.messages.map((message) => ({
+            kind: message.kind,
+            isEnabled: message.isEnabled,
+            minutesBefore: message.kind === "CONFIRMATION" || message.kind === "REMINDER" ? message.minutesBefore : undefined,
+            text: message.text,
+            template: message.templateName
+              ? { name: message.templateName, language: message.templateLanguage, params: message.templateParams }
+              : null,
+          })),
+          minutesBeforeOptions: MINUTES_BEFORE_VALUES,
+          textVariables: CLIENT_MESSAGE_VARIABLES.map((variable) => `{${variable.key}}`),
+          approvedTemplates: templates.map((template) => ({
+            name: template.name,
+            language: template.language,
+            bodyText: template.bodyText,
+            variableCount: template.bodyVariableCount,
+          })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "agenda_update_client_message",
+    {
+      description:
+        "Liga, desliga ou edita uma mensagem automática ao cliente (veja agenda_get_client_messages). Mande só o que muda. template: modelo aprovado da Meta para conversa fechada, com params na ordem das variáveis {{1}}, {{2}}... (nomes de textVariables sem chaves); null tira o modelo. Ligar faz a mensagem sair nos próximos agendamentos: mostre o texto ao usuário e espere a confirmação antes.",
+      inputSchema: {
+        agendaId: z.string(),
+        kind: z.enum(CLIENT_MESSAGE_KINDS),
+        isEnabled: z.boolean().optional(),
+        minutesBefore: z.number().int().optional().describe(`Só CONFIRMATION e REMINDER: ${MINUTES_BEFORE_VALUES.join(", ")}`),
+        text: z.string().trim().min(1).max(1000).optional(),
+        template: z
+          .object({ name: z.string().max(200), language: z.string().max(20), params: z.array(z.enum(MESSAGE_VARIABLE_KEYS)).max(10) })
+          .nullable()
+          .optional(),
+      },
+    },
+    ({ agendaId, kind, ...changes }) =>
+      runAgendaTool(caller, async () => {
+        if (Object.values(changes).every((value) => value === undefined)) throw new Error("Mande ao menos uma mudança.");
+        const agenda = await loadAgenda(caller, agendaId, "edit");
+        const isBeforeStart = kind === "CONFIRMATION" || kind === "REMINDER";
+        if (changes.minutesBefore !== undefined) {
+          if (!isBeforeStart) throw new Error("minutesBefore só vale para CONFIRMATION e REMINDER.");
+          if (!MINUTES_BEFORE_VALUES.includes(changes.minutesBefore)) throw new Error(`minutesBefore aceita: ${MINUTES_BEFORE_VALUES.join(", ")}.`);
+        }
+        if (changes.template) {
+          const template = (await loadClientMessageTemplates(agenda)).find(
+            (candidate) => candidate.name === changes.template?.name && candidate.language === changes.template?.language,
+          );
+          if (!template) throw new Error(`O modelo "${changes.template.name}" (${changes.template.language}) não está aprovado ou não serve para esta mensagem.`);
+          if (changes.template.params.length !== template.bodyVariableCount) {
+            throw new Error(`O modelo tem ${template.bodyVariableCount} variável(is): mande ${template.bodyVariableCount} item(ns) em params.`);
+          }
+        }
+
+        const current = (await getAgendaClientMessages({ organizationId: agenda.organizationId, agendaId: agenda.id })).messages.find(
+          (message) => message.kind === kind,
+        );
+        if (!current) throw new Error("Mensagem não encontrada.");
+        const template = changes.template === undefined
+          ? { name: current.templateName, language: current.templateLanguage, params: current.templateParams }
+          : changes.template;
+        const saved = await saveAgendaClientMessage({
+          organizationId: agenda.organizationId,
+          agendaId: agenda.id,
+          kind,
+          isEnabled: changes.isEnabled ?? current.isEnabled,
+          minutesBefore: isBeforeStart ? (changes.minutesBefore ?? current.minutesBefore) : null,
+          text: changes.text ?? current.text,
+          templateName: template?.name ?? null,
+          templateLanguage: template?.language ?? null,
+          templateParams: template?.params ?? [],
+        });
+        return { agendaId: agenda.id, kind: saved.kind, isEnabled: saved.isEnabled, minutesBefore: saved.minutesBefore, text: saved.text, templateName: saved.templateName };
+      }),
+  );
+
+  server.registerTool(
+    "agenda_list_client_messages",
+    {
+      description: `Mensagens ao cliente programadas, enviadas ou com falha, com o status (SCHEDULED, SENT, DELIVERED, READ, FAILED, SKIPPED) e o motivo de falha. scope: today (padrão), upcoming ou failed (falhas e programadas que passaram da hora sem sair); ou appointmentId para as de um compromisso. Até ${CLIENT_MESSAGES_LIMIT} por chamada. Horários em Brasília.`,
+      inputSchema: { scope: z.enum(["today", "upcoming", "failed"]).optional(), appointmentId: z.string().optional() },
+    },
+    ({ scope, appointmentId }) =>
+      runAgendaTool(caller, async () => {
+        let organizationIds: string[];
+        if (appointmentId) {
+          organizationIds = [(await loadAppointment(caller, appointmentId, "view")).agenda.organizationId];
+        } else {
+          const callerOrganizationIds = await listCallerOrganizationIds(caller);
+          const allowed = await Promise.all(callerOrganizationIds.map((organizationId) => isAgendaActionAllowed(caller, organizationId, "view")));
+          organizationIds = callerOrganizationIds.filter((_, index) => allowed[index]);
+        }
+        const pages = await Promise.all(organizationIds.map((organizationId) => listAppointmentMessages({ organizationId, scope, appointmentId })));
+        const items = pages.flatMap((page) => page.items).slice(0, CLIENT_MESSAGES_LIMIT);
+        return {
+          failedToday: pages.reduce((total, page) => total + page.failedTodayCount, 0),
+          hasMore: pages.some((page) => page.nextCursor !== null),
+          messages: items.map((item) => ({
+            appointmentMessageId: item.id,
+            kind: item.kind,
+            status: item.status,
+            reason: item.reason,
+            scheduledFor: toLocal(item.scheduledFor),
+            sentAt: item.sentAt ? toLocal(item.sentAt) : null,
+            deliveredAt: item.deliveredAt ? toLocal(item.deliveredAt) : null,
+            readAt: item.readAt ? toLocal(item.readAt) : null,
+            body: item.body,
+            appointment: { appointmentId: item.appointment.id, startsAt: toLocal(item.appointment.startsAt), agenda: item.appointment.agenda, lead: item.appointment.lead },
+          })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "agenda_resend_client_message",
+    {
+      description:
+        "Manda agora uma mensagem ao cliente que falhou (FAILED) ou que ainda está programada (SCHEDULED, inclusive atrasada), sem esperar o envio automático. Responde se saiu, se não saiu e por quê. Gasta Stars como o envio normal. Confirme com o usuário antes.",
+      inputSchema: { appointmentMessageId: z.string() },
+    },
+    ({ appointmentMessageId }) =>
+      runAgendaTool(caller, async () => {
+        const row = await prisma.appointmentMessage.findUnique({ where: { id: appointmentMessageId }, select: { appointmentId: true } });
+        const appointment = row ? await loadAppointment(caller, row.appointmentId, "edit").catch((error: unknown) => {
+              // Mensagem de outra empresa responde igual a id inexistente; falta de permissão segue com o aviso dela.
+              if (error instanceof Error && error.message === NOT_FOUND_APPOINTMENT) return null;
+              throw error;
+            }) : null;
+        if (!appointment) throw new Error("Mensagem não encontrada.");
+        const result = await sendAppointmentMessageNow({ organizationId: appointment.agenda.organizationId, appointmentMessageId });
+        return { appointmentMessageId, outcome: result.outcome, status: result.status, reason: result.reason };
       }),
   );
 }

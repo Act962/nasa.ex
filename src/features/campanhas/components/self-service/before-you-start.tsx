@@ -80,7 +80,7 @@ export function BeforeYouStart({ trackingId, currentLimitTier }: { trackingId?: 
         </div>
         {trackingId ? (
           <Button asChild size="sm">
-            <Link href={`/campanhas/templates/new?trackingId=${trackingId}&preset=${STARS_FRIENDS_PRESET_ID}`}>Usar modelo</Link>
+            <Link href={`/flowastro/campanhas/templates/new?trackingId=${trackingId}&preset=${STARS_FRIENDS_PRESET_ID}`}>Usar modelo</Link>
           </Button>
         ) : (
           <p className="text-xs text-muted-foreground">Conecte um número para usar o modelo.</p>

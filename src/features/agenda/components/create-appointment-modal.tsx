@@ -69,6 +69,10 @@ interface Props {
   initialName?: string;
   initialPhone?: string;
   initialEmail?: string;
+  /** Clique num horário livre da grade da Agenda (spec 0184, RF-4). */
+  initialAgendaId?: string;
+  /** "HH:mm" */
+  initialTime?: string;
   onSuccess?: (appointmentId: string) => void;
 }
 
@@ -116,6 +120,8 @@ export function CreateAppointmentModal({
   initialName,
   initialPhone,
   initialEmail,
+  initialAgendaId,
+  initialTime,
   onSuccess,
 }: Props) {
   // Load agendas (all org agendas when trackingId is absent)
@@ -124,13 +130,13 @@ export function CreateAppointmentModal({
   const agendas = agendasData?.agendas ?? [];
 
   // ── State ──────────────────────────────────────────────────────────────────
-  const [selectedAgendaId, setSelectedAgendaId] = useState("");
+  const [selectedAgendaId, setSelectedAgendaId] = useState(initialAgendaId ?? "");
   const [selectedDate, setSelectedDate] = useState<CalendarDate>(() =>
     initialDate
       ? parseDate(dayjs(initialDate).format("YYYY-MM-DD"))
       : today(getLocalTimeZone()),
   );
-  const [selectedTime, setSelectedTime] = useState("");
+  const [selectedTime, setSelectedTime] = useState(initialTime ?? "");
   const [manualTime, setManualTime] = useState(""); // fallback when no slots
   const [isCustomTimeOpen, setIsCustomTimeOpen] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
@@ -160,7 +166,8 @@ export function CreateAppointmentModal({
   // Reset on open
   useEffect(() => {
     if (open) {
-      setSelectedTime("");
+      setSelectedTime(initialTime ?? "");
+      if (initialAgendaId) setSelectedAgendaId(initialAgendaId);
       setManualTime("");
       setShowMoreOptions(false);
       // Extract just the numeric digits from the phone for the masked input
@@ -179,7 +186,7 @@ export function CreateAppointmentModal({
       if (initialDate)
         setSelectedDate(parseDate(dayjs(initialDate).format("YYYY-MM-DD")));
     }
-  }, [open, initialDate, initialName, initialPhone, initialEmail]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, initialDate, initialName, initialPhone, initialEmail, initialAgendaId, initialTime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-select when only 1 agenda available
   useEffect(() => {
