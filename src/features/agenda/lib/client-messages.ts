@@ -84,11 +84,13 @@ export function renderClientMessage(text: string, values: ClientMessageValues): 
 export const OVERDUE_AFTER_MS = 10 * 60_000;
 
 export function isAppointmentMessageOverdue(message: { status: AppointmentMessageStatus; scheduledFor: Date | string }, now = Date.now()): boolean {
-  return message.status === "SCHEDULED" && new Date(message.scheduledFor).getTime() < now - OVERDUE_AFTER_MS;
+  const isPending = message.status === "SCHEDULED" || message.status === "SENDING";
+  return isPending && new Date(message.scheduledFor).getTime() < now - OVERDUE_AFTER_MS;
 }
 
 export const APPOINTMENT_MESSAGE_STATUS_LABELS: Record<AppointmentMessageStatus, string> = {
   SCHEDULED: "Programada",
+  SENDING: "Enviando",
   SENT: "Enviada",
   DELIVERED: "Entregue",
   READ: "Lida",

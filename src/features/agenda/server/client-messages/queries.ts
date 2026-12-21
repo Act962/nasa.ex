@@ -93,7 +93,7 @@ export async function listAppointmentMessages(params: {
   const today = getLocalDayRange(now);
   // Programada que não saiu na hora e o atendimento ainda vai acontecer: conta como problema.
   const overdueFilter = {
-    status: "SCHEDULED" as AppointmentMessageStatus,
+    status: { in: ["SCHEDULED", "SENDING"] as AppointmentMessageStatus[] },
     scheduledFor: { lt: new Date(now.getTime() - OVERDUE_AFTER_MS) },
     appointment: { startsAt: { gt: now } },
   };
@@ -146,14 +146,18 @@ export class ClientMessageNotSendableError extends Error {}
 export async function sendAppointmentMessageNow(params: { organizationId: string; appointmentMessageId: string }) {
   const row = await prisma.appointmentMessage.findFirst({
     where: { id: params.appointmentMessageId, organizationId: params.organizationId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, updatedAt: true },
   });
   if (!row) throw new ClientMessageNotFoundError("Mensagem não encontrada");
-  if (row.status === "FAILED") {
+  // Envio que parou no meio (processo caiu depois da trava) há mais que o tempo de atraso: volta para a fila.
+  const isStuckSending = row.status === "SENDING" && row.updatedAt.getTime() < Date.now() - OVERDUE_AFTER_MS;
+  if (row.status === "FAILED" || isStuckSending) {
     await prisma.appointmentMessage.updateMany({
-      where: { id: row.id, status: "FAILED" },
+      where: { id: row.id, status: row.status, updatedAt: row.updatedAt },
       data: { status: "SCHEDULED", reason: null, attempts: { increment: 1 } },
     });
+  } else if (row.status === "SENDING") {
+    throw new ClientMessageNotSendableError("Esta mensagem está sendo enviada agora.");
   } else if (row.status !== "SCHEDULED") {
     throw new ClientMessageNotSendableError("Esta mensagem já saiu ou foi descartada.");
   }

@@ -223,3 +223,4 @@ WhatsApp de teste.
 | 2026-12-18 | João Gabriel | Criada a partir do mock simples aprovado (Configurar + Acompanhar). |
 | 2026-12-18 | João Gabriel | RF-15: ferramentas no MCP do ÓRBITA. |
 | 2026-12-21 | João Gabriel | RF-16: horários de envio, "Atrasada" e envio na hora sem o Inngest. |
+| 2026-12-21 | João Gabriel | Revisão do PR #598: status "Enviando" (só vira "Enviada" depois que o WhatsApp aceita; envio parado volta pelo "Enviar agora"), Agendou/Remarcou não saem depois do cancelamento, "Carregar mais" no painel e espera acima de ~1 ano continua numa execução nova. |

@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import type { AppointmentMessageStatus } from "@/generated/prisma/enums";
 import { APPOINTMENT_MESSAGE_STATUS_LABELS, CLIENT_MESSAGE_DEFINITIONS, isAppointmentMessageOverdue } from "../lib/client-messages";
-import { useAppointmentMessages, useSendAppointmentMessageNow } from "../hooks/use-agenda-client-messages";
+import { useAppointmentMessages, useAppointmentMessagesPages, useSendAppointmentMessageNow } from "../hooks/use-agenda-client-messages";
 
 // Acompanhar as mensagens ao cliente (spec 0185, RF-11 e RF-12): botão da tela da Agenda e lista do agendamento.
 
@@ -25,6 +25,7 @@ const SCOPE_TABS: { value: Scope; label: string }[] = [
 
 const STATUS_CLASSES: Record<AppointmentMessageStatus, string> = {
   SCHEDULED: "border-info/30 bg-info/15 text-info",
+  SENDING: "border-info/30 bg-info/15 text-info",
   SENT: "border-border bg-muted text-muted-foreground",
   DELIVERED: "border-success/30 bg-success/15 text-success",
   READ: "border-success/30 bg-success/15 text-success",
@@ -49,7 +50,7 @@ const formatMoment = (value: Date | string) => dayjs(value).format(dayjs(value).
 
 /** Quando saiu, chegou e foi lida; ou quando está programada para sair. */
 function describeTimeline(item: MessageItem): string {
-  if (item.status === "SCHEDULED") {
+  if (item.status === "SCHEDULED" || item.status === "SENDING") {
     return isAppointmentMessageOverdue(item) ? `Devia ter saído ${formatMoment(item.scheduledFor)}` : `Sai ${formatMoment(item.scheduledFor)}`;
   }
   const moments = [
@@ -70,7 +71,8 @@ function describeItem(item: MessageItem, isAppointmentView: boolean): string {
 function SendNowButton({ item }: { item: MessageItem }) {
   const sendNow = useSendAppointmentMessageNow();
   const isFailed = item.status === "FAILED";
-  if (!isFailed && item.status !== "SCHEDULED") return null;
+  const isStuck = item.status === "SENDING" && isAppointmentMessageOverdue(item);
+  if (!isFailed && !isStuck && item.status !== "SCHEDULED") return null;
   return (
     <Button
       size="sm"
@@ -131,9 +133,9 @@ export function AgendaMessagesButton() {
   const [isOpen, setIsOpen] = useState(false);
   const [scope, setScope] = useState<Scope>("today");
   const badgeQuery = useAppointmentMessages({ scope: "today" });
-  const listQuery = useAppointmentMessages({ scope }, { enabled: isOpen });
+  const listQuery = useAppointmentMessagesPages(scope, { enabled: isOpen });
   const failedTodayCount = badgeQuery.data?.failedTodayCount ?? 0;
-  const items = listQuery.data?.items ?? [];
+  const items = listQuery.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <Sheet open={isOpen} onOpenChange={setIsOpen}>
@@ -171,11 +173,20 @@ export function AgendaMessagesButton() {
               <Spinner />
             </div>
           ) : (
+<>
             <MessageList
               items={items}
               isAppointmentView={false}
               emptyText={scope === "failed" ? "Nenhuma mensagem com falha ou atrasada." : "Nenhuma mensagem neste período. Ligue as mensagens na configuração de cada agenda."}
             />
+              {listQuery.hasNextPage && (
+                <div className="flex justify-center py-3">
+                  <Button size="sm" variant="ghost" disabled={listQuery.isFetchingNextPage} onClick={() => listQuery.fetchNextPage()}>
+                    {listQuery.isFetchingNextPage ? <Spinner className="size-3" /> : "Carregar mais"}
+                  </Button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </SheetContent>

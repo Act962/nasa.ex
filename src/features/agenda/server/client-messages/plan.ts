@@ -10,6 +10,8 @@ import { getLocalParts, getTimeZoneOffsetMs, localTimeToDate } from "./time";
 export const CLIENT_MESSAGE_SEND_EVENT = "agenda/client-message.send";
 export interface ClientMessageSendEventData {
   appointmentMessageId: string;
+  /** Quantas vezes a espera já passou para uma execução nova (mensagem a mais de ~1 ano). */
+  continuation?: number;
 }
 
 type PlannedChange = "scheduled" | "rescheduled" | "cancelled" | "deleted" | "done";

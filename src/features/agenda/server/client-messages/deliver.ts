@@ -95,7 +95,7 @@ export async function deliverAppointmentMessage(appointmentMessageId: string): P
   if (!lead?.phone) return finish(row.id, "skipped", "Cliente sem telefone");
 
   const isBeforeStart = BEFORE_START_KINDS.includes(row.kind as AgendaClientMessageKind);
-  if (isBeforeStart && appointment.status === "CANCELLED") return finish(row.id, "skipped", "Agendamento cancelado");
+  if (appointment.status === "CANCELLED" && row.kind !== "CANCELLED") return finish(row.id, "skipped", "Agendamento cancelado");
   if (isBeforeStart && (appointment.status === "DONE" || appointment.status === "NO_SHOW")) {
     return finish(row.id, "skipped", "Agendamento já encerrado");
   }
@@ -147,17 +147,22 @@ export async function deliverAppointmentMessage(appointmentMessageId: string): P
   }
 
   // Trava o registro antes de cobrar e enviar: outra execução ou nova tentativa do Inngest não manda de novo.
+  // Só vira SENT depois que o WhatsApp aceita; SENDING parado é recuperado pelo "Enviar agora".
   const { count: claimedCount } = await prisma.appointmentMessage.updateMany({
     where: { id: row.id, status: "SCHEDULED" },
-    data: { status: "SENT", reason: null },
+    data: { status: "SENDING", reason: null },
   });
   if (claimedCount === 0) return "ignored";
 
-  const charge = await chargeStarsByAction(row.organizationId, "message_send", {
-    appSlug: "message_send",
-    description: `Agenda — mensagem ao cliente (${row.kind})`,
-  });
-  if (!charge.success) return finish(row.id, "failed", "Sem saldo de Stars");
+  try {
+    const charge = await chargeStarsByAction(row.organizationId, "message_send", {
+      appSlug: "message_send",
+      description: `Agenda — mensagem ao cliente (${row.kind})`,
+    });
+    if (!charge.success) return finish(row.id, "failed", "Sem saldo de Stars");
+  } catch (error) {
+    return finish(row.id, "failed", describeError(error));
+  }
 
   try {
     let externalMessageId: string | null;
@@ -189,7 +194,7 @@ export async function deliverAppointmentMessage(appointmentMessageId: string): P
     if (isDatabaseError(error)) {
       await prisma.appointmentMessage.update({
         where: { id: row.id },
-        data: { sentAt: new Date(), reason: "Enviada, mas não apareceu no chat" },
+        data: { status: "SENT", sentAt: new Date(), reason: "Enviada, mas não apareceu no chat" },
       });
       return "sent";
     }
