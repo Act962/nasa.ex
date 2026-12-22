@@ -155,7 +155,14 @@ export async function updateForgeContractRecord(params: {
     throw new ORPCError("FORBIDDEN", { message: "Contrato finalizado não pode ser editado; só a situação pode mudar (ENCERRADO ou CANCELADO)." });
   }
 
-  const blockedFieldChanged = input.content !== undefined || input.signers !== undefined || input.value !== undefined || input.startDate !== undefined;
+  // Depois da primeira assinatura o texto fica congelado: dados do cliente e modelo também mudariam o que foi assinado (spec 0189, RF-8).
+  const blockedFieldChanged =
+    input.content !== undefined ||
+    input.signers !== undefined ||
+    input.value !== undefined ||
+    input.startDate !== undefined ||
+    input.clientData !== undefined ||
+    input.templateId !== undefined;
   if (anySigned && blockedFieldChanged) {
     throw new ORPCError("FORBIDDEN", { message: "Edição limitada — algum assinante já assinou. Apenas data de término pode ser alterada." });
   }
