@@ -238,6 +238,12 @@ export async function persistCanonicalInbound(
   const remoteJid = phone.includes("@") ? phone : `${phone}@s.whatsapp.net`;
   const channel = ctx.channel ?? "WHATSAPP";
 
+  // A conversa deste número pode ser de um lead que a busca por telefone não acha: movido para outro funil
+  // ou com o telefone editado. Criar outra violaria o único (remote_jid, tracking_id) e a mensagem se perderia.
+  if (!lead?.conversation) {
+    lead = (await findLeadByExistingConversation({ remoteJid, trackingId: ctx.trackingId })) ?? lead;
+  }
+
   if (!lead) {
     lead = await createLeadFromInbound(canonical, ctx, {
       remoteJid,
@@ -648,6 +654,21 @@ async function createLeadFromInbound(
   }
 
   return createdLead;
+}
+
+async function findLeadByExistingConversation(args: { remoteJid: string; trackingId: string }) {
+  const conversation = await prisma.conversation.findUnique({
+    where: { remoteJid_trackingId: args },
+    select: { leadId: true },
+  });
+  if (!conversation) return null;
+  return prisma.lead.findUnique({
+    where: { id: conversation.leadId },
+    include: {
+      conversation: true,
+      leadTags: { include: { tag: true } },
+    },
+  });
 }
 
 async function loadLeadWithIncludes(args: { phone: string; trackingId: string }) {
