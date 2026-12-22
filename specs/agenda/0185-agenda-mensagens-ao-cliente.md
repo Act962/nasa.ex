@@ -115,6 +115,7 @@ saem sozinhas pelo WhatsApp da agenda, e a equipe vê o que vai sair, o que saiu
 | CB-11 | Agendamento a mais de 6 dias | A espera acorda a cada 6 dias e volta a dormir (limite do plano), como no `appointment-watch`. |
 | CB-12 | Cliente respondeu o "Confirmar" do modelo | A resposta chega no chat como qualquer mensagem. O agendamento não muda sozinho na fase 1. |
 | CB-13 | Lead já marcado como agendado pelo lembrete da IA (spec 0084) | Os dois lembretes podem sair. A aba avisa (RF-13). |
+| CB-14 | Presença já confirmada | O clique em "Confirmar" (tela ou MCP) descarta a Confirmação que ainda não saiu, inclusive a que falhou (motivo "agendamento já confirmado"). O status sozinho não descarta: agendamento feito pela equipe ou pela IA, e o remarcado pelo cliente, já nasce confirmado e recebe a Confirmação. |
 
 ## 6. Decisões de design
 
@@ -224,3 +225,4 @@ WhatsApp de teste.
 | 2026-12-18 | João Gabriel | RF-15: ferramentas no MCP do ÓRBITA. |
 | 2026-12-21 | João Gabriel | RF-16: horários de envio, "Atrasada" e envio na hora sem o Inngest. |
 | 2026-12-21 | João Gabriel | Revisão do PR #598: status "Enviando" (só vira "Enviada" depois que o WhatsApp aceita; envio parado volta pelo "Enviar agora"), Agendou/Remarcou não saem depois do cancelamento, "Carregar mais" no painel e espera acima de ~1 ano continua numa execução nova. |
+| 2026-12-22 | João Gabriel | CB-14: a Confirmação volta a sair em agendamento que já nasce confirmado. |

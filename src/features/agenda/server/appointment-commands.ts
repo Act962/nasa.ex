@@ -11,6 +11,7 @@ import { trackLeadEvent } from "@/lib/lead-journey/track";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { addAgendaTags } from "./agenda-tags";
+import { skipPendingConfirmation } from "./client-messages/plan";
 import { leadPhoneVariants } from "@/utils/format-phone";
 import { DEFAULT_AGENDA_TIMEZONE } from "./agenda-slots";
 
@@ -349,6 +350,12 @@ export async function setAgendaAppointmentStatus({
     resourceId: appointmentId,
     metadata: { previousStatus: appointment.status, ...viaMetadata(via) },
   });
+
+  if (status === "CONFIRMED") {
+    await skipPendingConfirmation(appointmentId).catch((error: unknown) =>
+      console.warn("[agenda.setStatus] não foi possível descartar o pedido de confirmação", error),
+    );
+  }
 
   if (status === "NO_SHOW" && appointment.leadId) {
     await trackLeadEvent({ leadId: appointment.leadId, kind: "appointment_no_show", actorId: actor.id, metadata: { appointmentId, title: appointment.title } });
