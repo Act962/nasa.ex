@@ -19,6 +19,7 @@ import {
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useState } from "react";
+import { useCanManageTracking } from "../hooks/use-can-manage-tracking";
 import { AddParticipantDialog } from "./add-participant-dialog";
 import { cn } from "@/lib/utils";
 import { useAddLead } from "@/hooks/modal/use-add-lead";
@@ -40,6 +41,8 @@ export function NavTracking() {
       },
     }),
   );
+
+  const canAddParticipants = useCanManageTracking(data?.participants);
 
   const navItems = [
     {
@@ -100,12 +103,15 @@ export function NavTracking() {
                 )}
               </div>
 
-              <button
-                className="size-6 flex items-center justify-center border-dashed border border-border rounded-full transition-colors hover:bg-primary hover:text-primary-foreground hover:border-primary"
-                onClick={() => setAddMemberDialogIsOpen(true)}
-              >
-                <Plus className="size-4" />
-              </button>
+              {canAddParticipants && (
+                <button
+                  aria-label="Adicionar participante"
+                  className="size-6 flex items-center justify-center border-dashed border border-border rounded-full transition-colors hover:bg-primary hover:text-primary-foreground hover:border-primary"
+                  onClick={() => setAddMemberDialogIsOpen(true)}
+                >
+                  <Plus className="size-4" />
+                </button>
+              )}
             </div>
           )}
           <nav

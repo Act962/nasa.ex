@@ -1,9 +1,16 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
-import { ParticipantRole } from "@/generated/prisma/enums";
-import prisma from "@/lib/prisma";
+import { addTrackingParticipantsRecord, toTrackingActor } from "@/features/trackings/server/tracking-commands";
+import {
+  ADD_PARTICIPANT_FORBIDDEN_MESSAGE,
+  canManageTracking,
+  findOrgTracking,
+} from "@/features/trackings/server/tracking-org-scope";
 import { z } from "zod";
+
+// Sem OWNER, como no MCP: ninguém concede a posse do funil por aqui.
+const assignableRoleSchema = z.enum(["ADMIN", "MEMBER", "VIEWER"]);
 
 export const addParticipant = base
   .use(requiredAuthMiddleware)
@@ -16,63 +23,25 @@ export const addParticipant = base
   .input(
     z.object({
       trackingId: z.string(),
-      participantIds: z.array(z.string()),
-      role: z.custom<ParticipantRole>(),
-    })
+      participantIds: z.array(z.string()).min(1),
+      role: assignableRoleSchema,
+    }),
   )
-  .output(
-    z.object({
-      trackingName: z.string(),
-      role: z.custom<ParticipantRole>(),
-    })
-  )
+  .output(z.object({ success: z.boolean() }))
   .handler(async ({ context, errors, input }) => {
-    // Sem o filtro de empresa, qualquer um se adicionava ao funil de outra org e passava nas checagens de participante.
-    const tracking = await prisma.tracking.findFirst({
-      where: {
-        id: input.trackingId,
-        organizationId: context.org.id,
-      },
-    });
-
-    if (!tracking) {
-      throw errors.NOT_FOUND({
-        message: "Tracking não encontrado",
-      });
+    if (!(await findOrgTracking(input.trackingId, context.org.id))) {
+      throw errors.NOT_FOUND({ message: "Tracking não encontrado" });
+    }
+    if (!(await canManageTracking(input.trackingId, context.user.id, context.org.id))) {
+      throw errors.FORBIDDEN({ message: ADD_PARTICIPANT_FORBIDDEN_MESSAGE });
     }
 
-    const participants = await prisma.member.findMany({
-      where: {
-        organizationId: context.org.id,
-        userId: {
-          in: input.participantIds,
-        },
-      },
-      include: {
-        user: {
-          select: {
-            name: true,
-          },
-        },
-      },
-    });
-
-    if (!participants) {
-      throw errors.NOT_FOUND({
-        message: "Participante não encontrado",
-      });
-    }
-
-    await prisma.trackingParticipant.createMany({
-      data: participants.map((participant) => ({
-        trackingId: tracking.id,
-        userId: participant.userId,
-        role: input.role,
-      })),
-    });
-
-    return {
-      trackingName: tracking.name,
+    await addTrackingParticipantsRecord({
+      actor: toTrackingActor(context.user),
+      organizationId: context.org.id,
+      trackingId: input.trackingId,
+      userIds: input.participantIds,
       role: input.role,
-    };
+    });
+    return { success: true };
   });

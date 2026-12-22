@@ -1,4 +1,4 @@
-import prisma from "@/lib/prisma";
+import { findReadableTracking } from "@/features/trackings/server/tracking-org-scope";
 import { z } from "zod";
 import { base } from "../../middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
@@ -30,15 +30,11 @@ export const getTracking = base
       }),
     }),
   )
-  .handler(async ({ input, errors }) => {
-    const tracking = await prisma.tracking.findUnique({
-      where: {
-        id: input.trackingId,
-      },
-    });
+  .handler(async ({ input, context, errors }) => {
+    const tracking = await findReadableTracking(input.trackingId, context.user.id);
 
     if (!tracking) {
-      throw errors.NOT_FOUND;
+      throw errors.NOT_FOUND();
     }
 
     return {

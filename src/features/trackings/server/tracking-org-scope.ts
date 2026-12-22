@@ -9,6 +9,17 @@ export const TRACKING_VIEW_ONLY_MESSAGE = "Você só pode ver este funil, não m
 export const findOrgTracking = (trackingId: string, organizationId: string) =>
   prisma.tracking.findFirst({ where: { id: trackingId, organizationId }, select: { id: true, organizationId: true } });
 
+/** Só leitura: aceita qualquer empresa da pessoa, não só a ativa, porque o chat mostra leads de várias empresas. */
+export const findReadableTracking = (trackingId: string, userId: string) =>
+  prisma.tracking.findFirst({
+    where: {
+      id: trackingId,
+      OR: [{ organization: { members: { some: { userId } } } }, { participants: { some: { userId } } }],
+    },
+  });
+
+export const ADD_PARTICIPANT_FORBIDDEN_MESSAGE = "Só o dono ou um administrador do funil adiciona participantes.";
+
 export const findOrgStatus = (statusId: string, organizationId: string) =>
   prisma.status.findFirst({ where: { id: statusId, tracking: { organizationId } }, select: { id: true, trackingId: true } });
 
@@ -29,6 +40,12 @@ export const findOrgTagGroup = (tagGroupId: string, organizationId: string) =>
 
 export const findOrgReason = (reasonId: string, organizationId: string) =>
   prisma.winLossReason.findFirst({ where: { id: reasonId, tracking: { organizationId } }, select: { id: true, trackingId: true } });
+
+/** Dono, administrador ou moderador da empresa: vê todos os funis dela e pode entrar neles (spec 0190). */
+export async function isOrgManager(userId: string, organizationId: string): Promise<boolean> {
+  const member = await prisma.member.findUnique({ where: { userId_organizationId: { userId, organizationId } }, select: { role: true } });
+  return !!member && ORG_MANAGER_ROLES.includes(member.role);
+}
 
 async function loadTrackingRoles(trackingId: string, userId: string, organizationId: string) {
   const [participant, member] = await Promise.all([

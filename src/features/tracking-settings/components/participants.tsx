@@ -31,6 +31,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCanManageTracking } from "@/features/trackings/hooks/use-can-manage-tracking";
 import { useSuspenseParticipants } from "@/features/trackings/hooks/use-trackings";
 import { authClient } from "@/lib/auth-client";
 import { orpc } from "@/lib/orpc";
@@ -58,11 +59,7 @@ export function Participants() {
     trackingId: params.trackingId,
   });
 
-  const currentUser = data.participants.find(
-    (participant) => participant.userId === session?.user.id,
-  );
-  const canRemoveParticipants =
-    currentUser?.role === "OWNER" || currentUser?.role === "ADMIN";
+  const canManageParticipants = useCanManageTracking(data.participants);
   const ownerCount = data.participants.filter(
     (participant) => participant.role === "OWNER",
   ).length;
@@ -81,13 +78,12 @@ export function Participants() {
               Lista de participantes
             </p>
           </div>
-          <Button
-            disabled={currentUser?.role !== "OWNER"}
-            onClick={() => setOpen(true)}
-          >
-            <Plus />
-            Adicionar
-          </Button>
+          {canManageParticipants && (
+            <Button onClick={() => setOpen(true)}>
+              <Plus />
+              Adicionar
+            </Button>
+          )}
         </div>
 
         <div>
@@ -111,7 +107,7 @@ export function Participants() {
                   <ItemDescription>{participant.user.email}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  {canRemoveParticipants && (
+                  {canManageParticipants && (
                     <Button
                       variant="ghost"
                       disabled={
@@ -186,8 +182,8 @@ function AddParticipantDialog({
         onOpenChange(false);
         toast.success("Participante adicionado com sucesso");
       },
-      onError: () => {
-        toast.error("Erro ao adicionar participante");
+      onError: (error) => {
+        toast.error(error.message || "Erro ao adicionar participante");
       },
     }),
   );

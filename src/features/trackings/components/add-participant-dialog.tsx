@@ -51,8 +51,8 @@ export function AddParticipantDialog({
         onOpenChange(false);
         toast.success("Participante adicionado com sucesso");
       },
-      onError: () => {
-        toast.error("Erro ao adicionar participante");
+      onError: (error) => {
+        toast.error(error.message || "Erro ao adicionar participante");
       },
     })
   );

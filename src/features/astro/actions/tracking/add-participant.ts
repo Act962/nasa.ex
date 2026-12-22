@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
+import { ADD_PARTICIPANT_FORBIDDEN_MESSAGE, canManageTracking } from "@/features/trackings/server/tracking-org-scope";
 import type { AstroAction, AstroActionResult } from "../types";
 import { resolveSingleTracking } from "./resolve-tracking";
 import { TRACKING_FIELD_STEP, extractNameAfter } from "../leads/lead-steps";
@@ -60,6 +61,9 @@ export const addTrackingParticipantAction: AstroAction<typeof inputSchema> = {
     });
     if ("failure" in resolvedTracking) return resolvedTracking.failure;
     const tracking = resolvedTracking.tracking;
+    if (!(await canManageTracking(tracking.id, ctx.userId, ctx.organizationId))) {
+      return { status: "error", title: "Sem permissão", description: ADD_PARTICIPANT_FORBIDDEN_MESSAGE, appName: "Tracking" };
+    }
 
     const pickedPerson = parsePickedAnswer(input.personName);
     const members = await prisma.member.findMany({

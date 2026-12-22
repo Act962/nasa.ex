@@ -1,6 +1,7 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { ParticipantRole } from "@/generated/prisma/enums";
+import { findReadableTracking } from "@/features/trackings/server/tracking-org-scope";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 
@@ -38,12 +39,8 @@ export const listParticipants = base
       ),
     }),
   )
-  .handler(async ({ errors, input }) => {
-    const tracking = await prisma.tracking.findUnique({
-      where: {
-        id: input.trackingId,
-      },
-    });
+  .handler(async ({ errors, input, context }) => {
+    const tracking = await findReadableTracking(input.trackingId, context.user.id);
 
     if (!tracking) {
       throw errors.NOT_FOUND({
