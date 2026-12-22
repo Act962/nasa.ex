@@ -25,6 +25,22 @@ function resolveSigningAuthMode(input: { rawBody: string; signatureHeader: strin
   return null;
 }
 
+type DeliveryShape = { entry?: { id?: string; messaging?: Record<string, unknown>[]; changes?: { field?: string }[] }[] };
+
+const MAX_LOGGED_ENTRIES = 10;
+
+/** Conta e tipo de cada aviso, sem texto nem remetente: é conversa de cliente e não vai para o log. */
+function describeDelivery(payload: unknown) {
+  const entries = (payload as DeliveryShape | null)?.entry ?? [];
+  return entries.slice(0, MAX_LOGGED_ENTRIES).map((entry) => {
+    const messagingKinds = (entry.messaging ?? []).map((item) =>
+      Object.keys(item).filter((key) => !["sender", "recipient", "timestamp"].includes(key)).join("+"),
+    );
+    const changedFields = (entry.changes ?? []).map((change) => change.field);
+    return `conta=${entry.id} messaging=[${messagingKinds}] changes=[${changedFields}]`;
+  });
+}
+
 export async function processMetaCommentsWebhook(input: {
   rawBody: string;
   signatureHeader: string | null;
@@ -39,11 +55,20 @@ export async function processMetaCommentsWebhook(input: {
     return "invalid_json";
   }
 
+  const events = getInboundTranslator("INSTAGRAM").parse(payload);
+  const acceptedAccountIds: string[] = [];
   // Conta conectada pelo passo a passo manual é de outro app e tem a própria rota (CA-6).
-  await dispatchInstagramEventsByAccount(
-    getInboundTranslator("INSTAGRAM").parse(payload),
-    (channel) => channel.credentials.authMode === signingAuthMode,
-  );
+  await dispatchInstagramEventsByAccount(events, (channel) => {
+    const isAccepted = channel.credentials.authMode === signingAuthMode;
+    if (isAccepted) acceptedAccountIds.push(channel.externalAccountId);
+    return isAccepted;
+  });
+  socialLogger.info("Webhook do Instagram recebido", {
+    signingAuthMode,
+    eventCount: events.length,
+    acceptedAccountIds,
+    delivery: describeDelivery(payload),
+  });
   return "processed";
 }
 

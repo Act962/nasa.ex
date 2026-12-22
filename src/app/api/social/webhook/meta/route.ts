@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { processMetaCommentsWebhook } from "@/features/comments/server/meta-webhook";
+import { socialLogger } from "@/modules/social";
 
 export const runtime = "nodejs";
 
@@ -41,7 +42,12 @@ export async function POST(request: NextRequest) {
     rawBody: await request.text(),
     signatureHeader: request.headers.get("x-hub-signature-256"),
   });
-  if (outcome === "invalid_signature") return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  if (outcome === "invalid_signature") {
+    socialLogger.warn("Webhook único do Instagram recusado: assinatura não confere", {
+      hasSignature: request.headers.has("x-hub-signature-256"),
+    });
+    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  }
   if (outcome === "invalid_json") return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   // 200 sempre que a assinatura vale: conta sem canal não deve ser reentregue (CB-7).
   return NextResponse.json({ ok: true }, { status: 200 });

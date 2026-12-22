@@ -117,3 +117,4 @@ O fluxo antigo da Meta guarda a escolha das contas em memória do processo. O un
 ## 9. Changelog
 
 - 2026-12-18 — criada e implementada.
+- 2026-12-22 — primeiro teste em produção: a conta conecta e lista os posts, mas o direct não chega ao Chat. O webhook passa a registrar cada aviso recebido (conta e tipo, sem texto nem remetente) e a recusa por assinatura; o comentário é lido também de `comment_id`, o nome do campo na documentação do login unificado.
