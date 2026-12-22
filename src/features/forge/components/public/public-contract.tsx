@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SignatureBlock } from "./signature-block";
+import { ContractPrintDocument } from "./contract-print-document";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -76,34 +77,6 @@ const fmtDate = (iso: string) =>
 
 const fmtDateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-
-// ─── Print running header ─────────────────────────────────────────────────────
-// Hidden on screen; position:fixed on every print page via globals.css
-
-function PrintHeader({ logo, orgName, number }: { logo: string | null; orgName: string; number: number }) {
-  return (
-    <div className="forge-print-header" aria-hidden="true">
-      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-        {logo && (
-          <img src={logo} alt={orgName} style={{ height: "26px", objectFit: "contain", maxWidth: "80px" }} />
-        )}
-        <span style={{ fontWeight: 700, fontSize: "10pt", color: "#1f2937" }}>{orgName}</span>
-      </div>
-      <span style={{ fontFamily: "monospace", fontSize: "9pt", color: "#6b7280" }}>
-        CONTRATO #{String(number).padStart(4, "0")}
-      </span>
-    </div>
-  );
-}
-
-function PrintFooter({ orgName }: { orgName: string }) {
-  return (
-    <div className="forge-print-footer" aria-hidden="true">
-      <span>Assinatura digital — documento com validade jurídica</span>
-      <span>{orgName} · FORGE · ÓRBITA®</span>
-    </div>
-  );
-}
 
 // ─── Signers panel ────────────────────────────────────────────────────────────
 
@@ -323,9 +296,18 @@ export function PublicContractView({ contract }: { contract: Contract }) {
 
   return (
     <div className="min-h-screen bg-muted dark:bg-background print:bg-white">
-      {/* Print running elements */}
-      <PrintHeader logo={logo} orgName={contract.organization.name} number={contract.number} />
-      <PrintFooter orgName={contract.organization.name} />
+      <ContractPrintDocument
+        orgName={contract.organization.name}
+        logo={logo}
+        number={contract.number}
+        title={contractTitle}
+        value={contract.value}
+        startDate={contract.startDate}
+        endDate={contract.endDate}
+        clientName={contract.proposal?.client?.name ?? null}
+        content={contract.content}
+        signers={contract.signers}
+      />
 
       {/* Floating PDF button */}
       <button
@@ -335,7 +317,7 @@ export function PublicContractView({ contract }: { contract: Contract }) {
         <Download className="size-4" /> Baixar PDF
       </button>
 
-      <div className="max-w-3xl mx-auto py-8 px-4 space-y-4">
+      <div className="forge-contract-screen max-w-3xl mx-auto py-8 px-4 space-y-4">
 
         {/* ── Header card ──────────────────────────────────────────────────── */}
         <div className="forge-avoid-break bg-white dark:bg-card rounded-2xl shadow-sm border border-border overflow-hidden">

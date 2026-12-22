@@ -8,6 +8,7 @@ import { ORPCError } from "@orpc/server";
 import { isAttendanceStateEnabled } from "@/features/org-defaults/lib/attendance/flag";
 import { findPendingAppointmentCheck } from "@/features/org-defaults/lib/attendance/appointment";
 import { SOCIAL_CHANNEL_BADGE_SELECT } from "@/features/tracking-chat/lib/social-channel-badge";
+import { isFlowHeldByConsultant } from "@/features/attendance-flows/server/consultant-hold";
 
 export const getConversation = base
   .use(requiredAuthMiddleware)
@@ -64,10 +65,14 @@ export const getConversation = base
         conversation.channel === "WHATSAPP" && isAttendanceStateEnabled(conversation.tracking.organizationId);
       const pendingCheck =
         isAttendanceManaged && conversation.lead ? await findPendingAppointmentCheck(conversation.lead.id) : null;
+      // "IA respondendo" só quando a IA fala de fato: consultor que respondeu há pouco segura a IA (spec 0139, CB-19).
+      const isTeamAttending =
+        isAttendanceManaged && conversation.lead ? await isFlowHeldByConsultant(conversation.lead.id) : false;
 
       return {
         conversation,
         isAttendanceManaged,
+        isTeamAttending,
         pendingAppointmentCheck: pendingCheck
           ? {
               id: pendingCheck.id,
