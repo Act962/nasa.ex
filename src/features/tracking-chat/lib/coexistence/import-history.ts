@@ -308,8 +308,18 @@ async function findOrCreateHistoryConversation(
   // Conversa antiga não pode subir para o topo da lista do chat como se fosse nova.
   const lastMessageAt = lastMessageSeconds > 0 ? new Date(lastMessageSeconds * 1000) : undefined;
 
+  if (lead?.conversation) return { conversationId: lead.conversation.id, leadName: lead.name ?? thread.phone };
+
+  // Lead movido de funil ou com o telefone editado: a conversa do número já existe e criar outra derrubaria o lote.
+  const existingConversation = await prisma.conversation.findUnique({
+    where: { remoteJid_trackingId: { remoteJid, trackingId: instance.trackingId } },
+    select: { id: true, lead: { select: { name: true } } },
+  });
+  if (existingConversation) {
+    return { conversationId: existingConversation.id, leadName: existingConversation.lead.name ?? thread.phone };
+  }
+
   if (lead) {
-    if (lead.conversation) return { conversationId: lead.conversation.id, leadName: lead.name ?? thread.phone };
     const conversation = await prisma.conversation.create({
       data: { remoteJid, trackingId: instance.trackingId, isActive: true, leadId: lead.id, lastMessageAt },
       select: { id: true },
