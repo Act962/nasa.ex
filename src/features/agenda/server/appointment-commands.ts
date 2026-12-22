@@ -11,6 +11,7 @@ import { trackLeadEvent } from "@/lib/lead-journey/track";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { addAgendaTags } from "./agenda-tags";
+import { skipPendingConfirmation } from "./client-messages/plan";
 import { leadPhoneVariants } from "@/utils/format-phone";
 import { DEFAULT_AGENDA_TIMEZONE } from "./agenda-slots";
 
@@ -333,7 +334,12 @@ export async function setAgendaAppointmentStatus({
   if (!rule.from.includes(appointment.status)) throw new ORPCError("BAD_REQUEST", { message: rule.refusal });
 
   // Troca condicional: dois cliques ao mesmo tempo gravam uma vez só.
-  const { count } = await prisma.appointment.updateMany({ where: { id: appointmentId, status: { in: rule.from } }, data: { status } });
+  // Junto com o status: se o descarte do pedido de confirmação falhar, nada é gravado e dá para clicar de novo.
+  const count = await prisma.$transaction(async (tx) => {
+    const { count: changedCount } = await tx.appointment.updateMany({ where: { id: appointmentId, status: { in: rule.from } }, data: { status } });
+    if (changedCount > 0 && status === "CONFIRMED") await skipPendingConfirmation(tx, appointmentId);
+    return changedCount;
+  });
   if (count === 0) throw new ORPCError("BAD_REQUEST", { message: "Este agendamento acabou de ser alterado. Atualize a tela." });
   const updated = await prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
 

@@ -2,9 +2,10 @@
 import "server-only";
 import prisma from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
+import type { Prisma } from "@/generated/prisma/client";
 import type { AgendaClientMessageKind } from "@/generated/prisma/enums";
 import { DEFAULT_AGENDA_TIMEZONE } from "@/features/agenda/server/agenda-slots";
-import { BEFORE_START_KINDS } from "@/features/agenda/lib/client-messages";
+import { BEFORE_START_KINDS, OVERDUE_AFTER_MS } from "@/features/agenda/lib/client-messages";
 import { getLocalParts, getTimeZoneOffsetMs, localTimeToDate } from "./time";
 
 export const CLIENT_MESSAGE_SEND_EVENT = "agenda/client-message.send";
@@ -64,6 +65,22 @@ async function skipPendingMessages(appointmentId: string, reason: string): Promi
   await prisma.appointmentMessage.updateMany({
     where: { appointmentId, status: "SCHEDULED" },
     data: { status: "SKIPPED", reason },
+  });
+}
+
+/**
+ * Alguém confirmou a presença: o pedido de confirmação não sai mais. O status não serve para decidir isso no envio,
+ * porque o agendamento feito pela equipe, pela IA ou remarcado pelo cliente já nasce CONFIRMED.
+ * Inclui a que falhou e a que parou no meio do envio, que ainda poderiam ser reenviadas.
+ */
+export async function skipPendingConfirmation(tx: Prisma.TransactionClient, appointmentId: string): Promise<void> {
+  await tx.appointmentMessage.updateMany({
+    where: {
+      appointmentId,
+      kind: "CONFIRMATION",
+      OR: [{ status: { in: ["SCHEDULED", "FAILED"] } }, { status: "SENDING", updatedAt: { lt: new Date(Date.now() - OVERDUE_AFTER_MS) } }],
+    },
+    data: { status: "SKIPPED", reason: "Agendamento já confirmado" },
   });
 }
 

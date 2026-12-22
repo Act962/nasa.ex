@@ -99,7 +99,6 @@ export async function deliverAppointmentMessage(appointmentMessageId: string): P
   if (isBeforeStart && (appointment.status === "DONE" || appointment.status === "NO_SHOW")) {
     return finish(row.id, "skipped", "Agendamento já encerrado");
   }
-  if (row.kind === "CONFIRMATION" && appointment.status === "CONFIRMED") return finish(row.id, "skipped", "Agendamento já confirmado");
   if (isBeforeStart && appointment.startsAt.getTime() <= Date.now()) return finish(row.id, "skipped", "O horário já passou");
   if (isBeforeStart && (await hasNoReminderTag(lead.id, row.organizationId))) {
     return finish(row.id, "skipped", "Cliente pediu para não receber lembretes");
