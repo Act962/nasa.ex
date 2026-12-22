@@ -334,7 +334,12 @@ export async function setAgendaAppointmentStatus({
   if (!rule.from.includes(appointment.status)) throw new ORPCError("BAD_REQUEST", { message: rule.refusal });
 
   // Troca condicional: dois cliques ao mesmo tempo gravam uma vez só.
-  const { count } = await prisma.appointment.updateMany({ where: { id: appointmentId, status: { in: rule.from } }, data: { status } });
+  // Junto com o status: se o descarte do pedido de confirmação falhar, nada é gravado e dá para clicar de novo.
+  const count = await prisma.$transaction(async (tx) => {
+    const { count: changedCount } = await tx.appointment.updateMany({ where: { id: appointmentId, status: { in: rule.from } }, data: { status } });
+    if (changedCount > 0 && status === "CONFIRMED") await skipPendingConfirmation(tx, appointmentId);
+    return changedCount;
+  });
   if (count === 0) throw new ORPCError("BAD_REQUEST", { message: "Este agendamento acabou de ser alterado. Atualize a tela." });
   const updated = await prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
 
@@ -350,12 +355,6 @@ export async function setAgendaAppointmentStatus({
     resourceId: appointmentId,
     metadata: { previousStatus: appointment.status, ...viaMetadata(via) },
   });
-
-  if (status === "CONFIRMED") {
-    await skipPendingConfirmation(appointmentId).catch((error: unknown) =>
-      console.warn("[agenda.setStatus] não foi possível descartar o pedido de confirmação", error),
-    );
-  }
 
   if (status === "NO_SHOW" && appointment.leadId) {
     await trackLeadEvent({ leadId: appointment.leadId, kind: "appointment_no_show", actorId: actor.id, metadata: { appointmentId, title: appointment.title } });

@@ -2,6 +2,7 @@
 import "server-only";
 import prisma from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
+import type { Prisma } from "@/generated/prisma/client";
 import type { AgendaClientMessageKind } from "@/generated/prisma/enums";
 import { DEFAULT_AGENDA_TIMEZONE } from "@/features/agenda/server/agenda-slots";
 import { BEFORE_START_KINDS, OVERDUE_AFTER_MS } from "@/features/agenda/lib/client-messages";
@@ -72,8 +73,8 @@ async function skipPendingMessages(appointmentId: string, reason: string): Promi
  * porque o agendamento feito pela equipe, pela IA ou remarcado pelo cliente já nasce CONFIRMED.
  * Inclui a que falhou e a que parou no meio do envio, que ainda poderiam ser reenviadas.
  */
-export async function skipPendingConfirmation(appointmentId: string): Promise<void> {
-  await prisma.appointmentMessage.updateMany({
+export async function skipPendingConfirmation(tx: Prisma.TransactionClient, appointmentId: string): Promise<void> {
+  await tx.appointmentMessage.updateMany({
     where: {
       appointmentId,
       kind: "CONFIRMATION",
