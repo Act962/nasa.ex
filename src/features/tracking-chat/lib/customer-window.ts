@@ -86,7 +86,15 @@ export async function getCustomerWindowForPhone(params: {
   // Primeiro as conversas do telefone, depois a mensagem: filtrar a mensagem pelo telefone do lead faria o banco
   // varrer o índice de mensagens de todo o sistema até achar uma desse telefone.
   const conversations = await prisma.conversation.findMany({
-    where: { trackingId: params.trackingId, channel: "WHATSAPP", lead: { phone: { in: [...params.phoneVariants] } } },
+    where: {
+      trackingId: params.trackingId,
+      channel: "WHATSAPP",
+      // O telefone do lead pode ter sido editado; o `remoteJid` guarda o número que de fato escreveu.
+      OR: [
+        { lead: { phone: { in: [...params.phoneVariants] } } },
+        { remoteJid: { in: params.phoneVariants.map((phone) => `${phone}@s.whatsapp.net`) } },
+      ],
+    },
     select: { id: true },
     take: MAX_CONVERSATIONS_PER_PHONE,
   });

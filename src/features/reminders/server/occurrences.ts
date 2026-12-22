@@ -2,11 +2,17 @@
 import "server-only";
 import prisma from "@/lib/prisma";
 import { computeNextRemindAt } from "@/lib/reminder-recurrence";
-import { normalizeWhatsappPhoneBr } from "@/utils/format-phone";
+import {
+  leadPhoneVariants,
+  normalizeWhatsappPhoneBr,
+} from "@/utils/format-phone";
 import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";
+import { isPlaceholderLeadName } from "@/features/tracking-chat/lib/lead-placeholder-name";
 
 /** Proteção contra laço: lembrete parado há anos não avança mais que isso de uma vez. */
 const MAX_ADVANCE_STEPS = 400;
+/** O mesmo telefone pode ser lead em vários funis da empresa. */
+const MAX_LEADS_BY_PHONE = 200;
 
 async function resolveRecipientNames(params: {
   organizationId: string;
@@ -15,7 +21,12 @@ async function resolveRecipientNames(params: {
 }): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   const leadPhone = normalizeWhatsappPhoneBr(params.lead?.phone);
-  if (params.lead && leadPhone) names.set(leadPhone, params.lead.name);
+  if (
+    params.lead &&
+    leadPhone &&
+    !isPlaceholderLeadName(params.lead.name, leadPhone)
+  )
+    names.set(leadPhone, params.lead.name);
 
   const missing = params.phones.filter((phone) => !names.has(phone));
   if (missing.length === 0) return names;
@@ -35,6 +46,27 @@ async function resolveRecipientNames(params: {
       if (normalized && missing.includes(normalized) && !names.has(normalized))
         names.set(normalized, nameByUser.get(userId) ?? "");
     }
+  }
+
+  const unnamed = missing.filter((phone) => !names.get(phone));
+  if (unnamed.length === 0) return names;
+  const leads = await prisma.lead.findMany({
+    where: {
+      tracking: { organizationId: params.organizationId },
+      phone: { in: unnamed.flatMap(leadPhoneVariants) },
+    },
+    select: { name: true, phone: true },
+    orderBy: { createdAt: "desc" },
+    take: MAX_LEADS_BY_PHONE,
+  });
+  for (const lead of leads) {
+    const normalized = normalizeWhatsappPhoneBr(lead.phone);
+    if (
+      normalized &&
+      !names.get(normalized) &&
+      !isPlaceholderLeadName(lead.name, normalized)
+    )
+      names.set(normalized, lead.name);
   }
   return names;
 }

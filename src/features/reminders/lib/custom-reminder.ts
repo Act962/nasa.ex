@@ -21,11 +21,22 @@ export const RECURRENCE_LABELS = {
 
 export type CustomReminderRecurrence = keyof typeof RECURRENCE_LABELS;
 
+/** Variável vazia faz a Meta recusar o modelo: sem nome conhecido, vai este texto. */
+export const TEMPLATE_NAME_FALLBACK = "cliente";
+
+/** Sem nome conhecido, tira {nome} junto com a vírgula: "Olá, {nome}!" vira "Olá!". */
+function removeNameVariable(text: string): string {
+  return text
+    .replace(/^[ \t]*\{nome\}[ \t]*[,!:]?[ \t]*/gm, "")
+    .replace(/[ \t]*,?[ \t]*\{nome\}/g, "");
+}
+
 export function renderCustomReminderText(
   text: string,
   values: CustomReminderValues,
 ): string {
-  return text.replace(
+  const source = values.nome ? text : removeNameVariable(text);
+  return source.replace(
     /\{(nome|data|hora)\}/g,
     (_match, key: CustomReminderVariableKey) => values[key] ?? "",
   );

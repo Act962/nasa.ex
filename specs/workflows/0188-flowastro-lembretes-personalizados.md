@@ -67,7 +67,7 @@ Em **FlowAstro › Lembretes › Meus lembretes**, a empresa cria, liga, desliga
   - **Equipe:** membros da empresa com telefone no perfil;
   - **Outro número:** digitado.
 
-  No máximo 10 destinatários. A variável `{nome}` sai com o nome do lead ou do membro; em número avulso, vazia.
+  No máximo 10 destinatários. A variável `{nome}` sai com o nome do lead ou do membro; em número avulso, com o nome do lead da empresa que tem aquele telefone. Sem nome conhecido, o texto livre sai sem a saudação vazia ("Olá!") e o modelo da Meta usa "cliente", porque a Meta recusa variável vazia.
 - **D-6. Variáveis:** `{nome}`, `{data}` e `{hora}` (data e hora do envio, em Brasília). O modelo da Meta liga cada `{{n}}` a uma delas.
 - **D-7. Status da Meta** ("entregue", "lida", "falhou") pelo webhook oficial, como nas mensagens da agenda.
 - **D-8. Migration:**
@@ -116,3 +116,4 @@ Em **FlowAstro › Lembretes › Meus lembretes**, a empresa cria, liga, desliga
 | 2026-12-21 | João Gabriel | Criação. |
 | 2026-12-21 | João Gabriel | RF-5: desligar apaga as ocorrências programadas em vez de marcá-las como "Não enviada". |
 | 2026-12-21 | João Gabriel | RF-7: ferramentas do MCP para os lembretes e a central. |
+| 2026-12-22 | João Gabriel | D-5: número avulso busca o nome pelo telefone; sem nome, não sai mais "Olá, !". |
