@@ -6,6 +6,8 @@ interface Signer {
   token: string;
   signed_at: string | null;
   sign_method?: string;
+  contentSha256?: string | null;
+  signatureUrl?: string | null;
 }
 
 interface SignatureBlockProps {
@@ -26,10 +28,11 @@ const fmtDateTime = (iso: string): string => {
 
 const methodLabel = (m?: string): string => {
   switch (m) {
+    case "drawn":
+      return "assinatura desenhada";
+    // Assinaturas antigas: o botão GOV.br gravava o método sem passar pelo GOV.br (spec 0189, RF-1).
     case "govbr":
-      return "GOV.br";
-    case "electronic":
-      return "Eletrônica";
+      return "Eletrônica (registro antigo)";
     default:
       return "Eletrônica";
   }
@@ -53,15 +56,17 @@ export function SignatureBlock({ signers }: SignatureBlockProps) {
             : "grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-8"
         }
       >
-        {signers.map((s) => {
+        {signers.map((s, signerIndex) => {
           const signed = !!s.signed_at;
           return (
             <div
-              key={s.token}
+              key={`${s.name}-${signerIndex}`}
               className="flex flex-col items-center text-center forge-avoid-break"
             >
-              <div className="w-full max-w-xs h-12 flex items-end justify-center border-b-2 border-foreground/70 mb-1.5">
-                {signed ? (
+              <div className="w-full max-w-xs h-16 flex items-end justify-center border-b-2 border-foreground/70 mb-1.5">
+                {signed && s.signatureUrl ? (
+                  <img src={s.signatureUrl} alt={`Assinatura de ${s.name}`} className="max-h-16 w-auto object-contain" />
+                ) : signed ? (
                   <span className="font-serif italic text-base translate-y-1.5 text-foreground">
                     {s.name}
                   </span>
@@ -73,7 +78,13 @@ export function SignatureBlock({ signers }: SignatureBlockProps) {
                 <p className="text-[10px] text-success dark:text-success mt-1">
                   Assinado em {fmtDateTime(s.signed_at)} via {methodLabel(s.sign_method)}
                 </p>
-              ) : (
+              ) : null}
+              {signed && s.contentSha256 ? (
+                <p className="text-[9px] font-mono text-muted-foreground mt-0.5" title={s.contentSha256}>
+                  Registro {s.contentSha256.slice(0, 16)}
+                </p>
+              ) : null}
+              {signed ? null : (
                 <p className="text-[10px] text-muted-foreground/70 mt-1">
                   Aguardando assinatura
                 </p>

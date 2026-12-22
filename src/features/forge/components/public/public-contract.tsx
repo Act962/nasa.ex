@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { SignaturePad } from "@/components/signature-pad/signature-pad";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -13,11 +14,7 @@ import {
   ExternalLink,
   FileCheck2,
   FileText,
-  Link2,
-  Mail,
-  MessageCircle,
   PenLine,
-  Share2,
   ShieldCheck,
   User,
 } from "lucide-react";
@@ -29,9 +26,17 @@ import { SignatureBlock } from "./signature-block";
 interface Signer {
   name: string;
   email: string;
+  /** Vazio para os outros assinantes: só o token de quem abriu o link vem da página (spec 0189, RF-10). */
   token: string;
   signed_at: string | null;
   sign_method?: string;
+  contentSha256?: string | null;
+  signatureUrl?: string | null;
+}
+
+interface MissingClientField {
+  field: string;
+  label: string;
 }
 
 interface Contract {
@@ -45,6 +50,10 @@ interface Contract {
   signers: Signer[];
   currentSignerToken: string;
   organization: { id: string; name: string; logo: string | null };
+  clientEmail: string | null;
+  missingClientFields: MissingClientField[];
+  mustWaitForClient: boolean;
+  consentText: string;
   proposal: {
     title: string;
     client: { name: string; email: string | null } | null;
@@ -56,8 +65,6 @@ interface Contract {
     proposalBgColor: string;
   } | null;
 }
-
-type SignMethod = "manual" | "govbr";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -103,9 +110,9 @@ function PrintFooter({ orgName }: { orgName: string }) {
 function SignersPanel({ signers }: { signers: Signer[] }) {
   return (
     <div className="space-y-2">
-      {signers.map((s) => (
+      {signers.map((s, signerIndex) => (
         <div
-          key={s.token}
+          key={`${s.name}-${signerIndex}`}
           className={cn(
             "flex items-center gap-3 px-4 py-3 rounded-xl border text-sm",
             s.signed_at
@@ -130,7 +137,7 @@ function SignersPanel({ signers }: { signers: Signer[] }) {
               <p className="text-xs text-muted-foreground">{fmtDateTime(s.signed_at)}</p>
               {s.sign_method && (
                 <p className="text-[10px] text-muted-foreground uppercase tracking-wide">
-                  via {s.sign_method === "govbr" ? "GOV.br" : "Manual"}
+                  {s.sign_method === "drawn" ? "Assinatura desenhada" : "Eletrônica"}
                 </p>
               )}
             </div>
@@ -143,40 +150,55 @@ function SignersPanel({ signers }: { signers: Signer[] }) {
   );
 }
 
-// ─── Manual signature panel ───────────────────────────────────────────────────
+// ─── Signature panel ──────────────────────────────────────────────────────────
+// Desenho + nome + dados que faltam + declaração; tudo vai numa requisição só (spec 0189).
 
-function ManualPanel({
+function SignPanel({
   contractId,
   token,
   defaultName,
+  missingClientFields,
+  consentText,
   onSigned,
 }: {
   contractId: string;
   token: string;
   defaultName: string;
+  missingClientFields: MissingClientField[];
+  consentText: string;
   onSigned: () => void;
 }) {
   const [accepted, setAccepted] = useState(false);
   const [fullName, setFullName] = useState(defaultName);
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
+  const [clientFields, setClientFields] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
-  const canSign = accepted && fullName.trim().length >= 3;
+  const hasAllClientFields = missingClientFields.every((item) => (clientFields[item.field] ?? "").trim().length >= 2);
+  const canSign = accepted && fullName.trim().length >= 3 && !!signatureDataUrl && hasAllClientFields;
 
   const handleSign = async () => {
     if (!canSign) return;
     setLoading(true);
     try {
-      const res = await fetch("/api/forge/sign-contract", {
+      const response = await fetch("/api/forge/sign-contract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contractId, token, name: fullName.trim(), method: "manual" }),
+        body: JSON.stringify({
+          contractId,
+          token,
+          name: fullName.trim(),
+          signatureDataUrl,
+          clientFields,
+          consentAccepted: true,
+        }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Erro");
+      const responseBody = await response.json();
+      if (!response.ok) throw new Error(responseBody.error ?? "Erro");
       onSigned();
-      toast.success("Contrato assinado com sucesso!");
-    } catch (e: unknown) {
-      toast.error((e as Error).message ?? "Erro ao assinar. Tente novamente.");
+      toast.success("Documento assinado com sucesso!");
+    } catch (error: unknown) {
+      toast.error((error as Error).message ?? "Erro ao assinar. Tente novamente.");
     } finally {
       setLoading(false);
     }
@@ -184,190 +206,75 @@ function ManualPanel({
 
   return (
     <div className="space-y-5">
-      {/* Name field */}
+      {missingClientFields.length > 0 && (
+        <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4">
+          <p className="text-sm font-medium">Complete os seus dados</p>
+          <p className="text-xs text-muted-foreground">
+            Só pedimos o que ainda não temos. Os dados entram no documento antes da assinatura.
+          </p>
+          {missingClientFields.map((item) => (
+            <div key={item.field} className="space-y-1.5">
+              <Label htmlFor={`client-${item.field}`} className="text-sm">
+                {item.label}
+              </Label>
+              <Input
+                id={`client-${item.field}`}
+                value={clientFields[item.field] ?? ""}
+                onChange={(event) => setClientFields((current) => ({ ...current, [item.field]: event.target.value }))}
+                inputMode={item.field === "document" || item.field === "phone" ? "numeric" : undefined}
+                type={item.field === "email" ? "email" : "text"}
+                maxLength={item.field === "address" ? 300 : 120}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="space-y-1.5">
-        <Label htmlFor="sign-name" className="flex items-center gap-1.5">
-          <User className="size-3.5" /> Nome completo para assinatura *
+        <Label htmlFor="sign-name" className="text-sm">
+          Nome completo
         </Label>
         <Input
           id="sign-name"
           value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
+          onChange={(event) => setFullName(event.target.value)}
           placeholder="Digite seu nome completo"
-          className="max-w-md"
           autoComplete="name"
+          maxLength={160}
         />
       </div>
 
-      {/* Consent checkbox */}
-      <div className="flex items-start gap-3 p-4 bg-muted/40 rounded-xl border border-border">
-        <Checkbox
-          id="accept-terms"
-          checked={accepted}
-          onCheckedChange={(v) => setAccepted(!!v)}
-          className="mt-0.5"
-        />
-        <Label
-          htmlFor="accept-terms"
-          className="text-sm font-normal cursor-pointer leading-relaxed"
-        >
-          Declaro que li e aceito todos os termos e condições deste contrato, reconhecendo
-          esta assinatura eletrônica como{" "}
-          <strong>válida e juridicamente vinculante</strong> nos termos da
-          Lei n.º 14.063/2020 (Assinatura Eletrônica no Brasil).
+      <div className="space-y-1.5">
+        <Label className="text-sm">Sua assinatura</Label>
+        <SignaturePad onChange={setSignatureDataUrl} disabled={loading} />
+      </div>
+
+      <div className="flex items-start gap-3">
+        <Checkbox id="accept-terms" checked={accepted} onCheckedChange={(value) => setAccepted(!!value)} />
+        <Label htmlFor="accept-terms" className="text-xs font-normal leading-relaxed text-muted-foreground">
+          {consentText}
         </Label>
       </div>
 
-      {/* Sign button */}
       <Button
         onClick={handleSign}
         disabled={!canSign || loading}
         size="lg"
-        className="bg-[#7C3AED] hover:bg-[#6D28D9] text-white gap-2 w-full sm:w-auto"
+        className="w-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white"
       >
-        <PenLine className="size-4" />
-        {loading ? "Assinando..." : "✍️  Assinar Contrato"}
+        {loading ? "Assinando..." : "Assinar documento"}
       </Button>
-    </div>
-  );
-}
-
-// ─── GOV.br signature panel ───────────────────────────────────────────────────
-
-function GovBrPanel({
-  contractId,
-  token,
-  signerName,
-  onSigned,
-}: {
-  contractId: string;
-  token: string;
-  signerName: string;
-  onSigned: () => void;
-}) {
-  const [loading, setLoading] = useState(false);
-
-  const handleGovBr = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/forge/sign-contract", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // name kept from existing signer record; method = govbr
-        body: JSON.stringify({ contractId, token, name: signerName, method: "govbr" }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Erro");
-      onSigned();
-      toast.success("Contrato assinado via GOV.br!");
-    } catch (e: unknown) {
-      toast.error((e as Error).message ?? "Erro ao assinar via GOV.br.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="rounded-xl border border-[#1351B4]/30 bg-[#1351B4]/5 p-5 space-y-4">
-      <div className="flex items-start gap-3">
-        <div className="size-10 rounded-xl bg-[#1351B4] flex items-center justify-center shrink-0">
-          <ShieldCheck className="size-5 text-white" />
-        </div>
-        <div>
-          <p className="font-semibold text-sm">Assinatura com GOV.br</p>
-          <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-            Validade jurídica garantida pelo governo federal (ICP-Brasil).
-            Nível Prata ou Ouro necessário.
-          </p>
-        </div>
-      </div>
-
-      <Button
-        onClick={handleGovBr}
-        disabled={loading}
-        className="w-full gap-2 font-semibold"
-        style={{ backgroundColor: "#1351B4" }}
-      >
-        <ExternalLink className="size-4" />
-        {loading ? "Aguardando autenticação..." : "Entrar com GOV.br e assinar"}
-      </Button>
-
-      <p className="text-[11px] text-muted-foreground text-center">
-        Você será redirecionado para o portal do Governo Federal
+      <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <ShieldCheck className="size-3.5" />
+        Registramos data, hora, IP, aparelho e um código do texto assinado. Você recebe a cópia por e-mail.
       </p>
-    </div>
-  );
-}
-
-// ─── Sharing bar ──────────────────────────────────────────────────────────────
-// contractUrl is derived client-side only (useEffect) to avoid SSR/CSR mismatch.
-
-function SharingBar({
-  signerEmail,
-  contractTitle,
-}: {
-  signerEmail: string | null;
-  contractTitle: string;
-}) {
-  // Start empty so server and client render identical HTML; fill after mount.
-  const [url, setUrl] = useState("");
-  useEffect(() => { setUrl(window.location.href); }, []);
-
-  const waText = encodeURIComponent(
-    `Olá! Segue o link para assinar o contrato "${contractTitle}":\n${url}`
-  );
-  const mailSubject = encodeURIComponent(`Contrato para assinatura: ${contractTitle}`);
-  const mailBody = encodeURIComponent(
-    `Olá,\n\nSegue o link para assinar o contrato "${contractTitle}":\n\n${url}\n\nAtenciosamente.`
-  );
-
-  const handleCopy = async () => {
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success("Link copiado!");
-    } catch {
-      toast.error("Não foi possível copiar.");
-    }
-  };
-
-  return (
-    <div className="forge-no-print">
-      <p className="text-xs text-muted-foreground font-medium flex items-center gap-1.5 mb-2">
-        <Share2 className="size-3.5" /> Compartilhar link de assinatura
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <a
-          href={url ? `https://wa.me/?text=${waText}` : undefined}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-disabled={!url}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-success/10 border border-success/30 text-success dark:text-success text-xs font-medium hover:bg-success/20 transition-colors"
-        >
-          <MessageCircle className="size-3.5" /> WhatsApp
-        </a>
-        <a
-          href={url ? `mailto:${signerEmail ?? ""}?subject=${mailSubject}&body=${mailBody}` : undefined}
-          aria-disabled={!url}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-info/10 border border-info/30 text-info dark:text-info text-xs font-medium hover:bg-info/20 transition-colors"
-        >
-          <Mail className="size-3.5" /> E-mail
-        </a>
-        <button
-          onClick={handleCopy}
-          disabled={!url}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted border border-border text-muted-foreground text-xs font-medium hover:bg-muted/80 transition-colors disabled:opacity-50"
-        >
-          <Link2 className="size-3.5" /> Copiar link
-        </button>
-      </div>
     </div>
   );
 }
 
 // ─── Success state ────────────────────────────────────────────────────────────
 
-function SignedSuccess({ method, signerName }: { method?: string; signerName: string }) {
+function SignedSuccess({ signerName, hasEmail }: { signerName: string; hasEmail: boolean }) {
   return (
     <div className="flex flex-col items-center gap-3 py-8 text-center">
       <div className="size-16 rounded-full bg-success/15 dark:bg-success/15 flex items-center justify-center">
@@ -376,11 +283,12 @@ function SignedSuccess({ method, signerName }: { method?: string; signerName: st
       <div>
         <p className="font-bold text-lg">Assinado com sucesso!</p>
         <p className="text-sm text-muted-foreground mt-1">
-          {signerName}, sua assinatura foi registrada
-          {method === "govbr" ? " via GOV.br" : ""}.
+          {signerName}, sua assinatura foi registrada.
         </p>
         <p className="text-xs text-muted-foreground mt-1">
-          Você receberá uma cópia por e-mail assim que todos assinarem.
+          {hasEmail
+            ? "Enviamos uma cópia para o seu e-mail."
+            : "Use o botão Baixar PDF para guardar uma cópia."}
         </p>
       </div>
     </div>
@@ -394,8 +302,6 @@ export function PublicContractView({ contract }: { contract: Contract }) {
   const alreadySigned = !!currentSigner?.signed_at;
 
   const [signed, setSigned] = useState(alreadySigned);
-  const [usedMethod, setUsedMethod] = useState<string | undefined>(currentSigner?.sign_method);
-  const [signMethod, setSignMethod] = useState<SignMethod>("manual");
 
   const logo = contract.settings?.logoUrl ?? contract.organization.logo;
   const contractTitle =
@@ -409,9 +315,10 @@ export function PublicContractView({ contract }: { contract: Contract }) {
     return () => { document.title = prev; };
   }, [contract.organization.name, contract.number]);
 
-  const handleSigned = (method: SignMethod) => {
-    setUsedMethod(method);
+  // Recarrega para mostrar o texto congelado e a imagem da assinatura no documento (spec 0189, RF-8 e RF-13).
+  const handleSigned = () => {
     setSigned(true);
+    window.setTimeout(() => window.location.reload(), 2500);
   };
 
   return (
@@ -516,7 +423,10 @@ export function PublicContractView({ contract }: { contract: Contract }) {
         <div className="bg-white dark:bg-card rounded-2xl shadow-sm border border-border px-8 py-6 space-y-6">
 
           {signed ? (
-            <SignedSuccess method={usedMethod} signerName={currentSigner?.name ?? ""} />
+            <SignedSuccess
+              signerName={currentSigner?.name ?? ""}
+              hasEmail={!!(currentSigner?.email || contract.clientEmail)}
+            />
           ) : alreadySigned ? (
             <div className="flex flex-col items-center gap-2 py-6 text-center">
               <FileCheck2 className="size-10 text-muted-foreground" />
@@ -533,66 +443,27 @@ export function PublicContractView({ contract }: { contract: Contract }) {
                   <PenLine className="size-3.5" /> Sua Assinatura
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Escolha como deseja assinar este contrato
+                  Leia o documento acima e assine no quadro abaixo
                 </p>
               </div>
 
-              {/* Method selector */}
-              <div className="flex gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setSignMethod("manual")}
-                  className={cn(
-                    "flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-all",
-                    signMethod === "manual"
-                      ? "border-[#7C3AED] bg-[#7C3AED]/10 text-[#7C3AED]"
-                      : "border-border text-muted-foreground hover:border-[#7C3AED]/40 hover:text-foreground"
-                  )}
-                >
-                  <PenLine className="size-4" />
-                  Assinatura eletrônica
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSignMethod("govbr")}
-                  className={cn(
-                    "flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-all",
-                    signMethod === "govbr"
-                      ? "border-[#1351B4] bg-[#1351B4]/10 text-[#1351B4]"
-                      : "border-border text-muted-foreground hover:border-[#1351B4]/40 hover:text-foreground"
-                  )}
-                >
-                  <ShieldCheck className="size-4" />
-                  GOV.br
-                </button>
-              </div>
-
-              {/* Panel */}
-              {signMethod === "manual" ? (
-                <ManualPanel
+              {contract.mustWaitForClient ? (
+                <p className="rounded-xl border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+                  Este documento ainda precisa dos dados do cliente. A sua assinatura fica liberada depois que o
+                  cliente assinar.
+                </p>
+              ) : (
+                <SignPanel
                   contractId={contract.id}
                   token={contract.currentSignerToken}
                   defaultName={currentSigner?.name ?? ""}
-                  onSigned={() => handleSigned("manual")}
-                />
-              ) : (
-                <GovBrPanel
-                  contractId={contract.id}
-                  token={contract.currentSignerToken}
-                  signerName={currentSigner?.name ?? ""}
-                  onSigned={() => handleSigned("govbr")}
+                  missingClientFields={contract.missingClientFields}
+                  consentText={contract.consentText}
+                  onSigned={handleSigned}
                 />
               )}
             </div>
           )}
-
-          {/* Sharing — always visible (screen only) */}
-          <div className="border-t pt-5">
-            <SharingBar
-              signerEmail={contract.proposal?.client?.email ?? null}
-              contractTitle={contractTitle}
-            />
-          </div>
         </div>
 
         {/* ── Footer ───────────────────────────────────────────────────────── */}

@@ -70,12 +70,12 @@ export type RenderContext = {
     state: string | null;
     postalCode: string | null;
   };
-  // Cliente: se vier de proposal.client (Lead), usa esses dados.
-  // Se houver clientData manual no contrato, ele tem prioridade.
+  // Cliente: dados do contrato (clientData) > lead do contrato > cliente da proposta (spec 0189, RF-7).
   client: {
     name: string | null;
     email: string | null;
     document: string | null;
+    rg?: string | null;
     phone: string | null;
     address: string | null;
     contactName: string | null;
@@ -126,6 +126,7 @@ const RESOLVERS: Record<string, (ctx: RenderContext) => string | null> = {
   cliente_documento: (c) => c.client?.document ?? null,
   cliente_cnpj: (c) => c.client?.document ?? null,
   cliente_cpf: (c) => c.client?.document ?? null,
+  cliente_rg: (c) => c.client?.rg ?? null,
   "cliente_endereço": (c) => formatAddress(c.client),
   cliente_endereco: (c) => formatAddress(c.client),
   cliente_contato: (c) => c.client?.contactName ?? c.client?.name ?? null,
@@ -151,6 +152,9 @@ const RESOLVERS: Record<string, (ctx: RenderContext) => string | null> = {
   dia: (c) => String((c.now ?? new Date()).getDate()).padStart(2, "0"),
 };
 
+// Variáveis que já devolvem HTML montado aqui mesmo (os itens já vêm escapados).
+const HTML_VARIABLES = new Set(["proposta_itens"]);
+
 const VAR_REGEX = /\{\{\s*([\wÀ-ÿ_]+)\s*\}\}/g;
 
 const HUMAN_LABELS: Record<string, string> = {
@@ -170,6 +174,7 @@ const HUMAN_LABELS: Record<string, string> = {
   cliente_documento: "Documento do cliente",
   cliente_cnpj: "CNPJ do cliente",
   cliente_cpf: "CPF do cliente",
+  cliente_rg: "RG do cliente",
   "cliente_endereço": "Endereço do cliente",
   cliente_endereco: "Endereço do cliente",
   cliente_contato: "Contato do cliente",
@@ -212,7 +217,8 @@ export function renderTemplate(
       const label = humanLabel(key);
       return `<span class="forge-missing-var" data-var="${key}">[${label} não preenchido]</span>`;
     }
-    return v;
+    // O texto vira HTML na página pública e parte dos dados é digitada pelo próprio assinante (spec 0189, RF-5).
+    return HTML_VARIABLES.has(key) ? v : escapeHtml(v);
   });
 }
 
