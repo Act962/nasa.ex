@@ -8,6 +8,7 @@ import { isFreeFormWindowOpenForPhone } from "@/features/tracking-chat/lib/provi
 import { findOrganizationSenderInstance } from "@/features/tracking-chat/lib/providers/send-org-document";
 import {
   renderCustomReminderText,
+  TEMPLATE_NAME_FALLBACK,
   type CustomReminderValues,
   type CustomReminderVariableKey,
 } from "@/features/reminders/lib/custom-reminder";
@@ -154,7 +155,9 @@ export async function deliverReminderOccurrence(
           `O modelo "${reminder.templateName}" não está aprovado na Meta`,
         );
       const bodyParameters = reminder.templateParams.map(
-        (key) => values[key as CustomReminderVariableKey] ?? "",
+        (key) =>
+          values[key as CustomReminderVariableKey] ||
+          (key === "nome" ? TEMPLATE_NAME_FALLBACK : ""),
       );
       if (bodyParameters.length < template.bodyVariableCount) {
         return finish(
