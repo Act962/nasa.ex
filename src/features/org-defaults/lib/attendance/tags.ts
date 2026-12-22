@@ -79,6 +79,8 @@ export async function mirrorStatusFlowTags(params: {
   organizationId: string;
   leadId: string;
   statusFlow: AttendanceStatusFlow;
+  /** `false` troca a etiqueta sem acionar os fluxos "Lead com Tag". */
+  shouldDispatchWorkflows?: boolean;
 }): Promise<void> {
   const currentKey = STATUS_FLOW_TAG[params.statusFlow];
   const otherKeys = STATE_TAG_KEYS.filter((key) => key !== currentKey);
@@ -92,6 +94,11 @@ export async function mirrorStatusFlowTags(params: {
   const isAlreadyTagged = currentTagId
     ? Boolean(await prisma.leadTag.findFirst({ where: { leadId: params.leadId, tagId: currentTagId }, select: { id: true } }))
     : true;
+  if (currentTagId && !isAlreadyTagged && params.shouldDispatchWorkflows === false) {
+    await prisma.leadTag.createMany({ data: [{ leadId: params.leadId, tagId: currentTagId }], skipDuplicates: true });
+    await publishTagChange(params.leadId);
+    return;
+  }
   // `applyTagsByAi` dispara os fluxos "Lead com Tag" da etiqueta nova.
   if (currentTagId && !isAlreadyTagged) await applyTagsByAi({ leadId: params.leadId, tagIds: [currentTagId] });
   if (removed.count > 0 && isAlreadyTagged) await publishTagChange(params.leadId);

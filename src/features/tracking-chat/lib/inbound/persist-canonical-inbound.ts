@@ -295,7 +295,7 @@ export async function persistCanonicalInbound(
     if (!canonical.sender.fromMe && lead.statusFlow === "FINISHED" && !isAttendanceStateEnabled(tracking.organizationId)) {
       lead = await prisma.lead.update({
         where: { id: lead.id },
-        data: { statusFlow: "ACTIVE" },
+        data: { statusFlow: "ACTIVE", awaitingSince: null },
         include: {
           conversation: true,
           leadTags: { include: { tag: true } },

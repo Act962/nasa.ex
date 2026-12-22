@@ -136,6 +136,37 @@ export async function setStatusFlow(params: {
   );
 }
 
+/**
+ * Cliente finalizado que voltou a escrever sai de "Finalizado", sem abrir seção nem agendar nada. No estado de
+ * atendimento volta como "Aguard. atendimento" (spec 0113, CB-4); fora dele, como "Em atendimento". Quem decide é
+ * o canal da conversa, não o da mensagem: o cliente do WhatsApp também escreve pela página do pedido.
+ */
+export async function reopenFinishedLead(params: {
+  organizationId: string;
+  leadId: string;
+  /** O FlowAstro responde esta mensagem: a etiqueta troca sem disparar os fluxos "Lead com Tag" (spec 0139, RF-6). */
+  isHandledByAttendanceFlow?: boolean;
+}): Promise<void> {
+  const lead = await prisma.lead.findUnique({
+    where: { id: params.leadId },
+    select: { statusFlow: true, conversation: { select: { channel: true } } },
+  });
+  if (lead?.statusFlow !== "FINISHED") return;
+  const isManaged = isAttendanceManagedChannel(params.organizationId, lead.conversation?.channel);
+  const reopenedStatus = isManaged ? "WAITING" : "ACTIVE";
+  const reopened = await prisma.lead.updateMany({
+    where: { id: params.leadId, statusFlow: "FINISHED" },
+    data: { statusFlow: reopenedStatus },
+  });
+  if (reopened.count === 0 || !isManaged) return;
+  await mirrorStatusFlowTags({
+    organizationId: params.organizationId,
+    leadId: params.leadId,
+    statusFlow: reopenedStatus,
+    shouldDispatchWorkflows: !params.isHandledByAttendanceFlow,
+  }).catch((error: unknown) => console.warn("[attendance] etiqueta do estado falhou", error));
+}
+
 /** O `id` do evento faz o Inngest ignorar o mesmo agendamento repetido (retry ou mensagens em sequência). */
 async function scheduleCheck(data: AttendanceCheckEventData): Promise<void> {
   const eventId = [
@@ -677,5 +708,7 @@ export async function applyInboundAttendanceOutsidePipeline(params: {
       messageText: params.messageText,
       at: new Date(),
     });
+  } else {
+    await reopenFinishedLead({ organizationId: params.organizationId, leadId: params.leadId });
   }
 }
