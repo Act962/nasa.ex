@@ -17,8 +17,6 @@ import { StartHereSpot } from "@/features/org-defaults/components/start-here-spo
 import { isStartHereTracking } from "@/features/org-defaults/lib/sample-lead";
 import { useRouter, useSearchParams } from "next/navigation";
 import "dayjs/locale/pt-br";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { orpc } from "@/lib/orpc";
 import {
   Empty,
   EmptyContent,
@@ -28,7 +26,8 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
-import { Folder, Power, RefreshCw, Sparkles } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Folder, LogIn, Power, RefreshCw, Sparkles } from "lucide-react";
 import { TrackingPresetsCatalog } from "@/features/tracking-presets/components/tracking-presets-catalog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTracking } from "@/hooks/use-tracking-modal";
@@ -40,6 +39,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useConstructUrl } from "@/hooks/use-construct-url";
+import { toast } from "sonner";
+import { SortableTrackingGrid, TrackingDragHandle } from "./sortable-tracking-grid";
+import {
+  useJoinTracking,
+  useReorderTrackings,
+  useTrackingDashboard,
+} from "../hooks/use-tracking-dashboard";
 
 dayjs.extend(utc);
 dayjs.extend(relativeTime);
@@ -47,6 +53,7 @@ dayjs.locale("pt-BR");
 
 type TrackingDashboardItem = {
   id: string;
+  isParticipant: boolean;
   name: string;
   description?: string | null;
   createdAt: Date | string | number;
@@ -137,7 +144,41 @@ function WhatsappPowerIcon({
   );
 }
 
-function TrackingCard({ tracking }: { tracking: TrackingDashboardItem }) {
+const TRACKING_GRID_CLASS = "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4";
+
+function JoinTrackingButton({ tracking }: { tracking: TrackingDashboardItem }) {
+  const joinTracking = useJoinTracking();
+
+  return (
+    <Button
+      data-guide={GUIDE_ANCHORS.trackingJoin.id}
+      size="sm"
+      variant="secondary"
+      className="absolute right-3 top-3 z-20"
+      disabled={joinTracking.isPending}
+      onClick={() =>
+        joinTracking.mutate(
+          { trackingId: tracking.id },
+          {
+            onSuccess: () => toast.success(`Você entrou em "${tracking.name}"`),
+            onError: (error) => toast.error(error.message),
+          },
+        )
+      }
+    >
+      <LogIn />
+      Participar
+    </Button>
+  );
+}
+
+function TrackingCard({
+  tracking,
+  canReorder = false,
+}: {
+  tracking: TrackingDashboardItem;
+  canReorder?: boolean;
+}) {
   const bgUrl = useConstructUrl(tracking.cardBackgroundImage || "");
 
   const visibleParticipants = tracking.participants.slice(
@@ -163,9 +204,12 @@ function TrackingCard({ tracking }: { tracking: TrackingDashboardItem }) {
           isEnabled={isStartHereTracking(tracking)}
           className="h-full"
         >
-        <Link href={`/tracking/${tracking.id}`} className="block h-full">
+        <TrackingCardLink tracking={tracking}>
           <Card
-            className="cursor-pointer h-full transition-colors hover:bg-accent/40 relative overflow-hidden"
+            className={cn(
+              "h-full transition-colors relative overflow-hidden",
+              tracking.isParticipant && "cursor-pointer hover:bg-accent/40",
+            )}
             style={
               borderColor
                 ? {
@@ -196,7 +240,7 @@ function TrackingCard({ tracking }: { tracking: TrackingDashboardItem }) {
             <div className="relative z-10">
               <CardHeader>
                 <div className="flex justify-between items-start gap-2">
-                  <div className="flex-1 min-w-0">
+                  <div className={cn("flex-1 min-w-0", tracking.isParticipant ? "pr-8 md:pr-6" : "pr-28")}>
                     <CardTitle className="wrap-break-word">
                       {tracking.name}
                     </CardTitle>
@@ -359,8 +403,11 @@ function TrackingCard({ tracking }: { tracking: TrackingDashboardItem }) {
               </CardContent>
             </div>
           </Card>
-        </Link>
+        </TrackingCardLink>
         </StartHereSpot>
+
+        {canReorder && <TrackingDragHandle trackingName={tracking.name} />}
+        {!tracking.isParticipant && <JoinTrackingButton tracking={tracking} />}
 
         {/* Ícone de sincronização (automação cruzada com outros trackings)
             — fica POR CIMA do border do card. Tooltip mostra os trackings
@@ -406,14 +453,29 @@ function TrackingCard({ tracking }: { tracking: TrackingDashboardItem }) {
   );
 }
 
+/** Quem não participa ainda não recebe os leads do servidor: o card só abre depois de entrar. */
+function TrackingCardLink({
+  tracking,
+  children,
+}: {
+  tracking: TrackingDashboardItem;
+  children: React.ReactNode;
+}) {
+  if (!tracking.isParticipant) return <div className="h-full">{children}</div>;
+  return (
+    <Link href={`/tracking/${tracking.id}`} className="block h-full">
+      {children}
+    </Link>
+  );
+}
+
 export function TrackingList() {
   const searchParams = useSearchParams();
   const query = searchParams?.get("q") ?? "";
   const { onOpen } = useTracking();
 
-  const { data, isLoading } = useSuspenseQuery(
-    orpc.tracking.listDashboard.queryOptions(),
-  );
+  const { data, isLoading } = useTrackingDashboard();
+  const reorderTrackings = useReorderTrackings();
   const trackings = (data?.trackings ?? []) as TrackingDashboardItem[];
 
   const trackingList = query
@@ -423,6 +485,10 @@ export function TrackingList() {
     : trackings;
 
   const hasPosts = trackingList.length > 0;
+  const ownTrackings = trackingList.filter((tracking) => tracking.isParticipant);
+  const otherTrackings = trackingList.filter((tracking) => !tracking.isParticipant);
+  // Com a busca ligada a lista está incompleta: ordenar ali embaralharia os que não aparecem.
+  const canReorder = !query && ownTrackings.length > 1;
 
   return (
     <div className="mt-8">
@@ -433,15 +499,36 @@ export function TrackingList() {
           ))}
         </div>
       )}
-      {hasPosts && (
-        <div
-          data-guide={GUIDE_ANCHORS.trackingList.id}
-          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"
-        >
-          {trackingList.map((tracking) => (
-            <TrackingCard key={tracking.id} tracking={tracking} />
-          ))}
+      {ownTrackings.length > 0 && (
+        <div data-guide={GUIDE_ANCHORS.trackingList.id}>
+          <SortableTrackingGrid
+            items={ownTrackings}
+            isDisabled={!canReorder}
+            className={TRACKING_GRID_CLASS}
+            onReorder={(trackingIds) =>
+              reorderTrackings.mutate(
+                { trackingIds },
+                { onError: () => toast.error("Não foi possível salvar a ordem. Tente de novo.") },
+              )
+            }
+            renderItem={(tracking) => (
+              <TrackingCard tracking={tracking} canReorder={canReorder} />
+            )}
+          />
         </div>
+      )}
+      {otherTrackings.length > 0 && (
+        <section className={cn(ownTrackings.length > 0 && "mt-10")}>
+          <h2 className="text-sm font-semibold">Outros trackings da organização</h2>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Você não participa destes. Entre em um deles para abrir e ver os leads.
+          </p>
+          <div className={TRACKING_GRID_CLASS}>
+            {otherTrackings.map((tracking) => (
+              <TrackingCard key={tracking.id} tracking={tracking} />
+            ))}
+          </div>
+        </section>
       )}
       {!hasPosts && !isLoading && (
         <div className="flex items-center justify-center mt-16">

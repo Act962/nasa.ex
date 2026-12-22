@@ -3,6 +3,8 @@ import { requiredAuthMiddleware } from "../../middlewares/auth";
 import { requireOrgMiddleware } from "../../middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
+import { isOrgManager } from "@/features/trackings/server/tracking-org-scope";
+import { compareTrackingOrder } from "@/features/trackings/lib/tracking-order";
 
 /**
  * Lista enriquecida de trackings pra o dashboard. Pra cada tracking:
@@ -29,17 +31,20 @@ export const listDashboard = base
   .handler(async ({ context }) => {
     const { user, org } = context;
 
+    // Gestor da empresa vê também os funis de que não participa (spec 0190).
+    const canSeeAllTrackings = await isOrgManager(user.id, org.id);
     const trackings = await prisma.tracking.findMany({
       where: {
-        organizationId: org?.id,
+        organizationId: org.id,
         isArchived: false,
-        participants: { some: { userId: user.id } },
+        ...(canSeeAllTrackings ? {} : { participants: { some: { userId: user.id } } }),
       },
       select: {
         id: true,
         name: true,
         description: true,
         createdAt: true,
+        participants: { where: { userId: user.id }, select: { position: true } },
       },
     });
 
@@ -220,6 +225,8 @@ export const listDashboard = base
 
       return {
         id: t.id,
+        isParticipant: t.participants.length > 0,
+        position: t.participants[0]?.position ?? null,
         name: t.name,
         description: t.description,
         createdAt: t.createdAt,
@@ -244,5 +251,5 @@ export const listDashboard = base
       };
     });
 
-    return { trackings: enriched };
+    return { trackings: enriched.sort(compareTrackingOrder) };
   });

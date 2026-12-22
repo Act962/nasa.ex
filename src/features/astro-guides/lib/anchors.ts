@@ -211,6 +211,14 @@ export const GUIDE_ANCHORS = {
     id: "tracking.list",
     description: "Lista de trackings da organização em /tracking",
   },
+  trackingReorder: {
+    id: "tracking.reorder",
+    description: "Alça de arrastar o card de um tracking em /tracking",
+  },
+  trackingJoin: {
+    id: "tracking.join",
+    description: "Botão \"Participar\" num tracking de que o gestor não participa, em /tracking",
+  },
   trackingNewButton: {
     id: "tracking.new-button",
     description: "Botão \"Novo tracking\" em /tracking",
