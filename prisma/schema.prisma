@@ -922,6 +922,8 @@ model TrackingParticipant {
   userId     String          @map("user_id")
   trackingId String          @map("tracking_id")
   role       ParticipantRole @default(MEMBER)
+  /// Ordem pessoal do tracking na página /tracking (spec 0190). Nulo = nunca ordenado, fica no fim.
+  position   Int?
   createdAt  DateTime        @default(now()) @map("created_at")
   tracking   Tracking        @relation(fields: [trackingId], references: [id], onDelete: Cascade)
   user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)

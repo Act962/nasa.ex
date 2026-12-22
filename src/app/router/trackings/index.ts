@@ -10,6 +10,8 @@ import { listAllTrackings } from "./list-all-trackings";
 import { getTrackingCardConfig } from "./get-card-config";
 import { updateTrackingCardConfig } from "./update-card-config";
 import { listDashboard } from "./list-dashboard";
+import { reorderTrackings } from "./reorder";
+import { joinTracking } from "./join";
 import { getCardAppearance } from "./get-card-appearance";
 import { getTrackingIdleAutomation } from "./get-idle-automation";
 import { updateTrackingIdleAutomation } from "./update-idle-automation";
@@ -19,6 +21,8 @@ import { getLeadPurchases } from "./get-lead-purchases";
 export const trackingRoutes = {
   list: listTrackings,
   listDashboard,
+  reorder: reorderTrackings,
+  join: joinTracking,
   getCardAppearance,
   getKanbanAppearance,
   create: createTracking,
