@@ -19,6 +19,8 @@ type InstagramWebhookPayload = {
       field?: string;
       value?: {
         id?: string;
+        /** Nome do mesmo id nas contas do login do Facebook e do login unificado (spec 0184). */
+        comment_id?: string;
         text?: string;
         from?: { id?: string; username?: string };
         media?: { id?: string };
@@ -94,12 +96,13 @@ export class InstagramWebhookTranslator implements InboundTranslator {
         // sem erro — spec 0024 CB-13.
         if (change.field !== "comments") continue;
         const value = change.value;
-        if (!value?.id || !value.from?.id) continue;
+        const commentId = value?.id ?? value?.comment_id;
+        if (!commentId || !value?.from?.id) continue;
 
         events.push({
           provider: "INSTAGRAM",
           externalAccountId,
-          externalEventId: value.id,
+          externalEventId: commentId,
           type: "COMMENT_CREATED",
           actor: {
             externalUserId: value.from.id,
