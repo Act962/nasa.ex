@@ -24,16 +24,20 @@ const STATE_CLASS: Record<StatusFlow, string> = {
 interface AttendanceStateBadgeProps {
   statusFlow: StatusFlow;
   isAiAnswering: boolean;
+  /** Alguém da equipe respondeu há pouco e a IA está calada (spec 0139, CB-19). */
+  isTeamAttending?: boolean;
   className?: string;
 }
 
-export function AttendanceStateBadge({ statusFlow, isAiAnswering, className }: AttendanceStateBadgeProps) {
+export function AttendanceStateBadge({ statusFlow, isAiAnswering, isTeamAttending = false, className }: AttendanceStateBadgeProps) {
+  const isOpen = statusFlow !== "FINISHED";
+  const whoIsAnswering = !isOpen ? "" : isTeamAttending ? " · Equipe" : isAiAnswering ? " · IA respondendo" : "";
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Badge variant="outline" className={cn("whitespace-nowrap", STATE_CLASS[statusFlow], className)}>
           {STATE_LABEL[statusFlow]}
-          {isAiAnswering && statusFlow !== "FINISHED" ? " · IA respondendo" : ""}
+          {whoIsAnswering}
         </Badge>
       </TooltipTrigger>
       <TooltipContent className="max-w-64">

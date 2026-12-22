@@ -73,6 +73,8 @@ interface HeaderProps {
   statusFlow: StatusFlow;
   /** Estado de atendimento automático (spec 0113): mostra o estado no lugar do botão da IA. */
   isAttendanceManaged?: boolean;
+  /** Consultor respondeu há pouco: o selo mostra "Equipe" no lugar de "IA respondendo". */
+  isTeamAttending?: boolean;
   /** Nome do tracking (ex: "2. Orçamento") — exibido como breadcrumb no
    *  header, ao lado do nome do lead. */
   trackingName?: string | null;
@@ -92,6 +94,7 @@ export function Header({
   conversationId,
   active: initialActive,
   isAttendanceManaged = false,
+  isTeamAttending = false,
   trackingId,
   statusFlow,
   trackingName,
@@ -388,6 +391,7 @@ export function Header({
             <AttendanceStateBadge
               statusFlow={statusFlow}
               isAiAnswering={!isLeadAiPaused({ isActive: initialActive })}
+              isTeamAttending={isTeamAttending}
             />
           ) : (
             <CheckIaLead
@@ -497,6 +501,7 @@ export function Header({
                         isAiAnswering={
                           !isLeadAiPaused({ isActive: initialActive })
                         }
+                        isTeamAttending={isTeamAttending}
                       />
                     ) : (
                       <CheckIaLead

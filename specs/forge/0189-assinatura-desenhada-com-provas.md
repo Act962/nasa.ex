@@ -87,6 +87,7 @@ WhatsApp.
 | RF-11 | Assim que a pessoa assina, ela recebe por e-mail o link do contrato, o resumo do registro (data, hash) e o aviso de guardar o e-mail. |
 | RF-12 | Se quem assinou é o cliente (lead) do contrato e há conversa de WhatsApp com ele, a plataforma manda: "Recebemos a sua assinatura do contrato nº X. Enviamos uma cópia para o seu e-mail. Vamos dar continuidade ao seu atendimento por aqui." |
 | RF-13 | O documento mostra, no bloco de assinaturas, a imagem de cada assinatura, a data e o código do registro (início do hash). |
+| RF-14 | "Baixar PDF" gera o contrato em A4, com texto corrido (sem os cartões da tela), e a rubrica de cada pessoa que já assinou no rodapé de **todas** as páginas, como no ZapSign. No fim, o registro das assinaturas: nome, data e hora de Brasília, método e o hash completo. |
 
 ### Não-funcionais
 
@@ -165,3 +166,4 @@ da página (CA-7), o e-mail (CA-8) e o chat (CA-9).
 ## 10. Changelog da spec
 
 - 2026-12-22 — criada.
+- 2026-12-22 — RF-14: PDF em A4 com rubrica em todas as páginas (pedido da EN CLINIC, que hoje assina no ZapSign). A impressão pelo navegador saía com os cartões da tela e em 29 páginas.
