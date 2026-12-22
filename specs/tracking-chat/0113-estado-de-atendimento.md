@@ -182,7 +182,7 @@ Descartado: resumir a cada mensagem ou o histórico inteiro (custo cresce com a 
 | Coluna | Significado | Quem grava |
 | --- | --- | --- |
 | `lastHumanReplyAt` | Última vez que uma pessoa da equipe falou com o cliente (plataforma ou celular). | `claimLeadForAttendant`, `recordHumanReply` e mensagem `fromMe` vinda do celular. Nunca IA, fluxo nem campanha. |
-| `awaitingSince` | Primeira mensagem do cliente ainda sem resposta da empresa (humano ou IA). | Preenchida na mensagem do cliente só se estiver vazia; limpa quando a empresa responde. Conversa `FINISHED` começa uma espera nova na próxima mensagem do cliente. |
+| `awaitingSince` | Primeira mensagem do cliente ainda sem resposta da empresa (humano ou IA). | Preenchida na mensagem do cliente só se estiver vazia; limpa quando a empresa responde. Conversa `FINISHED` começa uma espera nova na próxima mensagem do cliente. Mensagem respondida por um fluxo do FlowAstro não abre espera. |
 
 `lastOutboundAt` não serve para isso: IA, fluxos e botões também gravam nele.
 
@@ -270,4 +270,4 @@ Duas colunas `TIMESTAMP` opcionais em `leads`, sem índice (só lidas por id) e 
 | 2026-10-21 | Claude | Revisão 9.1 aprovada e implementada: a IA se cala sozinha por resposta humana recente (`Lead.lastHumanReplyAt`) e volta pelo `human_absent` se o atendente sumir; espera do cliente em `Lead.awaitingSince`; seção tocada só na primeira mensagem de cada espera; etiqueta só na troca de estado; `setAiAllowed` removido (pausa calculada, não guardada). Migration `20261021120000_lead_attendance_columns`. |
 | 2026-10-21 | Claude | Eco da própria plataforma: reconhecido pela marca `wasSentByApi` da Uazapi (`CanonicalInboundSender.isSentByApi`), com a busca pelo id externo como reserva, para todas as empresas (antes só as do estado de atendimento). Verificado no webhook real com o servidor local. |
 | 2026-12-20 | Claude | `human_absent` abre o fluxo do FlowAstro que o consultor segurou (spec 0139, CB-19) antes de acionar a IA; sem fluxo para abrir, segue igual. |
-| 2026-12-22 | Claude | Correção do CB-4: lead finalizado sem resposta à última mensagem não reabria, porque `awaitingSince` sobrevivia ao "Finalizar" e a mensagem nova contava como repetida da mesma espera (regressão da revisão 9.1). Também reabre quando um fluxo do FlowAstro responde e nos canais fora do WhatsApp, que dependiam do navegador (`reopenFinishedLead`). |
+| 2026-12-22 | Claude | Correção do CB-4: lead finalizado sem resposta à última mensagem não reabria, porque `awaitingSince` sobrevivia ao "Finalizar" e a mensagem nova contava como repetida da mesma espera (regressão da revisão 9.1). Também reabre quando um fluxo do FlowAstro responde e nos canais fora do WhatsApp, que dependiam do navegador (`reopenFinishedLead`). Mensagem no comando de um fluxo deixa de abrir espera: depois do fluxo, a seguinte contava como repetida e não abria seção nem agendava checagem. |

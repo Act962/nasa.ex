@@ -151,20 +151,26 @@ export async function firePostInboundAutomations(
       });
       // Conversa finalizada sempre começa uma espera nova: a marca da anterior sobrevive ao "Finalizar" e, sem
       // isto, a mensagem contaria como repetida e o lead nunca reabriria (spec 0113, CB-4).
+      // Mensagem que o Fluxo de Atendimento responde não abre espera: a próxima fora dele é que começa o atendimento.
+      const isAnsweredByFlow = params.isHandledByAttendanceFlow === true;
       // A comparação e as datas saem do próprio banco (em ms): o driver lê `timestamp` sem fuso no fuso da máquina.
       const [leadTimes] = await prisma.$queryRaw<
         { is_first_of_wait: boolean; awaiting_since_ms: number; last_human_reply_ms: number | null }[]
       >`
         UPDATE leads
         SET updated_at = ${now}, last_inbound_at = ${now},
-          awaiting_since = CASE WHEN status_flow = 'FINISHED' THEN ${now} ELSE COALESCE(awaiting_since, ${now}) END
+          awaiting_since = CASE
+            WHEN ${isAnsweredByFlow} THEN CASE WHEN status_flow = 'FINISHED' THEN NULL ELSE awaiting_since END
+            WHEN status_flow = 'FINISHED' THEN ${now}
+            ELSE COALESCE(awaiting_since, ${now})
+          END
         WHERE id = ${params.lead.id}
         RETURNING
           awaiting_since = ${now} AS is_first_of_wait,
           (EXTRACT(EPOCH FROM awaiting_since) * 1000)::float8 AS awaiting_since_ms,
           (EXTRACT(EPOCH FROM last_human_reply_at) * 1000)::float8 AS last_human_reply_ms
       `;
-      if (leadTimes) {
+      if (leadTimes && !isAnsweredByFlow) {
         inboundWait = {
           isFirstOfWait: leadTimes.is_first_of_wait,
           awaitingSince: new Date(leadTimes.awaiting_since_ms),
