@@ -78,7 +78,7 @@ nasaex-wey/
 ## Notas Importantes para o Codex
 
 1. **Sempre** checar `prisma/schema.prisma` antes de modificar o banco
-2. Procedures oRPC ficam em `src/server/`
+2. Procedures oRPC ficam em `src/app/router/`
 3. Componentes UI via shadcn/ui (`npx shadcn@latest add <componente>`)
 4. Lógica assíncrona vai em Inngest — nunca em routes longas
 5. Estado global com Zustand stores (nunca Context providers para estado global)
