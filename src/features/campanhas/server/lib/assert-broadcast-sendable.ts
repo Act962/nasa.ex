@@ -62,6 +62,7 @@ export async function assertBroadcastSendable(
   const { data: templates } = await getMessageTemplates(
     credentials.accessToken,
     credentials.wabaId,
+    { name: broadcast.templateName },
   );
   const approved = templates.find(
     (template) =>

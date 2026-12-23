@@ -651,6 +651,22 @@ export const GUIDE_ANCHORS = {
     id: "official-number.wizard",
     description: "Assistente de conexão do número oficial (trazer/comprar, Meta, cartão)",
   },
+  whatsappTemplateNewButton: {
+    id: "whatsapp-template.new-button",
+    description: "Botão \"Novo modelo\" em Campanhas › Modelos do WhatsApp",
+  },
+  whatsappTemplateName: {
+    id: "whatsapp-template.name",
+    description: "Campo de nome do modelo do WhatsApp",
+  },
+  whatsappTemplateBody: {
+    id: "whatsapp-template.body",
+    description: "Corpo do modelo do WhatsApp, com negrito, itálico, emoji e variável",
+  },
+  whatsappTemplateSubmit: {
+    id: "whatsapp-template.submit",
+    description: "Botão \"Enviar para análise\" do modelo do WhatsApp",
+  },
   campaignNewButton: {
     id: "campaign.new-button",
     description: "Botão \"Nova campanha\" em /campanhas",

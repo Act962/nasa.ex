@@ -17,6 +17,7 @@ export const GUIDE_RESULT_KINDS = {
   payableCreated: "payment.payable-created",
   paymentRegistered: "payment.registered",
   broadcastCreated: "broadcast.created",
+  whatsappTemplateSubmitted: "whatsapp-template.submitted",
   memberInvited: "member.invited",
   contactOpened: "contact.opened",
   leadMemberSaved: "lead-member.saved",
