@@ -6456,6 +6456,10 @@ model UserChatPreferences {
   /// NULL = default branco (#ffffff light / #202c33 dark).
   theirMessageBgColor String? @map("their_message_bg_color")
 
+  /// Filtros da lista de conversas, um conjunto por funil (spec 0191):
+  /// { [funil]: SavedConversationFilters }. Só a própria pessoa lê e grava.
+  conversationFilters Json? @map("conversation_filters")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

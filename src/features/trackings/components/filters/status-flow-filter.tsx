@@ -24,22 +24,34 @@ const statusFlowOptions = [
   { label: "Finalizado", value: "FINISHED", color: "#6b7280" },
 ];
 
-export function StatusFlowFilter() {
+interface StatusFlowFilterProps {
+  /** Com `onValuesChange`, o valor vem de quem usa (chat, spec 0191); sem ele, mora na URL (board). */
+  values?: string[];
+  onValuesChange?: (values: string[]) => void;
+}
+
+export function StatusFlowFilter({ values, onValuesChange }: StatusFlowFilterProps = {}) {
   const [statusFlowQuery, setStatusFlowQuery] = useQueryState("status_flow");
 
-  const selectedValues = statusFlowQuery ? statusFlowQuery.split(",") : [];
+  const selectedValues = onValuesChange
+    ? (values ?? [])
+    : statusFlowQuery
+      ? statusFlowQuery.split(",")
+      : [];
 
-  const handleToggle = (value: string) => {
-    const isSelected = selectedValues.includes(value);
-    if (isSelected) {
-      const next = selectedValues.filter((v) => v !== value);
-      setStatusFlowQuery(next.length > 0 ? next.join(",") : null);
-    } else {
-      setStatusFlowQuery([...selectedValues, value].join(","));
-    }
+  const changeValues = (nextValues: string[]) => {
+    if (onValuesChange) onValuesChange(nextValues);
+    else setStatusFlowQuery(nextValues.length > 0 ? nextValues.join(",") : null);
   };
 
-  const clearAll = () => setStatusFlowQuery(null);
+  const handleToggle = (value: string) =>
+    changeValues(
+      selectedValues.includes(value)
+        ? selectedValues.filter((selected) => selected !== value)
+        : [...selectedValues, value],
+    );
+
+  const clearAll = () => changeValues([]);
 
   const selectedCount = selectedValues.length;
 

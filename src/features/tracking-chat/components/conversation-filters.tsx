@@ -33,7 +33,7 @@ import {
 } from "../hooks/use-tracking-chat-email";
 import { ConversationFiltersPanel } from "./conversation-filters-panel";
 import { ConversationTagFilter } from "./conversation-tag-filter";
-import { useConversationFilters } from "../hooks/use-conversation-filters";
+import type { ConversationFiltersController } from "../hooks/use-conversation-filters";
 import { DEFAULT_CONVERSATION_SORT_BY } from "../lib/conversation-filters-state";
 import Link from "next/link";
 import { useId, useState, type SVGProps } from "react";
@@ -51,13 +51,8 @@ import {
 const keepMenuOpen = (event: Event) => event.preventDefault();
 
 interface ConversationFiltersProps {
+  controller: ConversationFiltersController;
   trackingId: string | null;
-  selectedChannel: ChannelFilter;
-  onChannelChange: (channel: ChannelFilter) => void;
-  archivedOnly: boolean;
-  onArchivedOnlyChange: (value: boolean) => void;
-  selectedTagIds: string[];
-  onSelectedTagIdsChange: (tagIds: string[]) => void;
   /** Conta do Instagram escolhida no menu do ícone (spec 0179). */
   selectedInstagramAccountId?: string | null;
   onInstagramAccountChange?: (accountId: string | null) => void;
@@ -68,18 +63,13 @@ const INSTAGRAM_CHANNEL_SLUG = "instagram-dm";
 const CHAT_CHANNEL_SLUGS = new Set(["whatsapp-business", INSTAGRAM_CHANNEL_SLUG]);
 
 export function ConversationFilters({
+  controller,
   trackingId,
-  selectedChannel,
-  onChannelChange,
-  archivedOnly,
-  onArchivedOnlyChange,
-  selectedTagIds,
-  onSelectedTagIdsChange,
   selectedInstagramAccountId,
   onInstagramAccountChange,
 }: ConversationFiltersProps) {
-  const { statusFlows, toggleStatusFlow, activeCount, sortBy, setSortBy } =
-    useConversationFilters();
+  const { filters, updateFilters, toggleStatusFlow, activeCount } = controller;
+  const { statusFlows, sortBy, archivedOnly, tagIds: selectedTagIds } = filters;
   const isAwaitingReplyFirst = sortBy === "awaitingReply";
   const quickFilterCount = [
     statusFlows.includes("FINISHED"),
@@ -93,8 +83,8 @@ export function ConversationFilters({
     <div className="space-y-3 rounded-2xl border border-border/60 bg-accent-foreground/5 p-3">
       <ConversationChannelCircles
         trackingId={trackingId}
-        selectedChannel={selectedChannel}
-        onChannelChange={onChannelChange}
+        selectedChannel={filters.channel}
+        onChannelChange={(channel) => updateFilters({ channel })}
         hasMoreChannelsLink={false}
         selectedInstagramAccountId={selectedInstagramAccountId}
         onInstagramAccountChange={onInstagramAccountChange}
@@ -136,7 +126,7 @@ export function ConversationFilters({
             <DropdownMenuCheckboxItem
               checked={isAwaitingReplyFirst}
               onCheckedChange={() =>
-                setSortBy(isAwaitingReplyFirst ? DEFAULT_CONVERSATION_SORT_BY : "awaitingReply")
+                updateFilters({ sortBy: isAwaitingReplyFirst ? DEFAULT_CONVERSATION_SORT_BY : "awaitingReply" })
               }
               onSelect={keepMenuOpen}
             >
@@ -145,7 +135,7 @@ export function ConversationFilters({
             {/* "Arquivados" é exclusivo: mostra SÓ leads arquivados. */}
             <DropdownMenuCheckboxItem
               checked={archivedOnly}
-              onCheckedChange={() => onArchivedOnlyChange(!archivedOnly)}
+              onCheckedChange={() => updateFilters({ archivedOnly: !archivedOnly })}
               onSelect={keepMenuOpen}
             >
               Arquivados
@@ -155,15 +145,14 @@ export function ConversationFilters({
               variant="submenu"
               trackingId={toSingleTrackingId(trackingId)}
               selectedTagIds={selectedTagIds}
-              onSelectedTagIdsChange={onSelectedTagIdsChange}
+              onSelectedTagIdsChange={(tagIds) => updateFilters({ tagIds })}
             />
           </DropdownMenuContent>
         </DropdownMenu>
 
         <ConversationFiltersPanel
+          controller={controller}
           trackingId={toSingleTrackingId(trackingId)}
-          selectedTagIds={selectedTagIds}
-          onSelectedTagIdsChange={onSelectedTagIdsChange}
           trigger={
             <Button
               variant={activeCount > 0 ? "default" : "outline"}

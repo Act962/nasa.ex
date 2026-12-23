@@ -12,6 +12,7 @@ import { ChatMobileFiltersSheet } from "./chat-mobile-filters-sheet";
 import { ChatChannelsSheet } from "./chat-channels-sheet";
 import { ConversationFilters } from "./conversation-filters";
 import { useConversationFilters } from "../hooks/use-conversation-filters";
+import { toConversationFiltersScopeKey } from "../lib/saved-conversation-filters";
 import {
   buildConversationsListQueryKey,
   DEFAULT_CONVERSATION_SORT_BY,
@@ -135,14 +136,29 @@ export function ConversationsList() {
     trackingId ?? trackingIdFromQuery ?? "",
   );
   const [search, setSearch] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
-  const [selectedChannel, setSelectedChannel] = useState<ChannelFilter>("ALL");
-  // Conta do Instagram escolhida no filtro (spec 0179, RF-7). Só vale com o canal Instagram selecionado.
-  const [selectedInstagramAccountId, setSelectedInstagramAccountId] = useState<string | null>(null);
+  // Filtros salvos da pessoa para o funil escolhido: trocar de funil traz os daquele funil (spec 0191).
+  const filtersController = useConversationFilters(
+    toConversationFiltersScopeKey(selectedTracking, activeOrganization?.id),
+  );
+  const { filters, isLoadingFilters, updateFilters, toggleStatusFlow, hasActiveFilters } = filtersController;
+  const {
+    statusId: selectedStatus,
+    channel: selectedChannel,
+    // Conta do Instagram escolhida no filtro (spec 0179, RF-7). Só vale com o canal Instagram selecionado.
+    socialChannelId: selectedInstagramAccountId,
+    tagIds: selectedTagIds,
+    archivedOnly,
+    responsibleEmail,
+    temperatures,
+    statusFlows,
+    sortBy,
+    sortDirection,
+    favoritesOnly,
+  } = filters;
+  const setSelectedChannel = (channel: ChannelFilter) => updateFilters({ channel });
+  const setSelectedInstagramAccountId = (socialChannelId: string | null) => updateFilters({ socialChannelId });
   // O canal E-mail não é uma conversa do chat: mostra o painel do Gmail (spec 0030).
   const isEmailChannel = selectedChannel === "EMAIL";
-  const [archivedOnly, setArchivedOnly] = useState(false);
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const debouncedSearch = useDebouncedValue(search, 500);
   const router = useRouter();
   // Visões "Todas as empresas" e "Todos os funis" (spec 0160): o seletor guarda um valor especial no lugar do funil.
@@ -163,19 +179,6 @@ export function ConversationsList() {
   );
   const excludedOrganizationIds = isUnifiedView ? storedExcludedOrganizationIds : [];
   const { showAllOrganizations } = useChatOrganizationFilterActions();
-
-  const {
-    responsibleEmail,
-    temperatures,
-    statusFlows,
-    sortBy,
-    sortDirection,
-    setSortBy,
-    favoritesOnly,
-    toggleStatusFlow,
-    activeCount: filtersActiveCount,
-    clearAll: clearAdvancedFilters,
-  } = useConversationFilters();
 
   // Uma única descrição dos filtros alimenta a query, a queryKey e o
   // handler de realtime — antes a key era montada à mão em dois lugares
@@ -198,20 +201,14 @@ export function ConversationsList() {
   };
   const listQueryKey = buildConversationsListQueryKey(listFilters);
 
-  // Cobre os filtros novos (URL) e os antigos (useState) — os dois podem
-  // esvaziar a lista.
+  // Filtros salvos, busca e empresas desmarcadas: qualquer um pode esvaziar a lista.
   const hasAnyFilterActive =
-    filtersActiveCount > 0 ||
+    hasActiveFilters ||
     listHasNarrowingFilters(listFilters) ||
     Boolean(debouncedSearch?.trim());
 
   const clearAllListFilters = () => {
-    clearAdvancedFilters();
-    setSelectedChannel("ALL");
-    setSelectedInstagramAccountId(null);
-    setArchivedOnly(false);
-    setSelectedTagIds([]);
-    setSelectedStatus(null);
+    filtersController.clearAll();
     setSearch("");
     // Empresas desmarcadas também estreitam a lista: "Limpar filtros" volta todas.
     if (excludedOrganizationIds.length) showAllOrganizations();
@@ -256,7 +253,7 @@ export function ConversationsList() {
       ...infinitiOptions,
       staleTime: 30_000,
       refetchOnWindowFocus: false,
-      enabled: !!selectedTracking && !isEmailChannel,
+      enabled: !!selectedTracking && !isLoadingFilters && !isEmailChannel,
     });
 
   const items = useMemo(() => {
@@ -341,7 +338,7 @@ export function ConversationsList() {
     router,
   ]);
 
-  // Troca de empresa: funil e filtros da empresa anterior não valem mais (só reage à troca, não à 1ª carga).
+  // Troca de empresa: o funil e a busca da empresa anterior não valem mais (só reage à troca, não à 1ª carga).
   const previousOrganizationId = useRef(activeOrganization?.id);
   useEffect(() => {
     const organizationId = activeOrganization?.id;
@@ -352,9 +349,6 @@ export function ConversationsList() {
     // A visão unificada não depende da empresa ativa (spec 0160, CB-6).
     if (isUnifiedView) return;
     setSelectedTracking("");
-    setSelectedStatus(null);
-    setSelectedInstagramAccountId(null);
-    setSelectedTagIds([]);
     setSearch("");
   }, [activeOrganization?.id, isUnifiedView]);
 
@@ -440,8 +434,6 @@ export function ConversationsList() {
   const handleTrackingChange = (id: string) => {
     if (id === selectedTracking) return;
     setSelectedTracking(id);
-    setSelectedStatus(null);
-    setSelectedTagIds([]);
 
     const params = new URLSearchParams(searchParams.toString());
     params.set("trackingId", id);
@@ -451,7 +443,7 @@ export function ConversationsList() {
   return (
     <>
       {/* Funil que já tem conversas (ex.: pedidos do catálogo) não está na "primeira entrada"; lista vazia por filtro também não. */}
-      {!isMultiTrackingView && !isLoadingTrackings && !isLoading && items.length === 0 && !hasAnyFilterActive && (isSelectedTrackingInOrg || trackings.length === 0) && (
+      {!isMultiTrackingView && !isLoadingTrackings && !isLoadingFilters && !isLoading && items.length === 0 && !hasAnyFilterActive && (isSelectedTrackingInOrg || trackings.length === 0) && (
         <WhatsAppChannelChooser trackingId={isSelectedTrackingInOrg ? selectedTracking : null} />
       )}
       <aside className="lg:flex w-full px-5 flex flex-col h-full overflow-hidden">
@@ -517,7 +509,7 @@ export function ConversationsList() {
                 <DropdownMenuCheckboxItem
                   checked={sortBy === "awaitingReply"}
                   onCheckedChange={(checked) =>
-                    setSortBy(checked ? "awaitingReply" : DEFAULT_CONVERSATION_SORT_BY)
+                    updateFilters({ sortBy: checked ? "awaitingReply" : DEFAULT_CONVERSATION_SORT_BY })
                   }
                 >
                   <ClockIcon className="size-3.5" /> Sem resposta
@@ -525,7 +517,7 @@ export function ConversationsList() {
                 <DropdownMenuSeparator />
                 <DropdownMenuCheckboxItem
                   checked={archivedOnly}
-                  onCheckedChange={(checked) => setArchivedOnly(!!checked)}
+                  onCheckedChange={(checked) => updateFilters({ archivedOnly: !!checked })}
                 >
                   Arquivados
                 </DropdownMenuCheckboxItem>
@@ -597,7 +589,7 @@ export function ConversationsList() {
                   handleTrackingChange(id ?? "")
                 }
                 statusId={selectedStatus}
-                onStatusChange={setSelectedStatus}
+                onStatusChange={(statusId) => updateFilters({ statusId })}
               />
             </div>
           </div>
@@ -606,24 +598,32 @@ export function ConversationsList() {
               (`<ChatOrbitDock>`) + dropdown "..." do header. */}
           <div className="hidden lg:block">
             <ConversationFilters
+              controller={filtersController}
               trackingId={selectedTracking || null}
-              selectedChannel={selectedChannel}
-              onChannelChange={setSelectedChannel}
               selectedInstagramAccountId={activeInstagramAccountId}
               onInstagramAccountChange={setSelectedInstagramAccountId}
-              archivedOnly={archivedOnly}
-              onArchivedOnlyChange={setArchivedOnly}
-              selectedTagIds={selectedTagIds}
-              onSelectedTagIdsChange={setSelectedTagIds}
             />
           </div>
+
+          {/* Os filtros voltam sozinhos: o aviso evita achar que faltam conversas. */}
+          {hasActiveFilters && !isEmailChannel && (
+            <div className="flex shrink-0 items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <ListFilterIcon className="size-3.5 shrink-0" />
+                <span className="truncate">Seus filtros estão salvos</span>
+              </span>
+              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs" onClick={filtersController.clearAll}>
+                Limpar tudo
+              </Button>
+            </div>
+          )}
 
           {selectedChannel === "IN_CHAT" && (
             <InChatLinkBar trackingId={singleTrackingId} />
           )}
           {isEmailChannel ? (
             <LeadEmailPanel trackingId={singleTrackingId} />
-          ) : isLoading || isLoadingTrackings ? (
+          ) : isLoading || isLoadingTrackings || (isLoadingFilters && !!selectedTracking) ? (
             <div className="flex-1 flex flex-col gap-2 overflow-y-auto mt-2 min-h-0">
               {Array.from({ length: 10 }).map((_, index) => (
                 <Skeleton key={index} className="h-16 mt-1" />
@@ -737,7 +737,7 @@ export function ConversationsList() {
         <ChatOrbitDock
           trackingId={selectedTracking || null}
           selectedChannel={selectedChannel}
-          activeFiltersCount={filtersActiveCount + selectedTagIds.length}
+          activeFiltersCount={filtersController.activeCount + selectedTagIds.length}
           onOpenFilters={() => setIsMobileFiltersOpen(true)}
           onOpenChannels={() => setIsChannelsSheetOpen(true)}
         />
@@ -754,9 +754,8 @@ export function ConversationsList() {
       <ChatMobileFiltersSheet
         open={isMobileFiltersOpen}
         onOpenChange={setIsMobileFiltersOpen}
+        controller={filtersController}
         trackingId={singleTrackingId}
-        selectedTagIds={selectedTagIds}
-        onSelectedTagIdsChange={setSelectedTagIds}
       />
       <AddLeadSheet
         key={singleTrackingId ?? "sem-tracking"}

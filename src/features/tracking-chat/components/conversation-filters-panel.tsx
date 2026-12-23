@@ -14,14 +14,11 @@ import { StatusFlowFilter } from "@/features/trackings/components/filters/status
 import { TemperatureFilter } from "@/features/trackings/components/filters/temperature-filter";
 import { ConversationSorter } from "./conversation-sorter";
 import { ConversationTagFilter } from "./conversation-tag-filter";
-import { useConversationFilters } from "../hooks/use-conversation-filters";
+import type { ConversationFiltersController } from "../hooks/use-conversation-filters";
+import type { ConversationStatusFlow, ConversationTemperature } from "../lib/conversation-filters-state";
 
-interface ConversationTagSelection {
-  selectedTagIds: string[];
-  onSelectedTagIdsChange: (tagIds: string[]) => void;
-}
-
-interface ConversationFiltersPanelProps extends ConversationTagSelection {
+interface ConversationFiltersPanelProps {
+  controller: ConversationFiltersController;
   trackingId: string | null;
   /** Botão que abre o painel — pill no desktop, tab no mobile. */
   trigger: ReactNode;
@@ -34,7 +31,7 @@ interface ConversationFiltersPanelProps extends ConversationTagSelection {
  * este conteúdo sem duplicar a marcação — só a aparência do botão muda.
  *
  * Responsável, Temperatura e Status são os componentes do board, sem
- * cópia: eles leem e escrevem as mesmas chaves de URL (D-3). A ordenação
+ * cópia, controlados pelos filtros salvos da pessoa (spec 0191). A ordenação
  * é própria do chat, porque tem direção e o board não tem (D-5).
  *
  * `modal={false}` é necessário, não estético: cada controle interno abre
@@ -42,10 +39,9 @@ interface ConversationFiltersPanelProps extends ConversationTagSelection {
  * impedindo a interação com esses filhos.
  */
 export function ConversationFiltersPanel({
+  controller,
   trackingId,
   trigger,
-  selectedTagIds,
-  onSelectedTagIdsChange,
 }: ConversationFiltersPanelProps) {
   return (
     <Popover modal={false}>
@@ -56,10 +52,7 @@ export function ConversationFiltersPanel({
         collisionPadding={12}
         className="w-64 p-2"
       >
-        <ConversationFiltersContent
-          trackingId={trackingId}
-          tagSelection={{ selectedTagIds, onSelectedTagIdsChange }}
-        />
+        <ConversationFiltersContent controller={controller} trackingId={trackingId} hasTagRow />
       </PopoverContent>
     </Popover>
   );
@@ -67,26 +60,19 @@ export function ConversationFiltersPanel({
 
 /**
  * Conteúdo dos filtros avançados, sem invólucro: popover no desktop, gaveta no celular.
- * Sem `tagSelection` a linha de Tags some: a gaveta do celular tem a própria lista de etiquetas.
+ * Sem `hasTagRow` a linha de Tags some: a gaveta do celular tem a própria lista de etiquetas.
  */
 export function ConversationFiltersContent({
+  controller,
   trackingId,
-  tagSelection,
+  hasTagRow = false,
 }: {
+  controller: ConversationFiltersController;
   trackingId: string | null;
-  tagSelection?: ConversationTagSelection;
+  hasTagRow?: boolean;
 }) {
-  const {
-    sortBy,
-    sortDirection,
-    setSortBy,
-    setSortDirection,
-    favoritesOnly,
-    setFavoritesOnly,
-    activeCount,
-    clearAll,
-  } = useConversationFilters();
-  const hasTagSelection = (tagSelection?.selectedTagIds.length ?? 0) > 0;
+  const { filters, updateFilters, activeCount, clearPanelFilters } = controller;
+  const { favoritesOnly } = filters;
 
   return (
     <>
@@ -94,13 +80,10 @@ export function ConversationFiltersContent({
         <span className="text-xs font-medium text-muted-foreground">
           Filtrar conversas
         </span>
-        {(activeCount > 0 || hasTagSelection) && (
+        {(activeCount > 0 || filters.tagIds.length > 0) && (
           <button
             type="button"
-            onClick={() => {
-              clearAll();
-              tagSelection?.onSelectedTagIdsChange([]);
-            }}
+            onClick={clearPanelFilters}
             className="flex items-center gap-1 rounded-sm px-1 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <XIcon className="size-3" />
@@ -112,22 +95,34 @@ export function ConversationFiltersContent({
       {/* `[&>button]:w-full` estica os controles do board, que nascem com
           largura automática pra viver numa toolbar horizontal. */}
       <div className="flex flex-col gap-1 [&>button]:w-full [&>div>button]:w-full">
-        {trackingId && <ParticipantsSwitcher trackingId={trackingId} />}
-        <TemperatureFilter />
-        <StatusFlowFilter />
-        {tagSelection && (
+        {trackingId && (
+          <ParticipantsSwitcher
+            trackingId={trackingId}
+            selectedEmail={filters.responsibleEmail}
+            onSelectedEmailChange={(responsibleEmail) => updateFilters({ responsibleEmail })}
+          />
+        )}
+        <TemperatureFilter
+          values={filters.temperatures}
+          onValuesChange={(values) => updateFilters({ temperatures: values as ConversationTemperature[] })}
+        />
+        <StatusFlowFilter
+          values={filters.statusFlows}
+          onValuesChange={(values) => updateFilters({ statusFlows: values as ConversationStatusFlow[] })}
+        />
+        {hasTagRow && (
           <ConversationTagFilter
             variant="row"
             trackingId={trackingId}
-            selectedTagIds={tagSelection.selectedTagIds}
-            onSelectedTagIdsChange={tagSelection.onSelectedTagIdsChange}
+            selectedTagIds={filters.tagIds}
+            onSelectedTagIdsChange={(tagIds) => updateFilters({ tagIds })}
           />
         )}
         <Button
           variant="outline"
           size="sm"
           aria-pressed={favoritesOnly}
-          onClick={() => setFavoritesOnly(!favoritesOnly)}
+          onClick={() => updateFilters({ favoritesOnly: !favoritesOnly })}
           className={cn(
             "w-full justify-start",
             favoritesOnly && "border-primary bg-primary/10 text-primary",
@@ -137,10 +132,10 @@ export function ConversationFiltersContent({
           Favoritas
         </Button>
         <ConversationSorter
-          sortBy={sortBy}
-          sortDirection={sortDirection}
-          onSortByChange={setSortBy}
-          onSortDirectionChange={setSortDirection}
+          sortBy={filters.sortBy}
+          sortDirection={filters.sortDirection}
+          onSortByChange={(sortBy) => updateFilters({ sortBy })}
+          onSortDirectionChange={(sortDirection) => updateFilters({ sortDirection })}
           className="w-full justify-start"
         />
       </div>
