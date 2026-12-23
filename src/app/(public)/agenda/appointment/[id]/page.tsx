@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { orpc } from "@/lib/orpc";
@@ -472,34 +473,14 @@ export default function PublicAppointmentPage() {
             </div>
           )}
 
-          {/* ── Cancelado: opção de reagendar ── */}
+          {/* ── Cancelado: marcar outro cria um agendamento novo; o cancelado fica no histórico ── */}
           {isCancelled && (
-            <div className="space-y-3">
-              {showReschedule ? (
-                <ReschedulePanel
-                  appointmentId={id}
-                  orgSlug={org.slug}
-                  agendaSlug={appt.agenda.slug}
-                  onSuccess={() => {
-                    setShowReschedule(false);
-                    queryClient.invalidateQueries(
-                      orpc.agenda.public.appointment.get.queryOptions({
-                        input: { appointmentId: id },
-                      }),
-                    );
-                  }}
-                  onCancel={() => setShowReschedule(false)}
-                />
-              ) : (
-                <Button
-                  className="w-full"
-                  onClick={() => setShowReschedule(true)}
-                >
-                  <CalendarPlusIcon className="size-4 mr-2" />
-                  Reagendar compromisso
-                </Button>
-              )}
-            </div>
+            <Button className="w-full" asChild>
+              <Link href={`/agenda/${org.slug}/${appt.agenda.slug}`}>
+                <CalendarPlusIcon className="size-4 mr-2" />
+                Marcar outro horário
+              </Link>
+            </Button>
           )}
         </CardContent>
       </Card>
