@@ -3,7 +3,7 @@
 import { useState } from "react";
 import dayjs from "dayjs";
 import Link from "next/link";
-import { CalendarClockIcon, CheckIcon, ExternalLinkIcon, FileTextIcon, SendIcon } from "lucide-react";
+import { CalendarClockIcon, CheckIcon, ClipboardListIcon, ExternalLinkIcon, EyeIcon, FileTextIcon, SendIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,6 +16,7 @@ import {
   useToggleClientJourneyItem,
 } from "../hooks/use-lead-client-panel";
 import { ClientJourneyItemEditor } from "./client-journey-item-editor";
+import { ClientJourneyItemAttachButton, ClientJourneyItemFileList } from "./client-journey-item-files";
 
 // Aba de acompanhamento do cliente (spec 0193): etapa, o que falta, conversa da equipe, agenda e documentos.
 
@@ -131,7 +132,8 @@ export function LeadClientPanel({ leadId }: { leadId: string }) {
               {group.subActions.map((item) => {
                 const isOverdue = !item.isDone && item.finishDate && dayjs(item.finishDate).isBefore(dayjs());
                 return (
-                  <div key={item.id} className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted/50">
+                  <div key={item.id} className="group rounded-md px-1 py-1 hover:bg-muted/50">
+                    <div className="flex items-center gap-2">
                     <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                       <Checkbox
                         checked={item.isDone}
@@ -140,6 +142,8 @@ export function LeadClientPanel({ leadId }: { leadId: string }) {
                       />
                       <span className={cn("min-w-0 flex-1 truncate text-sm", item.isDone && "text-muted-foreground line-through")}>{item.title}</span>
                     </label>
+                    {item.isClientVisible && <EyeIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Aparece no link do cliente" />}
+                    {item.completedByFormId && <ClipboardListIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Concluído por formulário" />}
                     {item.responsibles.length > 0 && (
                       <span className="shrink-0 text-[11px] text-muted-foreground">{item.responsibles.map((responsible) => responsible.user.name.split(" ")[0]).join(", ")}</span>
                     )}
@@ -148,11 +152,12 @@ export function LeadClientPanel({ leadId }: { leadId: string }) {
                         {dayjs(item.finishDate).format("DD/MM")}
                       </span>
                     )}
-                    {journey.canEditItems && (
-                      <span className="shrink-0 lg:opacity-0 lg:transition-opacity lg:group-hover:opacity-100 lg:focus-within:opacity-100">
-                        <ClientJourneyItemEditor leadId={leadId} item={item} members={journey.members} />
-                      </span>
-                    )}
+                    <span className="flex shrink-0 items-center lg:opacity-0 lg:transition-opacity lg:group-hover:opacity-100 lg:focus-within:opacity-100">
+                      <ClientJourneyItemAttachButton leadId={leadId} subActionId={item.id} />
+                      {journey.canEditItems && <ClientJourneyItemEditor leadId={leadId} item={item} members={journey.members} />}
+                    </span>
+                    </div>
+                    <ClientJourneyItemFileList files={item.files} />
                   </div>
                 );
               })}

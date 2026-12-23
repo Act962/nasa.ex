@@ -5,6 +5,8 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { useQueryListForms } from "@/features/form/hooks/use-form";
 import {
   useClientJourneySettings,
   useSetJourneyBoard,
@@ -16,19 +18,24 @@ import {
 
 const NO_BOARD_VALUE = "__no_board__";
 const NO_RESPONSIBLE_VALUE = "__nobody__";
+const NO_FORM_VALUE = "__noform__";
 
 interface TemplateItem {
   title: string;
   dueInDays?: number | null;
   responsibleId?: string | null;
+  isClientVisible?: boolean;
+  formId?: string | null;
 }
 
 function StageChecklistEditor({
   stage,
   members,
+  forms,
 }: {
   stage: { id: string; name: string; checklistTemplate: TemplateItem[] };
   members: { id: string; name: string }[];
+  forms: { id: string; name: string }[];
 }) {
   const saveChecklist = useSetJourneyStageChecklist();
   const [items, setItems] = useState<TemplateItem[]>(stage.checklistTemplate);
@@ -40,7 +47,8 @@ function StageChecklistEditor({
     <div className="space-y-2 rounded-lg border p-2.5">
       <p className="text-sm font-medium">{stage.name}</p>
       {items.map((item, index) => (
-        <div key={index} className="flex items-center gap-1.5">
+        <div key={index} className="space-y-1.5 rounded-md bg-muted/40 p-1.5">
+        <div className="flex items-center gap-1.5">
           <Input value={item.title} onChange={(event) => update(index, { title: event.target.value })} placeholder="Item" maxLength={200} className="h-8" />
           <Input
             type="number"
@@ -68,6 +76,26 @@ function StageChecklistEditor({
             <Trash2Icon className="size-3.5" />
           </Button>
         </div>
+        <div className="flex items-center gap-2">
+          <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <Switch checked={item.isClientVisible ?? false} onCheckedChange={(checked) => update(index, { isClientVisible: checked })} />
+            Cliente vê
+          </label>
+          <Select value={item.formId ?? NO_FORM_VALUE} onValueChange={(value) => update(index, { formId: value === NO_FORM_VALUE ? null : value })}>
+            <SelectTrigger className="h-8 min-w-0 flex-1" aria-label="Formulário que conclui o item">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_FORM_VALUE}>Sem formulário</SelectItem>
+              {forms.map((form) => (
+                <SelectItem key={form.id} value={form.id}>
+                  Conclui com: {form.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        </div>
       ))}
       <div className="flex items-center justify-between gap-2">
         <Button variant="ghost" size="xs" onClick={() => setItems((current) => [...current, { title: "" }])}>
@@ -91,6 +119,7 @@ function StageChecklistEditor({
 
 export function ClientJourneySettings({ trackingId }: { trackingId: string }) {
   const { settings, isLoading } = useClientJourneySettings(trackingId);
+  const { forms } = useQueryListForms({ enabled: !!settings?.journeyWorkspaceId });
   const setBoard = useSetJourneyBoard();
   const updateLabels = useUpdateClientPanelLabels();
   const [panelLabel, setPanelLabel] = useState<string | null>(null);
@@ -146,7 +175,7 @@ export function ClientJourneySettings({ trackingId }: { trackingId: string }) {
           </div>
           <p className="text-xs text-muted-foreground">Itens que entram no card quando o cliente chega em cada etapa:</p>
           {settings.stages.map((stage) => (
-            <StageChecklistEditor key={`${stage.id}-${JSON.stringify(stage.checklistTemplate)}`} stage={stage} members={settings.members} />
+            <StageChecklistEditor key={`${stage.id}-${JSON.stringify(stage.checklistTemplate)}`} stage={stage} members={settings.members} forms={forms} />
           ))}
         </>
       )}

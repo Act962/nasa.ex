@@ -31,6 +31,7 @@ import { Search } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useLeadSegments } from "./hooks/use-lead-segments";
+import { JourneyStageFilters } from "./journey-stage-filters";
 import { LeadMetricsDashboard } from "./lead-metrics-dashboard";
 import {
   ChevronDown,
@@ -328,6 +329,8 @@ export function SegmentsHeader() {
             </Button>
           )}
         </div>
+
+        <JourneyStageFilters />
 
         <Select value={trackingId} onValueChange={setTrackingId}>
           <SelectTrigger size="sm" className="w-[12rem]">

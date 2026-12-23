@@ -12,6 +12,8 @@ import {
   checklistTemplateSchema,
   ensureStageChecklistSafely,
   getClientPanel,
+  attachClientJourneyFile,
+  getPublicClientJourney,
   getJourneyDashboard,
   getOrgPanelLabels,
   listClientJourneys,
@@ -182,6 +184,8 @@ export const updateLeadClientJourneyItem = authed
       title: z.string().trim().min(1).max(200).optional(),
       finishDate: z.coerce.date().nullable().optional(),
       responsibleId: z.string().min(1).nullable().optional(),
+      isClientVisible: z.boolean().optional(),
+      completedByFormId: z.string().min(1).nullable().optional(),
     }),
   )
   .handler(async ({ input, context }) => updateClientJourneyItem({ org: context.org, userId: context.user.id, ...input }));
@@ -196,3 +200,28 @@ export const getLeadJourneyDashboard = authed
     }),
   )
   .handler(async ({ input, context }) => getJourneyDashboard({ org: context.org, userId: context.user.id, filters: input }));
+
+export const attachLeadClientJourneyFile = authed
+  .input(
+    z.object({
+      leadId: z.string().min(1),
+      subActionId: z.string().min(1),
+      name: z.string().trim().min(1).max(200),
+      fileUrl: z.string().min(1).max(1000),
+      mimeType: z.string().min(1).max(120),
+    }),
+  )
+  .handler(async ({ input, context }) =>
+    attachClientJourneyFile({
+      org: context.org,
+      userId: context.user.id,
+      leadId: input.leadId,
+      subActionId: input.subActionId,
+      file: { name: input.name, fileUrl: input.fileUrl, mimeType: input.mimeType },
+    }),
+  );
+
+/** "O que falta" no link do cliente (RF-9): aberto pelo token do lead, só itens visíveis ao cliente. */
+export const getPublicLeadClientJourney = base
+  .input(z.object({ token: z.string().min(10).max(200) }))
+  .handler(async ({ input }) => ({ journey: await getPublicClientJourney(input.token) }));

@@ -122,3 +122,25 @@ export const useJourneyDashboard = (filters: JourneyDashboardFilterState) => {
   });
   return { dashboard: data ?? null, isLoading, isFetching };
 };
+
+export const useAttachClientJourneyFile = () => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    orpc.leads.clientPanel.attachFile.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.leads.clientPanel.key() }),
+    }),
+  );
+};
+
+export const usePublicClientJourney = (token: string) => {
+  const { data, isLoading } = useQuery({ ...orpc.leads.clientPanel.publicJourney.queryOptions({ input: { token } }), retry: false });
+  return { journey: data?.journey ?? null, isLoading };
+};
+
+/** Etapas dos quadros de jornada da empresa, para filtros (RF-11). Reaproveita a consulta da visão geral. */
+export const useJourneyStageOptions = () => {
+  const { dashboard } = useJourneyDashboard({ from: "", to: "", tagIds: [], userIds: [] });
+  return (dashboard?.boards ?? []).flatMap((board) =>
+    board.stages.map((stage) => ({ id: stage.id, name: dashboard && dashboard.boards.length > 1 ? `${board.name} · ${stage.name}` : stage.name })),
+  );
+};

@@ -188,6 +188,7 @@ montados no servidor — a tela não recebe o card inteiro.
 
 ## 10. Changelog da spec
 
+- 2026-12-24 — Etapa 2 (RF-8 a RF-11): item "visível ao cliente" e "formulário que conclui" no item e no modelo da etapa; "O que falta" no link do cliente (rota pública própria, só itens visíveis, sem conversa, responsável ou valor); resposta do formulário conclui o item depois do commit; anexo no item vai para os arquivos do lead (`LeadFile.subActionId`); filtro por etapa e por item vencido em Contatos (a tabela filtra; os números dos cartões do topo não). Migration `20261224120000_client_journey_client_items`. Diferença: o formulário só conclui o item quando a resposta cai no mesmo lead (o envio acha o lead pelo telefone/e-mail).
 - 2026-12-23 — RF-15: visão geral por etapa com filtros na tela Acompanhamento; nome da etapa no painel abre o card no Workspace; a busca deixou de abrir o teclado sozinha (o resumo fica acima dela).
 - 2026-12-23 — RF-14: lápis em cada item para editar nome, prazo e responsável, com a permissão de editar o card.
 - 2026-12-23 — acesso rápido pelo celular: tela "/acompanhamento" (busca por nome ou telefone; sem busca, lista quem tem item vencido, depois quem tem atendimento hoje), item opcional no menu, "Ver ficha" da Agenda e da lista "A reagendar" e botão na conversa abrem direto a aba; no celular a aba vira o primeiro botão do menu de baixo da ficha.

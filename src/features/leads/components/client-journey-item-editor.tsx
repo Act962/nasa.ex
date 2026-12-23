@@ -7,15 +7,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { useQueryListForms } from "@/features/form/hooks/use-form";
 import { useUpdateClientJourneyItem } from "../hooks/use-lead-client-panel";
 
-// Editar nome, prazo e responsável de um item direto no acompanhamento (spec 0193, RF-14).
+// Editar nome, prazo, responsável, visibilidade e formulário de um item direto no acompanhamento (spec 0193, RF-14).
 
 const NO_RESPONSIBLE_VALUE = "__nobody__";
+const NO_FORM_VALUE = "__noform__";
 
 interface ClientJourneyItemEditorProps {
   leadId: string;
-  item: { id: string; title: string; finishDate: Date | string | null; responsibles: { user: { id: string } }[] };
+  item: {
+    id: string;
+    title: string;
+    finishDate: Date | string | null;
+    isClientVisible: boolean;
+    completedByFormId: string | null;
+    responsibles: { user: { id: string } }[];
+  };
   members: { id: string; name: string }[];
 }
 
@@ -27,6 +37,10 @@ export function ClientJourneyItemEditor({ leadId, item, members }: ClientJourney
   const [title, setTitle] = useState(item.title);
   const [date, setDate] = useState(initialDate);
   const [responsible, setResponsible] = useState(initialResponsible);
+  const initialForm = item.completedByFormId ?? NO_FORM_VALUE;
+  const [isClientVisible, setIsClientVisible] = useState(item.isClientVisible);
+  const [formId, setFormId] = useState(initialForm);
+  const { forms } = useQueryListForms({ enabled: isOpen });
 
   const save = () => {
     const trimmedTitle = title.trim();
@@ -39,6 +53,8 @@ export function ClientJourneyItemEditor({ leadId, item, members }: ClientJourney
         // Meio-dia no fuso local: a data não "volta um dia" ao virar UTC.
         ...(date !== initialDate ? { finishDate: date ? dayjs(`${date}T12:00`).toDate() : null } : {}),
         ...(responsible !== initialResponsible ? { responsibleId: responsible === NO_RESPONSIBLE_VALUE ? null : responsible } : {}),
+        ...(isClientVisible !== item.isClientVisible ? { isClientVisible } : {}),
+        ...(formId !== initialForm ? { completedByFormId: formId === NO_FORM_VALUE ? null : formId } : {}),
       },
       { onSuccess: () => setIsOpen(false) },
     );
@@ -53,6 +69,8 @@ export function ClientJourneyItemEditor({ leadId, item, members }: ClientJourney
           setTitle(item.title);
           setDate(initialDate);
           setResponsible(initialResponsible);
+          setIsClientVisible(item.isClientVisible);
+          setFormId(initialForm);
         }
       }}
     >
@@ -73,6 +91,23 @@ export function ClientJourneyItemEditor({ leadId, item, members }: ClientJourney
             {members.map((member) => (
               <SelectItem key={member.id} value={member.id}>
                 {member.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <label className="flex items-center justify-between gap-2 text-sm">
+          Mostrar no link do cliente
+          <Switch checked={isClientVisible} onCheckedChange={setIsClientVisible} />
+        </label>
+        <Select value={formId} onValueChange={setFormId}>
+          <SelectTrigger className="w-full" aria-label="Formulário que conclui o item">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_FORM_VALUE}>Sem formulário</SelectItem>
+            {forms.map((form) => (
+              <SelectItem key={form.id} value={form.id}>
+                Conclui com: {form.name}
               </SelectItem>
             ))}
           </SelectContent>

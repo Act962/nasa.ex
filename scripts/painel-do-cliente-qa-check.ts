@@ -14,6 +14,9 @@ import {
   getClientPanel,
   getJourneyDashboard,
   listClientJourneys,
+  attachClientJourneyFile,
+  completeClientJourneyItemsByForm,
+  getPublicClientJourney,
   startClientJourney,
   updateClientJourneyItem,
 } from "../src/features/leads/server/client-journey";
@@ -194,9 +197,53 @@ async function main() {
     const ownerList = await listClientJourneys({ org: orgA, userId: owner.id, search: "QA Cli" });
     check("busca da tela Acompanhamento acha o cliente pelo nome", ownerList.items.some((item) => item.leadId === lead.id && item.hasJourney));
 
-    skip("CA-6 link do cliente", "etapa 2, ainda não implementada");
-    skip("CA-7 formulário conclui item", "etapa 2, ainda não implementada");
+    // Etapa 2 ─ link do cliente, formulário, anexo e filtro (RF-8 a RF-11)
+    const form = await prisma.form.create({ data: { name: "QA exames", organizationId: orgA.id, userId: owner.id, content: "[]", shareUrl: `qa-exames-${runId}` } });
+    const secondItem = await prisma.subActions.findFirstOrThrow({ where: { actionId: card.id, title: "Item 1b" } });
+    await updateClientJourneyItem({ org: orgA, userId: owner.id, leadId: lead.id, subActionId: secondItem.id, isClientVisible: true, completedByFormId: form.id });
+    const foreignForm = await prisma.form.create({ data: { name: "QA de outra empresa", organizationId: orgB.id, userId: owner.id, content: "[]", shareUrl: `qa-outra-${runId}` } });
+    const foreignFormError = await expectError(() =>
+      updateClientJourneyItem({ org: orgA, userId: owner.id, leadId: lead.id, subActionId: secondItem.id, completedByFormId: foreignForm.id }),
+    );
+    check("formulário de outra empresa não pode concluir item", !!foreignFormError, foreignFormError ?? "aceitou");
+
+    await prisma.lead.update({ where: { id: lead.id }, data: { publicToken: `qa-token-${runId}` } });
+    const publicJourney = await getPublicClientJourney(`qa-token-${runId}`);
+    const publicItems = publicJourney?.groups.flatMap((group) => group.items) ?? [];
+    check("CA-6 o link mostra só o item marcado como visível", publicItems.length === 1 && publicItems[0].id === secondItem.id, publicItems.map((item) => item.title).join(", "));
+    const publicPayload = JSON.stringify(publicJourney);
+    check(
+      "CA-6 o link não leva conversa, responsável nem valor",
+      !publicPayload.includes(`Comentário QA ${runId}`) && !publicPayload.includes(owner.id) && !publicPayload.includes("1234"),
+    );
+    check("CA-6 o item visível pendente mostra o formulário para preencher", publicItems[0]?.formId === form.id);
+    check("CA-10 o link usa os nomes da empresa", publicJourney?.labels.panelLabel === "Prontuário");
+    check("link de lead sem jornada não mostra nada", (await getPublicClientJourney("token-que-nao-existe-qa")) === null);
+
+    const completed = await completeClientJourneyItemsByForm({ leadId: lead.id, formId: form.id });
+    const afterForm = await prisma.subActions.findUniqueOrThrow({ where: { id: secondItem.id } });
+    check("CA-7 resposta do formulário marca o item como feito", completed === 1 && afterForm.isDone);
+    check("CA-7 depois de feito o link não oferece mais o formulário", (await getPublicClientJourney(`qa-token-${runId}`))?.groups[0]?.items[0]?.formId === null);
+    check("CA-7 formulário de outro cliente não conclui o item", (await completeClientJourneyItemsByForm({ leadId: plainLead.id, formId: form.id })) === 0);
+
+    await attachClientJourneyFile({ org: orgA, userId: owner.id, leadId: lead.id, subActionId: secondItem.id, file: { name: "exame.pdf", fileUrl: "qa/exame.pdf", mimeType: "pdf" } });
+    const panelWithFile = await getClientPanel({ org: orgA, userId: owner.id, leadId: lead.id, canSeeValues: true });
+    const fileItem = panelWithFile.journey?.groups.flatMap((group) => group.subActions).find((item) => item.id === secondItem.id);
+    check("RF-8 arquivo anexado aparece no item", fileItem?.files.length === 1 && fileItem.files[0].name === "exame.pdf");
+    check("RF-8 o arquivo entra nos arquivos do lead", (await prisma.leadFile.count({ where: { leadId: lead.id, subActionId: secondItem.id } })) === 1);
+    const crossAttach = await expectError(() =>
+      attachClientJourneyFile({ org: orgB, userId: owner.id, leadId: lead.id, subActionId: secondItem.id, file: { name: "x", fileUrl: "x", mimeType: "pdf" } }),
+    );
+    check("RF-8 outra empresa não anexa pelo id", !!crossAttach, crossAttach ?? "anexou");
+
+    const stageFilter = await prisma.lead.count({
+      where: { id: lead.id, actions: { some: { isArchived: false, workspace: { organizationId: orgA.id, journeyForTrackings: { some: {} } }, columnId: stage3.id } } },
+    });
+    check("RF-11 filtro por etapa acha o cliente na etapa atual", stageFilter === 1);
+    skip("RF-11 tela de Contatos", "o filtro usa a mesma condição conferida acima; a tela não foi aberta");
   } finally {
+    // Formulário não apaga junto com a empresa (chave sem cascata).
+    await prisma.form.deleteMany({ where: { organizationId: { in: createdOrgIds } } });
     for (const organizationId of createdOrgIds) {
       await prisma.organization.delete({ where: { id: organizationId } }).catch((error: unknown) => {
         console.warn("[limpeza] empresa de teste não apagada:", error instanceof Error ? error.message.split("\n").at(-1) : error);

@@ -12,6 +12,16 @@ import { resolveActionAccess } from "@/features/actions/server/lib/can-edit-acti
 export const DEFAULT_CLIENT_PANEL_LABEL = "Acompanhamento";
 export const DEFAULT_JOURNEY_STAGE_LABEL = "Etapa";
 const MANAGER_ROLES = new Set(["owner", "admin", "moderador"]);
+const PANEL_ITEM_SELECT = {
+  id: true,
+  title: true,
+  isDone: true,
+  finishDate: true,
+  isClientVisible: true,
+  completedByFormId: true,
+  responsibles: { select: { user: { select: { id: true, name: true, image: true } } } },
+  files: { orderBy: { createdAt: "desc" }, take: 10, select: { id: true, name: true, fileUrl: true, mimeType: true } },
+} satisfies Prisma.SubActionsSelect;
 const RECENT_MESSAGES = 20;
 const LISTED_DOCUMENTS = 5;
 
@@ -20,6 +30,8 @@ export const checklistTemplateItemSchema = z.object({
   dueInDays: z.number().int().min(0).max(3650).nullable().optional(),
   responsibleId: z.string().nullable().optional(),
   isClientVisible: z.boolean().optional(),
+  /** Formulário do Órbita Forms que, respondido pelo cliente, conclui o item (RF-10). */
+  formId: z.string().nullable().optional(),
 });
 export const checklistTemplateSchema = z.array(checklistTemplateItemSchema).max(60);
 export type ChecklistTemplateItem = z.infer<typeof checklistTemplateItemSchema>;
@@ -104,6 +116,12 @@ export async function ensureStageChecklist(actionId: string): Promise<boolean> {
     ? await prisma.workspaceMember.findMany({ where: { workspaceId: action.workspaceId, userId: { in: responsibleIds } }, select: { userId: true } })
     : [];
   const allowedResponsibles = new Set(workspaceMembers.map((member) => member.userId));
+  const formIds = [...new Set(items.map((item) => item.formId).filter((id): id is string => !!id))];
+  const workspace = formIds.length ? await prisma.workspace.findUnique({ where: { id: action.workspaceId }, select: { organizationId: true } }) : null;
+  const orgForms = workspace
+    ? await prisma.form.findMany({ where: { id: { in: formIds }, organizationId: workspace.organizationId }, select: { id: true } })
+    : [];
+  const allowedForms = new Set(orgForms.map((form) => form.id));
   const now = Date.now();
 
   try {
@@ -121,6 +139,8 @@ export async function ensureStageChecklist(actionId: string): Promise<boolean> {
             title: item.title,
             order: index,
             finishDate: item.dueInDays != null ? new Date(now + item.dueInDays * 24 * 60 * 60 * 1000) : null,
+            isClientVisible: item.isClientVisible ?? false,
+            completedByFormId: item.formId && allowedForms.has(item.formId) ? item.formId : null,
             ...(item.responsibleId && allowedResponsibles.has(item.responsibleId)
               ? { responsibles: { create: [{ userId: item.responsibleId }] } }
               : {}),
@@ -266,14 +286,14 @@ export async function getClientPanel({ org, userId, leadId, canSeeValues }: { or
           stageColumnId: true,
           subActions: {
             orderBy: { order: "asc" },
-            select: { id: true, title: true, isDone: true, finishDate: true, responsibles: { select: { user: { select: { id: true, name: true, image: true } } } } },
+            select: PANEL_ITEM_SELECT,
           },
         },
       }),
       prisma.subActions.findMany({
         where: { actionId: action.id, groupId: null },
         orderBy: { order: "asc" },
-        select: { id: true, title: true, isDone: true, finishDate: true, responsibles: { select: { user: { select: { id: true, name: true, image: true } } } } },
+        select: PANEL_ITEM_SELECT,
       }),
       prisma.actionChatMessage.findMany({
         where: { actionId: action.id, isDeleted: false },
@@ -420,6 +440,8 @@ export async function updateClientJourneyItem({
   title,
   finishDate,
   responsibleId,
+  isClientVisible,
+  completedByFormId,
 }: {
   org: OrgContext;
   userId: string;
@@ -428,6 +450,8 @@ export async function updateClientJourneyItem({
   title?: string;
   finishDate?: Date | null;
   responsibleId?: string | null;
+  isClientVisible?: boolean;
+  completedByFormId?: string | null;
 }) {
   await requireVisibleLead(org, userId, leadId);
   const item = await prisma.subActions.findFirst({
@@ -444,10 +468,19 @@ export async function updateClientJourneyItem({
     });
     if (!member) throw new ORPCError("BAD_REQUEST", { message: "O responsável precisa ser membro do quadro." });
   }
+  if (completedByFormId) {
+    const form = await prisma.form.findFirst({ where: { id: completedByFormId, organizationId: org.id }, select: { id: true } });
+    if (!form) throw new ORPCError("BAD_REQUEST", { message: "Formulário não encontrado." });
+  }
   await prisma.$transaction(async (tx) => {
     await tx.subActions.update({
       where: { id: item.id },
-      data: { ...(title !== undefined ? { title } : {}), ...(finishDate !== undefined ? { finishDate } : {}) },
+      data: {
+        ...(title !== undefined ? { title } : {}),
+        ...(finishDate !== undefined ? { finishDate } : {}),
+        ...(isClientVisible !== undefined ? { isClientVisible } : {}),
+        ...(completedByFormId !== undefined ? { completedByFormId } : {}),
+      },
     });
     if (responsibleId !== undefined) {
       await tx.subActionUserResponsible.deleteMany({ where: { subActionId: item.id } });
@@ -569,4 +602,90 @@ export async function getJourneyDashboard({ org, userId, filters }: { org: OrgCo
     people: people.map((member) => member.user),
     isTruncated: cards.length >= DASHBOARD_CARD_LIMIT,
   };
+}
+
+/** Arquivo enviado num item (RF-8): vai para os arquivos do lead, ligado ao item. Quem vê o cliente pode anexar. */
+export async function attachClientJourneyFile({
+  org,
+  userId,
+  leadId,
+  subActionId,
+  file,
+}: {
+  org: OrgContext;
+  userId: string;
+  leadId: string;
+  subActionId: string;
+  file: { name: string; fileUrl: string; mimeType: string };
+}) {
+  await requireVisibleLead(org, userId, leadId);
+  const item = await prisma.subActions.findFirst({
+    where: { id: subActionId, action: { leadId, workspace: { organizationId: org.id } } },
+    select: { id: true },
+  });
+  if (!item) throw new ORPCError("NOT_FOUND", { message: "Item não encontrado" });
+  return prisma.leadFile.create({
+    data: { leadId, subActionId: item.id, name: file.name, fileUrl: file.fileUrl, mimeType: file.mimeType, createdBy: userId },
+    select: { id: true },
+  });
+}
+
+/**
+ * O que falta, para o link do cliente (RF-9). Só itens marcados como visíveis: nada de item interno,
+ * conversa, responsável ou valor. Lead sem jornada devolve `null`.
+ */
+export async function getPublicClientJourney(publicToken: string) {
+  const lead = await prisma.lead.findFirst({
+    where: { publicToken },
+    select: { id: true, tracking: { select: { organizationId: true, journeyWorkspaceId: true } } },
+  });
+  const workspaceId = lead?.tracking.journeyWorkspaceId;
+  if (!lead || !workspaceId) return null;
+  const [labels, workspace, action] = await Promise.all([
+    getOrgPanelLabels(lead.tracking.organizationId),
+    prisma.workspace.findFirst({
+      where: { id: workspaceId, organizationId: lead.tracking.organizationId },
+      select: { columns: { orderBy: { order: "asc" }, select: { id: true, name: true } } },
+    }),
+    findActiveJourneyAction(lead.id, workspaceId),
+  ]);
+  if (!workspace || !action) return null;
+  const groups = await prisma.subActionGroup.findMany({
+    where: { actionId: action.id, subActions: { some: { isClientVisible: true } } },
+    orderBy: { order: "asc" },
+    select: {
+      id: true,
+      name: true,
+      subActions: {
+        where: { isClientVisible: true },
+        orderBy: { order: "asc" },
+        select: { id: true, title: true, isDone: true, finishDate: true, completedByFormId: true },
+      },
+    },
+  });
+  return {
+    labels,
+    stages: workspace.columns,
+    currentStageId: action.columnId,
+    groups: groups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      items: group.subActions.map((item) => ({
+        id: item.id,
+        title: item.title,
+        isDone: item.isDone,
+        finishDate: item.finishDate,
+        formId: item.isDone ? null : item.completedByFormId,
+      })),
+    })),
+  };
+}
+
+/** Resposta de formulário do cliente conclui os itens ligados a esse formulário (RF-10). Roda depois do commit. */
+export async function completeClientJourneyItemsByForm({ leadId, formId }: { leadId: string; formId: string }) {
+  const { count } = await prisma.subActions.updateMany({
+    where: { completedByFormId: formId, isDone: false, action: { leadId, isArchived: false } },
+    data: { isDone: true },
+  });
+  return count;
 }

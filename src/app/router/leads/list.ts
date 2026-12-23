@@ -23,6 +23,9 @@ export const listLead = base
         from: z.string().optional(),
         to: z.string().optional(),
         segment: z.enum(["novos", "campeoes", "leais", "risco"]).optional(),
+        // Acompanhamento do cliente (spec 0193, RF-11).
+        journeyStageId: z.string().min(1).optional(),
+        hasOverdueItem: z.boolean().optional(),
       })
       .optional(),
   )
@@ -57,6 +60,18 @@ export const listLead = base
           ...scope,
           ...buildSegmentWhere(input),
           ...loyalFilter,
+          ...(input?.journeyStageId || input?.hasOverdueItem
+            ? {
+                actions: {
+                  some: {
+                    isArchived: false,
+                    workspace: { organizationId: org.id, journeyForTrackings: { some: {} } },
+                    ...(input.journeyStageId ? { columnId: input.journeyStageId } : {}),
+                    ...(input.hasOverdueItem ? { subActions: { some: { isDone: false, finishDate: { lt: new Date() } } } } : {}),
+                  },
+                },
+              }
+            : {}),
         },
         select: {
           id: true,

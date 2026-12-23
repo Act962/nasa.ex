@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { ClientRecordsCard } from "@/features/form-records/components/client-records-page";
+import { ClientJourneyPublicCard } from "@/features/leads/components/client-journey-public-card";
 import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "@/lib/orpc";
@@ -164,6 +165,8 @@ export default function PublicLeadPage() {
             </div>
           </div>
         </header>
+
+        <ClientJourneyPublicCard token={token} />
 
         <ClientRecordsCard token={token} />
 

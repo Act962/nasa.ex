@@ -1433,9 +1433,13 @@ model LeadFile {
   createdBy String? @map("created_by")
   creator   User?   @relation(fields: [createdBy], references: [id], onDelete: SetNull)
   lead      Lead    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  /// Item do acompanhamento a que o arquivo pertence (spec 0193, RF-8).
+  subActionId String?     @map("sub_action_id")
+  subAction   SubActions? @relation("LeadFileSubAction", fields: [subActionId], references: [id], onDelete: SetNull)
 
   @@index([leadId])
   @@index([createdBy])
+  @@index([subActionId])
   @@map("lead_files")
 }
 
@@ -1958,11 +1962,18 @@ model SubActions {
   action       Action                     @relation(fields: [actionId], references: [id], onDelete: Cascade)
   group        SubActionGroup?            @relation(fields: [groupId], references: [id], onDelete: SetNull)
   responsibles SubActionUserResponsible[]
+  /// Painel do cliente (spec 0193, D-3): aparece no link do cliente; padrão falso para nada vazar por engano.
+  isClientVisible   Boolean    @default(false) @map("is_client_visible")
+  /// Formulário que, respondido pelo cliente, marca o item como feito (RF-10).
+  completedByFormId String?    @map("completed_by_form_id")
+  completedByForm   Form?      @relation("SubActionCompletedByForm", fields: [completedByFormId], references: [id], onDelete: SetNull)
+  files             LeadFile[] @relation("LeadFileSubAction")
 
   @@index([actionId])
   @@index([groupId])
   @@index([isDone])
   @@index([finishDate])
+  @@index([completedByFormId])
   @@map("sub_action")
 }
 
@@ -2408,6 +2419,8 @@ model Form {
   closings FormClosing[]
 
   isPublicOnSpace Boolean @default(false) @map("is_public_on_space")
+
+  journeyItems SubActions[] @relation("SubActionCompletedByForm")
 
   @@map("forms")
 }
