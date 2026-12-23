@@ -34,10 +34,15 @@ interface ParticipantsSwitcherProps {
    * (spec 0011, D-3).
    */
   trackingId?: string | null;
+  /** Com `onSelectedEmailChange`, o valor vem de quem usa (chat, spec 0191); sem ele, mora na URL (board). */
+  selectedEmail?: string | null;
+  onSelectedEmailChange?: (email: string | null) => void;
 }
 
 export function ParticipantsSwitcher({
   trackingId: trackingIdProp,
+  selectedEmail,
+  onSelectedEmailChange,
 }: ParticipantsSwitcherProps = {}) {
   const params = useParams<{ trackingId: string }>();
   const trackingId = trackingIdProp ?? params.trackingId;
@@ -52,10 +57,11 @@ export function ParticipantsSwitcher({
     enabled: !!trackingId,
   });
 
-  const [participantFilter, setParticipantFilter] =
-    useQueryState("participant");
+  const [participantQuery, setParticipantQuery] = useQueryState("participant");
+  const participantFilter = onSelectedEmailChange ? selectedEmail : participantQuery;
+  const setParticipantFilter = onSelectedEmailChange ?? setParticipantQuery;
 
-  // Memoize o participante selecionado baseado na URL
+  // Memoize o participante selecionado
   const selectedParticipant = useMemo(() => {
     if (!participantFilter || !data?.participants) return null;
 
@@ -126,11 +132,9 @@ export function ParticipantsSwitcher({
             <DropdownMenuItem
               className="cursor-pointer gap-2"
               onClick={handleClearFilter}
-              // Depende do filtro na URL, não do match com o tracking
-              // atual: a chave `participant` é compartilhada com o chat
-              // (spec 0011, D-3), então o email pode ser de outro
-              // tracking — e nesse caso limpar é justamente o que o
-              // usuário precisa poder fazer.
+              // Depende do filtro, não do match com os participantes: quem
+              // saiu do tracking pode continuar filtrado, e nesse caso
+              // limpar é justamente o que o usuário precisa poder fazer.
               disabled={!participantFilter}
             >
               <UserRound className="size-5 border rounded-full p-0.5" />

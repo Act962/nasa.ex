@@ -10,24 +10,25 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { orpc } from "@/lib/orpc";
+import type { ConversationFiltersController } from "../hooks/use-conversation-filters";
 import { ConversationFiltersContent } from "./conversation-filters-panel";
 
 interface ChatMobileFiltersSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  controller: ConversationFiltersController;
   trackingId: string | null;
-  selectedTagIds: string[];
-  onSelectedTagIdsChange: (tagIds: string[]) => void;
 }
 
 /** Gaveta de filtros do Chat no celular: filtros avançados + etiquetas, aberta pelo dock. */
 export function ChatMobileFiltersSheet({
   open,
   onOpenChange,
+  controller,
   trackingId,
-  selectedTagIds,
-  onSelectedTagIdsChange,
 }: ChatMobileFiltersSheetProps) {
+  const selectedTagIds = controller.filters.tagIds;
+  const onSelectedTagIdsChange = (tagIds: string[]) => controller.updateFilters({ tagIds });
   const { data: tagData, isLoading: isLoadingTags } = useQuery({
     ...orpc.tags.listTags.queryOptions({
       input: { query: { trackingId: trackingId ?? undefined } },
@@ -53,7 +54,7 @@ export function ChatMobileFiltersSheet({
 
         <div className="flex flex-col gap-5 px-4">
           <div>
-            <ConversationFiltersContent trackingId={trackingId} />
+            <ConversationFiltersContent controller={controller} trackingId={trackingId} />
           </div>
 
           <section className="flex flex-col gap-2">

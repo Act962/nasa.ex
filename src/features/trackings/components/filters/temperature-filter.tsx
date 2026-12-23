@@ -25,26 +25,34 @@ const temperatures = [
   { label: "Muito Quente", value: "VERY_HOT", color: "#e74c3c" },
 ];
 
-export function TemperatureFilter() {
+interface TemperatureFilterProps {
+  /** Com `onValuesChange`, o valor vem de quem usa (chat, spec 0191); sem ele, mora na URL (board). */
+  values?: string[];
+  onValuesChange?: (values: string[]) => void;
+}
+
+export function TemperatureFilter({ values, onValuesChange }: TemperatureFilterProps = {}) {
   const [temperatureQuery, setTemperatureQuery] = useQueryState("temperature");
 
-  const selectedTemperatures = temperatureQuery
-    ? temperatureQuery.split(",")
-    : [];
+  const selectedTemperatures = onValuesChange
+    ? (values ?? [])
+    : temperatureQuery
+      ? temperatureQuery.split(",")
+      : [];
 
-  const handleToggle = (value: string) => {
-    const isSelected = selectedTemperatures.includes(value);
-
-    if (isSelected) {
-      const newValues = selectedTemperatures.filter((v) => v !== value);
-      setTemperatureQuery(newValues.length > 0 ? newValues.join(",") : null);
-    } else {
-      const newValues = [...selectedTemperatures, value];
-      setTemperatureQuery(newValues.join(","));
-    }
+  const changeValues = (nextValues: string[]) => {
+    if (onValuesChange) onValuesChange(nextValues);
+    else setTemperatureQuery(nextValues.length > 0 ? nextValues.join(",") : null);
   };
 
-  const clearAll = () => setTemperatureQuery(null);
+  const handleToggle = (value: string) =>
+    changeValues(
+      selectedTemperatures.includes(value)
+        ? selectedTemperatures.filter((selected) => selected !== value)
+        : [...selectedTemperatures, value],
+    );
+
+  const clearAll = () => changeValues([]);
 
   const selectedCount = selectedTemperatures.length;
 

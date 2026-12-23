@@ -131,26 +131,6 @@ export function newMessageChangesSortKey(sortBy: ConversationSortBy): boolean {
 }
 
 /**
- * Descarta valor que não pertence à lista conhecida. A URL é editável à
- * mão e chega crua do board, então sanitizamos antes de mandar pro
- * servidor — senão um `?temperature=BANANA` derruba a lista inteira no
- * Zod em vez de ser simplesmente ignorado (spec 0011, CB-8).
- */
-export function parseCsvOptions<T extends string>(
-  raw: string | null,
-  allowed: ReadonlyArray<{ value: T }>,
-): T[] {
-  if (!raw) return [];
-  const allowedValues = new Set<string>(allowed.map((option) => option.value));
-  return raw
-    .split(",")
-    .map((value) => value.trim())
-    .filter((value): value is T => allowedValues.has(value));
-}
-
-
-
-/**
  * Fonte única da `queryKey` da lista. Qualquer filtro novo entra aqui e
  * os três consumidores acompanham automaticamente.
  */

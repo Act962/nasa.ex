@@ -13,6 +13,8 @@ peso: completa
 
 # 0011 — Filtros avançados e ordenação na lista de conversas do chat
 
+> **Atualização (2026-12-23):** os filtros saíram da URL e passaram a ser salvos por pessoa e por funil. D-3, CA-10, CB-7 e CB-8 foram substituídos pela [spec 0191](0191-filtros-do-chat-salvos-por-pessoa.md).
+
 ---
 
 ## 1. Contexto

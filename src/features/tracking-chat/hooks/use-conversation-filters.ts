@@ -1,137 +1,109 @@
 "use client";
 
-import { useQueryState } from "nuqs";
-import { useCallback, useMemo } from "react";
+import { authClient } from "@/lib/auth-client";
+import { orpc } from "@/lib/orpc";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
-  CONVERSATION_SORT_OPTIONS,
-  CONVERSATION_STATUS_FLOWS,
-  CONVERSATION_TEMPERATURES,
+  DEFAULT_SAVED_CONVERSATION_FILTERS,
+  hasSavedFilters,
+  isSortDefault,
+  type SavedConversationFilters,
+  type SavedConversationFiltersByScope,
+} from "../lib/saved-conversation-filters";
+import {
   DEFAULT_CONVERSATION_SORT_BY,
   DEFAULT_CONVERSATION_SORT_DIRECTION,
-  parseCsvOptions,
-  type ConversationSortBy,
-  type ConversationSortDirection,
   type ConversationStatusFlow,
 } from "../lib/conversation-filters-state";
 
+const PANEL_DEFAULTS: Partial<SavedConversationFilters> = {
+  responsibleEmail: null,
+  temperatures: [],
+  statusFlows: [],
+  tagIds: [],
+  favoritesOnly: false,
+  sortBy: DEFAULT_CONVERSATION_SORT_BY,
+  sortDirection: DEFAULT_CONVERSATION_SORT_DIRECTION,
+};
+
 /**
- * Estado dos filtros avançados da lista de conversas (spec 0011).
+ * Filtros da lista de conversas, salvos por pessoa e por funil (spec 0191).
  *
- * Mora na URL via `nuqs`, com as mesmas chaves do board (`participant`,
- * `temperature`, `status_flow`) — é o que permite reaproveitar
- * `ParticipantsSwitcher`, `TemperatureFilter` e `StatusFlowFilter` sem
- * duplicá-los aqui (D-3). Consequência aceita: filtro aplicado no board
- * acompanha o usuário até o chat.
- *
- * As etiquetas seguem fora daqui, em `useState` no `conversations-list`:
- * já funcionavam, indexam por `tagId` (o board usa `slug`) e unificar
- * exigiria mexer no que não está quebrado.
+ * O cache da query é a fonte única: a tela muda na hora e o salvamento vai por trás. Nada mora
+ * na URL: abrir a conversa por uma notificação troca o endereço e apagava os filtros.
  */
-export function useConversationFilters() {
-  const [participantQuery, setParticipantQuery] = useQueryState("participant");
-  const [temperatureQuery, setTemperatureQuery] = useQueryState("temperature");
-  const [statusFlowQuery, setStatusFlowQuery] = useQueryState("status_flow");
-  const [sortByQuery, setSortByQuery] = useQueryState("sort");
-  const [sortDirectionQuery, setSortDirectionQuery] = useQueryState("sort_dir");
-  const [favoritesQuery, setFavoritesQuery] = useQueryState("favorites");
-  const favoritesOnly = favoritesQuery === "1";
-
-  const setFavoritesOnly = useCallback(
-    (value: boolean) => setFavoritesQuery(value ? "1" : null),
-    [setFavoritesQuery],
+export function useConversationFilters(scopeKey: string | null) {
+  const queryClient = useQueryClient();
+  const userId = authClient.useSession().data?.user.id;
+  // Com a pessoa na chave: sair e entrar com outra conta não recarrega a página.
+  const queryKey = [...orpc.userChatPreferences.getConversationFilters.queryKey(), userId];
+  const { data: filtersByScope, isPending } = useQuery({
+    ...orpc.userChatPreferences.getConversationFilters.queryOptions(),
+    queryKey,
+    enabled: !!userId,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  const saveFilters = useMutation(
+    orpc.userChatPreferences.saveConversationFilters.mutationOptions({
+      // Um salvamento por vez, na ordem dos cliques: vale sempre o último.
+      scope: { id: "conversation-filters" },
+      onError: () => toast.error("Não foi possível salvar seus filtros. Eles valem só até você sair do chat."),
+    }),
   );
 
-  const statusFlows = useMemo(
-    () => parseCsvOptions(statusFlowQuery, CONVERSATION_STATUS_FLOWS),
-    [statusFlowQuery],
-  );
+  const isLoadingFilters = isPending || !scopeKey;
+  const filters: SavedConversationFilters =
+    (scopeKey && filtersByScope?.[scopeKey]) || DEFAULT_SAVED_CONVERSATION_FILTERS;
 
-  const temperatures = useMemo(
-    () => parseCsvOptions(temperatureQuery, CONVERSATION_TEMPERATURES),
-    [temperatureQuery],
-  );
+  const updateFilters = (changes: Partial<SavedConversationFilters>) => {
+    if (isLoadingFilters) return;
+    // Lê do cache, não do render: dois ajustes no mesmo clique (canal e conta) se somam.
+    const currentByScope = queryClient.getQueryData<SavedConversationFiltersByScope>(queryKey) ?? {};
+    const nextFilters = {
+      ...DEFAULT_SAVED_CONVERSATION_FILTERS,
+      ...currentByScope[scopeKey],
+      ...changes,
+    };
+    queryClient.setQueryData<SavedConversationFiltersByScope>(queryKey, {
+      ...currentByScope,
+      [scopeKey]: nextFilters,
+    });
+    saveFilters.mutate({
+      scopeKey,
+      // E-mail abre outra caixa, não filtra conversas: não volta aberto na próxima visita.
+      filters: { ...nextFilters, channel: nextFilters.channel === "EMAIL" ? "ALL" : nextFilters.channel },
+    });
+  };
 
-  const sortBy: ConversationSortBy = useMemo(() => {
-    const match = CONVERSATION_SORT_OPTIONS.find(
-      (option) => option.value === sortByQuery,
-    );
-    return match?.value ?? DEFAULT_CONVERSATION_SORT_BY;
-  }, [sortByQuery]);
+  /** Pills e painel "Status" compartilham este mesmo estado (spec 0011, RF-4). */
+  const toggleStatusFlow = (value: ConversationStatusFlow) =>
+    updateFilters({
+      statusFlows: filters.statusFlows.includes(value)
+        ? filters.statusFlows.filter((status) => status !== value)
+        : [...filters.statusFlows, value],
+    });
 
-  const sortDirection: ConversationSortDirection =
-    sortDirectionQuery === "asc" ? "asc" : DEFAULT_CONVERSATION_SORT_DIRECTION;
-
-  /**
-   * Alterna um status. É o que faz os pills "Finalizados"/"Em atendimento"
-   * e o painel "Status" compartilharem uma única fonte de verdade
-   * (spec 0011, RF-4) — antes eram estados diferentes do mesmo campo.
-   */
-  const toggleStatusFlow = useCallback(
-    (value: ConversationStatusFlow) => {
-      const next = statusFlows.includes(value)
-        ? statusFlows.filter((status) => status !== value)
-        : [...statusFlows, value];
-      setStatusFlowQuery(next.length > 0 ? next.join(",") : null);
-    },
-    [statusFlows, setStatusFlowQuery],
-  );
-
-  const setSortBy = useCallback(
-    (value: ConversationSortBy) => {
-      // Default não suja a URL — mantém o link limpo pra quem não mexeu.
-      setSortByQuery(value === DEFAULT_CONVERSATION_SORT_BY ? null : value);
-    },
-    [setSortByQuery],
-  );
-
-  const setSortDirection = useCallback(
-    (value: ConversationSortDirection) => {
-      setSortDirectionQuery(
-        value === DEFAULT_CONVERSATION_SORT_DIRECTION ? null : value,
-      );
-    },
-    [setSortDirectionQuery],
-  );
-
-  const isSortDefault =
-    sortBy === DEFAULT_CONVERSATION_SORT_BY &&
-    sortDirection === DEFAULT_CONVERSATION_SORT_DIRECTION;
-
-  const activeCount =
-    (participantQuery ? 1 : 0) +
-    (temperatures.length > 0 ? 1 : 0) +
-    (statusFlows.length > 0 ? 1 : 0) +
-    (favoritesOnly ? 1 : 0) +
-    (isSortDefault ? 0 : 1);
-
-  const clearAll = useCallback(() => {
-    setParticipantQuery(null);
-    setTemperatureQuery(null);
-    setStatusFlowQuery(null);
-    setSortByQuery(null);
-    setSortDirectionQuery(null);
-    setFavoritesQuery(null);
-  }, [
-    setParticipantQuery,
-    setTemperatureQuery,
-    setStatusFlowQuery,
-    setSortByQuery,
-    setSortDirectionQuery,
-    setFavoritesQuery,
-  ]);
+  const activeCount = [
+    Boolean(filters.responsibleEmail),
+    filters.temperatures.length > 0,
+    filters.statusFlows.length > 0,
+    filters.favoritesOnly,
+    !isSortDefault(filters),
+  ].filter(Boolean).length;
 
   return {
-    responsibleEmail: participantQuery,
-    temperatures,
-    statusFlows,
-    sortBy,
-    sortDirection,
-    setSortBy,
-    setSortDirection,
-    favoritesOnly,
-    setFavoritesOnly,
+    filters,
+    isLoadingFilters,
+    updateFilters,
     toggleStatusFlow,
+    /** Filtros do painel ativos, sem contar etiquetas. */
     activeCount,
-    clearAll,
+    hasActiveFilters: hasSavedFilters(filters),
+    clearPanelFilters: () => updateFilters(PANEL_DEFAULTS),
+    clearAll: () => updateFilters(DEFAULT_SAVED_CONVERSATION_FILTERS),
   };
 }
+
+export type ConversationFiltersController = ReturnType<typeof useConversationFilters>;

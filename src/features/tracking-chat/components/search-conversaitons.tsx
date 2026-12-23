@@ -52,11 +52,8 @@ export function SearchConversations({
   });
 
   const handleTrackingSelect = (id: string) => {
-    const next = trackingId === id ? null : id;
-    if (next !== trackingId) {
-      onStatusChange(null);
-    }
-    onTrackingChange(next);
+    // A etapa é de quem usa: no chat cada funil guarda a sua (spec 0191); a busca de leads zera sozinha.
+    onTrackingChange(trackingId === id ? null : id);
   };
 
   const handleStatusSelect = (id: string) => {
