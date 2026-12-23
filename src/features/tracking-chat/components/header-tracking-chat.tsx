@@ -25,7 +25,9 @@ import {
   VideoIcon,
   XIcon,
   ArrowLeftIcon,
+  ListChecksIcon,
 } from "lucide-react";
+import { clientPanelHref } from "@/features/leads/lib/client-journey-include";
 import { dialPhone } from "../utils/dial-phone";
 import Link from "next/link";
 import { SummerizeConversation } from "./summerize-conversation";
@@ -59,6 +61,8 @@ import { useResizeObserver } from "usehooks-ts";
 
 // Abaixo disso (lateral do lead aberta, tablet, celular) os botões da barra vão para o menu "⋮".
 const MIN_HEADER_WIDTH_FOR_INLINE_ACTIONS_PX = 448;
+/** Espaço extra quando o botão "Acompanhamento" aparece. */
+const CLIENT_JOURNEY_BUTTON_WIDTH_PX = 152;
 // Selo de atendimento ou botão da IA, quando aparecem na barra.
 const AI_CONTROL_WIDTH_PX = 224;
 
@@ -67,6 +71,8 @@ interface HeaderProps {
   profile?: string;
   phone?: string;
   leadId: string;
+  /** Mostra o atalho "Acompanhamento" só para cliente com acompanhamento ativo (spec 0193). */
+  hasClientJourney?: boolean;
   conversationId: string;
   active: boolean;
   trackingId: string;
@@ -91,6 +97,7 @@ export function Header({
   profile,
   phone,
   leadId,
+  hasClientJourney = false,
   conversationId,
   active: initialActive,
   isAttendanceManaged = false,
@@ -131,7 +138,8 @@ export function Header({
   const hasAiControl = isAttendanceManaged || IS_LEAD_AI_PAUSE_ENABLED;
   const minWidthForInlineActions =
     MIN_HEADER_WIDTH_FOR_INLINE_ACTIONS_PX +
-    (hasAiControl ? AI_CONTROL_WIDTH_PX : 0);
+    (hasAiControl ? AI_CONTROL_WIDTH_PX : 0) +
+    (hasClientJourney ? CLIENT_JOURNEY_BUTTON_WIDTH_PX : 0);
   const isCompactHeader =
     headerWidth !== undefined && headerWidth < minWidthForInlineActions;
 
@@ -401,6 +409,14 @@ export function Header({
               trackingId={trackingId}
             />
           )}
+          {hasClientJourney && (
+            <Button asChild variant="outline">
+              <Link href={clientPanelHref(leadId)}>
+                <ListChecksIcon className="size-4" />
+                Acompanhamento
+              </Link>
+            </Button>
+          )}
           <Button
             onClick={handleFinishLead}
             variant={statusFlow === "FINISHED" ? "default" : "outline"}
@@ -443,6 +459,15 @@ export function Header({
               <SparklesIcon className="size-4" />
               Resumo
             </DropdownMenuItem>
+            {/* Também aqui: no cabeçalho estreito (celular) os botões soltos somem (spec 0193). */}
+            {hasClientJourney && (
+              <DropdownMenuItem asChild>
+                <Link href={clientPanelHref(leadId)}>
+                  <ListChecksIcon className="size-4" />
+                  Acompanhamento
+                </Link>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             {/* Ações de ligação — telefone (tel: link nativo do SO) +
                 vídeo (LiveKit). Antes ficavam como ícones na barra,

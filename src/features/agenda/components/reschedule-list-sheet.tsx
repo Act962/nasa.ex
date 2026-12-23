@@ -127,7 +127,7 @@ export function RescheduleListSheet({ open, onOpenChange, organizationName, onSc
                   </Button>
                 )}
                 <Button asChild type="button" size="xs" variant="outline" className="rounded-full">
-                  <Link href={`/contatos/${item.lead.id}`}>
+                  <Link href={`/contatos/${item.lead.id}?tab=client-panel`}>
                     <UserIcon className="size-3.5" />
                     Ficha
                   </Link>

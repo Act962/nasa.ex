@@ -473,7 +473,7 @@ export const ViewAppointment = ({
                         asChild
                         className="ml-auto rounded-full"
                       >
-                        <Link href={`/contatos/${appointment.leadId}`}>
+                        <Link href={`/contatos/${appointment.leadId}?tab=client-panel`}>
                           Ver ficha
                           <ArrowUpRight className="size-3.5" />
                         </Link>

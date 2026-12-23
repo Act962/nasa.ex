@@ -20,7 +20,9 @@ import {
   GitBranch,
   Star,
   UsersIcon,
+  ListChecks,
 } from "lucide-react";
+import { clientPanelHref } from "@/features/leads/lib/client-journey-include";
 import { toast } from "sonner";
 
 import { ListTags } from "./list-tags";
@@ -55,6 +57,8 @@ interface LeadBoxConversation extends Conversation {
   lead: Lead & {
     metrics?: LeadMetricsView | null;
     triggers?: { isActive: boolean }[];
+    /** Card de acompanhamento ativo (spec 0193): só para mostrar o atalho. */
+    actions?: { id: string }[];
     leadTags?: {
       tag: {
         id: string;
@@ -400,6 +404,27 @@ export function LeadBox({
             ) : null}
           </div>
           <div className="flex items-center gap-x-2">
+            {(item.lead.actions?.length ?? 0) > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Abrir acompanhamento do cliente"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      router.push(clientPanelHref(item.lead.id));
+                    }}
+                    className="text-primary hover:text-foreground"
+                  >
+                    <ListChecks className="size-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Acompanhamento</p>
+                </TooltipContent>
+              </Tooltip>
+            )}
             {item.lead.statusFlow &&
               STATUS_FLOW_CONFIG[item.lead.statusFlow] &&
               (() => {

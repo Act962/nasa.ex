@@ -8,6 +8,7 @@ import { ORPCError } from "@orpc/server";
 import { isAttendanceStateEnabled } from "@/features/org-defaults/lib/attendance/flag";
 import { findPendingAppointmentCheck } from "@/features/org-defaults/lib/attendance/appointment";
 import { SOCIAL_CHANNEL_BADGE_SELECT } from "@/features/tracking-chat/lib/social-channel-badge";
+import { ACTIVE_CLIENT_JOURNEY_INCLUDE } from "@/features/leads/lib/client-journey-include";
 import { isFlowHeldByConsultant } from "@/features/attendance-flows/server/consultant-hold";
 
 export const getConversation = base
@@ -38,6 +39,8 @@ export const getConversation = base
               status: { select: { id: true, name: true } },
               // Anel de temperatura na foto do cabeçalho, igual ao da lista (spec 0035, RF-10).
               metrics: true,
+              // Botão "Acompanhamento" no topo só para quem tem (spec 0193).
+              actions: ACTIVE_CLIENT_JOURNEY_INCLUDE,
             },
           },
           // Conta do Instagram da conversa, no topo (spec 0179, RF-6).

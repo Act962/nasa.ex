@@ -51,6 +51,18 @@ import { listAttachmentsByToken } from "./list-attachments-by-token";
 import { listLeadProducts } from "./list-products";
 import { listLeadBirthdays, updateLeadBirthDate } from "./birthday";
 import { detectMergeConflicts } from "./detect-merge-conflicts";
+import {
+  commentOnLeadClientJourney,
+  getClientJourneySettings,
+  getLeadClientPanel,
+  listLeadClientJourneys,
+  moveLeadClientJourneyStage,
+  setJourneyStageChecklist,
+  setTrackingJourneyWorkspace,
+  startLeadClientJourney,
+  updateClientPanelLabels,
+  updateLeadClientJourneyItem,
+} from "./client-panel";
 import { mergeLeads } from "./merge-leads";
 
 export const leadRoutes = {
@@ -106,6 +118,18 @@ export const leadRoutes = {
   auditLead,
   listTriggers: listLeadTriggers,
   saveTrigger: saveLeadTrigger,
+  clientPanel: {
+    get: getLeadClientPanel,
+    list: listLeadClientJourneys,
+    start: startLeadClientJourney,
+    moveStage: moveLeadClientJourneyStage,
+    comment: commentOnLeadClientJourney,
+    updateItem: updateLeadClientJourneyItem,
+    settings: getClientJourneySettings,
+    setBoard: setTrackingJourneyWorkspace,
+    setStageChecklist: setJourneyStageChecklist,
+    updateLabels: updateClientPanelLabels,
+  },
   listAttachmentsByToken,
   detectMergeConflicts,
   mergeLeads,

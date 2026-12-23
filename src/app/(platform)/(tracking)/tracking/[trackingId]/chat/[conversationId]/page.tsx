@@ -67,6 +67,7 @@ export default function Page() {
           profile={data.conversation.lead?.profile ?? undefined}
           phone={data.conversation.lead?.phone ?? undefined}
           leadId={data.conversation.lead.id}
+          hasClientJourney={(data.conversation.lead.actions?.length ?? 0) > 0}
           conversationId={conversationId}
           active={data.conversation.lead.isActive}
           isAttendanceManaged={data.isAttendanceManaged}

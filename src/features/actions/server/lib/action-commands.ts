@@ -16,6 +16,7 @@ import {
   sendWorkspaceWorkflowEvent,
 } from "@/inngest/utils";
 import { findActionInOrg, findColumnInOrg, findSubActionGroupInOrg, isOrgMember } from "./action-access";
+import { ensureStageChecklistSafely } from "@/features/leads/server/client-journey";
 import { resolveActionAccess } from "./can-edit-action";
 import { runActionCompletedEffects } from "./complete-action";
 import { notifyNewTask } from "./notify-new-task";
@@ -346,6 +347,7 @@ export async function moveWorkspaceAction({
   });
 
   if (existing.columnId !== columnId) {
+    await ensureStageChecklistSafely(actionId);
     try {
       if (await hasMovedColumnWorkflow(workspaceId, columnId)) {
         await sendWorkspaceWorkflowEvent({ trigger: "WS_ACTION_MOVED_COLUMN", workspaceId, actionId, columnId });

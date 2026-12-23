@@ -249,6 +249,9 @@ model Organization {
   /// Nome que a empresa dá aos vinculados do lead (spec 0076): "Paciente"/"Pacientes", "Loja"/"Lojas".
   leadMemberLabelSingular String?  @map("lead_member_label_singular")
   leadMemberLabelPlural   String?  @map("lead_member_label_plural")
+  /// Nome da aba de acompanhamento do cliente e do rótulo "Etapa" (spec 0193, D-5).
+  clientPanelLabel        String?  @map("client_panel_label")
+  journeyStageLabel       String?  @map("journey_stage_label")
 
   // ── STARS ──────────────────────────────────
   planId                 String?      @map("plan_id")
@@ -726,6 +729,10 @@ model Tracking {
   webhookEndpoints WebhookEndpoint[]
 
   @@map("tracking")
+
+  /// Quadro do Workspace usado como jornada do cliente: colunas = etapas (spec 0193, D-4).
+  journeyWorkspaceId String?    @map("journey_workspace_id")
+  journeyWorkspace   Workspace? @relation("TrackingJourneyWorkspace", fields: [journeyWorkspaceId], references: [id], onDelete: SetNull)
 }
 
 enum IdleAutomationMessageMode {
@@ -1511,6 +1518,8 @@ model Workspace {
   @@index([createdBy])
   @@index([isArchived])
   @@map("workspaces")
+
+  journeyForTrackings Tracking[] @relation("TrackingJourneyWorkspace")
 }
 
 model WorkspaceColumn {
@@ -1519,6 +1528,9 @@ model WorkspaceColumn {
   color       String? @default("#1447e6")
   order       Decimal @default(0) @db.Decimal(20, 10)
   workspaceId String  @map("workspace_id")
+
+  /// Itens que entram no card quando ele chega nesta etapa da jornada (spec 0193, D-2): configuração livre.
+  checklistTemplate Json @default("[]") @map("checklist_template")
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   actions   Action[]
@@ -1963,7 +1975,10 @@ model SubActionGroup {
   action     Action       @relation(fields: [actionId], references: [id], onDelete: Cascade)
   subActions SubActions[]
   createdAt  DateTime     @default(now()) @map("created_at")
+  /// Etapa da jornada que criou este bloco: impede criar o mesmo bloco duas vezes (spec 0193, RF-4).
+  stageColumnId String?   @map("stage_column_id")
 
+  @@unique([actionId, stageColumnId])
   @@index([actionId])
   @@map("sub_action_groups")
 }
