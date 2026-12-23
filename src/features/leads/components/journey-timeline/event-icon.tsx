@@ -120,7 +120,7 @@ const LABELS: Record<string, string> = {
   appointment_rescheduled: "Agendamento remarcado",
   appointment_check: "Conferência do agendamento",
   appointment_presence: "Painel do dia",
-  appointment_outcome: "Desfecho da consulta",
+  appointment_outcome: "Desfecho do atendimento",
   lead_origin: "Origem do lead",
   proposal_sent: "Proposta enviada",
   proposal_viewed: "Cliente abriu a proposta",

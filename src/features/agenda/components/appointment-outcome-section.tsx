@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { useQueryAgendasByTracking } from "../hooks/use-agenda";
 import { useSaveOutcome } from "../hooks/use-agenda-presence";
 
-// Desfecho da consulta (spec 0192, RF-9a a RF-9c): substitui o "Próximo retorno: data — Obs." do grupo de retornos.
+// Desfecho do atendimento (spec 0192, RF-9a a RF-9c): substitui o "Próximo retorno: data — Obs." do grupo de retornos.
 
 const SAME_AGENDA_VALUE = "__same__";
 const QUICK_RETURNS = [
@@ -62,7 +62,7 @@ export function AppointmentOutcomeSection({ appointment }: AppointmentOutcomeSec
   return (
     <div className="mt-3 space-y-3 px-1">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Desfecho da consulta</p>
+        <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Desfecho do atendimento</p>
         {appointment.outcomeAt && (
           <span className="text-[11px] text-muted-foreground">Salvo {dayjs(appointment.outcomeAt).format("DD/MM HH:mm")}</span>
         )}
@@ -131,7 +131,7 @@ export function AppointmentOutcomeSection({ appointment }: AppointmentOutcomeSec
       <Textarea
         value={note}
         onChange={(event) => setNote(event.target.value)}
-        placeholder="Observação (ex.: avaliar glúteo, pedir orçamento)"
+        placeholder="Observação para o próximo atendimento"
         rows={2}
         maxLength={1000}
       />

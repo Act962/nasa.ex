@@ -138,7 +138,7 @@ export async function markAppointmentPresence({
 
     const roomName = room?.name ?? appointment.room?.name ?? null;
     const { roomLabel } = await getAgendaVocabulary(organizationId);
-    const patientName = appointment.lead?.name ?? "Paciente";
+    const patientName = appointment.lead?.name ?? "Cliente";
     await trackPresence({
       leadId: appointment.leadId,
       actorId: actor.id,
@@ -177,7 +177,7 @@ export async function undoAppointmentPresence({ organizationId, actor, appointme
   const appointment = await loadAppointment(organizationId, appointmentId);
   const today = dayjs().tz(DEFAULT_AGENDA_TIMEZONE).format("YYYY-MM-DD");
   if (dayjs(appointment.startsAt).tz(DEFAULT_AGENDA_TIMEZONE).format("YYYY-MM-DD") !== today) {
-    throw new ORPCError("BAD_REQUEST", { message: "Só dá para desfazer no dia da consulta." });
+    throw new ORPCError("BAD_REQUEST", { message: "Só dá para desfazer no dia do agendamento." });
   }
 
   const patch = appointment.inServiceAt

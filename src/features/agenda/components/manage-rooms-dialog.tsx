@@ -60,7 +60,7 @@ export function ManageRoomsDialog({ open, onOpenChange }: ManageRoomsDialogProps
         <DialogHeader>
           <DialogTitle>{vocabulary.roomLabelPlural}</DialogTitle>
           <DialogDescription>
-            A equipe escolhe onde a consulta acontece ao agendar. Um lugar ocupado não recebe outra consulta no mesmo horário.
+            A equipe escolhe o local ao agendar. Um local ocupado não recebe outro agendamento no mesmo horário.
           </DialogDescription>
         </DialogHeader>
 
