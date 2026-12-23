@@ -12,6 +12,7 @@ import {
   checklistTemplateSchema,
   ensureStageChecklistSafely,
   getClientPanel,
+  getJourneyDashboard,
   getOrgPanelLabels,
   listClientJourneys,
   parseChecklistTemplate,
@@ -184,3 +185,14 @@ export const updateLeadClientJourneyItem = authed
     }),
   )
   .handler(async ({ input, context }) => updateClientJourneyItem({ org: context.org, userId: context.user.id, ...input }));
+
+export const getLeadJourneyDashboard = authed
+  .input(
+    z.object({
+      from: z.coerce.date().nullable().optional(),
+      to: z.coerce.date().nullable().optional(),
+      tagIds: z.array(z.string().min(1)).max(50).optional(),
+      userIds: z.array(z.string().min(1)).max(50).optional(),
+    }),
+  )
+  .handler(async ({ input, context }) => getJourneyDashboard({ org: context.org, userId: context.user.id, filters: input }));

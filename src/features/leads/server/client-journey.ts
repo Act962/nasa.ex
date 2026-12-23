@@ -456,3 +456,117 @@ export async function updateClientJourneyItem({
   });
   return { subActionId: item.id };
 }
+
+const DASHBOARD_CARD_LIMIT = 3000;
+
+export interface JourneyDashboardFilters {
+  /** Prazo dos itens dentro do período (inclusive). */
+  from?: Date | null;
+  to?: Date | null;
+  /** Etiquetas do cliente (lead). */
+  tagIds?: string[];
+  /** Participante do card ou responsável por algum item. */
+  userIds?: string[];
+}
+
+/**
+ * Visão geral da jornada (spec 0193, RF-15): por quadro e por etapa, quantos clientes estão nela e quantos
+ * itens daquela etapa estão feitos, abertos e vencidos. Gestor vê tudo; os demais, só os cards em que participam
+ * ou têm item. Duas consultas de dados, contas feitas em memória sobre no máximo DASHBOARD_CARD_LIMIT cards.
+ */
+export async function getJourneyDashboard({ org, userId, filters }: { org: OrgContext; userId: string; filters: JourneyDashboardFilters }) {
+  const isManager = isOrgManager(org, userId);
+  const trackingWhere = { organizationId: org.id, journeyWorkspaceId: { not: null }, ...(isManager ? {} : { participants: { some: { userId } } }) };
+  const trackings = await prisma.tracking.findMany({ where: trackingWhere, select: { id: true, journeyWorkspaceId: true } });
+  const workspaceIds = [...new Set(trackings.map((tracking) => tracking.journeyWorkspaceId!))];
+  if (workspaceIds.length === 0) return { boards: [], tags: [], people: [], isTruncated: false };
+
+  const itemDateFilter =
+    filters.from || filters.to ? { finishDate: { ...(filters.from ? { gte: filters.from } : {}), ...(filters.to ? { lte: filters.to } : {}) } } : {};
+  const visibilityFilter = isManager
+    ? {}
+    : { OR: [{ participants: { some: { userId } } }, { subActions: { some: { responsibles: { some: { userId } } } } }] };
+  const peopleFilter = filters.userIds?.length
+    ? {
+        OR: [
+          { participants: { some: { userId: { in: filters.userIds } } } },
+          { subActions: { some: { responsibles: { some: { userId: { in: filters.userIds } } } } } },
+        ],
+      }
+    : {};
+
+  const [workspaces, cards, tags, people] = await Promise.all([
+    prisma.workspace.findMany({
+      where: { id: { in: workspaceIds }, organizationId: org.id },
+      select: { id: true, name: true, columns: { orderBy: { order: "asc" }, select: { id: true, name: true, color: true } } },
+    }),
+    prisma.action.findMany({
+      where: {
+        workspaceId: { in: workspaceIds },
+        isArchived: false,
+        leadId: { not: null },
+        lead: { tracking: trackingWhere, ...(filters.tagIds?.length ? { leadTags: { some: { tagId: { in: filters.tagIds } } } } : {}) },
+        AND: [visibilityFilter, peopleFilter],
+      },
+      take: DASHBOARD_CARD_LIMIT,
+      select: {
+        workspaceId: true,
+        columnId: true,
+        subActions: {
+          where: {
+            ...itemDateFilter,
+            ...(filters.userIds?.length ? { responsibles: { some: { userId: { in: filters.userIds } } } } : {}),
+          },
+          select: { isDone: true, finishDate: true, group: { select: { stageColumnId: true } } },
+        },
+      },
+    }),
+    prisma.tag.findMany({
+      where: { organizationId: org.id, archivedAt: null, OR: [{ trackingId: null }, { trackingId: { in: trackings.map((tracking) => tracking.id) } }] },
+      orderBy: { name: "asc" },
+      take: 200,
+      select: { id: true, name: true, color: true },
+    }),
+    prisma.workspaceMember.findMany({
+      where: { workspaceId: { in: workspaceIds } },
+      distinct: ["userId"],
+      select: { user: { select: { id: true, name: true } } },
+    }),
+  ]);
+
+  const now = new Date();
+  const hasDateFilter = !!(filters.from || filters.to);
+  const boards = workspaces.map((workspace) => {
+    const stages = new Map(
+      workspace.columns.map((column) => [column.id, { id: column.id, name: column.name, color: column.color, clients: 0, done: 0, open: 0, overdue: 0 }]),
+    );
+    let clients = 0;
+    for (const card of cards) {
+      if (card.workspaceId !== workspace.id) continue;
+      // Com período, só conta o cliente que tem item com prazo no período.
+      if (hasDateFilter && card.subActions.length === 0) continue;
+      clients += 1;
+      if (card.columnId) {
+        const current = stages.get(card.columnId);
+        if (current) current.clients += 1;
+      }
+      for (const item of card.subActions) {
+        const stage = stages.get(item.group?.stageColumnId ?? card.columnId ?? "");
+        if (!stage) continue;
+        if (item.isDone) stage.done += 1;
+        else {
+          stage.open += 1;
+          if (item.finishDate && item.finishDate < now) stage.overdue += 1;
+        }
+      }
+    }
+    return { id: workspace.id, name: workspace.name, clients, stages: [...stages.values()] };
+  });
+
+  return {
+    boards,
+    tags,
+    people: people.map((member) => member.user),
+    isTruncated: cards.length >= DASHBOARD_CARD_LIMIT,
+  };
+}

@@ -121,7 +121,13 @@ export function LeadClientPanel({ leadId }: { leadId: string }) {
           {journey.groups.length === 0 && <p className="text-sm text-muted-foreground">Nenhum item nesta {labels.stageLabel.toLowerCase()}.</p>}
           {journey.groups.map((group) => (
             <div key={group.id} className="space-y-1">
-              <p className="text-xs font-medium text-muted-foreground">{group.name}</p>
+              <Link
+                href={`/workspaces/${journey.workspaceId}?actionId=${journey.actionId}`}
+                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              >
+                {group.name}
+                <ExternalLinkIcon className="size-3" />
+              </Link>
               {group.subActions.map((item) => {
                 const isOverdue = !item.isDone && item.finishDate && dayjs(item.finishDate).isBefore(dayjs());
                 return (

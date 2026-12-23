@@ -77,6 +77,7 @@ parte dele. Sucesso: a equipe da empresa-piloto para de usar os grupos de "o que
 | RF-12 | **Permissão.** Valores (proposta, contrato, produtos) só aparecem para quem tem a permissão de ver valores do lead (`lead-produtos` hoje). A aba "Acompanhamento" segue a visibilidade do lead (quem não vê o lead não vê o painel). O link público nunca mostra valores. |
 | RF-13 | **Nomes da empresa.** O nome da aba e o rótulo "Etapa" podem ser trocados pela empresa (ex.: "Prontuário", "Jornada", "Processo"), no mesmo padrão dos nomes configuráveis da Agenda (0192, D-8). |
 | RF-14 | **Editar item no painel.** Quem pode editar o card (gestor, dono do quadro, quem criou ou participa — mesma regra do Workspace) vê um lápis em cada item para trocar nome, prazo e responsável. Responsável tem de ser membro do quadro. A permissão é conferida no servidor. |
+| RF-15 | **Visão geral na tela Acompanhamento.** Por quadro de jornada e por etapa: clientes que estão nela e itens daquela etapa feitos, abertos e vencidos. Filtros: período (prazo dos itens), etiquetas do cliente e pessoas (participante do card ou responsável por item). Gestor da empresa vê tudo; os demais, só os cards em que participam ou têm item. Clicar no quadro ou na etapa abre o Workspace. Nos blocos do painel do cliente, o nome da etapa abre o card no Workspace. |
 
 ### Não-funcionais
 
@@ -187,6 +188,7 @@ montados no servidor — a tela não recebe o card inteiro.
 
 ## 10. Changelog da spec
 
+- 2026-12-23 — RF-15: visão geral por etapa com filtros na tela Acompanhamento; nome da etapa no painel abre o card no Workspace; a busca deixou de abrir o teclado sozinha (o resumo fica acima dela).
 - 2026-12-23 — RF-14: lápis em cada item para editar nome, prazo e responsável, com a permissão de editar o card.
 - 2026-12-23 — acesso rápido pelo celular: tela "/acompanhamento" (busca por nome ou telefone; sem busca, lista quem tem item vencido, depois quem tem atendimento hoje), item opcional no menu, "Ver ficha" da Agenda e da lista "A reagendar" e botão na conversa abrem direto a aba; no celular a aba vira o primeiro botão do menu de baixo da ficha.
 - 2026-12-23 — etapa 1 implementada (sem teste no banco ainda). Divergências: o resumo do RF-6 fica no topo da própria aba (a aba só aparece quando o funil tem quadro); a configuração fica em "Personalizar board" › "Acompanhamento do cliente"; o bloco da etapa é criado ao mover o card pela tela, pelo MCP, pela automação e pelo mover em lote, e, para os outros caminhos (IA do Workspace, Astro), quando a aba é aberta; o modelo de item ainda não tem "visível ao cliente" na tela (entra com o link, etapa 2). Encontrado no caminho e fora do escopo: `leads.get` não filtra pela empresa.

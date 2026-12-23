@@ -10,6 +10,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced";
 import { cn } from "@/lib/utils";
 import { useClientJourneyList } from "../hooks/use-lead-client-panel";
 import { clientPanelHref } from "../lib/client-journey-include";
+import { JourneyDashboard } from "./journey-dashboard";
 
 // Tela "Acompanhamento" (spec 0193): achar o cliente pelo celular em um toque e abrir direto o que falta.
 
@@ -22,16 +23,17 @@ export function ClientJourneyList() {
   const title = labels?.panelLabel ?? "Acompanhamento";
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-3 py-3 sm:px-6 sm:py-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 px-3 py-3 sm:px-6 sm:py-6">
       <header className="flex items-center gap-2">
         <SidebarTrigger className="shrink-0 md:hidden" />
         <h1 className="text-lg font-semibold">{title}</h1>
       </header>
 
+      <JourneyDashboard />
+
       <div className="relative">
         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          autoFocus
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Nome ou telefone"

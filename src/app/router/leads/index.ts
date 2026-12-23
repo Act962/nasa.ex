@@ -55,6 +55,7 @@ import {
   commentOnLeadClientJourney,
   getClientJourneySettings,
   getLeadClientPanel,
+  getLeadJourneyDashboard,
   listLeadClientJourneys,
   moveLeadClientJourneyStage,
   setJourneyStageChecklist,
@@ -121,6 +122,7 @@ export const leadRoutes = {
   clientPanel: {
     get: getLeadClientPanel,
     list: listLeadClientJourneys,
+    dashboard: getLeadJourneyDashboard,
     start: startLeadClientJourney,
     moveStage: moveLeadClientJourneyStage,
     comment: commentOnLeadClientJourney,

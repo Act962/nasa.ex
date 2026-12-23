@@ -100,3 +100,25 @@ export const useUpdateClientJourneyItem = () => {
     }),
   );
 };
+
+export interface JourneyDashboardFilterState {
+  from: string;
+  to: string;
+  tagIds: string[];
+  userIds: string[];
+}
+
+export const useJourneyDashboard = (filters: JourneyDashboardFilterState) => {
+  const { data, isLoading, isFetching } = useQuery({
+    ...orpc.leads.clientPanel.dashboard.queryOptions({
+      input: {
+        from: filters.from ? new Date(`${filters.from}T00:00`) : null,
+        to: filters.to ? new Date(`${filters.to}T23:59:59`) : null,
+        tagIds: filters.tagIds,
+        userIds: filters.userIds,
+      },
+    }),
+    placeholderData: (previous) => previous,
+  });
+  return { dashboard: data ?? null, isLoading, isFetching };
+};
