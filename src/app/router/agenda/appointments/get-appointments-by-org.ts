@@ -28,6 +28,8 @@ export const getAppointmentsByOrg = base
       include: {
         agenda: { select: { id: true, name: true } },
         lead: { select: { id: true, name: true, email: true, phone: true } },
+        room: { select: { id: true, name: true } },
+        procedures: { select: { tag: { select: { id: true, name: true, color: true } } } },
         orgProject: {
           select: {
             id: true,

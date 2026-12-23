@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import "dayjs/locale/pt-br";
-import { CalendarIcon } from "lucide-react";
+import { CalendarIcon, ListRestartIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +26,7 @@ import {
   useDeleteAgenda,
   useDuplicateAgenda,
   useQueryAppointmentsByOrg,
+  useRescheduleAppointment,
   useSuspenseAgendas,
   useToggleActiveAgenda,
 } from "../hooks/use-agenda";
@@ -46,6 +47,21 @@ import {
   type MeetingTypeFilter,
 } from "./agenda-toolbar";
 import { AgendaQuickMenu } from "./quick-menu/agenda-quick-menu";
+import { useAgendaProcedures, useAgendaRooms, useAgendaVocabulary } from "../hooks/use-agenda-rooms";
+import {
+  ALL_FILTER_VALUE,
+  AgendaRoomFilters,
+  EMPTY_ROOM_FILTERS,
+  NO_ROOM_FILTER_VALUE,
+  type AgendaRoomFilterState,
+  type DayGrouping,
+} from "./agenda-room-filters";
+import { ManageRoomsDialog } from "./manage-rooms-dialog";
+import { AgendaDaySummary } from "./agenda-day-summary";
+import { RescheduleListSheet } from "./reschedule-list-sheet";
+import { useAgendaDayRealtime } from "../hooks/use-agenda-presence";
+import { useSetAppointmentRoom } from "../hooks/use-agenda-rooms";
+import { getPresenceState, PRESENCE_STATES, type PresenceState } from "../lib/presence";
 import { CreateAgendaModal } from "./create-agenda-modal";
 import { CreateAppointmentModal } from "./create-appointment-modal";
 import { DeleteAgendaModal } from "./delete-agenda-modal";
@@ -82,6 +98,13 @@ function matchesSearch(appointment: OrgAppointment, search: string): boolean {
   return digits.length >= 3 && onlyDigits(appointment.lead?.phone ?? "").includes(digits);
 }
 
+function matchesRoomFilters(appointment: OrgAppointment, filters: AgendaRoomFilterState): boolean {
+  if (filters.roomId === NO_ROOM_FILTER_VALUE && appointment.room) return false;
+  if (filters.roomId !== ALL_FILTER_VALUE && filters.roomId !== NO_ROOM_FILTER_VALUE && appointment.room?.id !== filters.roomId) return false;
+  if (filters.procedureTagId === ALL_FILTER_VALUE) return true;
+  return (appointment.procedures ?? []).some((procedure) => procedure.tag.id === filters.procedureTagId);
+}
+
 export const AgendaList = () => {
   const { data } = useSuspenseAgendas();
   const agendas: AgendaSidebarAgenda[] = data.agendas;
@@ -98,12 +121,54 @@ export const AgendaList = () => {
   const [meetingType, setMeetingType] = useState<MeetingTypeFilter>("ALL");
   const [onlyMine, setOnlyMine] = useState(false);
   const [search, setSearch] = useState("");
+  const [roomFilters, setRoomFilters] = useState<AgendaRoomFilterState>(EMPTY_ROOM_FILTERS);
+  const [dayGrouping, setDayGrouping] = useState<DayGrouping>("agenda");
+  const [isManageRoomsOpen, setIsManageRoomsOpen] = useState(false);
+  const { rooms } = useAgendaRooms();
+  const { procedures } = useAgendaProcedures();
+  const { vocabulary } = useAgendaVocabulary();
+  const [presenceFilter, setPresenceFilter] = useState<PresenceState | null>(null);
+  const { data: activeOrganization } = authClient.useActiveOrganization();
+  useAgendaDayRealtime(activeOrganization?.id);
+  const specialties = useMemo(
+    () => [...new Set(agendas.map((agenda) => agenda.specialty?.trim()).filter((specialty): specialty is string => !!specialty))].sort(),
+    [agendas],
+  );
 
-  const [createAppointment, setCreateAppointment] = useState<{ startsAt: Dayjs; agendaId?: string; withTime: boolean } | null>(null);
+  const [createAppointment, setCreateAppointment] = useState<{
+    startsAt: Dayjs;
+    agendaId?: string;
+    withTime: boolean;
+    name?: string;
+    phone?: string;
+  } | null>(null);
+  const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
   const [viewAppointmentId, setViewAppointmentId] = useState<string | null>(null);
   const [isCreateAgendaOpen, setIsCreateAgendaOpen] = useState(false);
   const [agendaToDelete, setAgendaToDelete] = useState<string | null>(null);
 
+  const rescheduleAppointment = useRescheduleAppointment();
+  const setAppointmentRoom = useSetAppointmentRoom();
+  const moveAppointment = (
+    appointment: AgendaAppointment,
+    target: { startsAt: Date; endsAt: Date; roomId?: string | null },
+  ) => {
+    const isTimeChanged = !dayjs(appointment.startsAt).isSame(target.startsAt);
+    const changeRoom = () => {
+      if (target.roomId === undefined) return;
+      setAppointmentRoom.mutate({ appointmentId: appointment.id, roomId: target.roomId });
+    };
+    if (!isTimeChanged) return changeRoom();
+    rescheduleAppointment.mutate(
+      { appointmentId: appointment.id, startsAt: target.startsAt.toISOString(), endsAt: target.endsAt.toISOString() },
+      {
+        onSuccess: () => {
+          toast.success(`Movido para ${dayjs(target.startsAt).format("DD/MM [às] HH:mm")}`);
+          changeRoom();
+        },
+      },
+    );
+  };
   const duplicateAgenda = useDuplicateAgenda();
   const deleteAgenda = useDeleteAgenda();
   const toggleActiveAgenda = useToggleActiveAgenda();
@@ -136,9 +201,10 @@ export const AgendaList = () => {
       agendas.filter(
         (agenda) =>
           !hiddenAgendaIds.has(agenda.id) &&
-          (!onlyMine || agenda.responsibles.some((responsible) => responsible.userId === currentUserId)),
+          (!onlyMine || agenda.responsibles.some((responsible) => responsible.userId === currentUserId)) &&
+          (roomFilters.specialty === ALL_FILTER_VALUE || agenda.specialty?.trim() === roomFilters.specialty),
       ),
-    [agendas, hiddenAgendaIds, onlyMine, currentUserId],
+    [agendas, hiddenAgendaIds, onlyMine, currentUserId, roomFilters.specialty],
   );
   const visibleAgendaIds = useMemo(() => new Set(visibleAgendas.map((agenda) => agenda.id)), [visibleAgendas]);
 
@@ -173,9 +239,10 @@ export const AgendaList = () => {
         (appointment) =>
           visibleAgendaIds.has(appointment.agendaId) &&
           (meetingType === "ALL" || (appointment.meetingType ?? "ONLINE") === meetingType) &&
+          matchesRoomFilters(appointment, roomFilters) &&
           matchesSearch(appointment, search),
       ),
-    [periodAppointments, visibleAgendaIds, meetingType, search],
+    [periodAppointments, visibleAgendaIds, meetingType, search, roomFilters],
   );
   const statusCounts = useMemo(() => {
     const counts = Object.fromEntries(APPOINTMENT_STATUSES.map((status) => [status, 0])) as Record<AppointmentStatusKey, number>;
@@ -184,9 +251,25 @@ export const AgendaList = () => {
     }
     return counts;
   }, [filteredAppointments]);
+  const isTodayView = view === "day" && date.isSame(dayjs(), "day");
+  const presenceCounts = useMemo(() => {
+    const counts = Object.fromEntries(PRESENCE_STATES.map((state) => [state, 0])) as Record<PresenceState, number>;
+    if (!isTodayView) return counts;
+    for (const appointment of filteredAppointments) {
+      if (!dayjs(appointment.startsAt).isSame(dayjs(), "day")) continue;
+      const state = getPresenceState(appointment);
+      if (state) counts[state] += 1;
+    }
+    return counts;
+  }, [filteredAppointments, isTodayView]);
   const shownAppointments = useMemo(
-    () => (statusFilter ? filteredAppointments.filter((appointment) => appointment.status === statusFilter) : filteredAppointments),
-    [filteredAppointments, statusFilter],
+    () =>
+      filteredAppointments.filter(
+        (appointment) =>
+          (!statusFilter || appointment.status === statusFilter) &&
+          (!isTodayView || !presenceFilter || getPresenceState(appointment) === presenceFilter),
+      ),
+    [filteredAppointments, statusFilter, isTodayView, presenceFilter],
   );
 
   const countsByAgenda = useMemo(() => {
@@ -200,7 +283,34 @@ export const AgendaList = () => {
 
   // ── Colunas ───────────────────────────────────────────────────────────────
   const dayKey = date.format(DAY_KEY_FORMAT);
+  const isRoomDay = view === "day" && dayGrouping === "room" && rooms.length > 0;
   const columns: TimeGridColumn[] = useMemo(() => {
+    if (view === "day" && isRoomDay) {
+      // Visão por sala (spec 0192, RF-22): uma coluna por sala e uma para quem ainda não tem sala (RF-19).
+      const dayAppointments = shownAppointments.filter((appointment) => dayjs(appointment.startsAt).format(DAY_KEY_FORMAT) === dayKey);
+      const roomColumns = [...rooms.map((room) => ({ id: room.id, name: room.name })), { id: NO_ROOM_FILTER_VALUE, name: `Sem ${vocabulary.roomLabel.toLowerCase()}` }];
+      return roomColumns.map((room) => {
+        const roomAppointments = dayAppointments.filter((appointment) =>
+          room.id === NO_ROOM_FILTER_VALUE ? !appointment.room : appointment.room?.id === room.id,
+        );
+        return {
+          key: `room-${room.id}`,
+          day: dayjs(dayKey),
+          roomId: room.id === NO_ROOM_FILTER_VALUE ? null : room.id,
+          appointments: roomAppointments,
+          ranges: null,
+          isBlocked: false,
+          header: (
+            <AgendaColumnHeader
+              color="#64748b"
+              name={room.name}
+              description={room.id === NO_ROOM_FILTER_VALUE ? "Ainda não escolhido" : vocabulary.roomLabel}
+              count={roomAppointments.filter((appointment) => appointment.status !== "CANCELLED").length}
+            />
+          ),
+        };
+      });
+    }
     if (view === "day") {
       const dayAppointments = shownAppointments.filter((appointment) => dayjs(appointment.startsAt).format(DAY_KEY_FORMAT) === dayKey);
       return visibleAgendas.map((agenda) => {
@@ -260,7 +370,7 @@ export const AgendaList = () => {
       });
     }
     return [];
-  }, [view, shownAppointments, visibleAgendas, workingHoursByKey, dayKey, colorMap, period.dates, variableHolidays, birthdaysByDay, birthdayDiscount]);
+  }, [view, isRoomDay, rooms, vocabulary.roomLabel, shownAppointments, visibleAgendas, workingHoursByKey, dayKey, colorMap, period.dates, variableHolidays, birthdaysByDay, birthdayDiscount]);
 
   // ── Ações ─────────────────────────────────────────────────────────────────
   const toggleAgenda = (agendaId: string) =>
@@ -355,6 +465,29 @@ export const AgendaList = () => {
           isFetching={isFetching}
         />
         {dayMarkers}
+        {isTodayView && (
+          <AgendaDaySummary
+            counts={presenceCounts}
+            filter={presenceFilter}
+            onFilterChange={setPresenceFilter}
+            roomLabel={vocabulary.roomLabel}
+          />
+        )}
+        <AgendaRoomFilters
+          specialties={specialties}
+          procedures={procedures}
+          rooms={rooms}
+          filters={roomFilters}
+          onFiltersChange={setRoomFilters}
+          dayGrouping={view === "day" ? dayGrouping : null}
+          onDayGroupingChange={setDayGrouping}
+          onManageRooms={() => setIsManageRoomsOpen(true)}
+          vocabulary={vocabulary}
+        />
+        <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => setIsRescheduleOpen(true)}>
+          <ListRestartIcon className="size-4" />
+          A reagendar
+        </Button>
       </div>
 
       <div className="flex min-h-0 flex-1 gap-3">
@@ -391,7 +524,9 @@ export const AgendaList = () => {
               columnMinWidth={
                 view === "day" ? (isCompactScreen ? "calc(100vw - 6rem)" : "200px") : isCompactScreen ? "44vw" : "110px"
               }
-              showAgendaName={view === "week"}
+              showAgendaName={view === "week" || isRoomDay}
+              roomLabel={vocabulary.roomLabel}
+              onMoveAppointment={moveAppointment}
               onSelectAppointment={(appointment) => setViewAppointmentId(appointment.id)}
               onCreateAt={(startsAt, agendaId) => {
                 if (startsAt.isBefore(dayjs(), "minute")) {
@@ -408,6 +543,23 @@ export const AgendaList = () => {
 
       <AgendaQuickMenu appointments={upcomingAppointments} agendas={agendas} bookingBaseUrl={bookingBaseUrl} />
 
+      <RescheduleListSheet
+        open={isRescheduleOpen}
+        onOpenChange={setIsRescheduleOpen}
+        organizationName={activeOrganization?.name ?? "Agenda"}
+        onSchedule={(item) => {
+          setIsRescheduleOpen(false);
+          const suggested = item.suggestedDate ? dayjs(item.suggestedDate) : null;
+          setCreateAppointment({
+            startsAt: suggested && suggested.isAfter(dayjs()) ? suggested : dayjs(),
+            agendaId: item.agendaId,
+            withTime: false,
+            name: item.name,
+            phone: item.phone ?? undefined,
+          });
+        }}
+      />
+
       {createAppointment && (
         <CreateAppointmentModal
           key={`${createAppointment.startsAt.toISOString()}-${createAppointment.agendaId ?? "any"}`}
@@ -416,6 +568,8 @@ export const AgendaList = () => {
           initialDate={createAppointment.startsAt.toDate()}
           initialAgendaId={createAppointment.agendaId}
           initialTime={createAppointment.withTime ? createAppointment.startsAt.format("HH:mm") : undefined}
+          initialName={createAppointment.name}
+          initialPhone={createAppointment.phone}
         />
       )}
 
@@ -442,6 +596,7 @@ export const AgendaList = () => {
       )}
 
       <CreateAgendaModal open={isCreateAgendaOpen} onOpenChange={setIsCreateAgendaOpen} />
+      <ManageRoomsDialog open={isManageRoomsOpen} onOpenChange={setIsManageRoomsOpen} />
     </div>
   );
 };

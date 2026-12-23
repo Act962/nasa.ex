@@ -43,6 +43,7 @@ import {
   useAdminCreateAppointment,
 } from "@/features/agenda/hooks/use-agenda";
 import { DayOfWeek } from "@/generated/prisma/enums";
+import { ProcedurePicker, RoomPicker } from "@/features/agenda/components/appointment-room-fields";
 import { countries } from "@/types/some";
 import { normalizePhone, phoneMask } from "@/utils/format-phone";
 import { cn } from "@/lib/utils";
@@ -140,6 +141,8 @@ export function CreateAppointmentModal({
   const [manualTime, setManualTime] = useState(""); // fallback when no slots
   const [isCustomTimeOpen, setIsCustomTimeOpen] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const [procedureTagIds, setProcedureTagIds] = useState<string[]>([]);
 
   const initialPhoneMasked = (() => {
     if (!initialPhone) return "";
@@ -244,6 +247,13 @@ export function CreateAppointmentModal({
 
   // Effective time: selected slot OR manual input
   const effectiveTime = selectedTime || manualTime;
+  const slotDurationMinutes = selectedAgenda?.slotDuration ?? 30;
+  const roomPeriod = effectiveTime
+    ? (() => {
+        const startsAt = dayjs(`${dateStr}T${effectiveTime}`);
+        return { startsAt: startsAt.toDate(), endsAt: startsAt.add(slotDurationMinutes, "minute").toDate() };
+      })()
+    : null;
 
   // ── Submit ─────────────────────────────────────────────────────────────────
   const createAdminAppointment = useAdminCreateAppointment();
@@ -266,6 +276,8 @@ export function CreateAppointmentModal({
         email: data.email,
         notes: data.notes,
         timeZone,
+        roomId: roomId ?? undefined,
+        procedureTagIds: procedureTagIds.length > 0 ? procedureTagIds : undefined,
       },
       {
         onSuccess: (data) => {
@@ -647,6 +659,9 @@ export function CreateAppointmentModal({
                     "Formato (00) 0000-0000, sem o 9"}
                 </FieldDescription>
               </Field>
+
+              <RoomPicker value={roomId} onChange={setRoomId} period={roomPeriod} disabled={isSubmitting} />
+              <ProcedurePicker value={procedureTagIds} onChange={setProcedureTagIds} disabled={isSubmitting} />
 
               {/* Opcionais: recolhidos no mobile para reduzir a rolagem */}
               <button

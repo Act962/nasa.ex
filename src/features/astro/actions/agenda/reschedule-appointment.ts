@@ -7,6 +7,7 @@ import type { AstroAction, AstroActionResult } from "../types";
 import { buildAppointmentPublicUrl, formatAgendaDateTime, resolveWhenOrAsk } from "./schedule-steps";
 import { parsePickedAnswer, type AstroPicker } from "@/features/astro/lib/astro-picker";
 import { extractNameAfter } from "../leads/lead-steps";
+import { roomPatchAfterPatientReschedule } from "@/features/agenda/server/agenda-rooms";
 
 const APPOINTMENT_PICKER: AstroPicker = {
   kind: "entity",
@@ -183,9 +184,10 @@ export const rescheduleAppointmentAction: AstroAction<typeof inputSchema> = {
       };
     }
 
+    const roomPatch = await roomPatchAfterPatientReschedule(appointment.id, newStart, newEnd);
     await prisma.appointment.update({
       where: { id: appointment.id },
-      data: { startsAt: newStart, endsAt: newEnd },
+      data: { startsAt: newStart, endsAt: newEnd, ...roomPatch },
     });
     await recordAppointmentChange({
       appointmentId: appointment.id,

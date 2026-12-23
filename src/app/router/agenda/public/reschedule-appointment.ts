@@ -5,6 +5,7 @@ import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
+import { roomPatchAfterPatientReschedule } from "@/features/agenda/server/agenda-rooms";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -49,12 +50,14 @@ export const reschedulePublicAppointment = base
 
     if (conflict) throw errors.BAD_REQUEST({ message: "Este horário já está ocupado." });
 
+    const roomPatch = await roomPatchAfterPatientReschedule(input.appointmentId, startsAt.toDate(), endsAt.toDate());
     const updated = await prisma.appointment.update({
       where: { id: input.appointmentId },
       data: {
         startsAt: startsAt.toDate(),
         endsAt: endsAt.toDate(),
         status: "CONFIRMED",
+        ...roomPatch,
       },
     });
 

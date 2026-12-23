@@ -14,6 +14,8 @@ import { addAgendaTags } from "./agenda-tags";
 import { skipPendingConfirmation } from "./client-messages/plan";
 import { leadPhoneVariants } from "@/utils/format-phone";
 import { DEFAULT_AGENDA_TIMEZONE } from "./agenda-slots";
+import { describeRoomConflict, findRoomConflict, requireOrgRoom, requireProcedureTagIds, type RoomConflict } from "./agenda-rooms";
+import { publishAgendaDayChange } from "../realtime/publish";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -28,15 +30,15 @@ export interface AgendaActor {
   image?: string | null;
 }
 
-interface ActorContext {
+export interface ActorContext {
   organizationId: string;
   actor: AgendaActor;
   /** Nome da IA externa: entra no histórico de atividades. */
   via?: string;
 }
 
-const withVia = (label: string, via?: string) => (via ? `${label} (via ${via})` : label);
-const viaMetadata = (via?: string) => (via ? { via } : {});
+export const withVia = (label: string, via?: string) => (via ? `${label} (via ${via})` : label);
+export const viaMetadata = (via?: string) => (via ? { via } : {});
 
 export interface CreateAgendaAppointmentInput {
   agendaId: string;
@@ -53,6 +55,10 @@ export interface CreateAgendaAppointmentInput {
   meetingType?: "ONLINE" | "IN_PERSON";
   /** Lead que já existe na empresa (MCP). Sem ele, busca pelo telefone no funil da agenda ou cria. */
   leadId?: string;
+  /** Sala da consulta (spec 0192, RF-16). */
+  roomId?: string;
+  /** Etiquetas do grupo escolhido como procedimentos (spec 0192, RF-20). */
+  procedureTagIds?: string[];
 }
 
 /**
@@ -95,11 +101,15 @@ export interface AgendaAppointmentData {
   trackingId?: string | null;
   notes?: string | null;
   meetingType?: MeetingType;
+  /** Já conferida como sala da empresa (`requireOrgRoom`). */
+  roomId?: string | null;
+  /** Já conferidos (`requireProcedureTagIds`). */
+  procedureTagIds?: string[];
 }
 
 export type InsertAgendaAppointmentResult =
   | { ok: true; appointment: Prisma.AppointmentGetPayload<{ include: { agenda: { select: { name: true } } } }> }
-  | { ok: false; conflict: { id: string; title: string | null; startsAt: Date } | null };
+  | { ok: false; conflict: { id: string; title: string | null; startsAt: Date } | null; roomConflict?: RoomConflict };
 
 /**
  * Confere o horário e grava numa transação serializável: dois pedidos no mesmo instante não marcam o mesmo horário.
@@ -114,6 +124,11 @@ export async function insertAgendaAppointment(data: AgendaAppointmentData): Prom
           select: { id: true, title: true, startsAt: true },
         });
         if (conflict) return { ok: false as const, conflict };
+        // Sala na mesma transação (spec 0192, D-2a): dois cliques ao mesmo tempo não marcam a mesma sala.
+        if (data.roomId) {
+          const roomConflict = await findRoomConflict(tx, { roomId: data.roomId, startsAt: data.startsAt, endsAt: data.endsAt });
+          if (roomConflict) return { ok: false as const, conflict: null, roomConflict };
+        }
         const appointment = await tx.appointment.create({
           data: {
             agendaId: data.agendaId,
@@ -126,6 +141,10 @@ export async function insertAgendaAppointment(data: AgendaAppointmentData): Prom
             trackingId: data.trackingId ?? null,
             notes: data.notes ?? null,
             ...(data.meetingType ? { meetingType: data.meetingType } : {}),
+            ...(data.roomId ? { roomId: data.roomId } : {}),
+            ...(data.procedureTagIds?.length
+              ? { procedures: { create: data.procedureTagIds.map((tagId) => ({ tagId })) } }
+              : {}),
           },
           include: { agenda: { select: { name: true } } },
         });
@@ -149,12 +168,17 @@ export async function createAgendaAppointment({ organizationId, actor, via, inpu
 
   const startsAt = dayjs.tz(`${input.date} ${input.time}`, input.timeZone || DEFAULT_AGENDA_TIMEZONE);
   const endsAt = startsAt.add(agenda.slotDuration, "minute");
+  const room = input.roomId ? await requireOrgRoom(organizationId, input.roomId) : null;
+  const procedureTagIds = await requireProcedureTagIds(organizationId, input.procedureTagIds ?? []);
 
   const isTaken = await prisma.appointment.findFirst({
     where: { agendaId: agenda.id, startsAt: { lt: endsAt.toDate() }, endsAt: { gt: startsAt.toDate() }, status: { notIn: ["CANCELLED"] } },
     select: { id: true },
   });
   if (isTaken) throw new ORPCError("BAD_REQUEST", { message: "Este horário já está preenchido." });
+  // Recusa antes de criar o lead; a conferência que vale é a da transação (insertAgendaAppointment).
+  const roomTaken = room ? await findRoomConflict(prisma, { roomId: room.id, startsAt: startsAt.toDate(), endsAt: endsAt.toDate() }) : null;
+  if (roomTaken) throw new ORPCError("BAD_REQUEST", { message: describeRoomConflict(roomTaken) });
 
   const lead = input.leadId
     ? await prisma.lead.findFirst({ where: { id: input.leadId, tracking: { organizationId } } })
@@ -172,8 +196,14 @@ export async function createAgendaAppointment({ organizationId, actor, via, inpu
     status: "CONFIRMED",
     trackingId: agenda.trackingId,
     meetingType: input.meetingType,
+    roomId: room?.id,
+    procedureTagIds,
   });
-  if (!inserted.ok) throw new ORPCError("BAD_REQUEST", { message: "Este horário já está preenchido." });
+  if (!inserted.ok) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: inserted.roomConflict ? describeRoomConflict(inserted.roomConflict) : "Este horário já está preenchido.",
+    });
+  }
   const { appointment } = inserted;
   await addAgendaTags(lead.id, agenda.tags);
 
@@ -188,7 +218,7 @@ export async function createAgendaAppointment({ organizationId, actor, via, inpu
     actionLabel: withVia(`Criou agendamento para ${input.name} em ${input.date} às ${input.time} (${agenda.name})`, via),
     resource: input.name,
     resourceId: appointment.id,
-    metadata: { agendaName: agenda.name, date: input.date, time: input.time, phone: input.phone, ...viaMetadata(via) },
+    metadata: { agendaName: agenda.name, date: input.date, time: input.time, phone: input.phone, roomName: room?.name, ...viaMetadata(via) },
   });
 
   await chargeStarsByAction(organizationId, "appointment_create", {
@@ -214,16 +244,26 @@ export async function rescheduleAgendaAppointment({
 }: ActorContext & { appointmentId: string; startsAt: Date; endsAt: Date }) {
   const appointment = await prisma.appointment.findFirst({
     where: { id: appointmentId, agenda: { organizationId }, status: { notIn: ["CANCELLED"] } },
-    select: { id: true, agendaId: true, endsAt: true, startsAt: true },
+    select: { id: true, agendaId: true, endsAt: true, startsAt: true, roomId: true },
   });
   if (!appointment) throw new ORPCError("NOT_FOUND", { message: "Agendamento não encontrado" });
 
-  const conflict = await prisma.appointment.findFirst({
-    where: { id: { not: appointmentId }, agendaId: appointment.agendaId, status: { notIn: ["CANCELLED"] }, startsAt: { lt: newEnd }, endsAt: { gt: newStart } },
+  // Profissional e sala conferidos na mesma transação serializável (spec 0192, D-2a).
+  const result = await runSerializable(async (tx) => {
+    const conflict = await tx.appointment.findFirst({
+      where: { id: { not: appointmentId }, agendaId: appointment.agendaId, status: { notIn: ["CANCELLED"] }, startsAt: { lt: newEnd }, endsAt: { gt: newStart } },
+      select: { id: true },
+    });
+    if (conflict) return { refusal: "Já existe um agendamento neste horário." };
+    if (appointment.roomId) {
+      const roomConflict = await findRoomConflict(tx, { roomId: appointment.roomId, startsAt: newStart, endsAt: newEnd, excludeAppointmentId: appointmentId });
+      if (roomConflict) return { refusal: describeRoomConflict(roomConflict) };
+    }
+    return { updated: await tx.appointment.update({ where: { id: appointmentId }, data: { startsAt: newStart, endsAt: newEnd } }) };
   });
-  if (conflict) throw new ORPCError("BAD_REQUEST", { message: "Já existe um agendamento neste horário." });
-
-  const updated = await prisma.appointment.update({ where: { id: appointmentId }, data: { startsAt: newStart, endsAt: newEnd } });
+  if (!result) throw new ORPCError("BAD_REQUEST", { message: "Esse horário acabou de ser ocupado. Atualize a tela." });
+  if ("refusal" in result) throw new ORPCError("BAD_REQUEST", { message: result.refusal });
+  const { updated } = result;
 
   const formatDateTime = (date: Date) =>
     date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: DEFAULT_AGENDA_TIMEZONE });
@@ -245,6 +285,16 @@ export async function rescheduleAgendaAppointment({
   );
 
   return updated;
+}
+
+/** Transação serializável; `null` quando outra transação gravou no mesmo instante (P2034). */
+export async function runSerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | null> {
+  try {
+    return await prisma.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return null;
+    throw error;
+  }
 }
 
 export async function cancelAgendaAppointment({ organizationId, actor, via, appointmentId }: ActorContext & { appointmentId: string }) {
@@ -309,6 +359,7 @@ export async function completeAgendaAppointment({ organizationId, actor, via, ap
   await recordAppointmentChange({ appointmentId, change: "done", actorId: actor.id }).catch((error: unknown) =>
     console.warn("[agenda.complete] atendimento do agendamento falhou", error),
   );
+  await publishAgendaDayChange(organizationId, appointmentId);
 
   return updated;
 }
@@ -359,6 +410,7 @@ export async function setAgendaAppointmentStatus({
   if (status === "NO_SHOW" && appointment.leadId) {
     await trackLeadEvent({ leadId: appointment.leadId, kind: "appointment_no_show", actorId: actor.id, metadata: { appointmentId, title: appointment.title } });
   }
+  await publishAgendaDayChange(organizationId, appointmentId);
 
   return updated;
 }

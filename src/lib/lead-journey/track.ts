@@ -36,6 +36,10 @@ export type LeadJourneyEventKind =
   | "appointment_rescheduled"
   /** Conferência interna no horário do agendamento: Sim / Não / Cancelou (spec 0113, RF-18). */
   | "appointment_check"
+  /** Chegou, na sala ou em atendimento: `{ appointmentId, step, roomName }` (spec 0192, RF-9). */
+  | "appointment_presence"
+  /** Desfecho da consulta: retorno, alta ou indicação (spec 0192, RF-9a). */
+  | "appointment_outcome"
   /** De onde o lead veio de verdade, gravado uma vez na criação (spec 0114). */
   | "lead_origin"
   /** Acontecimentos da proposta do Forge, com número e título no metadata (spec 0175). */

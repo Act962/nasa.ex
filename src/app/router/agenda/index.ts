@@ -31,6 +31,17 @@ import { renameAppointment } from "./appointments/rename";
 import { getAppointmentsByOrg } from "./appointments/get-appointments-by-org";
 import { setAppointmentMeetingType } from "./appointments/set-meeting-type";
 import { syncAppointmentToGoogleCalendar } from "./appointments/sync-google-calendar";
+import { setAppointmentProcedures, setAppointmentRoom } from "./appointments/set-room";
+import { markPresence, saveOutcome, undoPresence } from "./appointments/presence";
+import { dismissReschedule, listToReschedule } from "./appointments/reschedule-list";
+import {
+  createAgendaRoom,
+  getAgendaVocabularySettings,
+  listAgendaProcedures,
+  listAgendaRooms,
+  updateAgendaRoom,
+  updateAgendaVocabulary,
+} from "./rooms/procedures";
 import { toggleDateOverride } from "./date-overrides/toggle";
 import { getManyDateOverrides } from "./date-overrides/get-many";
 import { getAgendasByTracking } from "./get-by-tracking";
@@ -92,6 +103,25 @@ export const agendaRouter = {
     setMeetingType: setAppointmentMeetingType,
     setStatus: setAppointmentStatus,
     syncToGoogleCalendar: syncAppointmentToGoogleCalendar,
+    setRoom: setAppointmentRoom,
+    setProcedures: setAppointmentProcedures,
+    markPresence,
+    undoPresence,
+    saveOutcome,
+    listToReschedule,
+    dismissReschedule,
+  },
+  rooms: {
+    list: listAgendaRooms,
+    create: createAgendaRoom,
+    update: updateAgendaRoom,
+  },
+  procedures: {
+    list: listAgendaProcedures,
+  },
+  vocabulary: {
+    get: getAgendaVocabularySettings,
+    update: updateAgendaVocabulary,
   },
   dateOverrides: {
     toggle: toggleDateOverride,

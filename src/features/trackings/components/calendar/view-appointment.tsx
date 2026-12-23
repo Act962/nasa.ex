@@ -1,6 +1,9 @@
 "use client";
 
 import { AppointmentMessagesSection } from "@/features/agenda/components/appointment-messages";
+import { AppointmentRoomSection } from "@/features/agenda/components/appointment-room-section";
+import { AppointmentPresenceSection } from "@/features/agenda/components/appointment-presence-section";
+import { AppointmentOutcomeSection } from "@/features/agenda/components/appointment-outcome-section";
 import {
   Sheet,
   SheetContent,
@@ -446,6 +449,10 @@ export const ViewAppointment = ({
                 })()}
               </div>
 
+              <AppointmentPresenceSection appointment={appointment} />
+              <AppointmentRoomSection appointment={appointment} />
+              <AppointmentOutcomeSection appointment={appointment} />
+
               <Separator className="my-4" />
 
               {/* ── Lead info ── */}
@@ -461,12 +468,13 @@ export const ViewAppointment = ({
                         {appointment.lead.name}
                       </span>
                       <Button
-                        size="icon-xs"
-                        variant="ghost"
+                        size="xs"
+                        variant="outline"
                         asChild
-                        className="ml-auto"
+                        className="ml-auto rounded-full"
                       >
                         <Link href={`/contatos/${appointment.leadId}`}>
+                          Ver ficha
                           <ArrowUpRight className="size-3.5" />
                         </Link>
                       </Button>

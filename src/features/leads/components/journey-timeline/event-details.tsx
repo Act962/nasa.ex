@@ -277,6 +277,12 @@ export function EventMetadataPreview({
     return <div className="text-xs text-muted-foreground mt-1">{cancelledLabel}</div>;
   }
 
+  if (kind === "appointment_presence" || kind === "appointment_outcome") {
+    const summary = typeof metadata.summary === "string" ? metadata.summary : null;
+    if (!summary) return null;
+    return <div className="text-xs text-muted-foreground mt-1">{summary}</div>;
+  }
+
   if (kind === "appointment_check") {
     const answer = typeof metadata.status === "string" ? APPOINTMENT_CHECK_ANSWER_LABEL[metadata.status] : null;
     if (!answer) return null;
