@@ -22,7 +22,7 @@ import {
   UsersIcon,
   ListChecks,
 } from "lucide-react";
-import { clientPanelHref } from "@/features/leads/lib/client-journey-include";
+import { clientPanelHref, journeyProgress } from "@/features/leads/lib/client-journey-include";
 import { toast } from "sonner";
 
 import { ListTags } from "./list-tags";
@@ -58,7 +58,7 @@ interface LeadBoxConversation extends Conversation {
     metrics?: LeadMetricsView | null;
     triggers?: { isActive: boolean }[];
     /** Card de acompanhamento ativo (spec 0193): só para mostrar o atalho. */
-    actions?: { id: string }[];
+    actions?: { id: string; subActions?: { isDone: boolean }[] }[];
     leadTags?: {
       tag: {
         id: string;
@@ -113,6 +113,7 @@ export function LeadBox({
   instagramAccountLabel,
 }: UserBloxProps) {
   const router = useRouter();
+  const journey = journeyProgress(item.lead.actions);
   const { conversationId, trackingId } = useParams<{
     conversationId: string;
     trackingId?: string;
@@ -415,9 +416,10 @@ export function LeadBox({
                       event.stopPropagation();
                       router.push(clientPanelHref(item.lead.id));
                     }}
-                    className="text-primary hover:text-foreground"
+                    className="flex items-center gap-0.5 text-[11px] tabular-nums text-muted-foreground hover:text-foreground"
                   >
                     <ListChecks className="size-3.5" />
+                    {journey.total > 0 && `${journey.done}/${journey.total}`}
                   </button>
                 </TooltipTrigger>
                 <TooltipContent>

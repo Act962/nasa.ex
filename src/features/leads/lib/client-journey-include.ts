@@ -2,9 +2,15 @@
 // Um item basta; serve para mostrar o atalho só para quem tem acompanhamento, sem consulta extra por conversa.
 export const ACTIVE_CLIENT_JOURNEY_INCLUDE = {
   where: { isArchived: false, workspace: { journeyForTrackings: { some: {} } } },
-  select: { id: true },
+  // Itens do checklist (poucos por card) para mostrar o progresso "2/12" no atalho.
+  select: { id: true, subActions: { select: { isDone: true } } },
   take: 1,
 } as const;
+
+export function journeyProgress(actions?: { subActions?: { isDone: boolean }[] }[]) {
+  const items = actions?.[0]?.subActions ?? [];
+  return { done: items.filter((item) => item.isDone).length, total: items.length };
+}
 
 export const CLIENT_PANEL_TAB = "client-panel";
 
