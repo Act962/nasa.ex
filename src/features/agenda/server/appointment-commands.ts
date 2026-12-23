@@ -6,6 +6,7 @@ import utc from "dayjs/plugin/utc";
 import { Prisma } from "@/generated/prisma/client";
 import type { AppointmentStatus, MeetingType } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
+import { isSerializationConflict } from "@/lib/prisma-errors";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { trackLeadEvent } from "@/lib/lead-journey/track";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
@@ -153,8 +154,8 @@ export async function insertAgendaAppointment(data: AgendaAppointmentData): Prom
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
   } catch (error) {
-    // P2034: conflito de escrita na transação serializável, outro pedido gravou no mesmo horário.
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return { ok: false, conflict: null };
+    // Conflito na transação serializável: outro pedido gravou no mesmo horário.
+    if (isSerializationConflict(error)) return { ok: false, conflict: null };
     throw error;
   }
 }
@@ -287,12 +288,12 @@ export async function rescheduleAgendaAppointment({
   return updated;
 }
 
-/** Transação serializável; `null` quando outra transação gravou no mesmo instante (P2034). */
+/** Transação serializável; `null` quando outra transação gravou no mesmo instante. */
 export async function runSerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | null> {
   try {
     return await prisma.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return null;
+    if (isSerializationConflict(error)) return null;
     throw error;
   }
 }
