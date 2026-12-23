@@ -2,6 +2,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import z from "zod";
+import { findLeadForParticipant } from "@/features/leads/server/lead-file-access";
 
 export const listLeadFiles = base
   .use(requiredAuthMiddleware)
@@ -17,20 +18,10 @@ export const listLeadFiles = base
     }),
   )
   .handler(async ({ input, errors, context }) => {
+    // Fora do try: senão o "não encontrado" vira erro 500.
+    const lead = await findLeadForParticipant(input.leadId, context.user.id);
+    if (!lead) throw errors.NOT_FOUND();
     try {
-      const lead = await prisma.lead.findUnique({
-        where: {
-          id: input.leadId,
-        },
-        select: {
-          id: true,
-        },
-      });
-
-      if (!lead) {
-        throw errors.NOT_FOUND;
-      }
-
       const leadFiles = await prisma.leadFile.findMany({
         where: {
           leadId: lead.id,
