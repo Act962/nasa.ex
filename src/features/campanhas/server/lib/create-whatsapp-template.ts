@@ -2,10 +2,9 @@ import "server-only";
 import { createMessageTemplate } from "@/http/whats-oficial";
 import type { CreateTemplateInput } from "@/features/campanhas/schema/template-schemas";
 import { resolveCampaignMetaCredentials } from "@/features/campanhas/server/lib/broadcast-access";
-import {
-  buildCreateTemplateRequest,
-  validateTemplateInput,
-} from "@/features/campanhas/lib/build-template-components";
+import { buildCreateTemplateRequest } from "@/features/campanhas/lib/build-template-components";
+import { validateTemplateInput } from "@/features/campanhas/lib/template-rules";
+import { toTemplateError } from "@/features/campanhas/server/lib/template-meta-error";
 
 export class TemplateValidationError extends Error {}
 
@@ -27,7 +26,9 @@ export async function createWhatsAppTemplate(params: {
     credentials.accessToken,
     credentials.wabaId,
     buildCreateTemplateRequest(params.template),
-  );
+  ).catch((error: unknown) => {
+    throw toTemplateError(error);
+  });
   return {
     id: created.id,
     name: params.template.name,

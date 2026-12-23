@@ -4,7 +4,6 @@ import type {
   CreateTemplateComponent,
 } from "@/http/whats-oficial";
 import type { CreateTemplateInput } from "../schema/template-schemas";
-import { TEMPLATE_LIMITS } from "./template-constants";
 
 /**
  * Converte o input estruturado do builder no payload exato de criação de
@@ -23,81 +22,6 @@ export function extractVariableNumbers(text: string): number[] {
 
 export function countVariables(text: string): number {
   return extractVariableNumbers(text).length;
-}
-
-/** Erros de validação (semânticos) do template antes de mandar pra Meta. */
-export function validateTemplateInput(input: CreateTemplateInput): string[] {
-  const errors: string[] = [];
-
-  // Corpo — variáveis sequenciais começando em 1 + exemplos preenchidos.
-  const bodyVariables = extractVariableNumbers(input.body.text);
-  if (!isSequentialFromOne(bodyVariables)) {
-    errors.push(
-      "As variáveis do corpo devem ser sequenciais começando em {{1}} (sem pular números).",
-    );
-  }
-  if (bodyVariables.length > 0) {
-    if (input.body.examples.length !== bodyVariables.length) {
-      errors.push(
-        `Preencha um exemplo para cada variável do corpo (${bodyVariables.length}).`,
-      );
-    } else if (input.body.examples.some((example) => example.trim() === "")) {
-      errors.push("Os exemplos das variáveis do corpo não podem ficar vazios.");
-    }
-  }
-
-  // Header de texto — no máximo 1 variável ({{1}}) e exemplo obrigatório.
-  if (input.header.type === "TEXT") {
-    const headerVariables = extractVariableNumbers(input.header.text);
-    if (headerVariables.length > TEMPLATE_LIMITS.maxHeaderVariables) {
-      errors.push("O cabeçalho de texto aceita no máximo uma variável ({{1}}).");
-    }
-    if (headerVariables.length === 1 && headerVariables[0] !== 1) {
-      errors.push("A variável do cabeçalho deve ser {{1}}.");
-    }
-    if (headerVariables.length === 1 && !input.header.example?.trim()) {
-      errors.push("Informe um exemplo para a variável do cabeçalho.");
-    }
-  }
-
-  // Botões — limites por tipo.
-  const urlCount = input.buttons.filter((button) => button.type === "URL").length;
-  const phoneCount = input.buttons.filter(
-    (button) => button.type === "PHONE_NUMBER",
-  ).length;
-  const copyCount = input.buttons.filter(
-    (button) => button.type === "COPY_CODE",
-  ).length;
-  if (urlCount > TEMPLATE_LIMITS.maxUrlButtons) {
-    errors.push("No máximo 2 botões de URL.");
-  }
-  if (phoneCount > TEMPLATE_LIMITS.maxPhoneButtons) {
-    errors.push("No máximo 1 botão de telefone.");
-  }
-  if (copyCount > TEMPLATE_LIMITS.maxCopyCodeButtons) {
-    errors.push("No máximo 1 botão de copiar código.");
-  }
-
-  for (const button of input.buttons) {
-    if (button.type === "URL" && button.urlType === "DYNAMIC") {
-      if (!/\{\{\s*1\s*\}\}/.test(button.url)) {
-        errors.push(
-          `A URL dinâmica do botão "${button.text}" precisa terminar com {{1}}.`,
-        );
-      }
-      if (!button.example?.trim()) {
-        errors.push(
-          `Informe um exemplo para a variável da URL do botão "${button.text}".`,
-        );
-      }
-    }
-  }
-
-  return errors;
-}
-
-function isSequentialFromOne(numbers: number[]): boolean {
-  return numbers.every((value, index) => value === index + 1);
 }
 
 function buildHeaderComponent(

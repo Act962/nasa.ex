@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   CornerUpLeft,
   Copy,
@@ -17,9 +19,11 @@ import { OrbitaSpinner } from "@/components/orbita-spinner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
+import { GUIDE_RESULT_KINDS } from "@/features/astro-guides/lib/result-kinds";
+import { emitTourResult } from "@/features/tour/store";
 import {
   Select,
   SelectContent,
@@ -44,11 +48,25 @@ import {
 import {
   countVariables,
   extractVariableNumbers,
-  validateTemplateInput,
 } from "../../lib/build-template-components";
+import type { TemplateDraft } from "../../lib/parse-template-components";
+import {
+  cleanHeaderText,
+  findTemplateIssues,
+  groupButtons,
+  renumberVariables,
+  type TemplateField,
+  type TemplateFix,
+  type TemplateIssue,
+} from "../../lib/template-rules";
 import type { CreateTemplateInput } from "../../schema/template-schemas";
-import { useCreateTemplate, useUploadTemplateSample } from "../../hooks/use-templates";
-import type { TemplatePreset } from "../../lib/template-presets";
+import {
+  useCreateTemplate,
+  useUpdateTemplate,
+  useUploadTemplateSample,
+} from "../../hooks/use-templates";
+import { TemplateBodyEditor } from "./template-body-editor";
+import { TemplateIssues } from "./template-issues";
 import {
   WhatsAppPreview,
   type PreviewButton,
@@ -62,6 +80,7 @@ type HeaderState =
       type: "IMAGE" | "VIDEO" | "DOCUMENT";
       handle: string | null;
       fileName: string | null;
+      previewUrl: string | null;
       uploading: boolean;
     }
   | { type: "LOCATION" };
@@ -81,11 +100,31 @@ const HEADER_OPTIONS = [
   { value: "LOCATION", label: "Localização" },
 ] as const;
 
-function renderWithExamples(text: string, examples: string[]): string {
-  return text.replace(/\{\{\s*(\d+)\s*\}\}/g, (token, rawIndex) => {
-    const value = examples[Number(rawIndex) - 1];
+/** Exemplo de cada variável pelo número dela: apagar {{1}} não troca o exemplo de {{2}}. */
+type ExamplesByNumber = Record<number, string>;
+
+function toExamplesByNumber(text: string, examples: string[]): ExamplesByNumber {
+  return Object.fromEntries(
+    extractVariableNumbers(text).map((number, index) => [number, examples[index] ?? ""]),
+  );
+}
+
+function renderWithExamples(text: string, examples: ExamplesByNumber): string {
+  return text.replace(/\{\{\s*(\d+)\s*\}\}/g, (token, number) => {
+    const value = examples[Number(number)];
     return value?.trim() ? value : token;
   });
+}
+
+function toHeaderState(header: TemplateDraft["header"]): HeaderState {
+  if ("sampleUrl" in header) {
+    return { type: header.type, handle: null, fileName: null, previewUrl: header.sampleUrl, uploading: false };
+  }
+  return header;
+}
+
+function toButtonState(button: TemplateDraft["buttons"][number]): ButtonState {
+  return button.type === "URL" ? { ...button, example: button.example ?? "" } : button;
 }
 
 function fileToBase64(file: File): Promise<string> {
@@ -103,51 +142,43 @@ function fileToBase64(file: File): Promise<string> {
 export function TemplateBuilder({
   trackingId,
   trackingName,
-  preset,
+  initialDraft,
+  editing,
 }: {
   trackingId: string;
   trackingName: string;
-  preset?: TemplatePreset | null;
+  initialDraft?: TemplateDraft | null;
+  /** Presente ao editar um modelo que já está na Meta. */
+  editing?: { templateId: string; isApproved: boolean };
 }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [category, setCategory] = useState<TemplateCategory>(preset?.category ?? "MARKETING");
-  const [name, setName] = useState(preset?.name ?? "");
-  const [language, setLanguage] = useState<string>(DEFAULT_TEMPLATE_LANGUAGE);
-  const [header, setHeader] = useState<HeaderState>({ type: "NONE" });
-  const [bodyText, setBodyText] = useState(preset?.bodyText ?? "");
-  const [bodyExamples, setBodyExamples] = useState<string[]>(preset?.bodyExamples ?? []);
-  const [footer, setFooter] = useState(preset?.footer ?? "");
-  const [buttons, setButtons] = useState<ButtonState[]>(
-    preset
-      ? [{ type: "URL", text: preset.button.text, urlType: "STATIC", url: preset.button.url, example: "" }]
-      : [],
+  const [category, setCategory] = useState<TemplateCategory>(initialDraft?.category ?? "MARKETING");
+  const [name, setName] = useState(initialDraft?.name ?? "");
+  const [language, setLanguage] = useState<string>(initialDraft?.language ?? DEFAULT_TEMPLATE_LANGUAGE);
+  const [header, setHeader] = useState<HeaderState>(() =>
+    initialDraft ? toHeaderState(initialDraft.header) : { type: "NONE" },
+  );
+  const [bodyText, setBodyText] = useState(initialDraft?.bodyText ?? "");
+  const [bodyExamples, setBodyExamples] = useState<ExamplesByNumber>(() =>
+    initialDraft ? toExamplesByNumber(initialDraft.bodyText, initialDraft.bodyExamples) : {},
+  );
+  const [footer, setFooter] = useState(initialDraft?.footer ?? "");
+  const [buttons, setButtons] = useState<ButtonState[]>(() =>
+    (initialDraft?.buttons ?? []).map(toButtonState),
   );
   const [submitted, setSubmitted] = useState(false);
 
   const createTemplate = useCreateTemplate(trackingId);
+  const updateTemplate = useUpdateTemplate();
   const uploadSample = useUploadTemplateSample();
-
-  function handleBodyChange(text: string) {
-    setBodyText(text);
-    const variableCount = extractVariableNumbers(text).length;
-    setBodyExamples((current) => {
-      const next = current.slice(0, variableCount);
-      while (next.length < variableCount) next.push("");
-      return next;
-    });
-  }
-
-  function addBodyVariable() {
-    const nextIndex = extractVariableNumbers(bodyText).length + 1;
-    handleBodyChange(`${bodyText}{{${nextIndex}}}`);
-  }
+  const isSaving = createTemplate.isPending || updateTemplate.isPending;
 
   function changeHeaderType(type: string) {
     if (type === "TEXT") setHeader({ type: "TEXT", text: "", example: "" });
     else if (type === "IMAGE" || type === "VIDEO" || type === "DOCUMENT")
-      setHeader({ type, handle: null, fileName: null, uploading: false });
+      setHeader({ type, handle: null, fileName: null, previewUrl: null, uploading: false });
     else if (type === "LOCATION") setHeader({ type: "LOCATION" });
     else setHeader({ type: "NONE" });
   }
@@ -156,7 +187,8 @@ export function TemplateBuilder({
     if (header.type !== "IMAGE" && header.type !== "VIDEO" && header.type !== "DOCUMENT")
       return;
     const format = header.type;
-    setHeader({ type: format, handle: null, fileName: file.name, uploading: true });
+    const previewUrl = URL.createObjectURL(file);
+    setHeader({ type: format, handle: null, fileName: file.name, previewUrl, uploading: true });
     try {
       const base64 = await fileToBase64(file);
       const result = await uploadSample.mutateAsync({
@@ -166,10 +198,10 @@ export function TemplateBuilder({
         mimetype: file.type,
         filename: file.name,
       });
-      setHeader({ type: format, handle: result.handle, fileName: file.name, uploading: false });
+      setHeader({ type: format, handle: result.handle, fileName: file.name, previewUrl, uploading: false });
       toast.success("Amostra enviada");
     } catch (error) {
-      setHeader({ type: format, handle: null, fileName: null, uploading: false });
+      setHeader({ type: format, handle: null, fileName: null, previewUrl: null, uploading: false });
       toast.error(
         error instanceof Error ? error.message : "Falha ao enviar a amostra",
       );
@@ -200,6 +232,30 @@ export function TemplateBuilder({
     setButtons((current) => current.filter((_, buttonIndex) => buttonIndex !== index));
   }
 
+  function moveButton(index: number, offset: -1 | 1) {
+    setButtons((current) => {
+      const next = [...current];
+      [next[index], next[index + offset]] = [next[index + offset], next[index]];
+      return next;
+    });
+  }
+
+  function applyFix(action: TemplateFix) {
+    if (action === "clean-header" && header.type === "TEXT") {
+      setHeader({ ...header, text: cleanHeaderText(header.text) });
+    }
+    if (action === "renumber-body") {
+      const renumbered = renumberVariables(bodyText);
+      setBodyText(renumbered.text);
+      setBodyExamples(
+        Object.fromEntries(
+          renumbered.order.map((oldNumber, index) => [index + 1, bodyExamples[oldNumber] ?? ""]),
+        ),
+      );
+    }
+    if (action === "group-buttons") setButtons(groupButtons);
+  }
+
   const urlButtonCount = buttons.filter((button) => button.type === "URL").length;
   const phoneButtonCount = buttons.filter(
     (button) => button.type === "PHONE_NUMBER",
@@ -223,34 +279,35 @@ export function TemplateBuilder({
       language,
       category,
       header: schemaHeader,
-      body: { text: bodyText, examples: bodyExamples },
+      body: {
+        text: bodyText,
+        examples: extractVariableNumbers(bodyText).map((number) => bodyExamples[number] ?? ""),
+      },
       footer: footer.trim() || undefined,
       buttons: buttons.map((button) => ({ ...button })) as CreateTemplateInput["buttons"],
     };
   }, [name, language, category, header, bodyText, bodyExamples, footer, buttons]);
 
-  const validationErrors = useMemo(() => {
-    const errors = validateTemplateInput(input);
-    if (!name) errors.unshift("Dê um nome ao modelo.");
-    if (!/^[a-z0-9_]+$/.test(name) && name)
-      errors.unshift("O nome só aceita minúsculas, números e underscore.");
-    if (!bodyText.trim()) errors.unshift("O corpo é obrigatório.");
-    if (
-      (header.type === "IMAGE" || header.type === "VIDEO" || header.type === "DOCUMENT") &&
-      !header.handle
-    )
-      errors.push("Envie a amostra de mídia do cabeçalho.");
-    return errors;
-  }, [input, name, bodyText, header]);
+  const issues = useMemo(() => findTemplateIssues(input), [input]);
+  const blockingCount = issues.filter((issue) => issue.kind !== "warning").length;
+
+  /** O que falta preencher só aparece depois da primeira tentativa de envio. */
+  function issuesOf(...fields: TemplateField[]): TemplateIssue[] {
+    return issues.filter(
+      (issue) => fields.includes(issue.field) && (submitted || issue.kind !== "missing"),
+    );
+  }
+  const hasError = (...fields: TemplateField[]) =>
+    issuesOf(...fields).some((issue) => issue.kind !== "warning");
 
   const previewHeader = useMemo<PreviewHeader>(() => {
     if (header.type === "TEXT")
       return {
         kind: "text",
-        text: renderWithExamples(header.text, header.example ? [header.example] : []),
+        text: renderWithExamples(header.text, { 1: header.example }),
       };
     if (header.type === "IMAGE" || header.type === "VIDEO" || header.type === "DOCUMENT")
-      return { kind: "media", format: header.type, fileName: header.fileName };
+      return { kind: "media", format: header.type, fileName: header.fileName, previewUrl: header.previewUrl };
     if (header.type === "LOCATION") return { kind: "location" };
     return { kind: "none" };
   }, [header]);
@@ -266,25 +323,31 @@ export function TemplateBuilder({
 
   function handleSubmit() {
     setSubmitted(true);
-    if (validationErrors.length > 0) {
-      toast.error(validationErrors[0]);
+    if (blockingCount > 0) {
+      toast.error("Corrija os campos marcados antes de enviar.");
       return;
     }
-    createTemplate.mutate(
-      { trackingId, ...input },
-      {
-        onSuccess: () => {
-          toast.success("Modelo enviado para análise da Meta");
-          router.push(`/flowastro/campanhas/templates?trackingId=${trackingId}`);
-        },
-        onError: (error) => {
-          toast.error(error.message ?? "Não foi possível criar o modelo");
-        },
+    const callbacks = {
+      onSuccess: () => {
+        toast.success("Modelo enviado para análise da Meta");
+        emitTourResult({ kind: GUIDE_RESULT_KINDS.whatsappTemplateSubmitted });
+        router.push(`/flowastro/campanhas/templates?trackingId=${trackingId}`);
       },
-    );
+      onError: (error: { message?: string }) => {
+        toast.error(error.message || "Não foi possível enviar o modelo", { duration: 12_000 });
+      },
+    };
+    if (editing) {
+      updateTemplate.mutate(
+        { trackingId, templateId: editing.templateId, templateName: name, changes: input },
+        callbacks,
+      );
+    } else {
+      createTemplate.mutate({ trackingId, ...input }, callbacks);
+    }
   }
 
-  const bodyVariableCount = countVariables(bodyText);
+  const bodyVariables = extractVariableNumbers(bodyText);
   const headerHasVariable = header.type === "TEXT" && countVariables(header.text) === 1;
 
   return (
@@ -303,9 +366,10 @@ export function TemplateBuilder({
               <button
                 key={option.value}
                 type="button"
+                disabled={editing?.isApproved}
                 onClick={() => setCategory(option.value)}
                 className={cn(
-                  "rounded-lg border p-3 text-left transition-colors",
+                  "disabled:cursor-not-allowed disabled:opacity-60 rounded-lg border p-3 text-left transition-colors",
                   category === option.value
                     ? "border-primary bg-primary/5 ring-1 ring-primary"
                     : "hover:bg-muted/50",
@@ -318,6 +382,7 @@ export function TemplateBuilder({
           <p className="text-sm text-muted-foreground">
             {TEMPLATE_CATEGORIES.find((option) => option.value === category)
               ?.description}
+            {editing?.isApproved && " A Meta não deixa trocar a categoria de um modelo aprovado."}
           </p>
         </section>
 
@@ -337,14 +402,20 @@ export function TemplateBuilder({
                 }
                 placeholder="promo_julho"
                 maxLength={TEMPLATE_LIMITS.name}
+                disabled={Boolean(editing)}
+                aria-invalid={hasError("name")}
+                data-guide={GUIDE_ANCHORS.whatsappTemplateName.id}
               />
               <span className="text-xs text-muted-foreground">
-                Só minúsculas, números e underscore.
+                {editing
+                  ? "Nome e idioma não mudam depois de criado."
+                  : "Só minúsculas, números e underscore."}
               </span>
+              <TemplateIssues issues={issuesOf("name")} />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Idioma</Label>
-              <Select value={language} onValueChange={setLanguage}>
+              <Select value={language} onValueChange={setLanguage} disabled={Boolean(editing)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -389,7 +460,10 @@ export function TemplateBuilder({
                   }
                   placeholder="Título do cabeçalho"
                   maxLength={TEMPLATE_LIMITS.headerText}
+                  aria-label="Texto do cabeçalho"
+                  aria-invalid={hasError("header")}
                 />
+                <TemplateIssues issues={issuesOf("header")} onFix={applyFix} />
                 <div className="flex items-center justify-between">
                   <Button
                     type="button"
@@ -407,6 +481,9 @@ export function TemplateBuilder({
                     {header.text.length}/{TEMPLATE_LIMITS.headerText}
                   </span>
                 </div>
+                <span className="text-xs text-muted-foreground">
+                  Só texto simples: sem emoji, negrito ou quebra de linha.
+                </span>
                 {headerHasVariable && (
                   <div className="flex flex-col gap-1.5">
                     <Label className="text-xs">Exemplo de {"{{1}}"}</Label>
@@ -416,7 +493,9 @@ export function TemplateBuilder({
                         setHeader({ ...header, example: event.target.value })
                       }
                       placeholder="Ex: João"
+                      aria-invalid={hasError("headerExample")}
                     />
+                    <TemplateIssues issues={issuesOf("headerExample")} />
                   </div>
                 )}
               </div>
@@ -459,9 +538,11 @@ export function TemplateBuilder({
                   </span>
                 )}
                 <span className="text-xs text-muted-foreground">
-                  A amostra é usada só na análise da Meta. No disparo, cada
-                  contato pode receber uma mídia própria (Fase 3).
+                  {header.previewUrl && !header.handle && !header.uploading
+                    ? "A Meta pede a amostra de novo a cada envio. Escolha o arquivo outra vez."
+                    : "A amostra é usada só na análise da Meta."}
                 </span>
+                <TemplateIssues issues={issuesOf("header")} />
               </div>
             )}
           </div>
@@ -469,53 +550,41 @@ export function TemplateBuilder({
           {/* Body */}
           <div className="flex flex-col gap-2">
             <Label htmlFor="template-body">Corpo</Label>
-            <Textarea
-              id="template-body"
-              value={bodyText}
-              onChange={(event) => handleBodyChange(event.target.value)}
-              placeholder="Escreva a mensagem. Use {{1}}, {{2}}… para personalizar."
-              rows={5}
-              maxLength={TEMPLATE_LIMITS.bodyText}
-            />
-            <div className="flex items-center justify-between">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={addBodyVariable}
-              >
-                <Variable className="size-3.5" /> Adicionar variável
-              </Button>
-              <span className="text-xs text-muted-foreground">
-                {bodyText.length}/{TEMPLATE_LIMITS.bodyText}
-              </span>
+            <div data-guide={GUIDE_ANCHORS.whatsappTemplateBody.id}>
+              <TemplateBodyEditor
+                id="template-body"
+                value={bodyText}
+                onChange={setBodyText}
+                isInvalid={hasError("body")}
+              />
             </div>
+            <TemplateIssues issues={issuesOf("body")} onFix={applyFix} />
 
-            {bodyVariableCount > 0 && (
-              <div className="flex flex-col gap-2 rounded-md bg-muted/50 p-3">
-                <span className="text-xs font-medium">
-                  Exemplos das variáveis
-                </span>
-                {Array.from({ length: bodyVariableCount }).map((_, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <span className="w-10 shrink-0 text-xs text-muted-foreground">
-                      {`{{${index + 1}}}`}
+            {bodyVariables.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-2xl bg-muted/50 p-4">
+                <div>
+                  <p className="text-sm font-medium">Exemplo de cada variável</p>
+                  <p className="text-xs text-muted-foreground">
+                    A Meta usa só para analisar. O cliente não recebe.
+                  </p>
+                </div>
+                {bodyVariables.map((number) => (
+                  <div key={number} className="flex items-center gap-3">
+                    <span className="shrink-0 rounded bg-info/20 px-1.5 text-sm text-info">
+                      {`{{${number}}}`}
                     </span>
                     <Input
-                      value={bodyExamples[index] ?? ""}
+                      value={bodyExamples[number] ?? ""}
                       onChange={(event) =>
-                        setBodyExamples((current) => {
-                          const next = [...current];
-                          next[index] = event.target.value;
-                          return next;
-                        })
+                        setBodyExamples((current) => ({ ...current, [number]: event.target.value }))
                       }
-                      placeholder={`Exemplo para {{${index + 1}}}`}
-                      className="h-8"
+                      placeholder="Ex.: Ana"
+                      aria-label={`Exemplo da variável ${number}`}
+                      aria-invalid={hasError("bodyExamples") && !bodyExamples[number]?.trim()}
                     />
                   </div>
                 ))}
+                <TemplateIssues issues={issuesOf("bodyExamples")} />
               </div>
             )}
           </div>
@@ -529,10 +598,12 @@ export function TemplateBuilder({
               onChange={(event) => setFooter(event.target.value)}
               placeholder="Uma linha curta no fim da mensagem"
               maxLength={TEMPLATE_LIMITS.footerText}
+              aria-invalid={hasError("footer")}
             />
             <span className="self-end text-xs text-muted-foreground">
               {footer.length}/{TEMPLATE_LIMITS.footerText}
             </span>
+            <TemplateIssues issues={issuesOf("footer")} />
           </div>
         </section>
 
@@ -592,10 +663,15 @@ export function TemplateBuilder({
                   button={button}
                   onChange={(patch) => updateButton(index, patch)}
                   onRemove={() => removeButton(index)}
+                  onMoveUp={index > 0 ? () => moveButton(index, -1) : undefined}
+                  onMoveDown={index < buttons.length - 1 ? () => moveButton(index, 1) : undefined}
+                  issues={issuesOf(`button-${index}`)}
                 />
               ))}
             </div>
           )}
+
+          <TemplateIssues issues={issuesOf("buttons")} onFix={applyFix} />
 
           {buttons.length > 3 && (
             <p className="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground">
@@ -605,15 +681,12 @@ export function TemplateBuilder({
           )}
         </section>
 
-        {submitted && validationErrors.length > 0 && (
-          <ul className="flex flex-col gap-1 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive dark:border-destructive dark:bg-destructive/20 dark:text-destructive">
-            {validationErrors.map((message) => (
-              <li key={message}>• {message}</li>
-            ))}
-          </ul>
-        )}
-
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {submitted && blockingCount > 0 && (
+            <span className="mr-2 text-sm text-destructive">
+              Falta corrigir {blockingCount} {blockingCount === 1 ? "ponto" : "pontos"}
+            </span>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -624,9 +697,10 @@ export function TemplateBuilder({
           <Button
             type="button"
             onClick={handleSubmit}
-            disabled={createTemplate.isPending}
+            disabled={isSaving}
+            data-guide={GUIDE_ANCHORS.whatsappTemplateSubmit.id}
           >
-            {createTemplate.isPending && (
+            {isSaving && (
               <OrbitaSpinner className="size-4 " />
             )}
             Enviar para análise
@@ -654,24 +728,55 @@ function ButtonEditor({
   button,
   onChange,
   onRemove,
+  onMoveUp,
+  onMoveDown,
+  issues,
 }: {
   button: ButtonState;
   onChange: (patch: Partial<ButtonState>) => void;
   onRemove: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  issues: TemplateIssue[];
 }) {
   return (
     <div className="flex flex-col gap-2 rounded-md border p-3">
       <div className="flex items-center justify-between">
         <Badge variant="secondary">{BUTTON_LABEL[button.type]}</Badge>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-7"
-          onClick={onRemove}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        <div className="flex">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            aria-label="Subir botão"
+            disabled={!onMoveUp}
+            onClick={onMoveUp}
+          >
+            <ArrowUp className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            aria-label="Descer botão"
+            disabled={!onMoveDown}
+            onClick={onMoveDown}
+          >
+            <ArrowDown className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            aria-label="Remover botão"
+            onClick={onRemove}
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        </div>
       </div>
 
       {button.type === "QUICK_REPLY" && (
@@ -751,6 +856,7 @@ function ButtonEditor({
           )}
         </div>
       )}
+      <TemplateIssues issues={issues} />
     </div>
   );
 }

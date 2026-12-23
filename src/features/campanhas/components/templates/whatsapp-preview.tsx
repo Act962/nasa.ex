@@ -9,6 +9,7 @@ import {
   Phone,
   Video,
 } from "lucide-react";
+import { renderTemplateMarks } from "./template-marks";
 
 /**
  * A partir de 4 botões o WhatsApp exibe só os 2 primeiros na mensagem e joga
@@ -20,7 +21,7 @@ const INLINE_BUTTONS_WHEN_LISTED = 2;
 export type PreviewHeader =
   | { kind: "none" }
   | { kind: "text"; text: string }
-  | { kind: "media"; format: "IMAGE" | "VIDEO" | "DOCUMENT"; fileName?: string | null }
+  | { kind: "media"; format: "IMAGE" | "VIDEO" | "DOCUMENT"; fileName?: string | null; previewUrl?: string | null }
   | { kind: "location" };
 
 export interface PreviewButton {
@@ -67,7 +68,7 @@ export function WhatsAppPreview({
   return (
     <div className="rounded-xl bg-[#e5ddd5] p-4 dark:bg-[#0b141a]">
       <div className="max-w-[85%] rounded-lg rounded-tl-none bg-white p-1.5 shadow-sm dark:bg-[#202c33]">
-        {header.kind === "media" && <MediaHeader format={header.format} fileName={header.fileName} />}
+        {header.kind === "media" && <MediaHeader format={header.format} fileName={header.fileName} previewUrl={header.previewUrl} />}
         {header.kind === "location" && <LocationHeader />}
 
         <div className="px-1.5 pb-1 pt-1.5">
@@ -79,7 +80,7 @@ export function WhatsAppPreview({
 
           {body ? (
             <p className="whitespace-pre-wrap break-words text-[14px] leading-snug text-foreground">
-              {body}
+              {renderTemplateMarks(body)}
             </p>
           ) : (
             <p className="text-[14px] italic leading-snug text-muted-foreground">
@@ -131,9 +132,11 @@ export function WhatsAppPreview({
 function MediaHeader({
   format,
   fileName,
+  previewUrl,
 }: {
   format: "IMAGE" | "VIDEO" | "DOCUMENT";
   fileName?: string | null;
+  previewUrl?: string | null;
 }) {
   const Icon = MEDIA_ICON[format];
   if (format === "DOCUMENT") {
@@ -145,6 +148,13 @@ function MediaHeader({
         </span>
       </div>
     );
+  }
+  if (previewUrl && format === "IMAGE") {
+    // eslint-disable-next-line @next/next/no-img-element -- amostra local (blob) ou link temporário da Meta
+    return <img src={previewUrl} alt="" className="max-h-56 w-full rounded-md object-cover" />;
+  }
+  if (previewUrl && format === "VIDEO") {
+    return <video src={previewUrl} controls muted className="max-h-56 w-full rounded-md object-cover" />;
   }
   return (
     <div className="m-1 flex aspect-video items-center justify-center rounded-md bg-black/10 dark:bg-white/5">

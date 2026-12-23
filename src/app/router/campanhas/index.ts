@@ -10,6 +10,7 @@ import { listRecipients } from "./list-recipients";
 import { removeRecipient } from "./remove-recipient";
 import { listTemplates } from "./list-templates";
 import { createTemplate } from "./create-template";
+import { deleteTemplate, getTemplate, updateTemplate } from "./manage-template";
 import { uploadTemplateSample } from "./upload-template-sample";
 import { setTemplate } from "./set-template";
 import { send } from "./send";
@@ -57,6 +58,9 @@ export const campanhasRouter = {
   removeRecipient,
   listTemplates,
   createTemplate,
+  getTemplate,
+  updateTemplate,
+  deleteTemplate,
   uploadTemplateSample,
   setTemplate,
   send,
