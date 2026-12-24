@@ -31,7 +31,7 @@ const MEETING_TYPE_OPTIONS: { value: MeetingTypeFilter; label: string }[] = [
   { value: "IN_PERSON", label: "Presencial" },
 ];
 
-function formatPeriodLabel(view: AgendaView, date: Dayjs): string {
+export function formatPeriodLabel(view: AgendaView, date: Dayjs): string {
   if (view === "day") {
     const label = date.format("dddd, D [de] MMMM");
     return label.charAt(0).toUpperCase() + label.slice(1);
@@ -60,6 +60,9 @@ interface AgendaToolbarProps {
   onOnlyMineChange: (onlyMine: boolean) => void;
   /** Só no celular: a lateral não aparece, as agendas vão para os filtros. */
   mobileAgendaFilter: React.ReactNode;
+  /** Só no celular: filtros que no computador ficam soltos na tela (especialidade, procedimento, sala). */
+  mobileExtraFilters?: React.ReactNode;
+  mobileExtraFilterCount?: number;
   onCreate: () => void;
 }
 
@@ -75,6 +78,8 @@ export function AgendaToolbar({
   onlyMine,
   onOnlyMineChange,
   mobileAgendaFilter,
+  mobileExtraFilters,
+  mobileExtraFilterCount = 0,
   onCreate,
 }: AgendaToolbarProps) {
   const [isSearchOpen, setIsSearchOpen] = useState(search.length > 0);
@@ -82,14 +87,14 @@ export function AgendaToolbar({
   const activeFilterCount = (meetingType !== "ALL" ? 1 : 0) + (onlyMine ? 1 : 0);
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 max-sm:gap-x-1.5">
       <h1 className="mr-1 text-lg font-semibold md:text-xl">Agenda</h1>
 
       <div className="flex items-center rounded-full border bg-card/40 p-0.5">
         <Button variant="ghost" size="icon" className="size-8 rounded-full" onClick={() => onDateChange(date.subtract(1, step))} aria-label="Anterior">
           <ChevronLeft className="size-4" />
         </Button>
-        <Button variant="ghost" size="sm" className="h-8 rounded-full px-3" onClick={() => onDateChange(dayjs())}>
+        <Button variant="ghost" size="sm" className="h-8 rounded-full px-3 max-sm:px-2" onClick={() => onDateChange(dayjs())}>
           Hoje
         </Button>
         <Button variant="ghost" size="icon" className="size-8 rounded-full" onClick={() => onDateChange(date.add(1, step))} aria-label="Próximo">
@@ -97,11 +102,11 @@ export function AgendaToolbar({
         </Button>
       </div>
 
-      <span className="whitespace-nowrap text-sm font-semibold sm:text-base">{formatPeriodLabel(view, date)}</span>
+      <span className="whitespace-nowrap text-sm font-semibold max-sm:hidden sm:text-base">{formatPeriodLabel(view, date)}</span>
 
-      <div className="flex-1" />
+      <div className="flex-1 max-sm:hidden" />
 
-      <div role="tablist" aria-label="Visão" className="flex items-center rounded-full border bg-card/40 p-0.5">
+      <div role="tablist" aria-label="Visão" className="flex items-center rounded-full border bg-card/40 p-0.5 max-sm:order-last">
         {VIEW_OPTIONS.map((option) => (
           <button
             key={option.value}
@@ -119,6 +124,8 @@ export function AgendaToolbar({
         ))}
       </div>
 
+      {/* No celular, as ações sobem para a linha do "Hoje", com o "+" na ponta. */}
+      <div className="flex items-center gap-2 max-sm:ml-auto max-sm:gap-1.5">
       {isSearchOpen ? (
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -133,7 +140,7 @@ export function AgendaToolbar({
               }
             }}
             placeholder="Lead, telefone ou e-mail"
-            className="h-9 w-52 rounded-full pl-9 pr-8"
+            className="h-9 w-52 rounded-full pl-9 pr-8 max-sm:w-36"
           />
           <button
             type="button"
@@ -148,23 +155,23 @@ export function AgendaToolbar({
           </button>
         </div>
       ) : (
-        <Button variant="outline" size="icon" className="size-9 rounded-full" onClick={() => setIsSearchOpen(true)} aria-label="Buscar">
+        <Button variant="outline" size="icon" className="size-9 rounded-full max-sm:size-8" onClick={() => setIsSearchOpen(true)} aria-label="Buscar">
           <Search className="size-4" />
         </Button>
       )}
 
       <Popover>
         <PopoverTrigger asChild>
-          <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-full">
+          <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-full max-sm:h-8 max-sm:min-w-8 max-sm:px-2">
             <ListFilter className="size-4" />
             <span className="max-sm:hidden">Filtros</span>
-            {activeFilterCount > 0 && (
-              <span className="rounded-full bg-foreground px-1.5 text-[10px] font-semibold text-background">{activeFilterCount}</span>
-            )}
+            <FilterCountBadge count={activeFilterCount} className="max-sm:hidden" />
+            <FilterCountBadge count={activeFilterCount + mobileExtraFilterCount} className="sm:hidden" />
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-72 space-y-4 p-4">
           <div className="lg:hidden">{mobileAgendaFilter}</div>
+          {mobileExtraFilters && <div className="sm:hidden">{mobileExtraFilters}</div>}
           <div>
             <p className="mb-2 text-xs font-medium text-muted-foreground">Tipo</p>
             <div className="flex flex-wrap gap-1.5">
@@ -191,11 +198,19 @@ export function AgendaToolbar({
 
       <AgendaMessagesButton />
 
-      <Button className="h-9 gap-1.5 rounded-full" onClick={onCreate}>
+      <Button className="h-9 gap-1.5 rounded-full max-sm:size-8 max-sm:p-0" onClick={onCreate} aria-label="Novo agendamento">
         <Plus className="size-4" />
         <span className="max-sm:hidden">Novo agendamento</span>
       </Button>
+      </div>
     </div>
+  );
+}
+
+function FilterCountBadge({ count, className }: { count: number; className?: string }) {
+  if (count === 0) return null;
+  return (
+    <span className={cn("rounded-full bg-foreground px-1.5 text-[10px] font-semibold text-background", className)}>{count}</span>
   );
 }
 
