@@ -6,7 +6,6 @@ import { useAgendaViewStore, isValidDayKey } from "./use-agenda-view-store";
 import { EMPTY_ROOM_FILTERS, type AgendaRoomFilterState, type DayGrouping } from "../components/agenda-room-filters";
 import type { AgendaView, MeetingTypeFilter } from "../components/agenda-toolbar";
 import type { AppointmentStatusKey } from "../lib/appointment-status";
-import type { PresenceState } from "../lib/presence";
 
 const DAY_KEY_FORMAT = "YYYY-MM-DD";
 
@@ -60,7 +59,6 @@ export function useAgendaViewState(agendas: AgendaRef[], organizationId: string 
       setSearch: (search: string) => patch({ search }),
       setRoomFilters: (roomFilters: AgendaRoomFilterState) => patch({ roomFilters }),
       setDayGrouping: (dayGrouping: DayGrouping) => patch({ dayGrouping }),
-      setPresenceFilter: (presenceFilter: PresenceState | null) => patch({ presenceFilter }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -77,6 +75,5 @@ export function useAgendaViewState(agendas: AgendaRef[], organizationId: string 
     search: store.search,
     roomFilters: store.roomFilters ?? EMPTY_ROOM_FILTERS,
     dayGrouping: store.dayGrouping,
-    presenceFilter: store.presenceFilter,
   };
 }

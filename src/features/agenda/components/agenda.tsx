@@ -54,12 +54,10 @@ import {
   type AgendaRoomFilterState,
 } from "./agenda-room-filters";
 import { ManageRoomsDialog } from "./manage-rooms-dialog";
-import { AgendaDaySummary } from "./agenda-day-summary";
 import { RescheduleListSheet } from "./reschedule-list-sheet";
 import { useAgendaDayRealtime } from "../hooks/use-agenda-presence";
 import { useAgendaViewState } from "../hooks/use-agenda-view-state";
 import { useSetAppointmentRoom } from "../hooks/use-agenda-rooms";
-import { getPresenceState, PRESENCE_STATES, type PresenceState } from "../lib/presence";
 import { CreateAgendaModal } from "./create-agenda-modal";
 import { CreateAppointmentModal } from "./create-appointment-modal";
 import { DeleteAgendaModal } from "./delete-agenda-modal";
@@ -114,7 +112,7 @@ export const AgendaList = () => {
   const {
     isHydrated, view, setView, date, setDate, hiddenAgendaIds, setHiddenAgendaIds, statusFilter, setStatusFilter,
     meetingType, setMeetingType, onlyMine, setOnlyMine, search, setSearch, roomFilters, setRoomFilters,
-    dayGrouping, setDayGrouping, presenceFilter, setPresenceFilter,
+    dayGrouping, setDayGrouping,
   } = useAgendaViewState(agendas, activeOrganization?.id);
   const [isManageRoomsOpen, setIsManageRoomsOpen] = useState(false);
   const { rooms } = useAgendaRooms();
@@ -242,25 +240,13 @@ export const AgendaList = () => {
     }
     return counts;
   }, [filteredAppointments]);
-  const isTodayView = view === "day" && date.isSame(dayjs(), "day");
-  const presenceCounts = useMemo(() => {
-    const counts = Object.fromEntries(PRESENCE_STATES.map((state) => [state, 0])) as Record<PresenceState, number>;
-    if (!isTodayView) return counts;
-    for (const appointment of filteredAppointments) {
-      if (!dayjs(appointment.startsAt).isSame(dayjs(), "day")) continue;
-      const state = getPresenceState(appointment);
-      if (state) counts[state] += 1;
-    }
-    return counts;
-  }, [filteredAppointments, isTodayView]);
   const shownAppointments = useMemo(
     () =>
       filteredAppointments.filter(
         (appointment) =>
-          (!statusFilter || appointment.status === statusFilter) &&
-          (!isTodayView || !presenceFilter || getPresenceState(appointment) === presenceFilter),
+          !statusFilter || appointment.status === statusFilter,
       ),
-    [filteredAppointments, statusFilter, isTodayView, presenceFilter],
+    [filteredAppointments, statusFilter],
   );
 
   const countsByAgenda = useMemo(() => {
@@ -476,14 +462,6 @@ export const AgendaList = () => {
           isFetching={isFetching}
         />
         {dayMarkers}
-        {isTodayView && (
-          <AgendaDaySummary
-            counts={presenceCounts}
-            filter={presenceFilter}
-            onFilterChange={setPresenceFilter}
-            roomLabel={vocabulary.roomLabel}
-          />
-        )}
         <div className="max-sm:hidden">{roomFiltersPanel}</div>
         <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => setIsRescheduleOpen(true)}>
           <ListRestartIcon className="size-4" />

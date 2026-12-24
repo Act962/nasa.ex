@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
-import { ChevronLeft, ChevronRight, ListFilter, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ListFilter, Plus, Search, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { AgendaMessagesButton } from "./appointment-messages";
 import { Input } from "@/components/ui/input";
@@ -82,13 +83,22 @@ export function AgendaToolbar({
   mobileExtraFilterCount = 0,
   onCreate,
 }: AgendaToolbarProps) {
+  const router = useRouter();
   const [isSearchOpen, setIsSearchOpen] = useState(search.length > 0);
+  // Aberta direto pelo link (sem página anterior), o Voltar leva ao Início.
+  const goBack = () => {
+    if (window.history.length > 1) router.back();
+    else router.push("/home");
+  };
   const step = view === "day" ? "day" : view === "week" ? "week" : "month";
   const activeFilterCount = (meetingType !== "ALL" ? 1 : 0) + (onlyMine ? 1 : 0);
 
   return (
     <div className="flex flex-wrap items-center gap-2 max-sm:gap-x-1.5">
-      <h1 className="mr-1 text-lg font-semibold md:text-xl">Agenda</h1>
+      <Button variant="ghost" size="icon" className="-ml-2 size-8 rounded-full" onClick={goBack} aria-label="Voltar">
+        <ArrowLeft className="size-5" />
+      </Button>
+      <h1 className="mr-1 text-lg font-semibold max-sm:sr-only md:text-xl">Agenda</h1>
 
       <div className="flex items-center rounded-full border bg-card/40 p-0.5">
         <Button variant="ghost" size="icon" className="size-8 rounded-full" onClick={() => onDateChange(date.subtract(1, step))} aria-label="Anterior">
