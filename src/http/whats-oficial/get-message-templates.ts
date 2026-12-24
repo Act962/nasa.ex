@@ -14,12 +14,13 @@ import type { MessageTemplatesResponse } from "./types";
 export async function getMessageTemplates(
   accessToken: string,
   wabaId: string,
-  options?: { limit?: number; after?: string },
+  options?: { limit?: number; after?: string; name?: string },
 ): Promise<MessageTemplatesResponse> {
   const params = new URLSearchParams({
-    fields: "id,name,language,status,category,components,quality_score",
+    fields: "id,name,language,status,category,components,quality_score,rejected_reason,parameter_format",
     limit: String(options?.limit ?? 200),
   });
+  if (options?.name) params.set("name", options.name);
   if (options?.after) params.set("after", options.after);
 
   return graphFetch<MessageTemplatesResponse>(

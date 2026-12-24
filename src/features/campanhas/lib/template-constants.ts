@@ -12,7 +12,7 @@ export const TEMPLATE_LIMITS = {
   quickReplyText: 25,
   urlButtonText: 25,
   phoneButtonText: 25,
-  copyCodeText: 25,
+  copyCodeText: 20,
   url: 2000,
   maxButtons: 10,
   maxUrlButtons: 2,

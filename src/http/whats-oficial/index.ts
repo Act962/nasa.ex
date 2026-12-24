@@ -36,6 +36,8 @@ export { sendOfficialTemplate } from "./send-template";
 export { sendMarketingMessage } from "./send-marketing-message";
 export { getMessageTemplates } from "./get-message-templates";
 export { createMessageTemplate } from "./create-message-template";
+export { editMessageTemplate } from "./edit-message-template";
+export { deleteMessageTemplate } from "./delete-message-template";
 export { uploadResumableMedia } from "./upload-resumable-media";
 
 export { uploadOfficialMedia } from "./upload-media";
@@ -105,6 +107,7 @@ export type {
   CreateTemplateComponent,
   CreateMessageTemplateRequest,
   CreateMessageTemplateResponse,
+  EditMessageTemplateRequest,
   ResumableUploadSessionResponse,
   ResumableUploadFileResponse,
   // Embedded Signup (Fase 7)

@@ -26,6 +26,8 @@ export interface MetaApiError {
     code?: number;
     error_subcode?: number;
     fbtrace_id?: string;
+    error_user_title?: string;
+    error_user_msg?: string;
     error_data?: { messaging_product?: string; details?: string };
   };
 }
@@ -193,9 +195,17 @@ export interface TemplateComponent {
   type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | "CAROUSEL" | "LIMITED_TIME_OFFER";
   format?: "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT" | "LOCATION";
   text?: string;
-  buttons?: Array<{ type: string; text?: string; url?: string }>;
+  buttons?: Array<{
+    type: string;
+    text?: string;
+    url?: string;
+    phone_number?: string;
+    example?: string[] | string;
+  }>;
   example?: {
     header_text?: string[];
+    /** Na leitura, a Meta devolve o link da amostra, não o handle do upload. */
+    header_handle?: string[];
     body_text?: string[][];
   };
 }
@@ -210,6 +220,8 @@ export interface MessageTemplate {
   sub_category?: string;
   components: TemplateComponent[];
   quality_score?: { score?: string; reason?: string };
+  rejected_reason?: string;
+  parameter_format?: "POSITIONAL" | "NAMED";
 }
 
 export interface MessageTemplatesResponse {
@@ -338,6 +350,12 @@ export interface CreateMessageTemplateResponse {
   id: string;
   status: MessageTemplateStatus;
   category: MessageTemplateCategory;
+}
+
+/** Payload de edição: a Meta substitui TODOS os componentes pelo que for enviado. */
+export interface EditMessageTemplateRequest {
+  category?: MessageTemplateCategory;
+  components: CreateTemplateComponent[];
 }
 
 /**

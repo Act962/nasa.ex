@@ -26,6 +26,12 @@ const STATUS_STYLE: Record<
     label: "Pausado",
     className: "bg-warning/15 text-warning dark:bg-warning/20 dark:text-warning",
   },
+  PENDING_DELETION: { label: "Excluindo", className: "bg-muted text-muted-foreground" },
+  ARCHIVED: { label: "Arquivado", className: "bg-muted text-muted-foreground" },
+  LIMIT_EXCEEDED: {
+    label: "Limite atingido",
+    className: "bg-warning/15 text-warning dark:bg-warning/20 dark:text-warning",
+  },
   DISABLED: {
     label: "Desativado",
     className: "bg-muted text-muted-foreground",

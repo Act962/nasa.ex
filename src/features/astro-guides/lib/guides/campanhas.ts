@@ -24,6 +24,52 @@ export const CAMPANHAS_GUIDES: GuideDef[] = [
     },
   },
   {
+    key: "campanhas.whatsapp-template.create",
+    app: "campanhas",
+    title: "Criar um modelo do WhatsApp",
+    summary: "Escreva a mensagem com formatação e variáveis e mande para a aprovação da Meta.",
+    topicPattern:
+      /\b(cri\w*|mont\w*|fa[cz]\w*|nov\w*|edit\w*|corrig\w*)\b.*\b(modelos?|templates?)\b.*\b(whats\w*|meta|mensage\w*)\b/,
+    steps: [
+      {
+        anchor: "whatsappTemplateNewButton",
+        route: "/flowastro/campanhas/templates",
+        skipWhenVisible: "whatsappTemplateName",
+        title: "Clique em Novo modelo",
+        message: "Para corrigir um que já existe, use os três pontos do modelo e escolha Editar.",
+        position: "bottom",
+        advanceOn: "click",
+        missingMessage: "Modelo só existe em número oficial do WhatsApp, e ainda não há um conectado nesta empresa.",
+      },
+      {
+        anchor: "whatsappTemplateName",
+        title: "Dê um nome ao modelo",
+        message: "Só a equipe vê. Ex.: lembrete_reuniao.",
+        position: "bottom",
+        advanceOn: "input",
+      },
+      {
+        anchor: "whatsappTemplateBody",
+        title: "Escreva a mensagem",
+        message: "Use a barra para negrito, itálico e emoji. \"Variável\" marca onde entra o nome ou a data do cliente.",
+        position: "top",
+        advanceOn: "next",
+      },
+      {
+        anchor: "whatsappTemplateSubmit",
+        title: "Envie para análise",
+        message: "Se algo estiver fora das regras da Meta, o aviso aparece embaixo do campo.",
+        position: "top",
+        advanceOn: "result",
+        resultKind: GUIDE_RESULT_KINDS.whatsappTemplateSubmitted,
+      },
+    ],
+    finish: {
+      title: "Modelo enviado! 📨",
+      message: "A Meta analisa em minutos ou dias. O status aparece na lista de modelos.",
+    },
+  },
+  {
     key: "whatsapp-oficial.connect-number",
     app: "campanhas",
     title: "Conectar um número na API oficial do WhatsApp",

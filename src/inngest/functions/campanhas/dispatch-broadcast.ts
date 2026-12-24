@@ -133,6 +133,7 @@ export const dispatchBroadcast = inngest.createFunction(
           const { data: templates } = await getMessageTemplates(
             credentials.accessToken,
             credentials.wabaId,
+            { name: setup.config.templateName },
           );
           const template = templates.find(
             (item) =>
