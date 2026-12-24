@@ -60,6 +60,8 @@ export const TEAM_ONLY_JOURNEY_KINDS: LeadJourneyEventKind[] = [
   "attendance_section",
   "attendance_score",
   "appointment_check",
+  "appointment_presence",
+  "appointment_outcome",
   "lead_origin",
   "proposal_message_skipped",
   "journey_message_skipped",

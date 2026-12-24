@@ -133,7 +133,7 @@ export const addClientJourneyStage = managerOnly
   .handler(async ({ input, context }) => addJourneyStage({ org: context.org, ...input }));
 
 export const saveClientJourneyStage = managerOnly
-  .input(z.object({ stageId: z.string().min(1), name: z.string().trim().min(1).max(80).optional(), items: checklistTemplateSchema.optional() }))
+  .input(z.object({ stageId: z.string().min(1), name: z.string().trim().min(1).max(80).optional(), items: z.object({ previous: checklistTemplateSchema, next: checklistTemplateSchema }).optional() }))
   .handler(async ({ input, context }) => saveJourneyStage({ org: context.org, ...input }));
 
 export const deleteClientJourneyStage = managerOnly

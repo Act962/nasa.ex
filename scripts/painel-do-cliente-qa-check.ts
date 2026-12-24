@@ -150,19 +150,20 @@ async function main() {
 
     // RF-27 ─ subitens
     const steps = [];
-    for (const title of ["Passo 1", "Passo 2"]) steps.push(await createSubActionStep({ organizationId: orgA.id, subActionId: firstItem.id, title }));
-    await updateSubActionStep({ organizationId: orgA.id, stepId: steps[0].id, isDone: true });
+    for (const title of ["Passo 1", "Passo 2"]) steps.push(await createSubActionStep({ org: orgA, userId: owner.id, subActionId: firstItem.id, title }));
+    await updateSubActionStep({ org: orgA, userId: owner.id, stepId: steps[0].id, isDone: true });
     const foreignSteps = await Promise.all([
-      expectError(() => createSubActionStep({ organizationId: orgB.id, subActionId: firstItem.id, title: "invadido" })),
-      expectError(() => updateSubActionStep({ organizationId: orgB.id, stepId: steps[0].id, title: "invadido" })),
-      expectError(() => deleteSubActionStep({ organizationId: orgB.id, stepId: steps[0].id })),
+      expectError(() => createSubActionStep({ org: orgB, userId: owner.id, subActionId: firstItem.id, title: "invadido" })),
+      expectError(() => updateSubActionStep({ org: orgB, userId: owner.id, stepId: steps[0].id, title: "invadido" })),
+      expectError(() => deleteSubActionStep({ org: orgB, userId: owner.id, stepId: steps[0].id })),
     ]);
     check("CA-9 outra empresa não mexe nos subitens", foreignSteps.every(Boolean));
+    check("RF-27 quem não edita o card não apaga subitem", !!(await expectError(() => deleteSubActionStep({ org: orgA, userId: member.id, stepId: steps[0].id }))));
     const stepsPanel = await getClientPanel({ org: orgA, userId: owner.id, leadId: lead.id, canSeeValues: true });
     const stepsItem = stepsPanel.journey?.groups.flatMap((group) => group.subActions).find((item) => item.id === firstItem.id);
     check("RF-27 os subitens vêm na ordem, com o feito", stepsItem?.steps.map((step) => `${step.title}:${step.isDone}`).join() === "Passo 1:true,Passo 2:false");
     check("RF-27 subitem não entra no progresso", (await getJourneyBoard({ org: orgA, userId: owner.id, workspaceId: workspace.id, filters: {} })).rows[0]?.total === 3);
-    await deleteSubActionStep({ organizationId: orgA.id, stepId: steps[1].id });
+    await deleteSubActionStep({ org: orgA, userId: owner.id, stepId: steps[1].id });
     check("RF-27 apagar subitem", (await prisma.subActionStep.count({ where: { subActionId: firstItem.id } })) === 1);
     check("CA-4 item marcado no Workspace aparece marcado no painel", panelItem?.isDone === true);
     check("o responsável do modelo entra no item", !!panelItem?.responsibles.some((responsible) => responsible.user.id === owner.id));
@@ -263,7 +264,7 @@ async function main() {
     await prisma.action.deleteMany({ where: { title: { startsWith: "QA " }, workspaceId: workspace.id, leadId: null } });
 
     // Etapa 2 ─ link do cliente, formulário, anexo e filtro (RF-8 a RF-11)
-    const form = await prisma.form.create({ data: { name: "QA exames", organizationId: orgA.id, userId: owner.id, content: "[]", shareUrl: `qa-exames-${runId}` } });
+    const form = await prisma.form.create({ data: { name: "QA exames", organizationId: orgA.id, userId: owner.id, content: "[]", published: true, shareUrl: `qa-exames-${runId}` } });
     const secondItem = await prisma.subActions.findFirstOrThrow({ where: { actionId: card.id, title: "Item 1b" } });
     await updateClientJourneyItem({ org: orgA, userId: owner.id, leadId: lead.id, subActionId: secondItem.id, isClientVisible: true, completedByFormId: form.id });
     const foreignForm = await prisma.form.create({ data: { name: "QA de outra empresa", organizationId: orgB.id, userId: owner.id, content: "[]", shareUrl: `qa-outra-${runId}` } });
@@ -320,8 +321,13 @@ async function main() {
     await saveJourneyStage({
       org: orgA,
       stageId: firstCopyStage.id,
-      items: [{ ...firstCopyStage.items[0], message: { text: "Olá, {{nome}}! {{item}} concluído.", template: null } }, firstCopyStage.items[1]],
+      items: {
+        previous: firstCopyStage.items,
+        next: [{ ...firstCopyStage.items[0], message: { text: "Olá, {{nome}}! {{item}} concluído.", template: null } }, firstCopyStage.items[1]],
+      },
     });
+    const staleSave = await expectError(() => saveJourneyStage({ org: orgA, stageId: firstCopyStage.id, items: { previous: firstCopyStage.items, next: [] } }));
+    check("RF-17 etapa que mudou desde a leitura não é sobrescrita", !!staleSave && (await readCopy()).stages[0].items.length === 2);
     await reorderJourneyStages({ org: orgA, workspaceId: copyId, stageIds: [copy.stages[0].id, copy.stages[2].id, copy.stages[1].id] });
     check("RF-17 reordenar etapas", (await readCopy()).stages.map((stage) => stage.name).join(",") === "Etapa 1,Etapa 3,Etapa 2");
 

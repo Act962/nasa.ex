@@ -22,7 +22,7 @@ export function stepsProgress(steps: SubActionStepItem[] | undefined): string | 
   return steps?.length ? `${steps.filter((step) => step.isDone).length} de ${steps.length}` : null;
 }
 
-export function SubActionSteps({ subActionId, steps }: { subActionId: string; steps: SubActionStepItem[] }) {
+export function SubActionSteps({ subActionId, steps, canEdit = true }: { subActionId: string; steps: SubActionStepItem[]; canEdit?: boolean }) {
   const { createStep, updateStep, deleteStep } = useSubActionSteps();
   const [newTitle, setNewTitle] = useState("");
 
@@ -41,12 +41,12 @@ export function SubActionSteps({ subActionId, steps }: { subActionId: string; st
               <Checkbox
                 className="size-4 data-[state=unchecked]:ring-1 data-[state=unchecked]:ring-foreground/25"
                 checked={step.isDone}
-                disabled={updateStep.isPending}
+                disabled={!canEdit || updateStep.isPending}
                 onCheckedChange={(checked) => updateStep.mutate({ stepId: step.id, isDone: checked === true })}
               />
               <span className={cn("min-w-0 flex-1 break-words", step.isDone && "text-foreground/60 line-through")}>{step.title}</span>
             </label>
-            <Button
+            {canEdit && <Button
               type="button"
               variant="ghost"
               size="icon-xs"
@@ -56,11 +56,11 @@ export function SubActionSteps({ subActionId, steps }: { subActionId: string; st
               aria-label={`Apagar o subitem ${step.title}`}
             >
               <XIcon className="size-3.5" />
-            </Button>
+            </Button>}
           </li>
         ))}
       </ul>
-      <div className="mt-1 flex items-center gap-2">
+      {canEdit && <div className="mt-1 flex items-center gap-2">
         <Input
           value={newTitle}
           onChange={(event) => setNewTitle(event.target.value)}
@@ -86,7 +86,7 @@ export function SubActionSteps({ subActionId, steps }: { subActionId: string; st
           {createStep.isPending ? <Spinner className="sm:hidden" /> : <CheckIcon className="sm:hidden" />}
           <span className="hidden sm:inline">{createStep.isPending ? "Salvando" : "Adicionar"}</span>
         </Button>
-      </div>
+      </div>}
     </div>
   );
 }

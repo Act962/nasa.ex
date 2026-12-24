@@ -78,6 +78,18 @@ function byUrgency(first: ClientJourneyRow, second: ClientJourneyRow) {
   return Number.isNaN(difference) ? 0 : difference;
 }
 
+/** Os cards com o item vencido há mais tempo, escolhidos no banco antes do limite. */
+async function findAttentionCards(cardWhere: Prisma.ActionWhereInput, now: Date) {
+  const mostOverdue = await prisma.subActions.groupBy({
+    by: ["actionId"],
+    where: { isDone: false, finishDate: { lt: now }, action: cardWhere },
+    _min: { finishDate: true },
+    orderBy: { _min: { finishDate: "asc" } },
+    take: ATTENTION_LIMIT,
+  });
+  return prisma.action.findMany({ where: { id: { in: mostOverdue.map((overdue) => overdue.actionId) } }, select: CARD_ROW_SELECT });
+}
+
 export async function getJourneyHome({ org, userId }: { org: OrgContext; userId: string }) {
   const now = new Date();
   const cardWhere = visibleCardWhere(org, userId);
@@ -90,12 +102,7 @@ export async function getJourneyHome({ org, userId }: { org: OrgContext; userId:
     }),
     prisma.action.groupBy({ by: ["workspaceId", "columnId"], where: cardWhere, _count: { _all: true } }),
     prisma.action.groupBy({ by: ["workspaceId"], where: { AND: [cardWhere, overdueWhere(now)] }, _count: { _all: true } }),
-    prisma.action.findMany({
-      where: { AND: [cardWhere, overdueWhere(now)] },
-      orderBy: { createdAt: "asc" },
-      take: ATTENTION_LIMIT,
-      select: CARD_ROW_SELECT,
-    }),
+    findAttentionCards(cardWhere, now),
     prisma.action.findMany({ where: cardWhere, orderBy: { createdAt: "desc" }, take: RECENT_LIMIT, select: CARD_ROW_SELECT }),
   ]);
   return {

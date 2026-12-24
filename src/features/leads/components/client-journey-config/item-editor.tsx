@@ -24,7 +24,7 @@ const NO_FORM_VALUE = "__noform__";
 export interface ItemEditorContext {
   stageName: string;
   members: { id: string; name: string }[];
-  forms: { id: string; name: string }[];
+  forms: { id: string; name: string; published: boolean }[];
   officialNumbers: OfficialNumber[];
   /** "pelo número de ATENDIMENTO" ou "pelo número da conversa do cliente". */
   senderDescription: string;
@@ -49,6 +49,7 @@ export function ItemEditor({ item, isOpen, isNew, context, onToggle, onSave, onR
   const update = (patch: Partial<ClientJourneyTemplateItem>) => setDraft((current) => ({ ...current, ...patch }));
   const responsibleName = context.members.find((member) => member.id === item.responsibleId)?.name;
   const formName = context.forms.find((form) => form.id === item.formId)?.name;
+  const isDraftForm = context.forms.find((form) => form.id === draft.formId)?.published === false;
   const isDirty = JSON.stringify(draft) !== JSON.stringify(item);
 
   const save = (next: ClientJourneyTemplateItem, onSaved: () => void) => {
@@ -206,10 +207,12 @@ export function ItemEditor({ item, isOpen, isNew, context, onToggle, onSave, onR
                 {context.forms.map((form) => (
                   <SelectItem key={form.id} value={form.id}>
                     {form.name}
+                    {!form.published && " (rascunho)"}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {isDraftForm && <p className="text-[13px] text-destructive">Publique este formulário: em rascunho, o cliente não consegue preencher.</p>}
           </div>
 
           <div className="flex items-center justify-between gap-2">

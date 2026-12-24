@@ -16,7 +16,7 @@ import {
   sendWorkspaceWorkflowEvent,
 } from "@/inngest/utils";
 import { findActionInOrg, findColumnInOrg, findSubActionGroupInOrg, isOrgMember } from "./action-access";
-import { assertLeadOutOfJourney, ensureJourneyChecklistSafely, enterJourneyStageSafely, findJourneyLead } from "@/features/leads/server/client-journey";
+import { assertCardsCanEnterJourney, assertLeadOutOfJourney, ensureJourneyChecklistSafely, enterJourneyStageSafely, findJourneyLead } from "@/features/leads/server/client-journey";
 import { resolveActionAccess } from "./can-edit-action";
 import { runActionCompletedEffects } from "./complete-action";
 import { notifyNewTask } from "./notify-new-task";
@@ -267,6 +267,8 @@ export async function updateWorkspaceAction({ org, actor, via, input }: { org: A
     },
   });
 
+  if (data.columnId && data.columnId !== previous.columnId) await enterJourneyStageSafely(actionId);
+
   if (!previous.isDone && data.isDone === true) {
     await awardPoints(previous.createdBy, organizationId, "complete_card", "Card concluído ✅");
   }
@@ -338,7 +340,10 @@ export async function moveWorkspaceAction({
 
   // Mudar de workspace pode mudar o tracking: re-resolve em vez de manter o do workspace de origem.
   const trackingId = await resolveWorkspaceTrackingId(workspaceId);
-  const action = await prisma.action.update({ where: { id: actionId }, data: { columnId, workspaceId, trackingId } });
+  const action = await prisma.$transaction(async (tx) => {
+    await assertCardsCanEnterJourney(tx, [actionId], workspaceId);
+    return tx.action.update({ where: { id: actionId }, data: { columnId, workspaceId, trackingId } });
+  });
 
   await logOrgActivity({
     organizationId,

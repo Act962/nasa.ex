@@ -67,7 +67,7 @@ export function ClientPanelItem({ leadId, item, isOpen, canEdit, members, onTogg
       {isOpen && (
         <div className="space-y-2.5 px-3 pb-3 sm:pl-9.5">
           {item.description?.trim() && <p className="max-w-prose text-sm break-words whitespace-pre-wrap text-foreground/80">{item.description}</p>}
-          <SubActionSteps subActionId={item.id} steps={item.steps} />
+          <SubActionSteps subActionId={item.id} steps={item.steps} canEdit={canEdit} />
           <div className="flex flex-wrap items-center gap-1">
             <ClientJourneyItemAttachButton leadId={leadId} subActionId={item.id} />
             {canEdit && <ClientJourneyItemEditor leadId={leadId} item={item} members={members} />}

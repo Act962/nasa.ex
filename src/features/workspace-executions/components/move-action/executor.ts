@@ -1,10 +1,11 @@
 import { NodeExecutor } from "@/features/workspace-executions/types";
 import { NonRetriableError } from "inngest";
+import { ORPCError } from "@orpc/server";
 import prisma from "@/lib/prisma";
 import { logOrgActivity } from "@/features/admin/lib/org-activity-log";
 import { wsMoveActionChannel } from "@/inngest/channels/workspace";
 import { publishActionMoved } from "@/features/actions/realtime/publish";
-import { enterJourneyStageSafely } from "@/features/leads/server/client-journey";
+import { assertCardsCanEnterJourney, enterJourneyStageSafely } from "@/features/leads/server/client-journey";
 import { ActionContext } from "../../schemas";
 
 type Data = {
@@ -53,13 +54,15 @@ export const wsMoveActionExecutor: NodeExecutor<Data> = async ({
       const previousColumnId = dbAction.columnId ?? null;
       const previousWorkspaceId = dbAction.workspaceId ?? null;
 
-      await prisma.action.update({
-        where: { id: action.id },
-        data: {
-          columnId: cfg.columnId,
-          workspaceId,
-        },
-      });
+      await prisma
+        .$transaction(async (tx) => {
+          await assertCardsCanEnterJourney(tx, [action.id], workspaceId);
+          await tx.action.update({ where: { id: action.id }, data: { columnId: cfg.columnId, workspaceId } });
+        })
+        .catch((error: unknown) => {
+          // Cliente já está na jornada de destino: tentar de novo daria no mesmo.
+          throw error instanceof ORPCError ? new NonRetriableError(error.message) : error;
+        });
 
       const targetColumnId = cfg.columnId;
       const targetWorkspaceId = workspaceId;

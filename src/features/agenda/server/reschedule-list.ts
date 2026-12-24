@@ -27,6 +27,7 @@ const CANDIDATE_SELECT = {
   nextReturnAgendaId: true,
   isDischarge: true,
   outcomeNote: true,
+  rescheduleDismissedAt: true,
   agenda: { select: { id: true, name: true } },
   nextReturnAgenda: { select: { id: true, name: true } },
   lead: { select: { id: true, name: true, phone: true } },
@@ -67,7 +68,6 @@ async function readCandidates(organizationId: string, from: Date, to: Date): Pro
         leadId: { not: null },
         lead: { isArchived: false },
         startsAt: { gte: from, lte: to },
-        rescheduleDismissedAt: null,
         OR: [{ status: { in: ["NO_SHOW", "CANCELLED"] } }, { status: "DONE", isDischarge: false }],
       },
       orderBy: [{ startsAt: "desc" }, { id: "desc" }],
@@ -119,6 +119,8 @@ export async function listRescheduleItems(organizationId: string, periodDays: nu
     // Mais recente primeiro: um item por paciente e agenda.
     if (seen.has(key)) continue;
     seen.add(key);
+    // Dispensado também conta como visto: senão um motivo mais antigo voltaria no lugar dele.
+    if (candidate.rescheduleDismissedAt) continue;
     const latest = latestByLeadAgenda.get(key);
     if (latest && latest > candidate.startsAt) continue;
     items.push({

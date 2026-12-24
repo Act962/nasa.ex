@@ -36,6 +36,14 @@ export function toWorkflowSendError(error: unknown): unknown {
   return error;
 }
 
+/** O WhatsApp aceitou a mensagem, mas ela não foi gravada: enviar de novo mandaria duas vezes ao cliente. */
+export class MessageSentButNotSavedError extends Error {
+  constructor(cause: unknown) {
+    super("A mensagem saiu pelo WhatsApp, mas não foi gravada na conversa.", { cause });
+    this.name = "MessageSentButNotSavedError";
+  }
+}
+
 export async function sendWithWorkflowErrors<SendOutput>(
   send: () => Promise<SendOutput>,
 ): Promise<SendOutput> {

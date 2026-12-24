@@ -257,6 +257,38 @@ export async function assertLeadOutOfJourney(tx: Prisma.TransactionClient, lead:
   }
 }
 
+/** Cards que mudam de quadro: recusa se algum cliente já tem card ativo na jornada de destino (CA-2). */
+export async function assertCardsCanEnterJourney(tx: Prisma.TransactionClient, actionIds: string[], workspaceId: string) {
+  // Ordem fixa: dois lotes ao mesmo tempo pegam as travas na mesma sequência.
+  const cards = await tx.action.findMany({
+    where: { id: { in: actionIds }, isArchived: false, leadId: { not: null }, workspaceId: { not: workspaceId } },
+    orderBy: { leadId: "asc" },
+    select: { lead: { select: { id: true, name: true } } },
+  });
+  if (cards.length === 0) return;
+  const board = await tx.workspace.findFirst({ where: { id: workspaceId, isClientJourney: true }, select: { id: true } });
+  if (!board) return;
+  const enteringLeadIds = new Set<string>();
+  for (const { lead } of cards) {
+    if (!lead) continue;
+    if (enteringLeadIds.has(lead.id)) throw new ORPCError("CONFLICT", { message: `${lead.name} tem dois cards nesta seleção.` });
+    enteringLeadIds.add(lead.id);
+    await assertLeadOutOfJourney(tx, lead, workspaceId);
+  }
+}
+
+/** Mesclar leads: se os dois estão na mesma jornada, o card da origem é arquivado e fica o do destino (CA-2). */
+export async function archiveRepeatedJourneyCards(tx: Prisma.TransactionClient, sourceLeadId: string, targetLeadId: string) {
+  const sourceCards = await tx.action.findMany({
+    where: { leadId: sourceLeadId, isArchived: false, workspace: { isClientJourney: true } },
+    orderBy: { workspaceId: "asc" },
+    select: { id: true, workspaceId: true },
+  });
+  for (const card of sourceCards) {
+    if (await findJourneyCardLocked(tx, targetLeadId, card.workspaceId)) await tx.action.update({ where: { id: card.id }, data: { isArchived: true } });
+  }
+}
+
 /** Cria o card da jornada na primeira etapa, com o checklist de todas elas (RF-3). Dois cliques ao mesmo tempo criam um card só (CA-2). */
 export async function startClientJourney({
   org,
@@ -588,7 +620,7 @@ export async function getPublicClientJourney(publicToken: string) {
       subActions: {
         where: { isClientVisible: true },
         orderBy: { order: "asc" },
-        select: { id: true, title: true, isDone: true, finishDate: true, completedByFormId: true },
+        select: { id: true, title: true, isDone: true, finishDate: true, completedByFormId: true, completedByForm: { select: { published: true } } },
       },
     },
   });
@@ -604,7 +636,8 @@ export async function getPublicClientJourney(publicToken: string) {
         title: item.title,
         isDone: item.isDone,
         finishDate: item.finishDate,
-        formId: item.isDone ? null : item.completedByFormId,
+        // Formulário em rascunho não abre para o cliente.
+        formId: !item.isDone && item.completedByForm?.published ? item.completedByFormId : null,
       })),
     })),
   };

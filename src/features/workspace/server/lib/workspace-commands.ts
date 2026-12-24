@@ -23,6 +23,7 @@ export async function createWorkspaceRecord(params: {
   trackingId?: string | null;
   columns?: WorkspaceColumnInput[];
   isClientJourney?: boolean;
+  journeySenderTrackingId?: string | null;
 }) {
   const members = await prisma.member.findMany({ where: { organizationId: params.organizationId }, select: { userId: true } });
   const columns: WorkspaceColumnInput[] = params.columns?.length ? params.columns : DEFAULT_WORKSPACE_COLUMNS.map((name) => ({ name }));
@@ -36,6 +37,7 @@ export async function createWorkspaceRecord(params: {
       icon: params.icon,
       trackingId: params.trackingId ?? null,
       isClientJourney: params.isClientJourney ?? false,
+      journeySenderTrackingId: params.journeySenderTrackingId ?? null,
       members: {
         createMany: {
           data: members.map((member) => ({ role: member.userId === params.userId ? "OWNER" : "MEMBER", userId: member.userId })),

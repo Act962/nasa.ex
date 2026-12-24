@@ -44,13 +44,13 @@ export function StageEditor({ stage, isFirst, isLast, isReordering, context, onM
 
   const saveItems = (nextItems: ClientJourneyTemplateItem[], onSaved?: () => void) => {
     setPendingItems(nextItems);
-    saveStage.mutate({ stageId: stage.id, items: nextItems }, { onSuccess: () => onSaved?.(), onSettled: () => setPendingItems(null) });
+    saveStage.mutate({ stageId: stage.id, items: { previous: savedItems, next: nextItems } }, { onSuccess: () => onSaved?.(), onSettled: () => setPendingItems(null) });
   };
   const saveItem = (saved: ClientJourneyTemplateItem, onSaved: () => void) => {
     const isNewItem = newItem !== null && saved.id === newItem.id;
     const nextItems = isNewItem ? [...savedItems, saved] : savedItems.map((item) => (item.id === saved.id ? saved : item));
     saveStage.mutate(
-      { stageId: stage.id, items: nextItems },
+      { stageId: stage.id, items: { previous: savedItems, next: nextItems } },
       {
         onSuccess: () => {
           if (isNewItem) setNewItem(null);

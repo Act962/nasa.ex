@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import prisma from "@/lib/prisma";
 import { loadApprovedTemplates } from "@/app/router/integrations/list-whatsapp-templates";
 import { createWorkspaceAction, moveWorkspaceAction } from "@/features/actions/server/lib/action-commands";
+import { resolveActionAccess } from "@/features/actions/server/lib/can-edit-action";
 import type { ChecklistTemplateItem, ClientJourneyMessage } from "@/features/leads/lib/client-journey-template";
 import { assertOrgManager, getClientPanel, requireVisibleLead, startClientJourney, updateClientJourneyItem, updateOrgPanelLabels } from "@/features/leads/server/client-journey";
 import {
@@ -288,7 +289,7 @@ export function registerClientJourneyMcpTools(server: McpServer, caller: Externa
         const readyItems: ChecklistTemplateItem[] = [];
         for (const item of items ?? []) readyItems.push(await toTemplateItem(context, item));
         const { stageId } = await addJourneyStage({ org: organization, workspaceId: journeyId, name });
-        if (readyItems.length > 0) await saveJourneyStage({ org: organization, stageId, items: readyItems });
+        if (readyItems.length > 0) await saveJourneyStage({ org: organization, stageId, items: { previous: [], next: readyItems } });
         await logConfig(organization.id, "journey.stage.created", `Criou a etapa "${name}" na jornada "${board.name}"`, board);
         return { stageId, name, itemCount: readyItems.length };
       }),
@@ -349,11 +350,13 @@ export function registerClientJourneyMcpTools(server: McpServer, caller: Externa
           title,
           message: message === undefined ? (existing?.message ?? null) : await toMessage(organization.id, board.senderTrackingId, message),
         };
-        await saveJourneyStage({ org: organization, stageId, items: existing ? stage.items.map((item) => (item.id === itemId ? saved : item)) : [...stage.items, saved] });
+        await saveJourneyStage({ org: organization, stageId, items: { previous: stage.items, next: existing ? stage.items.map((item) => (item.id === itemId ? saved : item)) : [...stage.items, saved] } });
         await logConfig(organization.id, "journey.item.saved", `${existing ? "Mudou" : "Criou"} o item "${title}" na etapa "${stage.name}"`, board);
         const { stage: updatedStage } = await loadStage(caller, stageId);
         const { id, ...item } = existing ? updatedStage.items.find((candidate) => candidate.id === itemId)! : updatedStage.items.at(-1)!;
-        return { stageId, itemId: id, ...item };
+        const form = changes.formId ? await prisma.form.findUnique({ where: { id: changes.formId }, select: { published: true } }) : null;
+        const warning = form && !form.published ? "O formulário ainda é rascunho: o cliente só vê o botão de preencher depois que ele for publicado." : undefined;
+        return { stageId, itemId: id, ...item, warning };
       }),
   );
 
@@ -369,7 +372,7 @@ export function registerClientJourneyMcpTools(server: McpServer, caller: Externa
         const item = stage.items.find((candidate) => candidate.id === itemId);
         if (!item) throw new Error("Item não encontrado nesta etapa. Use journey_get_config para ver os ids.");
         if (!confirm) return { needsConfirmation: true, summary: `Tirar "${item.title}" do checklist da etapa "${stage.name}"${item.message ? ", junto com a mensagem ao cliente" : ""}.` };
-        await saveJourneyStage({ org: organization, stageId, items: stage.items.filter((candidate) => candidate.id !== itemId) });
+        await saveJourneyStage({ org: organization, stageId, items: { previous: stage.items, next: stage.items.filter((candidate) => candidate.id !== itemId) } });
         await logConfig(organization.id, "journey.item.deleted", `Tirou o item "${item.title}" da etapa "${stage.name}"`, board);
         return { itemId, deleted: true };
       }),
@@ -397,7 +400,7 @@ export function registerClientJourneyMcpTools(server: McpServer, caller: Externa
         const { organization, stage } = await loadStage(caller, stageId);
         const items = itemIds.flatMap((id) => stage.items.filter((item) => item.id === id));
         if (items.length !== stage.items.length || new Set(itemIds).size !== itemIds.length) throw new Error("Mande todos os itens da etapa, uma vez cada. Veja os ids em journey_get_config.");
-        await saveJourneyStage({ org: organization, stageId, items });
+        await saveJourneyStage({ org: organization, stageId, items: { previous: stage.items, next: items } });
         return { stageId, itemIds };
       }),
   );
@@ -559,7 +562,7 @@ export function registerClientJourneyMcpTools(server: McpServer, caller: Externa
       runWorkspaceTool(caller, async () => {
         const item = await prisma.subActions.findFirst({
           where: { id: itemId, action: { isArchived: false, leadId: { not: null }, workspace: { isClientJourney: true, isArchived: false } } },
-          select: { title: true, action: { select: { leadId: true, workspace: { select: { organizationId: true } } } } },
+          select: { title: true, actionId: true, action: { select: { leadId: true, workspace: { select: { organizationId: true } } } } },
         });
         const leadId = item?.action.leadId;
         if (!item || !leadId) throw new Error("Item não encontrado. Use journey_get_client para ver os ids.");
@@ -568,6 +571,8 @@ export function registerClientJourneyMcpTools(server: McpServer, caller: Externa
         const lead = await requireVisibleLead(organization, caller.userId, leadId);
         const hasFieldChanges = finishDate !== undefined || Object.values(fields).some((value) => value !== undefined);
         if (isDone === undefined && !hasFieldChanges) throw new Error("Nada para mudar.");
+        const access = await resolveActionAccess(item.actionId, { userId: caller.userId, org: organization });
+        if (!access?.canEdit) throw new Error("Você não pode editar este acompanhamento.");
         if (hasFieldChanges) {
           await updateClientJourneyItem({ org: organization, userId: caller.userId, leadId, subActionId: itemId, finishDate: parseOptionalDate(finishDate, "finishDate"), ...fields });
         }

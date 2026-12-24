@@ -785,9 +785,9 @@ function registerLifecycleTools(server: McpServer, caller: ExternalAiCaller) {
         const steps = await prisma.subActionStep.findMany({ where: { subActionId: item.id }, select: { id: true } });
         const stepIds = new Set(steps.map((step) => step.id));
         if ([...update.map((step) => step.stepId), ...removeIds].some((stepId) => !stepIds.has(stepId))) throw new Error("Há subitem que não é deste item. Leia os ids de novo.");
-        for (const step of update) await updateSubActionStep({ organizationId: organization.id, ...step });
-        for (const stepId of removeIds) await deleteSubActionStep({ organizationId: organization.id, stepId });
-        for (const title of add) await createSubActionStep({ organizationId: organization.id, subActionId: item.id, title });
+        for (const step of update) await updateSubActionStep({ org: organization, userId: caller.userId, ...step });
+        for (const stepId of removeIds) await deleteSubActionStep({ org: organization, userId: caller.userId, stepId });
+        for (const title of add) await createSubActionStep({ org: organization, userId: caller.userId, subActionId: item.id, title });
         await logWorkspaceActivity(caller, organization.id, {
           action: "workspace.action.checklist.updated",
           label: `Mudou os subitens de "${item.title}"`,

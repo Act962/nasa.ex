@@ -34,7 +34,19 @@ export const useCreateJourneyBoard = () => useMutation(orpc.leads.clientPanel.co
 export const useSetJourneyBoardFlag = () => useMutation(orpc.leads.clientPanel.config.setBoardFlag.mutationOptions(useConfigMutationOptions()));
 export const useUpdateJourneyBoard = () => useMutation(orpc.leads.clientPanel.config.updateBoard.mutationOptions(useConfigMutationOptions()));
 export const useAddJourneyStage = () => useMutation(orpc.leads.clientPanel.config.addStage.mutationOptions(useConfigMutationOptions()));
-export const useSaveJourneyStage = () => useMutation(orpc.leads.clientPanel.config.saveStage.mutationOptions(useConfigMutationOptions()));
+export const useSaveJourneyStage = () => {
+  const options = useConfigMutationOptions();
+  return useMutation(
+    orpc.leads.clientPanel.config.saveStage.mutationOptions({
+      ...options,
+      // Recusado porque a etapa mudou: relê para a próxima tentativa partir da lista atual.
+      onError: (error) => {
+        options.onError(error);
+        return options.onSuccess();
+      },
+    }),
+  );
+};
 export const useDeleteJourneyStage = () => useMutation(orpc.leads.clientPanel.config.deleteStage.mutationOptions(useConfigMutationOptions()));
 export const useReorderJourneyStages = () => useMutation(orpc.leads.clientPanel.config.reorderStages.mutationOptions(useConfigMutationOptions()));
 export const useUpdateClientPanelLabels = () => useMutation(orpc.leads.clientPanel.updateLabels.mutationOptions(useConfigMutationOptions()));

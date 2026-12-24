@@ -5,7 +5,7 @@ import { trackLeadEvent } from "@/lib/lead-journey/track";
 import { resolveOutboundProvider } from "@/features/tracking-chat/lib/providers";
 import { sendLinkToLead } from "@/features/tracking-executions/lib/send-link-to-lead";
 import { ensureLeadConversation, sendTemplateToLead, toWorkflowTemplateContent } from "@/features/tracking-executions/lib/send-template-to-lead";
-import { isLeadWindowOpen } from "@/features/tracking-executions/lib/workflow-outbound";
+import { isLeadWindowOpen, MessageSentButNotSavedError } from "@/features/tracking-executions/lib/workflow-outbound";
 import {
   type ClientJourneyMessage,
   type ClientMessageVariables,
@@ -116,10 +116,14 @@ export async function notifyClientJourneyItemDone(subActionId: string, actorId: 
       outcome = { status: "skipped", reason: "Cliente sem telefone." };
     } else {
       const variables = { nome: lead.name.trim().split(/\s+/)[0] ?? "", item: item.title, etapa: item.group.name };
-      outcome = await sendJourneyMessage({ lead: { ...lead, phone: lead.phone }, senderTrackingId: item.action.workspace.journeySenderTrackingId, message, variables }).catch((error: unknown) => ({
-        status: "skipped" as const,
-        reason: error instanceof Error ? error.message : "Erro desconhecido no envio.",
-      }));
+      outcome = await sendJourneyMessage({ lead: { ...lead, phone: lead.phone }, senderTrackingId: item.action.workspace.journeySenderTrackingId, message, variables }).catch((error: unknown): ClientMessageOutcome => {
+        // Já saiu: a reserva continua valendo, para o cliente não receber a segunda cópia.
+        if (error instanceof MessageSentButNotSavedError) {
+          console.error("[client-journey] mensagem enviada e não gravada", { subActionId, error });
+          return { status: "sent" };
+        }
+        return { status: "skipped", reason: error instanceof Error ? error.message : "Erro desconhecido no envio." };
+      });
     }
     if (outcome.status === "skipped") {
       await prisma.subActions.updateMany({ where: { id: subActionId }, data: { clientNotifiedAt: null } });

@@ -3,7 +3,7 @@ import { ORPCError } from "@orpc/server";
 import prisma from "@/lib/prisma";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { describeRoomConflict, findRoomConflict, requireOrgRoom, requireProcedureTagIds } from "./agenda-rooms";
-import { runSerializable, viaMetadata, withVia, type ActorContext } from "./appointment-commands";
+import { presenceResetOnNewDay, runSerializable, viaMetadata, withVia, type ActorContext } from "./appointment-commands";
 import { publishAgendaDayChange } from "../realtime/publish";
 
 // Sala e procedimentos de um agendamento que já existe (spec 0192, RF-17, RF-19 e RF-20).
@@ -82,7 +82,7 @@ export async function reschedulePatientAppointment({
     const result = await runSerializable(async (tx) => {
       const appointment = await tx.appointment.findFirst({
         where: { id: appointmentId, status: { notIn: ["CANCELLED"] } },
-        select: { agendaId: true, roomId: true },
+        select: { agendaId: true, roomId: true, startsAt: true },
       });
       if (!appointment) return { updated: null };
       const agendaConflict = await tx.appointment.findFirst({
@@ -102,7 +102,7 @@ export async function reschedulePatientAppointment({
       return {
         updated: await tx.appointment.update({
           where: { id: appointmentId },
-          data: { startsAt, endsAt, ...(status ? { status } : {}), ...(roomConflict ? { roomId: null } : {}) },
+          data: { startsAt, endsAt, ...presenceResetOnNewDay(appointment.startsAt, startsAt), ...(status ? { status } : {}), ...(roomConflict ? { roomId: null } : {}) },
         }),
       };
     });

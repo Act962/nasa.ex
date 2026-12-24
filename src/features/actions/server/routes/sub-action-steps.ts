@@ -9,12 +9,12 @@ const titleSchema = z.string().trim().min(1).max(STEP_TITLE_MAX);
 
 export const createStep = authed
   .input(z.object({ subActionId: z.string().min(1), title: titleSchema }))
-  .handler(async ({ input, context }) => createSubActionStep({ organizationId: context.org.id, ...input }));
+  .handler(async ({ input, context }) => createSubActionStep({ org: context.org, userId: context.user.id, ...input }));
 
 export const updateStep = authed
   .input(z.object({ stepId: z.string().min(1), title: titleSchema.optional(), isDone: z.boolean().optional() }))
-  .handler(async ({ input, context }) => updateSubActionStep({ organizationId: context.org.id, ...input }));
+  .handler(async ({ input, context }) => updateSubActionStep({ org: context.org, userId: context.user.id, ...input }));
 
 export const deleteStep = authed
   .input(z.object({ stepId: z.string().min(1) }))
-  .handler(async ({ input, context }) => deleteSubActionStep({ organizationId: context.org.id, ...input }));
+  .handler(async ({ input, context }) => deleteSubActionStep({ org: context.org, userId: context.user.id, ...input }));

@@ -42,6 +42,8 @@ export function ClientJourneyItemEditor({ leadId, item, members }: ClientJourney
   const [formId, setFormId] = useState(initialForm);
   const { forms } = useQueryListForms({ enabled: isOpen });
 
+  const isDraftForm = forms.find((form) => form.id === formId)?.published === false;
+
   const save = () => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) return;
@@ -108,10 +110,12 @@ export function ClientJourneyItemEditor({ leadId, item, members }: ClientJourney
             {forms.map((form) => (
               <SelectItem key={form.id} value={form.id}>
                 Conclui com: {form.name}
+                {!form.published && " (rascunho)"}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
+        {isDraftForm && <p className="text-xs text-destructive">Publique este formulário: em rascunho, o cliente não consegue preencher.</p>}
         <Button className="w-full rounded-full" disabled={updateItem.isPending || !title.trim()} onClick={save}>
           Salvar
         </Button>

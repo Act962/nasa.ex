@@ -13,7 +13,7 @@ const DEFAULT_STAGES = ["Início", "Em andamento", "Concluído"];
 async function requireJourneyBoard(organizationId: string, workspaceId: string) {
   const board = await prisma.workspace.findFirst({
     where: { id: workspaceId, organizationId, isClientJourney: true, isArchived: false },
-    select: { id: true, name: true },
+    select: { id: true, name: true, journeySenderTrackingId: true },
   });
   if (!board) throw new ORPCError("NOT_FOUND", { message: "Jornada não encontrada." });
   return board;
@@ -137,6 +137,7 @@ export async function createJourneyBoard({
     userId,
     name,
     isClientJourney: true,
+    journeySenderTrackingId: source?.journeySenderTrackingId,
     columns: source
       ? sourceColumns.map((column) => ({
           name: column.name,
@@ -189,6 +190,10 @@ export async function addJourneyStage({ org, workspaceId, name }: { org: OrgCont
   return { stageId: stage.id };
 }
 
+/**
+ * `items` leva também a lista que a pessoa (ou a IA) leu: se a etapa mudou desde então, recusa em vez de apagar o que
+ * outra edição gravou.
+ */
 export async function saveJourneyStage({
   org,
   stageId,
@@ -198,13 +203,24 @@ export async function saveJourneyStage({
   org: OrgContext;
   stageId: string;
   name?: string;
-  items?: ChecklistTemplateItem[];
+  items?: { previous: ChecklistTemplateItem[]; next: ChecklistTemplateItem[] };
 }) {
   const stage = await requireJourneyStage(org.id, stageId);
-  if (items) await assertOrgForms(org.id, items);
-  await prisma.workspaceColumn.update({
-    where: { id: stage.id },
-    data: { ...(name !== undefined ? { name } : {}), ...(items !== undefined ? { checklistTemplate: withItemIds(items) } : {}) },
+  if (items) await assertOrgForms(org.id, items.next);
+  await prisma.$transaction(async (tx) => {
+    if (items) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`journey-stage:${stage.id}`}))`;
+      const current = await tx.workspaceColumn.findUniqueOrThrow({ where: { id: stage.id }, select: { id: true, checklistTemplate: true } });
+      // Os dois lados passam pelo mesmo schema: a ordem dos campos não conta como diferença.
+      const toComparable = (value: unknown) => JSON.stringify(parseChecklistTemplate(value));
+      if (toComparable(parseStageItems(current)) !== toComparable(items.previous)) {
+        throw new ORPCError("CONFLICT", { message: "Esta etapa acabou de ser alterada por outra pessoa. Confira os itens e tente de novo." });
+      }
+    }
+    await tx.workspaceColumn.update({
+      where: { id: stage.id },
+      data: { ...(name !== undefined ? { name } : {}), ...(items ? { checklistTemplate: withItemIds(items.next) } : {}) },
+    });
   });
   return { stageId: stage.id };
 }

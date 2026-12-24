@@ -9,7 +9,7 @@ import {
   hasMovedColumnWorkflow,
   sendWorkspaceWorkflowEvent,
 } from "@/inngest/utils";
-import { enterJourneyStageSafely } from "@/features/leads/server/client-journey";
+import { assertCardsCanEnterJourney, enterJourneyStageSafely } from "@/features/leads/server/client-journey";
 import { z } from "zod";
 
 export const moveActions = base
@@ -41,18 +41,14 @@ export const moveActions = base
     // o valor antigo (que apontaria pro tracking do workspace de origem).
     const trackingId = await resolveWorkspaceTrackingId(input.workspaceId);
 
-    await prisma.$transaction(
-      actions.map((action) => {
-        return prisma.action.update({
-          where: { id: action.id },
-          data: {
-            columnId: input.columnId,
-            workspaceId: input.workspaceId,
-            trackingId,
-          },
-        });
-      }),
-    );
+    const actionIds = actions.map((action) => action.id);
+    await prisma.$transaction(async (tx) => {
+      await assertCardsCanEnterJourney(tx, actionIds, input.workspaceId);
+      await tx.action.updateMany({
+        where: { id: { in: actionIds } },
+        data: { columnId: input.columnId, workspaceId: input.workspaceId, trackingId },
+      });
+    });
 
     for (const action of actions) {
       if (action.columnId !== input.columnId) await enterJourneyStageSafely(action.id);

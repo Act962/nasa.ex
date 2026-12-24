@@ -235,6 +235,13 @@ export async function createAgendaAppointment({ organizationId, actor, via, inpu
   return appointment;
 }
 
+/** Remarcou para outro dia: a presença marcada era do dia antigo (spec 0192, RF-1). */
+export function presenceResetOnNewDay(previousStartsAt: Date, startsAt: Date) {
+  const toDay = (date: Date) => dayjs(date).tz(DEFAULT_AGENDA_TIMEZONE).format("YYYY-MM-DD");
+  if (toDay(previousStartsAt) === toDay(startsAt)) return {};
+  return { arrivedAt: null, arrivedById: null, inRoomAt: null, inRoomById: null, inServiceAt: null };
+}
+
 export async function rescheduleAgendaAppointment({
   organizationId,
   actor,
@@ -267,7 +274,7 @@ export async function rescheduleAgendaAppointment({
     return {
       updated: await tx.appointment.update({
         where: { id: appointmentId },
-        data: { startsAt: newStart, endsAt: newEnd, ...(isRoomChanged ? { roomId: targetRoomId } : {}) },
+        data: { startsAt: newStart, endsAt: newEnd, ...presenceResetOnNewDay(appointment.startsAt, newStart), ...(isRoomChanged ? { roomId: targetRoomId } : {}) },
       }),
     };
   });
@@ -299,7 +306,6 @@ export async function rescheduleAgendaAppointment({
   await recordAppointmentChange({ appointmentId, change: "rescheduled", actorId: actor.id, previousStartsAt: appointment.startsAt }).catch(
     (error: unknown) => console.warn("[agenda.reschedule] atendimento do agendamento falhou", error),
   );
-  if (isRoomChanged) await publishAgendaDayChange(organizationId, appointmentId);
 
   return updated;
 }
@@ -376,7 +382,6 @@ export async function completeAgendaAppointment({ organizationId, actor, via, ap
   await recordAppointmentChange({ appointmentId, change: "done", actorId: actor.id }).catch((error: unknown) =>
     console.warn("[agenda.complete] atendimento do agendamento falhou", error),
   );
-  await publishAgendaDayChange(organizationId, appointmentId);
 
   return updated;
 }
