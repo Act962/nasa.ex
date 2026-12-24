@@ -730,9 +730,7 @@ model Tracking {
 
   @@map("tracking")
 
-  /// Quadro do Workspace usado como jornada do cliente: colunas = etapas (spec 0193, D-4).
-  journeyWorkspaceId String?    @map("journey_workspace_id")
-  journeyWorkspace   Workspace? @relation("TrackingJourneyWorkspace", fields: [journeyWorkspaceId], references: [id], onDelete: SetNull)
+  journeySenderFor Workspace[] @relation("WorkspaceJourneySender")
 }
 
 enum IdleAutomationMessageMode {
@@ -1490,6 +1488,8 @@ model Workspace {
   order                     Int     @default(0)
   isTemplate                Boolean @default(false) @map("is_template")
   templateMarkedByModerator Boolean @default(false) @map("template_marked_by_moderator")
+  /// Quadro usado como jornada do cliente: colunas = etapas (spec 0193, D-7).
+  isClientJourney           Boolean @default(false) @map("is_client_journey")
 
   organizationId String  @map("organization_id")
   trackingId     String? @map("tracking_id") // opcional
@@ -1520,10 +1520,13 @@ model Workspace {
   @@index([organizationId])
   @@index([trackingId])
   @@index([createdBy])
+  @@index([organizationId, isClientJourney])
   @@index([isArchived])
   @@map("workspaces")
 
-  journeyForTrackings Tracking[] @relation("TrackingJourneyWorkspace")
+  /// Tracking cujo número manda as mensagens desta jornada; nulo = o da conversa do cliente (spec 0193, D-10).
+  journeySenderTrackingId String?   @map("journey_sender_tracking_id")
+  journeySenderTracking   Tracking? @relation("WorkspaceJourneySender", fields: [journeySenderTrackingId], references: [id], onDelete: SetNull)
 }
 
 model WorkspaceColumn {
@@ -1968,6 +1971,11 @@ model SubActions {
   completedByFormId String?    @map("completed_by_form_id")
   completedByForm   Form?      @relation("SubActionCompletedByForm", fields: [completedByFormId], references: [id], onDelete: SetNull)
   files             LeadFile[] @relation("LeadFileSubAction")
+  /// Item do modelo da etapa que criou este (spec 0193, D-8): é de lá que sai a mensagem ao cliente.
+  templateItemId    String?    @map("template_item_id")
+  /// Quando a mensagem de conclusão foi para o cliente: sai uma vez só por item.
+  clientNotifiedAt  DateTime?  @map("client_notified_at")
+  steps             SubActionStep[]
 
   @@index([actionId])
   @@index([groupId])
@@ -1975,6 +1983,21 @@ model SubActions {
   @@index([finishDate])
   @@index([completedByFormId])
   @@map("sub_action")
+}
+
+/// Passo de um item do checklist (spec 0193, RF-27). Fora de `SubActions` de propósito: progresso, atraso e link do
+/// cliente contam só os itens, e aquela tabela é lida em dezenas de lugares. Apaga junto com o item.
+model SubActionStep {
+  id          String     @id @default(cuid())
+  title       String
+  isDone      Boolean    @default(false) @map("is_done")
+  order       Int        @default(0)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  subActionId String     @map("sub_action_id")
+  subAction   SubActions @relation(fields: [subActionId], references: [id], onDelete: Cascade)
+
+  @@index([subActionId, order])
+  @@map("sub_action_steps")
 }
 
 model SubActionGroup {

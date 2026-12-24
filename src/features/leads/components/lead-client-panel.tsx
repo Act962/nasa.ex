@@ -3,24 +3,31 @@
 import { useState } from "react";
 import dayjs from "dayjs";
 import Link from "next/link";
-import { CalendarClockIcon, CheckIcon, ClipboardListIcon, ExternalLinkIcon, EyeIcon, FileTextIcon, SendIcon } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { CalendarClockIcon, CheckIcon, ChevronRightIcon, ExternalLinkIcon, FileTextIcon, SendIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
+import { ViewActionModal } from "@/features/actions/components/view-action-modal";
 import { cn } from "@/lib/utils";
 import {
   useCommentOnClientJourney,
   useLeadClientPanel,
   useMoveClientJourneyStage,
-  useStartClientJourney,
-  useToggleClientJourneyItem,
+  useRefreshLeadClientPanel,
 } from "../hooks/use-lead-client-panel";
-import { ClientJourneyItemEditor } from "./client-journey-item-editor";
-import { ClientJourneyItemAttachButton, ClientJourneyItemFileList } from "./client-journey-item-files";
+import { CLIENT_JOURNEY_PARAM } from "../lib/client-journey-include";
+import { StartClientJourneyButton } from "./start-client-journey-button";
+import { ClientPanelItem, hasItemDetails } from "./client-panel-item";
 
 // Aba de acompanhamento do cliente (spec 0193): etapa, o que falta, conversa da equipe, agenda e documentos.
 
 const currencyFormatter = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+function toggleId(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(ids);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
 
 function Section({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
@@ -35,20 +42,26 @@ function Section({ title, children, action }: { title: string; children: React.R
 }
 
 export function LeadClientPanel({ leadId }: { leadId: string }) {
-  const { panel, isLoading } = useLeadClientPanel(leadId);
-  const startJourney = useStartClientJourney();
+  const searchParams = useSearchParams();
+  const [selectedJourneyId, setSelectedJourneyId] = useState<string | null>(searchParams.get(CLIENT_JOURNEY_PARAM));
+  const { panel, isLoading } = useLeadClientPanel(leadId, selectedJourneyId);
   const moveStage = useMoveClientJourneyStage();
-  const toggleItem = useToggleClientJourneyItem();
   const comment = useCommentOnClientJourney();
+  const refreshPanel = useRefreshLeadClientPanel();
   const [draft, setDraft] = useState("");
+  const [isCardOpen, setIsCardOpen] = useState(false);
+  const [openItemIds, setOpenItemIds] = useState<ReadonlySet<string>>(new Set());
+  const [closedGroupIds, setClosedGroupIds] = useState<ReadonlySet<string>>(new Set());
 
   if (isLoading) return <p className="p-4 text-sm text-muted-foreground">Carregando…</p>;
-  if (!panel?.board) return <p className="p-4 text-sm text-muted-foreground">Este funil ainda não tem um quadro de acompanhamento.</p>;
+  if (!panel) return <p className="p-4 text-sm text-muted-foreground">Não foi possível abrir o acompanhamento.</p>;
 
-  const { board, journey, labels } = panel;
+  const { journey, labels, journeys } = panel;
+  const board = panel.board ?? { id: "", name: "", stages: [] };
   const stageIndex = journey ? board.stages.findIndex((stage) => stage.id === journey.currentStageId) : -1;
   const nextStage = stageIndex >= 0 ? board.stages[stageIndex + 1] : undefined;
   const items = journey?.groups.flatMap((group) => group.subActions) ?? [];
+  const detailedItemIds = items.filter(hasItemDetails).map((item) => item.id);
   const pendingCount = items.filter((item) => !item.isDone).length;
   const overdueCount = items.filter((item) => !item.isDone && item.finishDate && dayjs(item.finishDate).isBefore(dayjs())).length;
   const nextAppointment = panel.appointments[0];
@@ -56,11 +69,29 @@ export function LeadClientPanel({ leadId }: { leadId: string }) {
   const sendComment = () => {
     const body = draft.trim();
     if (!body) return;
-    comment.mutate({ leadId, body }, { onSuccess: () => setDraft("") });
+    if (!journey) return;
+    comment.mutate({ leadId, workspaceId: journey.workspaceId, body }, { onSuccess: () => setDraft("") });
   };
 
   return (
-    <div className="space-y-3 p-1">
+    <div className="space-y-3 p-1 pb-6 sm:h-full sm:overflow-y-auto">
+      {journeys.active.length > 0 && (journeys.active.length > 1 || journeys.available.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {journeys.active.length > 1 &&
+            journeys.active.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={option.id === board.id}
+                onClick={() => setSelectedJourneyId(option.id)}
+                className={cn("rounded-full border px-3 py-1 text-xs transition", option.id === board.id ? "border-foreground/40 bg-muted font-medium" : "text-muted-foreground hover:bg-muted")}
+              >
+                {option.name}
+              </button>
+            ))}
+          <StartClientJourneyButton leadId={leadId} available={journeys.available} label="Outra jornada" variant="outline" onStarted={setSelectedJourneyId} />
+        </div>
+      )}
       <Section
         title={labels.stageLabel}
         action={
@@ -83,7 +114,7 @@ export function LeadClientPanel({ leadId }: { leadId: string }) {
                 key={stage.id}
                 type="button"
                 disabled={!journey || isCurrent || moveStage.isPending}
-                onClick={() => moveStage.mutate({ leadId, stageId: stage.id })}
+                onClick={() => moveStage.mutate({ leadId, workspaceId: board.id, stageId: stage.id })}
                 className={cn(
                   "flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition disabled:cursor-default",
                   isCurrent && "border-transparent bg-primary text-primary-foreground",
@@ -105,64 +136,84 @@ export function LeadClientPanel({ leadId }: { leadId: string }) {
               {nextAppointment && ` · próximo atendimento ${dayjs(nextAppointment.startsAt).format("DD/MM HH:mm")}`}
             </p>
             {nextStage && (
-              <Button size="sm" className="rounded-full" disabled={moveStage.isPending} onClick={() => moveStage.mutate({ leadId, stageId: nextStage.id })}>
+              <Button size="sm" className="rounded-full" disabled={moveStage.isPending} onClick={() => moveStage.mutate({ leadId, workspaceId: board.id, stageId: nextStage.id })}>
                 Avançar para {nextStage.name}
               </Button>
             )}
           </div>
         ) : (
-          <Button className="rounded-full" disabled={startJourney.isPending} onClick={() => startJourney.mutate({ leadId })}>
-            Iniciar {labels.panelLabel.toLowerCase()}
-          </Button>
+          <StartClientJourneyButton
+            leadId={leadId}
+            available={journeys.available}
+           
+            label={`Iniciar ${labels.panelLabel.toLowerCase()}`}
+            onStarted={setSelectedJourneyId}
+          />
         )}
       </Section>
 
       {journey && (
-        <Section title="O que falta">
-          {journey.groups.length === 0 && <p className="text-sm text-muted-foreground">Nenhum item nesta {labels.stageLabel.toLowerCase()}.</p>}
-          {journey.groups.map((group) => (
-            <div key={group.id} className="space-y-1">
-              <Link
-                href={`/workspaces/${journey.workspaceId}?actionId=${journey.actionId}`}
-                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-              >
-                {group.name}
-                <ExternalLinkIcon className="size-3" />
-              </Link>
-              {group.subActions.map((item) => {
-                const isOverdue = !item.isDone && item.finishDate && dayjs(item.finishDate).isBefore(dayjs());
-                return (
-                  <div key={item.id} className="group rounded-md px-1 py-1 hover:bg-muted/50">
-                    <div className="flex items-center gap-2">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                      <Checkbox
-                        checked={item.isDone}
-                        disabled={toggleItem.isPending}
-                        onCheckedChange={(checked) => toggleItem.mutate({ subActionId: item.id, isDone: checked === true })}
-                      />
-                      <span className={cn("min-w-0 flex-1 truncate text-sm", item.isDone && "text-muted-foreground line-through")}>{item.title}</span>
-                    </label>
-                    {item.isClientVisible && <EyeIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Aparece no link do cliente" />}
-                    {item.completedByFormId && <ClipboardListIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Concluído por formulário" />}
-                    {item.responsibles.length > 0 && (
-                      <span className="shrink-0 text-[11px] text-muted-foreground">{item.responsibles.map((responsible) => responsible.user.name.split(" ")[0]).join(", ")}</span>
-                    )}
-                    {item.finishDate && (
-                      <span className={cn("shrink-0 text-[11px] tabular-nums", isOverdue ? "font-semibold text-destructive" : "text-muted-foreground")}>
-                        {dayjs(item.finishDate).format("DD/MM")}
-                      </span>
-                    )}
-                    <span className="flex shrink-0 items-center lg:opacity-0 lg:transition-opacity lg:group-hover:opacity-100 lg:focus-within:opacity-100">
-                      <ClientJourneyItemAttachButton leadId={leadId} subActionId={item.id} />
-                      {journey.canEditItems && <ClientJourneyItemEditor leadId={leadId} item={item} members={journey.members} />}
-                    </span>
-                    </div>
-                    <ClientJourneyItemFileList files={item.files} />
-                  </div>
-                );
-              })}
+        <Section
+          title="O que falta"
+          action={
+            <div className="flex items-center gap-1">
+              {(openItemIds.size > 0 || detailedItemIds.length > 0) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                  onClick={() => setOpenItemIds(openItemIds.size > 0 ? new Set() : new Set(detailedItemIds))}
+                >
+                  {openItemIds.size > 0 ? "Ocultar detalhes" : "Mostrar detalhes"}
+                </Button>
+              )}
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsCardOpen(true)}>
+                Abrir card
+              </Button>
             </div>
-          ))}
+          }
+        >
+          {journey.groups.length === 0 && <p className="text-sm text-muted-foreground">Nenhum item nesta {labels.stageLabel.toLowerCase()}.</p>}
+          {journey.groups.map((group) => {
+            const isClosed = closedGroupIds.has(group.id);
+            return (
+              <div key={group.id}>
+                <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                  <button
+                    type="button"
+                    aria-expanded={!isClosed}
+                    onClick={() => setClosedGroupIds((current) => toggleId(current, group.id))}
+                    className="flex min-w-0 items-center gap-1.5 py-1.5 hover:text-foreground"
+                  >
+                    <ChevronRightIcon className={cn("size-3.5 shrink-0 transition-transform", !isClosed && "rotate-90")} />
+                    <span className="truncate">{group.name}</span>
+                    <span className="shrink-0 tabular-nums">
+                      {group.subActions.filter((item) => item.isDone).length} de {group.subActions.length}
+                    </span>
+                  </button>
+                  <Link href={`/workspaces/${journey.workspaceId}?actionId=${journey.actionId}`} aria-label={`Abrir ${group.name} no Workspace`} className="p-1 hover:text-foreground">
+                    <ExternalLinkIcon className="size-3" />
+                  </Link>
+                </div>
+                {!isClosed && (
+                  <ul className="space-y-0.5">
+                    {group.subActions.map((item) => (
+                      <ClientPanelItem
+                        key={item.id}
+                        leadId={leadId}
+                        item={item}
+                        isOpen={openItemIds.has(item.id)}
+                        canEdit={journey.canEditItems}
+                        members={journey.members}
+                        onToggleOpen={() => setOpenItemIds((current) => toggleId(current, item.id))}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
         </Section>
       )}
 
@@ -239,6 +290,17 @@ export function LeadClientPanel({ leadId }: { leadId: string }) {
           ))}
         </Section>
       </div>
+
+      {journey && isCardOpen && (
+        <ViewActionModal
+          actionId={journey.actionId}
+          open
+          onOpenChange={(open) => {
+            setIsCardOpen(open);
+            if (!open) void refreshPanel();
+          }}
+        />
+      )}
     </div>
   );
 }

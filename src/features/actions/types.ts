@@ -63,6 +63,7 @@ export interface Action {
     finishDate: Date | null;
     order?: number;
     groupId?: string | null;
+    steps?: { id: string; title: string; isDone: boolean }[];
     responsibles: {
       user: {
         id: string;

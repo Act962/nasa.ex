@@ -4,6 +4,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { logOrgActivity } from "@/features/admin/lib/org-activity-log";
 import { z } from "zod";
+import { notifyClientJourneyItemDone } from "@/features/leads/server/client-journey-messages";
 import { findSubActionInOrg } from "../lib/action-access";
 
 export const updateSubAction = base
@@ -67,5 +68,8 @@ export const updateSubAction = base
       });
     }
 
-    return { subAction };
+    // Item de acompanhamento com mensagem configurada: o cliente recebe na hora (spec 0193, RF-19).
+    const clientMessage = input.isDone === true ? await notifyClientJourneyItemDone(subAction.id, context.user.id) : null;
+
+    return { subAction, clientMessage };
   });

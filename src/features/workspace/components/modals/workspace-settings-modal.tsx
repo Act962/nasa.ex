@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   TagIcon,
   ZapIcon,
+  ListChecksIcon,
 } from "lucide-react";
 import { useWorkspace } from "@/features/workspace/hooks/use-workspace";
 import { useQueryState } from "nuqs";
@@ -25,6 +26,7 @@ import { LabelsTab } from "./tabs/labels-tab";
 import { AutomationsTab } from "./tabs/automations-tab";
 import { DangerZoneTab } from "./tabs/danger-zone-tab";
 import { TemplatesTab } from "./tabs/templates-tab";
+import { WorkspaceJourneyTab } from "@/features/leads/components/client-journey-config/workspace-journey-tab";
 import { AppReportButton } from "@/features/insights/components/app-report-button";
 
 interface Props {
@@ -85,6 +87,10 @@ export function WorkspaceSettingsModal({
                     <ZapIcon className="size-4 mr-2" />
                     Automações
                   </TabsTrigger>
+                  <TabsTrigger value="client-journey">
+                    <ListChecksIcon className="size-4 mr-2" />
+                    Acompanhamento
+                  </TabsTrigger>
                   <TabsTrigger value="templates">✨ Padrões</TabsTrigger>
                   <TabsTrigger value="danger">
                     <AlertTriangle className="size-4 mr-2" />
@@ -123,6 +129,12 @@ export function WorkspaceSettingsModal({
                   className="mt-0 focus-visible:outline-none"
                 >
                   <AutomationsTab workspaceId={workspaceId} />
+                </TabsContent>
+                <TabsContent
+                  value="client-journey"
+                  className="mt-0 focus-visible:outline-none"
+                >
+                  <WorkspaceJourneyTab workspaceId={workspaceId} />
                 </TabsContent>
                 <TabsContent
                   value="templates"

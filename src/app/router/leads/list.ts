@@ -65,7 +65,7 @@ export const listLead = base
                 actions: {
                   some: {
                     isArchived: false,
-                    workspace: { organizationId: org.id, journeyForTrackings: { some: {} } },
+                    workspace: { organizationId: org.id, isClientJourney: true },
                     ...(input.journeyStageId ? { columnId: input.journeyStageId } : {}),
                     ...(input.hasOverdueItem ? { subActions: { some: { isDone: false, finishDate: { lt: new Date() } } } } : {}),
                   },

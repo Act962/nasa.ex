@@ -49,8 +49,8 @@ import { cn } from "@/lib/utils";
 
 const DOCK_TAB_VALUES = ["observations", "journey", "files", "forms"];
 const CLIENT_PANEL_TAB_VALUE = CLIENT_PANEL_TAB;
-// Com acompanhamento, ele toma o lugar de Observações no dock; Observações volta para a lista de cima.
-const DOCK_TAB_VALUES_WITH_PANEL = [CLIENT_PANEL_TAB, "journey", "files", "forms"];
+// Com acompanhamento, ele toma o lugar de Observações no dock e também abre a lista de cima, onde a equipe o procura.
+const HIDDEN_TOP_TABS_WITH_PANEL = ["journey", "files", "forms"];
 
 interface LeadDatailsProps {
   initialData: LeadFull;
@@ -111,7 +111,7 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
         />
       ),
     },
-    ...(clientPanel?.board
+    ...(clientPanel && (clientPanel.board || clientPanel.journeys.available.length > 0)
       ? [
           {
             name: clientPanel.labels.panelLabel,
@@ -182,7 +182,7 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
   const [chosenTab, setActiveTab] = useState<string | null>(null);
   const activeTab = chosenTab ?? (tabFromUrl && tabs.some((tab) => tab.value === tabFromUrl) ? tabFromUrl : tabs[0].value);
 
-  // No celular, as quatro abas principais vão para o dock em órbita e saem da lista de cima.
+  // No celular, as quatro abas principais vão para o dock em órbita; só o acompanhamento fica também na lista de cima.
   const toDockItem = (tabValue: string) => {
     const tab = allTabs.find((candidate) => candidate.value === tabValue)!;
     const TabIcon = tab.icon;
@@ -232,11 +232,11 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
         </Sheet>
       </header>
 
-      <aside className="min-w-0 flex-1 overflow-hidden px-3 sm:px-8">
+      <aside className="min-w-0 flex-1 overflow-x-clip px-3 sm:overflow-hidden sm:px-8">
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
-          className="mt-3 flex h-full w-full flex-col gap-4 pb-8 sm:mt-8"
+          className="mt-3 flex w-full flex-col gap-4 pb-8 sm:mt-8 sm:h-full"
         >
           <TabsList className="w-full shrink-0 justify-start gap-1 overflow-x-auto bg-muted/20 p-0 [scrollbar-width:none] sm:justify-center">
             {tabs.map(({ icon: Icon, name, value }) => (
@@ -246,7 +246,8 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
                 data-guide={value === "members" ? GUIDE_ANCHORS.leadMembersTab.id : undefined}
                 className={cn(
                   "shrink-0 px-3 sm:w-full sm:shrink",
-                  (hasClientPanelTab ? DOCK_TAB_VALUES_WITH_PANEL : DOCK_TAB_VALUES).includes(value) && "max-lg:hidden",
+                  (hasClientPanelTab ? HIDDEN_TOP_TABS_WITH_PANEL : DOCK_TAB_VALUES).includes(value) && "max-lg:hidden",
+                  value === CLIENT_PANEL_TAB_VALUE && "max-lg:order-first",
                 )}
               >
                 <Icon className="size-4" />
@@ -259,7 +260,7 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
             <TabsContent
               key={tab.value}
               value={tab.value}
-              className="min-w-0 flex-1 overflow-y-auto sm:overflow-hidden"
+              className="min-w-0 flex-1 sm:overflow-hidden"
             >
               {tab.content}
             </TabsContent>

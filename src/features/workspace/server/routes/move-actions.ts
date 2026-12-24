@@ -9,7 +9,7 @@ import {
   hasMovedColumnWorkflow,
   sendWorkspaceWorkflowEvent,
 } from "@/inngest/utils";
-import { ensureStageChecklistSafely } from "@/features/leads/server/client-journey";
+import { enterJourneyStageSafely } from "@/features/leads/server/client-journey";
 import { z } from "zod";
 
 export const moveActions = base
@@ -55,7 +55,7 @@ export const moveActions = base
     );
 
     for (const action of actions) {
-      if (action.columnId !== input.columnId) await ensureStageChecklistSafely(action.id);
+      if (action.columnId !== input.columnId) await enterJourneyStageSafely(action.id);
     }
 
     await Promise.all(

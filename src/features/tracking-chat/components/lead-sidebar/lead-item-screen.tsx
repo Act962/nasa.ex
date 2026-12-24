@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ClientJourneyShortcut } from "@/features/leads/components/start-client-journey-button";
 import { JourneyTimeline } from "@/features/leads/components/journey-timeline";
 import { LeadAttachmentsByFolder } from "@/features/leads/components/lead-files/lead-attachments-by-folder";
 import { LeadFormResponses } from "@/features/leads/components/lead-form-responses";
@@ -77,11 +78,12 @@ export function LeadItemScreen({ itemId, lead, conversationId, onClose, onNaviga
       <DialogContent className="flex h-[80vh] flex-col sm:max-w-4xl">
         {item && (
           <>
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
+            <DialogHeader className="pr-10 sm:flex-row sm:items-center sm:justify-between">
+              <DialogTitle className="flex min-w-0 items-center gap-2">
                 <item.icon className="size-4" />
                 {item.label} · {lead.name}
               </DialogTitle>
+              {item.id === "journey" && <ClientJourneyShortcut leadId={lead.id} />}
             </DialogHeader>
             <div className="min-h-0 flex-1 overflow-y-auto">
               <ScreenBody itemId={item.id} lead={lead} conversationId={conversationId} onNavigate={onNavigate} />

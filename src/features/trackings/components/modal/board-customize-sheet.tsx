@@ -51,7 +51,6 @@ import {
   isFieldVisible,
 } from "../../lib/card-visibility";
 import { FiltersPanel } from "../filters/filters";
-import { ClientJourneySettings } from "@/features/leads/components/client-journey-settings";
 import {
   useCardConfig,
   useUpdateCardConfig,
@@ -244,15 +243,6 @@ export function BoardCustomizeSheet({
                       }
                     />
                   ))}
-                </AccordionContent>
-              </AccordionItem>
-
-              <AccordionItem value="client-journey">
-                <AccordionTrigger className="text-sm font-semibold text-muted-foreground">
-                  Acompanhamento do cliente
-                </AccordionTrigger>
-                <AccordionContent>
-                  <ClientJourneySettings trackingId={trackingId} />
                 </AccordionContent>
               </AccordionItem>
               </>

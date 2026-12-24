@@ -81,6 +81,7 @@ const ICON_MAP: Record<string, { icon: typeof MessageCircle; color: string; bg: 
   contract_signed: { icon: PenLine, color: "text-success", bg: "bg-success/15" },
   contract_canceled: { icon: FileX, color: "text-destructive", bg: "bg-destructive/10" },
   proposal_message_skipped: { icon: MessageCircleWarning, color: "text-warning", bg: "bg-warning/10" },
+  journey_message_skipped: { icon: MessageCircleWarning, color: "text-warning", bg: "bg-warning/10" },
 };
 
 const FALLBACK = { icon: Activity, color: "text-muted-foreground", bg: "bg-muted" };
@@ -130,6 +131,7 @@ const LABELS: Record<string, string> = {
   contract_signed: "Contrato assinado",
   contract_canceled: "Contrato cancelado",
   proposal_message_skipped: "Mensagem da proposta não enviada",
+  journey_message_skipped: "Mensagem do acompanhamento não enviada",
 };
 
 export function kindLabel(kind: LeadJourneyEventKind | string) {

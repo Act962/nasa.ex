@@ -289,6 +289,11 @@ export function EventMetadataPreview({
     return <div className="text-xs text-muted-foreground mt-1">{answer}</div>;
   }
 
+  if (kind === "journey_message_skipped") {
+    const summary = [metadata.title, metadata.detail].filter((part): part is string => typeof part === "string" && part.length > 0).join(" — ");
+    return summary ? <div className="text-xs text-muted-foreground mt-1">{summary}</div> : null;
+  }
+
   if (kind.startsWith("proposal_") || kind.startsWith("contract_")) {
     const proposalLabel = [
       typeof metadata.number === "number" ? `Nº ${metadata.number}` : null,

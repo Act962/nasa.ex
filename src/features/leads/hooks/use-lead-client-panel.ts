@@ -3,11 +3,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { orpc } from "@/lib/orpc";
+import { notifyClientMessageOutcome } from "../lib/client-message-outcome";
 
 // Painel do cliente na ficha do lead (spec 0193).
 
-export const useLeadClientPanel = (leadId: string) => {
-  const { data, isLoading } = useQuery(orpc.leads.clientPanel.get.queryOptions({ input: { leadId } }));
+export const useLeadClientPanel = (leadId: string, workspaceId: string | null = null) => {
+  const { data, isLoading } = useQuery({
+    ...orpc.leads.clientPanel.get.queryOptions({ input: { leadId, workspaceId } }),
+    // Trocar de jornada não pisca a tela; trocar de cliente recomeça.
+    placeholderData: (previous) => (previous?.lead.id === leadId ? previous : undefined),
+  });
   return { panel: data ?? null, isLoading };
 };
 
@@ -15,6 +20,9 @@ const useInvalidatePanel = () => {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: orpc.leads.clientPanel.key() });
 };
+
+/** O card aberto por cima da ficha é editado pelas rotas do Workspace: ao fechar, o painel precisa reler. */
+export const useRefreshLeadClientPanel = useInvalidatePanel;
 
 export const useStartClientJourney = () => {
   const invalidate = useInvalidatePanel();
@@ -51,41 +59,57 @@ export const useToggleClientJourneyItem = () => {
   const invalidate = useInvalidatePanel();
   return useMutation(
     orpc.action.updateSubAction.mutationOptions({
-      onSuccess: () => invalidate(),
+      onSuccess: ({ clientMessage }) => {
+        invalidate();
+        notifyClientMessageOutcome(clientMessage);
+      },
       onError: (error) => toast.error(error.message),
     }),
   );
 };
 
-export const useClientJourneySettings = (trackingId: string | null, enabled = true) => {
-  const { data, isLoading } = useQuery({
-    ...orpc.leads.clientPanel.settings.queryOptions({ input: { trackingId: trackingId ?? "" } }),
-    enabled: enabled && !!trackingId,
+export const useJourneyHome = () => {
+  const { data, isLoading } = useQuery({ ...orpc.leads.clientPanel.home.queryOptions(), staleTime: 0 });
+  return { home: data ?? null, isLoading };
+};
+
+export interface JourneyBoardQuery {
+  search: string;
+  stageId: string | null;
+  from: string;
+  to: string;
+  tagIds: string[];
+  userIds: string[];
+  page: number;
+}
+
+export const useJourneyBoard = (workspaceId: string, query: JourneyBoardQuery) => {
+  const { data, error, isLoading, isFetching } = useQuery({
+    ...orpc.leads.clientPanel.board.queryOptions({
+      input: {
+        workspaceId,
+        search: query.search,
+        stageId: query.stageId,
+        from: query.from ? new Date(`${query.from}T00:00`) : null,
+        to: query.to ? new Date(`${query.to}T23:59:59`) : null,
+        tagIds: query.tagIds,
+        userIds: query.userIds,
+        page: query.page,
+      },
+    }),
+    placeholderData: (previous) => (previous?.id === workspaceId ? previous : undefined),
   });
-  return { settings: data ?? null, isLoading };
+  return { board: data ?? null, error, isLoading, isFetching };
 };
 
-const useSettingsMutation = () => {
-  const queryClient = useQueryClient();
-  return {
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: orpc.leads.clientPanel.key() });
-      toast.success("Configuração salva");
-    },
-    onError: (error: Error) => toast.error(error.message),
-  };
-};
-
-export const useSetJourneyBoard = () => useMutation(orpc.leads.clientPanel.setBoard.mutationOptions(useSettingsMutation()));
-export const useSetJourneyStageChecklist = () => useMutation(orpc.leads.clientPanel.setStageChecklist.mutationOptions(useSettingsMutation()));
-export const useUpdateClientPanelLabels = () => useMutation(orpc.leads.clientPanel.updateLabels.mutationOptions(useSettingsMutation()));
-
-export const useClientJourneyList = (search: string) => {
-  const { data, isLoading, isFetching } = useQuery({
-    ...orpc.leads.clientPanel.list.queryOptions({ input: { search } }),
+export const useJourneyLeadSearch = (search: string) => {
+  const term = search.trim();
+  const { data, isFetching } = useQuery({
+    ...orpc.leads.clientPanel.search.queryOptions({ input: { search: term } }),
+    enabled: term.length > 0,
     placeholderData: (previous) => previous,
   });
-  return { items: data?.items ?? [], hasBoard: data?.hasBoard ?? true, labels: data?.labels ?? null, isLoading, isFetching };
+  return { leads: term ? (data?.leads ?? []) : [], isFetching };
 };
 
 export const useUpdateClientJourneyItem = () => {
@@ -99,28 +123,6 @@ export const useUpdateClientJourneyItem = () => {
       onError: (error) => toast.error(error.message),
     }),
   );
-};
-
-export interface JourneyDashboardFilterState {
-  from: string;
-  to: string;
-  tagIds: string[];
-  userIds: string[];
-}
-
-export const useJourneyDashboard = (filters: JourneyDashboardFilterState) => {
-  const { data, isLoading, isFetching } = useQuery({
-    ...orpc.leads.clientPanel.dashboard.queryOptions({
-      input: {
-        from: filters.from ? new Date(`${filters.from}T00:00`) : null,
-        to: filters.to ? new Date(`${filters.to}T23:59:59`) : null,
-        tagIds: filters.tagIds,
-        userIds: filters.userIds,
-      },
-    }),
-    placeholderData: (previous) => previous,
-  });
-  return { dashboard: data ?? null, isLoading, isFetching };
 };
 
 export const useAttachClientJourneyFile = () => {
@@ -137,10 +139,9 @@ export const usePublicClientJourney = (token: string) => {
   return { journey: data?.journey ?? null, isLoading };
 };
 
-/** Etapas dos quadros de jornada da empresa, para filtros (RF-11). Reaproveita a consulta da visão geral. */
+/** Etapas das jornadas da empresa, para o filtro de Contatos (RF-11). */
 export const useJourneyStageOptions = () => {
-  const { dashboard } = useJourneyDashboard({ from: "", to: "", tagIds: [], userIds: [] });
-  return (dashboard?.boards ?? []).flatMap((board) =>
-    board.stages.map((stage) => ({ id: stage.id, name: dashboard && dashboard.boards.length > 1 ? `${board.name} · ${stage.name}` : stage.name })),
-  );
+  const { home } = useJourneyHome();
+  const boards = home?.boards ?? [];
+  return boards.flatMap((board) => board.stages.map((stage) => ({ id: stage.id, name: boards.length > 1 ? `${board.name} · ${stage.name}` : stage.name })));
 };

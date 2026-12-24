@@ -25,7 +25,8 @@ export function LeadContainer() {
   }
 
   return (
-    <div className="flex h-screen min-h-full overflow-hidden">
+    // No celular a página rola inteira; com altura fixa, o fim da lista ficava cortado atrás do menu de baixo.
+    <div className="flex min-h-full sm:h-screen sm:overflow-hidden">
       <LeadInfo initialData={data} className="hidden sm:block shrink-0" />
       <LeadDetails initialData={data} />
     </div>

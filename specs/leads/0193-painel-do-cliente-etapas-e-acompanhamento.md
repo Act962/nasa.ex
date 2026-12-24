@@ -66,7 +66,7 @@ parte dele. Sucesso: a equipe da empresa-piloto para de usar os grupos de "o que
 | RF-1 | **Jornada por funil.** A empresa escolhe, por funil, um Workspace como "quadro da jornada". As colunas desse quadro são as etapas. Um funil sem quadro de jornada não mostra nada novo. |
 | RF-2 | **Etapa = card.** Cada cliente tem um card nesse quadro (`Action.leadId`). A coluna do card é a etapa atual. Um cliente tem no máximo um card ativo por quadro de jornada. |
 | RF-3 | **Iniciar a jornada.** Na aba "Acompanhamento", botão "Iniciar acompanhamento" cria o card do cliente na primeira coluna, com o checklist do modelo (RF-4). Também pode nascer por automação do funil ("lead entrou na etapa X do funil") — reaproveitando os gatilhos existentes. |
-| RF-4 | **Modelo de checklist por etapa.** Para cada coluna do quadro, a empresa define um checklist modelo (itens com título, responsável opcional, prazo em dias opcional, e "visível ao cliente" sim/não). Ao mover o card para a coluna, os itens do modelo daquela etapa entram no card como um bloco novo (`SubActionGroup` com o nome da etapa), se ainda não existirem. |
+| RF-4 | **Modelo de checklist por etapa.** Para cada coluna do quadro, a empresa define um checklist modelo (itens com título, responsável opcional, prazo em dias opcional, e "visível ao cliente" sim/não). Ao colocar o cliente, o card nasce com os blocos de **todas** as etapas (`SubActionGroup` com o nome da etapa). A coluna diz só em que etapa ele está. O prazo conta da chegada na etapa: até lá, o item aparece sem data. |
 | RF-5 | **Aba "Acompanhamento" na ficha.** Mostra: etapa atual e linha das etapas (feitas, atual, próximas); o checklist do card agrupado por etapa, com marcar/desmarcar, responsável e prazo; itens vencidos em destaque; a conversa do card (comentários internos); próximos agendamentos e o último desfecho (0192); contratos e propostas com status (sem valores sem permissão, RF-12). |
 | RF-6 | **Resumo no topo da ficha.** Uma linha: "Etapa: X · faltam N itens · próximo atendimento dd/mm". Clicar abre a aba. |
 | RF-7 | **Conversa interna.** Comentar no painel grava na conversa do card (mesmo lugar que o Workspace usa) e avisa responsáveis e participantes, como hoje. Menção com @ avisa só quem foi mencionado. |
@@ -78,6 +78,18 @@ parte dele. Sucesso: a equipe da empresa-piloto para de usar os grupos de "o que
 | RF-13 | **Nomes da empresa.** O nome da aba e o rótulo "Etapa" podem ser trocados pela empresa (ex.: "Prontuário", "Jornada", "Processo"), no mesmo padrão dos nomes configuráveis da Agenda (0192, D-8). |
 | RF-14 | **Editar item no painel.** Quem pode editar o card (gestor, dono do quadro, quem criou ou participa — mesma regra do Workspace) vê um lápis em cada item para trocar nome, prazo e responsável. Responsável tem de ser membro do quadro. A permissão é conferida no servidor. |
 | RF-15 | **Visão geral na tela Acompanhamento.** Por quadro de jornada e por etapa: clientes que estão nela e itens daquela etapa feitos, abertos e vencidos. Filtros: período (prazo dos itens), etiquetas do cliente e pessoas (participante do card ou responsável por item). Gestor da empresa vê tudo; os demais, só os cards em que participam ou têm item. Clicar no quadro ou na etapa abre o Workspace. Nos blocos do painel do cliente, o nome da etapa abre o card no Workspace. |
+| RF-16 | **Várias jornadas.** Qualquer quadro do Workspace pode ser marcado como jornada, e a empresa tem quantas quiser, cada uma com etapas, checklist e mensagens próprias. Uma jornada pode ser copiada para criar outra. |
+| RF-17 | **Tela "Configurar jornada"** em `/acompanhamento/[jornada]/configurar`, com as abas "Etapas e checklist" (uma etapa por vez, um item aberto por vez) e "Geral" (dono, administrador ou moderador): criar, copiar, renomear e desligar jornada; criar, renomear, reordenar e apagar etapa (só etapa sem cliente); itens de cada etapa; tracking que envia; nomes da aba e da etapa. Substitui a configuração em "Personalizar board". |
+| RF-18 | **Escolher a jornada ao colocar o cliente.** Pela ficha, pela conversa (janela "Jornada") ou pela tela Acompanhamento. O card nasce na primeira etapa com o checklist pronto. O cliente pode estar em mais de uma jornada; a mesma jornada não cria dois cards. |
+| RF-19 | **Mensagem ao concluir item.** Cada item pode ter um texto (com `{{nome}}`, `{{item}}` e `{{etapa}}`) e um modelo aprovado da Meta. Ao marcar o item como feito (pela ficha, pelo Workspace, pelo MCP ou pelo formulário do cliente), a mensagem sai na hora. Sai **uma vez por item**: desmarcar e marcar de novo não reenvia. |
+| RF-20 | **Quando não dá para enviar** (sem telefone, janela de 24h fechada sem modelo, sem Stars, erro do WhatsApp), o item continua concluído, quem marcou vê o motivo e a linha do tempo do lead registra. Marcar de novo tenta outra vez. |
+| RF-21 | **Início e tela da jornada.** `/acompanhamento` mostra, nesta ordem, um cartão por jornada com os clientes por etapa, os últimos colocados e quem tem item vencido. `/acompanhamento/[jornada]` tem etapas em abas, busca, filtros (prazo, etiqueta, pessoa) num botão e 20 clientes por página, os mais atrasados primeiro. O estado fica na URL. Substitui a visão geral do RF-15 (totais de itens por etapa saíram, a pedido). |
+| RF-22 | **Quem envia.** Cada jornada pode ter um tracking fixo, cujo número manda todas as mensagens; sem ele, vale o número da conversa do cliente. Tracking sem número não pode ser escolhido. |
+| RF-27 | **Item que abre, com subitens.** Na ficha e no card do Workspace, cada item abre para mostrar a observação e os subitens (título e feito); fechado, mostra "1 de 3" e os ícones. Etapas também recolhem, e um botão mostra ou oculta todos os detalhes. Subitem não conta no progresso, no atraso nem no link do cliente, e concluir todos não conclui o item (concluir pode mandar mensagem). |
+| RF-26 | **Ver o card completo sem sair da ficha.** O botão "Abrir card", no topo de "O que falta", abre o card do Workspace por cima da ficha (descrição, anexos, conversa, histórico); ao fechar, a pessoa continua onde estava e o painel relê. Item com descrição mostra um ícone de observação, só como aviso. No celular, a aba do acompanhamento é a primeira da lista de cima e a página rola inteira. |
+| RF-25 | **Acompanhamento pelo MCP.** A IA da pessoa monta e muda jornadas (criar inteira numa chamada, copiar, ligar um quadro, etapas, itens, mensagens, número que envia, nomes) e cuida dos clientes (listar, ver, colocar, mover, concluir item), pelas mesmas funções e permissões das telas. Fica no escopo do Workspace, sem chave nova. Apagar e desligar pedem confirmação; o template é conferido na Meta (existe, está aprovado e tem todas as variáveis) antes de gravar. Script: `scripts/acompanhamento-mcp-qa-check.ts`. |
+| RF-24 | **Escolher o cliente em "Nova ação".** Em quadro de acompanhamento, a janela oferece o mesmo seletor de cliente da proposta (com cadastro rápido). Com cliente, o card nasce ligado a ele, na coluna escolhida, com o checklist completo; o nome preenche o título vazio. Cliente que já está na jornada é recusado. Sem cliente, é uma tarefa comum. |
+| RF-23 | **Configurar pelo Workspace.** As configurações do quadro têm a aba "Acompanhamento": liga o quadro como jornada e edita checklist, mensagens e o tracking que envia, com as mesmas peças e a mesma permissão da tela Configurar. |
 
 ### Não-funcionais
 
@@ -92,7 +104,7 @@ parte dele. Sucesso: a equipe da empresa-piloto para de usar os grupos de "o que
 
 - **CA-1** Funil sem quadro de jornada: a ficha fica igual a hoje.
 - **CA-2** Com quadro configurado, "Iniciar acompanhamento" cria um card na primeira coluna com os itens do modelo dessa etapa; clicar duas vezes não cria dois cards.
-- **CA-3** Mover o card para a etapa seguinte acrescenta o bloco daquela etapa; voltar e avançar de novo não duplica o bloco.
+- **CA-3** O card nasce com o checklist de todas as etapas; mover, voltar e avançar não duplica bloco. Chegar na etapa preenche o prazo dos itens dela.
 - **CA-4** Marcar item na aba aparece marcado no Workspace e vice-versa.
 - **CA-5** Comentário na aba aparece na conversa do card e avisa responsáveis/participantes.
 - **CA-6** Link público mostra só itens "visíveis ao cliente"; item interno, conversa e valores nunca aparecem (testar lendo a resposta da rota, não só a tela).
@@ -149,6 +161,32 @@ Não criar portal novo. A página já tem etapa do funil, responsável, fichas e
 seção "O que falta". Uma rota pública nova (`leads.publicJourney`) devolve só os campos permitidos,
 montados no servidor — a tela não recebe o card inteiro.
 
+### D-7 — Jornada é uma marca no quadro (`Workspace.isClientJourney`), não um vínculo com o funil
+
+Substitui a D-4. Com o vínculo por funil, cada lead só podia seguir a jornada do próprio funil. `Tracking.journeyWorkspaceId` foi removido antes de chegar a produção. Sem tabela nova.
+
+### D-8 — A mensagem fica no modelo da etapa; o item guarda só de qual item do modelo veio
+
+`SubActions.templateItemId` aponta para o item do modelo, então mudar o texto na configuração vale para os clientes que já estão na jornada. `SubActions.clientNotifiedAt` é gravado **antes** do envio, com `updateMany` condicionado a estar vazio: dois cliques, ou formulário e equipe ao mesmo tempo, mandam uma mensagem só. Se o envio falhar, volta a ficar vazio.
+
+### D-9 — Envio direto, sem Inngest
+
+É uma mensagem por ação de uma pessoa (~1 a 2 s). Não há espera nem repetição, então não entra função nova (S11). Atrasos e condições continuam nos Gatilhos Automáticos.
+
+### D-10 — Enviar por outro tracking usa o contato do cliente naquele tracking
+
+Um lead tem uma conversa só (`Conversation.leadId` é único) e pertence a um tracking. Para a jornada enviar por um tracking fixo, a mensagem vai para o lead com o mesmo telefone naquele tracking; se não existir, ele é criado na primeira coluna, como já acontece quando o cliente escreve para o número. Consequência aceita: a mesma pessoa pode passar a existir nos dois trackings.
+
+### D-11 — Subitens em tabela própria (`SubActionStep`)
+
+A alternativa era uma auto-relação em `SubActions`. Ela é lida em cerca de 30 lugares (progresso, atraso, link do cliente, insights): cada um teria de ignorar os subitens, e um esquecido erraria as contas em silêncio. A tabela é pequena, some com o item (`CASCADE`) e chega na empresa pela ação.
+
+### Regras da Meta e segurança
+
+- Número oficial: texto livre só com a janela de 24h aberta; fora dela, só modelo aprovado. Sem modelo, nada sai.
+- Só o cliente do próprio card recebe. Nenhum valor, conversa interna ou responsável entra na mensagem.
+- Configurar exige gestor da empresa; tudo é filtrado pela empresa ativa.
+
 ## 7. Impacto
 
 - **Banco** (uma migration aditiva): `Tracking.journeyWorkspaceId`, `WorkspaceColumn.checklistTemplate` (Json),
@@ -188,6 +226,11 @@ montados no servidor — a tela não recebe o card inteiro.
 
 ## 10. Changelog da spec
 
+- 2026-12-24 — RF-26 e RF-27: card por cima da ficha, item que abre e subitens. Migration `20261225000000_sub_action_steps`.
+- 2026-12-24 — RF-24 (cliente em "Nova ação") e RF-25 (ferramentas `journey_*` no MCP).
+- 2026-12-24 — RF-4 mudou a pedido: o checklist inteiro nasce ao colocar o cliente, e não mais etapa por etapa ao mover o card.
+- 2026-12-24 — Telas novas aprovadas em mock (RF-21, RF-22, D-10): Início, jornada e configuração por jornada; o vínculo com o funil saiu e entrou o tracking que envia. Migration `20261224230000_client_journey_sender`.
+- 2026-12-24 — Etapa 3 (RF-16 a RF-20, D-7 a D-9): várias jornadas por empresa, tela de configuração própria, escolha da jornada ao colocar o cliente e mensagem automática ao concluir item. Migration `20261224210000_client_journey_boards`.
 - 2026-12-24 — Etapa 2 (RF-8 a RF-11): item "visível ao cliente" e "formulário que conclui" no item e no modelo da etapa; "O que falta" no link do cliente (rota pública própria, só itens visíveis, sem conversa, responsável ou valor); resposta do formulário conclui o item depois do commit; anexo no item vai para os arquivos do lead (`LeadFile.subActionId`); filtro por etapa e por item vencido em Contatos (a tabela filtra; os números dos cartões do topo não). Migration `20261224120000_client_journey_client_items`. Diferença: o formulário só conclui o item quando a resposta cai no mesmo lead (o envio acha o lead pelo telefone/e-mail).
 - 2026-12-23 — RF-15: visão geral por etapa com filtros na tela Acompanhamento; nome da etapa no painel abre o card no Workspace; a busca deixou de abrir o teclado sozinha (o resumo fica acima dela).
 - 2026-12-23 — RF-14: lápis em cada item para editar nome, prazo e responsável, com a permissão de editar o card.

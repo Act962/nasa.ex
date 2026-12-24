@@ -13,6 +13,7 @@ import { deleteAction } from "./delete";
 import { createSubAction } from "./create-sub-action";
 import { updateSubAction } from "./update-sub-action";
 import { deleteSubAction } from "./delete-sub-action";
+import { createStep, deleteStep, updateStep } from "./sub-action-steps";
 import { addResponsible } from "./add-responsible";
 import { removeResponsible } from "./remove-responsible";
 import { addSubActionResponsible } from "./add-sub-action-responsible";
@@ -59,6 +60,7 @@ export const actionRoutes = {
   createSubAction,
   updateSubAction,
   deleteSubAction,
+  steps: { create: createStep, update: updateStep, delete: deleteStep },
   addResponsible,
   removeResponsible,
   addSubActionResponsible,

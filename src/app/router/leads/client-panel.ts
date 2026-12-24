@@ -9,19 +9,27 @@ import { moveWorkspaceAction } from "@/features/actions/server/lib/action-comman
 import { postActionChatMessage } from "@/features/actions/server/lib/action-chat-commands";
 import {
   assertOrgManager,
-  checklistTemplateSchema,
-  ensureStageChecklistSafely,
   getClientPanel,
   attachClientJourneyFile,
   getPublicClientJourney,
-  getJourneyDashboard,
-  getOrgPanelLabels,
-  listClientJourneys,
-  parseChecklistTemplate,
   requireVisibleLead,
   startClientJourney,
   updateClientJourneyItem,
+  updateOrgPanelLabels,
 } from "@/features/leads/server/client-journey";
+import {
+  addJourneyStage,
+  createJourneyBoard,
+  deleteJourneyStage,
+  getJourneyConfig,
+  getNewJourneyOptions,
+  reorderJourneyStages,
+  saveJourneyStage,
+  setBoardAsJourney,
+  updateJourneyBoard,
+} from "@/features/leads/server/client-journey-config";
+import { getJourneyBoard, getJourneyHome, searchJourneyLeads } from "@/features/leads/server/client-journey-overview";
+import { checklistTemplateSchema } from "@/features/leads/lib/client-journey-template";
 
 // Painel do cliente na ficha do lead (spec 0193, etapa 1).
 
@@ -31,10 +39,9 @@ function toActor(user: { id: string; name: string; email: string; image?: string
   return { id: user.id, name: user.name, email: user.email, image: user.image ?? null };
 }
 
-async function requireJourneyAction(organizationId: string, leadId: string, workspaceId: string | null) {
-  if (!workspaceId) throw new ORPCError("BAD_REQUEST", { message: "Este funil ainda não tem um quadro de acompanhamento." });
+async function requireJourneyAction(organizationId: string, leadId: string, workspaceId: string) {
   const action = await prisma.action.findFirst({
-    where: { leadId, workspaceId, isArchived: false, workspace: { organizationId } },
+    where: { leadId, workspaceId, isArchived: false, workspace: { organizationId, isClientJourney: true } },
     orderBy: { createdAt: "desc" },
     select: { id: true, title: true, workspaceId: true, organizationId: true, participants: { select: { userId: true } } },
   });
@@ -42,20 +49,20 @@ async function requireJourneyAction(organizationId: string, leadId: string, work
   return action;
 }
 
-export const getLeadClientPanel = authed.input(z.object({ leadId: z.string().min(1) })).handler(async ({ input, context }) => {
+export const getLeadClientPanel = authed.input(z.object({ leadId: z.string().min(1), workspaceId: z.string().min(1).nullable().optional() })).handler(async ({ input, context }) => {
   const canSeeValues = await hasAppPermission(context.org.id, context.user.id, "lead-produtos", "canView");
-  return getClientPanel({ org: context.org, userId: context.user.id, leadId: input.leadId, canSeeValues });
+  return getClientPanel({ org: context.org, userId: context.user.id, leadId: input.leadId, workspaceId: input.workspaceId, canSeeValues });
 });
 
-export const startLeadClientJourney = authed.input(z.object({ leadId: z.string().min(1) })).handler(async ({ input, context }) => {
-  return startClientJourney({ org: context.org, actor: toActor(context.user), leadId: input.leadId });
-});
+export const startLeadClientJourney = authed
+  .input(z.object({ leadId: z.string().min(1), workspaceId: z.string().min(1) }))
+  .handler(async ({ input, context }) => startClientJourney({ org: context.org, actor: toActor(context.user), ...input }));
 
 export const moveLeadClientJourneyStage = authed
-  .input(z.object({ leadId: z.string().min(1), stageId: z.string().min(1) }))
+  .input(z.object({ leadId: z.string().min(1), workspaceId: z.string().min(1), stageId: z.string().min(1) }))
   .handler(async ({ input, context }) => {
     const lead = await requireVisibleLead(context.org, context.user.id, input.leadId);
-    const action = await requireJourneyAction(context.org.id, lead.id, lead.tracking.journeyWorkspaceId);
+    const action = await requireJourneyAction(context.org.id, lead.id, input.workspaceId);
     await moveWorkspaceAction({
       organizationId: context.org.id,
       actor: toActor(context.user),
@@ -68,10 +75,10 @@ export const moveLeadClientJourneyStage = authed
 
 /** Quem enxerga o cliente pode conversar sobre ele: entra como participante do card (RF-7). */
 export const commentOnLeadClientJourney = authed
-  .input(z.object({ leadId: z.string().min(1), body: z.string().trim().min(1).max(4000) }))
+  .input(z.object({ leadId: z.string().min(1), workspaceId: z.string().min(1), body: z.string().trim().min(1).max(4000) }))
   .handler(async ({ input, context }) => {
     const lead = await requireVisibleLead(context.org, context.user.id, input.leadId);
-    const action = await requireJourneyAction(context.org.id, lead.id, lead.tracking.journeyWorkspaceId);
+    const action = await requireJourneyAction(context.org.id, lead.id, input.workspaceId);
     const participantUserIds = action.participants.map((participant) => participant.userId);
     if (!participantUserIds.includes(context.user.id)) {
       await prisma.actionsUserParticipant.upsert({
@@ -91,90 +98,76 @@ export const commentOnLeadClientJourney = authed
     return { messageId: message.id };
   });
 
-/** Configuração do quadro da jornada por funil, do modelo de cada etapa e dos nomes (RF-1, RF-4, RF-13). */
-export const getClientJourneySettings = authed.input(z.object({ trackingId: z.string().min(1) })).handler(async ({ input, context }) => {
-  const tracking = await prisma.tracking.findFirst({
-    where: { id: input.trackingId, organizationId: context.org.id },
-    select: { id: true, journeyWorkspaceId: true },
-  });
-  if (!tracking) throw new ORPCError("NOT_FOUND", { message: "Funil não encontrado" });
-  const [labels, workspaces, columns] = await Promise.all([
-    getOrgPanelLabels(context.org.id),
-    prisma.workspace.findMany({
-      where: { organizationId: context.org.id, isArchived: false, isTemplate: false },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true },
-    }),
-    tracking.journeyWorkspaceId
-      ? prisma.workspaceColumn.findMany({
-          where: { workspaceId: tracking.journeyWorkspaceId, workspace: { organizationId: context.org.id } },
-          orderBy: { order: "asc" },
-          select: { id: true, name: true, color: true, checklistTemplate: true },
-        })
-      : [],
-  ]);
-  const members = tracking.journeyWorkspaceId
-    ? await prisma.workspaceMember.findMany({
-        where: { workspaceId: tracking.journeyWorkspaceId },
-        select: { user: { select: { id: true, name: true } } },
-      })
-    : [];
-  return {
-    labels,
-    journeyWorkspaceId: tracking.journeyWorkspaceId,
-    workspaces,
-    stages: columns.map((column) => ({ ...column, checklistTemplate: parseChecklistTemplate(column.checklistTemplate) })),
-    members: members.map((member) => member.user),
-  };
+const managerOnly = authed.use(async ({ context, next }) => {
+  assertOrgManager(context.org, context.user.id);
+  return next();
 });
 
-export const setTrackingJourneyWorkspace = authed
-  .input(z.object({ trackingId: z.string().min(1), workspaceId: z.string().min(1).nullable() }))
-  .handler(async ({ input, context }) => {
-    assertOrgManager(context.org, context.user.id);
-    const tracking = await prisma.tracking.findFirst({ where: { id: input.trackingId, organizationId: context.org.id }, select: { id: true } });
-    if (!tracking) throw new ORPCError("NOT_FOUND", { message: "Funil não encontrado" });
-    if (input.workspaceId) {
-      const workspace = await prisma.workspace.findFirst({ where: { id: input.workspaceId, organizationId: context.org.id }, select: { id: true } });
-      if (!workspace) throw new ORPCError("NOT_FOUND", { message: "Quadro não encontrado" });
-    }
-    await prisma.tracking.update({ where: { id: tracking.id }, data: { journeyWorkspaceId: input.workspaceId } });
-    return { trackingId: tracking.id };
-  });
+/** Configuração das jornadas (RF-17): só gestor da empresa. */
+export const getClientJourneyConfig = managerOnly
+  .input(z.object({ workspaceId: z.string().min(1) }))
+  .handler(async ({ input, context }) => getJourneyConfig({ org: context.org, workspaceId: input.workspaceId }));
 
-export const setJourneyStageChecklist = authed
-  .input(z.object({ stageId: z.string().min(1), items: checklistTemplateSchema }))
-  .handler(async ({ input, context }) => {
-    assertOrgManager(context.org, context.user.id);
-    const { count } = await prisma.workspaceColumn.updateMany({
-      where: { id: input.stageId, workspace: { organizationId: context.org.id } },
-      data: { checklistTemplate: input.items },
-    });
-    if (count === 0) throw new ORPCError("NOT_FOUND", { message: "Etapa não encontrada" });
-    return { stageId: input.stageId };
-  });
+export const getNewClientJourneyOptions = managerOnly.handler(async ({ context }) => getNewJourneyOptions(context.org));
 
-export const updateClientPanelLabels = authed
+export const createClientJourneyBoard = managerOnly
+  .input(z.object({ name: z.string().trim().min(1).max(80), copyFromId: z.string().min(1).nullable().optional() }))
+  .handler(async ({ input, context }) => createJourneyBoard({ org: context.org, userId: context.user.id, ...input }));
+
+export const setClientJourneyBoardFlag = managerOnly
+  .input(z.object({ workspaceId: z.string().min(1), isClientJourney: z.boolean() }))
+  .handler(async ({ input, context }) => setBoardAsJourney({ org: context.org, ...input }));
+
+export const updateClientJourneyBoard = managerOnly
+  .input(
+    z.object({
+      workspaceId: z.string().min(1),
+      name: z.string().trim().min(1).max(80).optional(),
+      senderTrackingId: z.string().min(1).nullable().optional(),
+    }),
+  )
+  .handler(async ({ input, context }) => updateJourneyBoard({ org: context.org, ...input }));
+
+export const addClientJourneyStage = managerOnly
+  .input(z.object({ workspaceId: z.string().min(1), name: z.string().trim().min(1).max(80) }))
+  .handler(async ({ input, context }) => addJourneyStage({ org: context.org, ...input }));
+
+export const saveClientJourneyStage = managerOnly
+  .input(z.object({ stageId: z.string().min(1), name: z.string().trim().min(1).max(80).optional(), items: checklistTemplateSchema.optional() }))
+  .handler(async ({ input, context }) => saveJourneyStage({ org: context.org, ...input }));
+
+export const deleteClientJourneyStage = managerOnly
+  .input(z.object({ stageId: z.string().min(1) }))
+  .handler(async ({ input, context }) => deleteJourneyStage({ org: context.org, ...input }));
+
+export const reorderClientJourneyStages = managerOnly
+  .input(z.object({ workspaceId: z.string().min(1), stageIds: z.array(z.string().min(1)).min(1).max(100) }))
+  .handler(async ({ input, context }) => reorderJourneyStages({ org: context.org, ...input }));
+
+export const updateClientPanelLabels = managerOnly
   .input(z.object({ panelLabel: z.string().trim().max(30).nullable(), stageLabel: z.string().trim().max(30).nullable() }))
-  .handler(async ({ input, context }) => {
-    assertOrgManager(context.org, context.user.id);
-    await prisma.organization.update({
-      where: { id: context.org.id },
-      data: { clientPanelLabel: input.panelLabel || null, journeyStageLabel: input.stageLabel || null },
-    });
-    return getOrgPanelLabels(context.org.id);
-  });
+  .handler(async ({ input, context }) => updateOrgPanelLabels(context.org.id, input));
 
+export const getClientJourneyHome = authed.handler(async ({ context }) => getJourneyHome({ org: context.org, userId: context.user.id }));
 
-export const listLeadClientJourneys = authed
-  .input(z.object({ search: z.string().max(80).default("") }))
-  .handler(async ({ input, context }) => {
-    const [result, labels] = await Promise.all([
-      listClientJourneys({ org: context.org, userId: context.user.id, search: input.search }),
-      getOrgPanelLabels(context.org.id),
-    ]);
-    return { ...result, labels };
-  });
+export const getClientJourneyBoard = authed
+  .input(
+    z.object({
+      workspaceId: z.string().min(1),
+      search: z.string().max(80).optional(),
+      stageId: z.string().min(1).nullable().optional(),
+      from: z.date().nullable().optional(),
+      to: z.date().nullable().optional(),
+      tagIds: z.array(z.string()).max(50).optional(),
+      userIds: z.array(z.string()).max(50).optional(),
+      page: z.number().int().min(1).optional(),
+    }),
+  )
+  .handler(async ({ input: { workspaceId, ...filters }, context }) => getJourneyBoard({ org: context.org, userId: context.user.id, workspaceId, filters }));
+
+export const searchClientJourneyLeads = authed
+  .input(z.object({ search: z.string().max(80) }))
+  .handler(async ({ input, context }) => searchJourneyLeads({ org: context.org, userId: context.user.id, search: input.search }));
 
 export const updateLeadClientJourneyItem = authed
   .input(
@@ -189,17 +182,6 @@ export const updateLeadClientJourneyItem = authed
     }),
   )
   .handler(async ({ input, context }) => updateClientJourneyItem({ org: context.org, userId: context.user.id, ...input }));
-
-export const getLeadJourneyDashboard = authed
-  .input(
-    z.object({
-      from: z.coerce.date().nullable().optional(),
-      to: z.coerce.date().nullable().optional(),
-      tagIds: z.array(z.string().min(1)).max(50).optional(),
-      userIds: z.array(z.string().min(1)).max(50).optional(),
-    }),
-  )
-  .handler(async ({ input, context }) => getJourneyDashboard({ org: context.org, userId: context.user.id, filters: input }));
 
 export const attachLeadClientJourneyFile = authed
   .input(
