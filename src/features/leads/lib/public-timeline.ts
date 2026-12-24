@@ -89,6 +89,11 @@ type TagRef = { id: string; name: string; color: string | null };
  * Busca o histórico das duas tabelas, resolve IDs → nomes em batch e
  * devolve uma timeline ordenada por data crescente.
  */
+/** Só o que a página usa (link da resposta do formulário): o resto do metadata é da equipe. */
+function toPublicMetadata(metadata: Record<string, unknown>): Record<string, unknown> | undefined {
+  return typeof metadata.formResponseId === "string" ? { formResponseId: metadata.formResponseId } : undefined;
+}
+
 export async function resolvePublicTimeline(
   leadId: string,
   limit = 100,
@@ -238,7 +243,7 @@ export async function resolvePublicTimeline(
       kind: "other",
       title: "Atualização registrada",
       actor: userObj(h.userId),
-      rawMetadata: meta,
+      rawMetadata: toPublicMetadata(meta),
     };
 
     // Prioriza eventType explícito; se nulo, usa `action` legado.
@@ -384,7 +389,7 @@ export async function resolvePublicTimeline(
       kind: "other",
       title: "Atualização registrada",
       actor: userObj(j.actorId),
-      rawMetadata: meta,
+      rawMetadata: toPublicMetadata(meta),
     };
 
     if (j.kind === "status_changed") {

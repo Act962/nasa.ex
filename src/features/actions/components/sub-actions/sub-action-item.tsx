@@ -29,9 +29,12 @@ import {
   UserPlusIcon,
   CheckIcon,
   GripVerticalIcon,
+  ChevronRightIcon,
+  NotebookTextIcon,
 } from "lucide-react";
 import { Action } from "../../types";
 import { DatePicker } from "../data-picker";
+import { SubActionSteps, stepsProgress } from "./sub-action-steps";
 
 interface SubActionItemProps {
   sub: NonNullable<Action["subActions"]>[number];
@@ -130,14 +133,16 @@ export function SubActionItem({
         <Checkbox
           checked={sub.isDone}
           onCheckedChange={() => onToggle(sub.id, sub.isDone)}
-          className="shrink-0 mt-1"
+          className="shrink-0 mt-1 data-[state=unchecked]:ring-1 data-[state=unchecked]:ring-foreground/25"
         />
 
+        {/* No celular, os detalhes descem para baixo do título, que senão quebrava no meio da palavra. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 sm:flex-nowrap">
         {isEditingTitle ? (
           <Input
             autoFocus
             defaultValue={sub.title}
-            className="h-7 text-sm flex-1 min-w-0"
+            className="h-7 min-w-0 flex-1 basis-full text-sm sm:basis-0"
             onBlur={(e) => {
               const val = e.target.value.trim();
               if (val && val !== sub.title) {
@@ -159,7 +164,7 @@ export function SubActionItem({
         ) : (
           <button
             className={cn(
-              "flex-1 min-w-0 text-sm text-left py-0.5 break-words whitespace-normal leading-snug",
+              "min-w-0 flex-1 basis-full py-0.5 text-left text-sm leading-snug break-words whitespace-normal sm:basis-0",
               sub.isDone && "line-through text-muted-foreground",
             )}
             onClick={onToggleExpand}
@@ -167,6 +172,19 @@ export function SubActionItem({
           >
             {sub.title}
           </button>
+        )}
+
+        {/* O que há escondido no item fechado: subitens feitos e observação. */}
+        {stepsProgress(sub.steps) && (
+          <span className="mt-1 shrink-0 text-[11px] font-medium text-muted-foreground tabular-nums">
+            {stepsProgress(sub.steps)}
+          </span>
+        )}
+        {sub.description && !isExpanded && (
+          <NotebookTextIcon
+            className="mt-1 size-3.5 shrink-0 text-muted-foreground"
+            aria-label="Tem observação"
+          />
         )}
 
         {sub.responsibles.length > 0 && (
@@ -196,12 +214,24 @@ export function SubActionItem({
           </span>
         )}
 
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          aria-expanded={isExpanded}
+          aria-label={isExpanded ? "Ocultar detalhes" : "Mostrar detalhes"}
+          className="mt-0.5 flex size-5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+        >
+          <ChevronRightIcon className={cn("size-3.5 transition-transform", isExpanded && "rotate-90")} />
+        </button>
+
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
-              className="size-6 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+              className="size-6 shrink-0 transition-opacity group-hover:opacity-100 lg:opacity-0"
             >
               <MoreHorizontalIcon className="size-3.5" />
             </Button>
@@ -275,6 +305,13 @@ export function SubActionItem({
               }}
               className="text-xs min-h-[60px] resize-none break-words"
             />
+          </div>
+
+          <div>
+            <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide mb-1">
+              Subitens
+            </p>
+            <SubActionSteps subActionId={sub.id} steps={sub.steps ?? []} />
           </div>
 
           <div>

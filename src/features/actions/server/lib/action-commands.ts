@@ -16,6 +16,7 @@ import {
   sendWorkspaceWorkflowEvent,
 } from "@/inngest/utils";
 import { findActionInOrg, findColumnInOrg, findSubActionGroupInOrg, isOrgMember } from "./action-access";
+import { assertCardsCanEnterJourney, assertLeadOutOfJourney, ensureJourneyChecklistSafely, enterJourneyStageSafely, findJourneyLead } from "@/features/leads/server/client-journey";
 import { resolveActionAccess } from "./can-edit-action";
 import { runActionCompletedEffects } from "./complete-action";
 import { notifyNewTask } from "./notify-new-task";
@@ -77,6 +78,8 @@ export interface CreateWorkspaceActionInput {
   startDate?: Date;
   workspaceId: string;
   columnId: string;
+  /** Cliente do card, só em quadro de acompanhamento: o card nasce com o checklist da jornada (spec 0193, RF-24). */
+  leadId?: string;
   orgProjectId?: string;
   participantIds?: string[];
   responsibleIds?: string[];
@@ -100,6 +103,8 @@ export async function createWorkspaceAction({ organizationId, actor, via, input 
     if (!orgProject) throw new ORPCError("NOT_FOUND", { message: "Projeto não encontrado" });
   }
 
+  const journeyLead = input.leadId ? await findJourneyLead(input.leadId, input.workspaceId, organizationId) : null;
+
   const firstAction = await prisma.action.findFirst({
     where: { columnId: input.columnId, workspaceId: input.workspaceId },
     orderBy: { order: "asc" },
@@ -108,38 +113,43 @@ export async function createWorkspaceAction({ organizationId, actor, via, input 
 
   const publicSlug = input.isPublic ? await generateUniquePublicSlug(input.title) : undefined;
   const publishedAt = input.isPublic ? new Date() : undefined;
-  const trackingId = await resolveWorkspaceTrackingId(input.workspaceId);
+  const trackingId = journeyLead?.trackingId ?? (await resolveWorkspaceTrackingId(input.workspaceId));
   const responsibleIds = [...new Set(input.responsibleIds ?? [])];
 
-  const action = await prisma.action.create({
-    data: {
-      title: input.title,
-      description: input.description,
-      priority: input.priority,
-      dueDate: input.dueDate,
-      startDate: input.startDate,
-      workspaceId: input.workspaceId,
-      // Obrigatório para aparecer no calendário do workspace (`getWorkspaceCalendar` filtra por ele).
-      organizationId,
-      trackingId,
-      order,
-      columnId: input.columnId,
-      orgProjectId: input.orgProjectId,
-      createdBy: actor.id,
-      isPublic: input.isPublic ?? false,
-      publicSlug,
-      publishedAt,
-      eventCategory: input.eventCategory ?? undefined,
-      state: input.state ?? undefined,
-      city: input.city ?? undefined,
-      address: input.address ?? undefined,
-      registrationUrl: input.registrationUrl ?? undefined,
-      participants: {
-        create: Array.from(new Set([actor.id, ...(input.participantIds ?? [])])).map((userId) => ({ userId })),
+  const action = await prisma.$transaction(async (tx) => {
+    if (journeyLead) await assertLeadOutOfJourney(tx, journeyLead, input.workspaceId);
+    return tx.action.create({
+      data: {
+        title: input.title,
+        leadId: journeyLead?.id,
+        description: input.description,
+        priority: input.priority,
+        dueDate: input.dueDate,
+        startDate: input.startDate,
+        workspaceId: input.workspaceId,
+        // Obrigatório para aparecer no calendário do workspace (`getWorkspaceCalendar` filtra por ele).
+        organizationId,
+        trackingId,
+        order,
+        columnId: input.columnId,
+        orgProjectId: input.orgProjectId,
+        createdBy: actor.id,
+        isPublic: input.isPublic ?? false,
+        publicSlug,
+        publishedAt,
+        eventCategory: input.eventCategory ?? undefined,
+        state: input.state ?? undefined,
+        city: input.city ?? undefined,
+        address: input.address ?? undefined,
+        registrationUrl: input.registrationUrl ?? undefined,
+        participants: {
+          create: Array.from(new Set([actor.id, ...(input.participantIds ?? [])])).map((userId) => ({ userId })),
+        },
+        ...(responsibleIds.length > 0 ? { responsibles: { create: responsibleIds.map((userId) => ({ userId })) } } : {}),
       },
-      ...(responsibleIds.length > 0 ? { responsibles: { create: responsibleIds.map((userId) => ({ userId })) } } : {}),
-    },
+    });
   });
+  if (journeyLead) await ensureJourneyChecklistSafely(action.id);
 
   await notifyNewTask({
     actionId: action.id,
@@ -257,6 +267,8 @@ export async function updateWorkspaceAction({ org, actor, via, input }: { org: A
     },
   });
 
+  if (data.columnId && data.columnId !== previous.columnId) await enterJourneyStageSafely(actionId);
+
   if (!previous.isDone && data.isDone === true) {
     await awardPoints(previous.createdBy, organizationId, "complete_card", "Card concluído ✅");
   }
@@ -328,7 +340,10 @@ export async function moveWorkspaceAction({
 
   // Mudar de workspace pode mudar o tracking: re-resolve em vez de manter o do workspace de origem.
   const trackingId = await resolveWorkspaceTrackingId(workspaceId);
-  const action = await prisma.action.update({ where: { id: actionId }, data: { columnId, workspaceId, trackingId } });
+  const action = await prisma.$transaction(async (tx) => {
+    await assertCardsCanEnterJourney(tx, [actionId], workspaceId);
+    return tx.action.update({ where: { id: actionId }, data: { columnId, workspaceId, trackingId } });
+  });
 
   await logOrgActivity({
     organizationId,
@@ -346,6 +361,7 @@ export async function moveWorkspaceAction({
   });
 
   if (existing.columnId !== columnId) {
+    await enterJourneyStageSafely(actionId);
     try {
       if (await hasMovedColumnWorkflow(workspaceId, columnId)) {
         await sendWorkspaceWorkflowEvent({ trigger: "WS_ACTION_MOVED_COLUMN", workspaceId, actionId, columnId });

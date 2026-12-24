@@ -249,6 +249,9 @@ model Organization {
   /// Nome que a empresa dá aos vinculados do lead (spec 0076): "Paciente"/"Pacientes", "Loja"/"Lojas".
   leadMemberLabelSingular String?  @map("lead_member_label_singular")
   leadMemberLabelPlural   String?  @map("lead_member_label_plural")
+  /// Nome da aba de acompanhamento do cliente e do rótulo "Etapa" (spec 0193, D-5).
+  clientPanelLabel        String?  @map("client_panel_label")
+  journeyStageLabel       String?  @map("journey_stage_label")
 
   // ── STARS ──────────────────────────────────
   planId                 String?      @map("plan_id")
@@ -332,6 +335,13 @@ model Organization {
   actions                Action[]
   insightShares          InsightShares[]
   agendas                Agenda[]
+  agendaRooms            AgendaRoom[]
+  /// Nome do que a empresa chama de sala (spec 0192): "Sala"/"Salas", "Consultório"/"Consultórios". Nulo = "Sala"/"Salas".
+  agendaRoomLabel       String?   @map("agenda_room_label")
+  agendaRoomLabelPlural String?   @map("agenda_room_label_plural")
+  /// Grupo de etiquetas que vira a lista de procedimentos do agendamento; o nome do grupo é o rótulo na tela.
+  agendaProcedureGroupId String?  @map("agenda_procedure_group_id")
+  agendaProcedureGroup   TagGroup? @relation("OrganizationAgendaProcedureGroup", fields: [agendaProcedureGroupId], references: [id], onDelete: SetNull)
   widgets                Widget[]
   platformIntegrations   PlatformIntegration[]
   nerpCatalogIntegration NerpCatalogIntegration?
@@ -719,6 +729,8 @@ model Tracking {
   webhookEndpoints WebhookEndpoint[]
 
   @@map("tracking")
+
+  journeySenderFor Workspace[] @relation("WorkspaceJourneySender")
 }
 
 enum IdleAutomationMessageMode {
@@ -1357,6 +1369,7 @@ model Tag {
   forgeRejectedFor ForgeSettings[]  @relation("ForgeSettingsProposalRejectedTag")
   forgeSignedFor   ForgeSettings[]  @relation("ForgeSettingsContractSignedTag")
   forgeEventRules  ForgeEventRule[]
+  appointmentProcedures AppointmentProcedure[]
 
   // 👈 Importante: nome único por contexto
   @@unique([slug, organizationId, trackingId])
@@ -1385,6 +1398,7 @@ model TagGroup {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   tags         Tag[]
+  agendaProcedureFor Organization[] @relation("OrganizationAgendaProcedureGroup")
 
   @@unique([name, organizationId])
   @@index([organizationId, order])
@@ -1417,9 +1431,15 @@ model LeadFile {
   createdBy String? @map("created_by")
   creator   User?   @relation(fields: [createdBy], references: [id], onDelete: SetNull)
   lead      Lead    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  /// Item do acompanhamento a que o arquivo pertence (spec 0193, RF-8).
+  subActionId String?     @map("sub_action_id")
+  subAction   SubActions? @relation("LeadFileSubAction", fields: [subActionId], references: [id], onDelete: SetNull)
+  /// Continua verdadeiro se o item for apagado: o anexo órfão não vai para o link do cliente (RF-9).
+  isFromJourneyItem Boolean @default(false) @map("is_from_journey_item")
 
   @@index([leadId])
   @@index([createdBy])
+  @@index([subActionId])
   @@map("lead_files")
 }
 
@@ -1470,6 +1490,8 @@ model Workspace {
   order                     Int     @default(0)
   isTemplate                Boolean @default(false) @map("is_template")
   templateMarkedByModerator Boolean @default(false) @map("template_marked_by_moderator")
+  /// Quadro usado como jornada do cliente: colunas = etapas (spec 0193, D-7).
+  isClientJourney           Boolean @default(false) @map("is_client_journey")
 
   organizationId String  @map("organization_id")
   trackingId     String? @map("tracking_id") // opcional
@@ -1500,8 +1522,13 @@ model Workspace {
   @@index([organizationId])
   @@index([trackingId])
   @@index([createdBy])
+  @@index([organizationId, isClientJourney])
   @@index([isArchived])
   @@map("workspaces")
+
+  /// Tracking cujo número manda as mensagens desta jornada; nulo = o da conversa do cliente (spec 0193, D-10).
+  journeySenderTrackingId String?   @map("journey_sender_tracking_id")
+  journeySenderTracking   Tracking? @relation("WorkspaceJourneySender", fields: [journeySenderTrackingId], references: [id], onDelete: SetNull)
 }
 
 model WorkspaceColumn {
@@ -1510,6 +1537,9 @@ model WorkspaceColumn {
   color       String? @default("#1447e6")
   order       Decimal @default(0) @db.Decimal(20, 10)
   workspaceId String  @map("workspace_id")
+
+  /// Itens que entram no card quando ele chega nesta etapa da jornada (spec 0193, D-2): configuração livre.
+  checklistTemplate Json @default("[]") @map("checklist_template")
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   actions   Action[]
@@ -1937,12 +1967,39 @@ model SubActions {
   action       Action                     @relation(fields: [actionId], references: [id], onDelete: Cascade)
   group        SubActionGroup?            @relation(fields: [groupId], references: [id], onDelete: SetNull)
   responsibles SubActionUserResponsible[]
+  /// Painel do cliente (spec 0193, D-3): aparece no link do cliente; padrão falso para nada vazar por engano.
+  isClientVisible   Boolean    @default(false) @map("is_client_visible")
+  /// Formulário que, respondido pelo cliente, marca o item como feito (RF-10).
+  completedByFormId String?    @map("completed_by_form_id")
+  completedByForm   Form?      @relation("SubActionCompletedByForm", fields: [completedByFormId], references: [id], onDelete: SetNull)
+  files             LeadFile[] @relation("LeadFileSubAction")
+  /// Item do modelo da etapa que criou este (spec 0193, D-8): é de lá que sai a mensagem ao cliente.
+  templateItemId    String?    @map("template_item_id")
+  /// Quando a mensagem de conclusão foi para o cliente: sai uma vez só por item.
+  clientNotifiedAt  DateTime?  @map("client_notified_at")
+  steps             SubActionStep[]
 
   @@index([actionId])
   @@index([groupId])
   @@index([isDone])
   @@index([finishDate])
+  @@index([completedByFormId])
   @@map("sub_action")
+}
+
+/// Passo de um item do checklist (spec 0193, RF-27). Fora de `SubActions` de propósito: progresso, atraso e link do
+/// cliente contam só os itens, e aquela tabela é lida em dezenas de lugares. Apaga junto com o item.
+model SubActionStep {
+  id          String     @id @default(cuid())
+  title       String
+  isDone      Boolean    @default(false) @map("is_done")
+  order       Int        @default(0)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  subActionId String     @map("sub_action_id")
+  subAction   SubActions @relation(fields: [subActionId], references: [id], onDelete: Cascade)
+
+  @@index([subActionId, order])
+  @@map("sub_action_steps")
 }
 
 model SubActionGroup {
@@ -1954,7 +2011,10 @@ model SubActionGroup {
   action     Action       @relation(fields: [actionId], references: [id], onDelete: Cascade)
   subActions SubActions[]
   createdAt  DateTime     @default(now()) @map("created_at")
+  /// Etapa da jornada que criou este bloco: impede criar o mesmo bloco duas vezes (spec 0193, RF-4).
+  stageColumnId String?   @map("stage_column_id")
 
+  @@unique([actionId, stageColumnId])
   @@index([actionId])
   @@map("sub_action_groups")
 }
@@ -2384,6 +2444,8 @@ model Form {
   closings FormClosing[]
 
   isPublicOnSpace Boolean @default(false) @map("is_public_on_space")
+
+  journeyItems SubActions[] @relation("SubActionCompletedByForm")
 
   @@map("forms")
 }
@@ -3335,6 +3397,7 @@ model Agenda {
   responsibles       AgendaResponsible[]
   availabilities     AgendaAvailability[]
   appointments       Appointment[]
+  nextReturnAppointments Appointment[] @relation("AppointmentNextReturnAgenda")
   publicChatSessions PublicChatSession[]
   dateOverrides      AgendaDateOverride[]
   dateAvailabilities AgendaDateAvailability[]
@@ -3436,12 +3499,72 @@ model Appointment {
 
   clientMessages AppointmentMessage[]
 
+  /// Sala da consulta (spec 0192, D-2). Sem sala = agendamento da Ana ou do link público, a equipe escolhe depois.
+  roomId     String?                @map("room_id")
+  room       AgendaRoom?            @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  procedures AppointmentProcedure[]
+
+  /// Painel do dia (spec 0192, D-1): o estado vem desses horários; o `status` não muda. `*ById` é só histórico, sem chave estrangeira.
+  arrivedAt   DateTime? @map("arrived_at")
+  arrivedById String?   @map("arrived_by_id")
+  inRoomAt    DateTime? @map("in_room_at")
+  inRoomById  String?   @map("in_room_by_id")
+  inServiceAt DateTime? @map("in_service_at")
+
+  /// Desfecho da consulta (spec 0192, D-5a). `nextReturnAgendaId` nulo = a mesma agenda.
+  nextReturnAt       DateTime?    @map("next_return_at")
+  nextReturnMode     MeetingType? @map("next_return_mode")
+  nextReturnAgendaId String?      @map("next_return_agenda_id")
+  nextReturnAgenda   Agenda?      @relation("AppointmentNextReturnAgenda", fields: [nextReturnAgendaId], references: [id], onDelete: SetNull)
+  isDischarge        Boolean      @default(false) @map("is_discharge")
+  outcomeNote        String?      @map("outcome_note")
+  outcomeById        String?      @map("outcome_by_id")
+  outcomeAt          DateTime?    @map("outcome_at")
+
+  /// Item dispensado da lista "A reagendar" (spec 0192, D-5).
+  rescheduleDismissedAt   DateTime? @map("reschedule_dismissed_at")
+  rescheduleDismissReason String?   @map("reschedule_dismiss_reason")
+
   @@index([agendaId])
   @@index([leadId])
   @@index([userId])
   @@index([startsAt])
   @@index([status])
+  @@index([roomId, startsAt])
+  @@index([agendaId, leadId, startsAt])
   @@map("appointments")
+}
+
+/// Salas da clínica (spec 0192, D-2): a trava de sala ocupada compara por id, por isso não é texto livre.
+model AgendaRoom {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  name           String
+  isActive       Boolean  @default(true) @map("is_active")
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, sortOrder])
+  @@map("agenda_rooms")
+}
+
+/// Procedimentos do agendamento (spec 0192, D-2b): etiquetas do grupo "Procedimentos".
+model AppointmentProcedure {
+  appointmentId String   @map("appointment_id")
+  tagId         String   @map("tag_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  tag         Tag         @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([appointmentId, tagId])
+  @@index([tagId])
+  @@map("appointment_procedures")
 }
 
 /// Mensagem automática ao cliente de uma agenda (spec 0185). Linha ausente = mensagem desligada.

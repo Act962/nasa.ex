@@ -8,6 +8,7 @@ import {
   SkeletonAgendaList,
 } from "@/features/agenda/components/agenda";
 import { AppPinnedInsightsStrip } from "@/components/app-pinned-insights-strip";
+import { AgendaHeaderDate } from "@/features/agenda/components/agenda-header-date";
 
 export default function Page() {
   return (
@@ -15,6 +16,7 @@ export default function Page() {
       <HeaderTracking
         title="Agendas"
         isTitleHidden
+        mobileSlot={<AgendaHeaderDate />}
         astroCommand={{ examples: ASTRO_COMMAND_EXAMPLES.agenda, isHiddenOnMobile: true }}
       />
       <AppPinnedInsightsStrip appModule="spacetime" />

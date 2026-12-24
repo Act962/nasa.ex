@@ -1,3 +1,4 @@
+import { notifyClientMessageOutcome } from "@/features/leads/lib/client-message-outcome";
 import { client, orpc } from "@/lib/orpc";
 import {
   useInfiniteQuery,
@@ -33,6 +34,8 @@ export const useCreateTask = () => {
             },
           }),
         );
+
+        if (data.action.leadId) queryClient.invalidateQueries({ queryKey: orpc.leads.clientPanel.key() });
 
         // Workspace Calendar — pra que ação recém-criada apareça sem reload.
         queryClient.invalidateQueries({
@@ -387,6 +390,7 @@ export const useUpdateSubAction = (actionId: string) => {
   return useMutation(
     orpc.action.updateSubAction.mutationOptions({
       onSuccess: (data) => {
+        notifyClientMessageOutcome(data.clientMessage);
         queryClient.invalidateQueries(
           orpc.action.get.queryOptions({ input: { actionId } }),
         );

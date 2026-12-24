@@ -23,6 +23,10 @@ import {
   UserRoundIcon,
 } from "lucide-react";
 import { LeadContracts } from "./lead-contracts";
+import { LeadClientPanel } from "./lead-client-panel";
+import { CLIENT_PANEL_TAB } from "../lib/client-journey-include";
+import { useLeadClientPanel } from "../hooks/use-lead-client-panel";
+import { ListChecksIcon } from "lucide-react";
 import { LeadTrafegoTab } from "@/features/trafego/components/ops/lead-trafego-tab";
 // Importado de propósito sem uso: a aba "Tarefas" (TabNotes) existe e o
 // backend do vínculo Action↔Lead funciona, mas o layout foi reprovado e a aba
@@ -44,6 +48,9 @@ import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 
 const DOCK_TAB_VALUES = ["observations", "journey", "files", "forms"];
+const CLIENT_PANEL_TAB_VALUE = CLIENT_PANEL_TAB;
+// Com acompanhamento, ele toma o lugar de Observações no dock e também abre a lista de cima, onde a equipe o procura.
+const HIDDEN_TOP_TABS_WITH_PANEL = ["journey", "files", "forms"];
 
 interface LeadDatailsProps {
   initialData: LeadFull;
@@ -89,6 +96,7 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
   }, [leadId, queryClient]);
   const { checkPermission } = useCheckPermission();
   const canViewProducts = checkPermission("lead-produtos", "canView");
+  const { panel: clientPanel } = useLeadClientPanel(initialData.lead.id);
 
   const allTabs = [
     {
@@ -103,6 +111,16 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
         />
       ),
     },
+    ...(clientPanel && (clientPanel.board || clientPanel.journeys.available.length > 0)
+      ? [
+          {
+            name: clientPanel.labels.panelLabel,
+            value: CLIENT_PANEL_TAB_VALUE,
+            icon: ListChecksIcon,
+            content: <LeadClientPanel leadId={initialData.lead.id} />,
+          },
+        ]
+      : []),
     {
       name: "Jornada",
       value: "journey",
@@ -160,11 +178,11 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
     },
   ];
   const tabs = allTabs.filter((tab) => tab.value !== "products" || canViewProducts);
-  const [activeTab, setActiveTab] = useState(
-    tabFromUrl && tabs.some((tab) => tab.value === tabFromUrl) ? tabFromUrl : tabs[0].value,
-  );
+  // A aba de acompanhamento só existe depois que o painel carrega: o link com ?tab= escolhe quando ela aparece.
+  const [chosenTab, setActiveTab] = useState<string | null>(null);
+  const activeTab = chosenTab ?? (tabFromUrl && tabs.some((tab) => tab.value === tabFromUrl) ? tabFromUrl : tabs[0].value);
 
-  // No celular, as quatro abas principais vão para o dock em órbita e saem da lista de cima.
+  // No celular, as quatro abas principais vão para o dock em órbita; só o acompanhamento fica também na lista de cima.
   const toDockItem = (tabValue: string) => {
     const tab = allTabs.find((candidate) => candidate.value === tabValue)!;
     const TabIcon = tab.icon;
@@ -175,8 +193,9 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
       onSelect: () => setActiveTab(tab.value),
     };
   };
+  const hasClientPanelTab = tabs.some((tab) => tab.value === CLIENT_PANEL_TAB_VALUE);
   useRegisterOrbitDock({
-    leftItems: [toDockItem("observations"), toDockItem("journey")],
+    leftItems: [toDockItem(hasClientPanelTab ? CLIENT_PANEL_TAB_VALUE : "observations"), toDockItem("journey")],
     rightItems: [toDockItem("files"), toDockItem("forms")],
   });
 
@@ -213,11 +232,11 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
         </Sheet>
       </header>
 
-      <aside className="min-w-0 flex-1 overflow-hidden px-3 sm:px-8">
+      <aside className="min-w-0 flex-1 overflow-x-clip px-3 sm:overflow-hidden sm:px-8">
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
-          className="mt-3 flex h-full w-full flex-col gap-4 pb-8 sm:mt-8"
+          className="mt-3 flex w-full flex-col gap-4 pb-8 sm:mt-8 sm:h-full"
         >
           <TabsList className="w-full shrink-0 justify-start gap-1 overflow-x-auto bg-muted/20 p-0 [scrollbar-width:none] sm:justify-center">
             {tabs.map(({ icon: Icon, name, value }) => (
@@ -227,7 +246,8 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
                 data-guide={value === "members" ? GUIDE_ANCHORS.leadMembersTab.id : undefined}
                 className={cn(
                   "shrink-0 px-3 sm:w-full sm:shrink",
-                  DOCK_TAB_VALUES.includes(value) && "max-lg:hidden",
+                  (hasClientPanelTab ? HIDDEN_TOP_TABS_WITH_PANEL : DOCK_TAB_VALUES).includes(value) && "max-lg:hidden",
+                  value === CLIENT_PANEL_TAB_VALUE && "max-lg:order-first",
                 )}
               >
                 <Icon className="size-4" />
@@ -240,7 +260,7 @@ export function LeadDetails({ initialData }: LeadDatailsProps) {
             <TabsContent
               key={tab.value}
               value={tab.value}
-              className="min-w-0 flex-1 overflow-y-auto sm:overflow-hidden"
+              className="min-w-0 flex-1 sm:overflow-hidden"
             >
               {tab.content}
             </TabsContent>

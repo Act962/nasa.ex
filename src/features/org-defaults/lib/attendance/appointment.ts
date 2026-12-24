@@ -10,6 +10,7 @@ import { resolveOrgAdmins } from "@/features/alerts/lib/audience-resolver";
 import type { AppointmentStatus } from "@/generated/prisma/enums";
 import { removeAgendaTagsAfterCancel } from "@/features/agenda/server/agenda-tags";
 import { applyAgendaRules } from "@/features/agenda/server/agenda-rules";
+import { publishAgendaDayChange } from "@/features/agenda/realtime/publish";
 import { planAppointmentMessages } from "@/features/agenda/server/client-messages/plan";
 import { isAttendanceStateEnabled } from "./flag";
 import { addHistoryTag, removeHistoryTag, type HistoryTagReason } from "./tags";
@@ -187,7 +188,10 @@ export async function recordAppointmentChange(params: {
     });
   }
   const appointment = params.snapshot ?? (await loadAppointmentSnapshot(params.appointmentId));
-  if (!appointment?.leadId) return;
+  if (!appointment) return;
+  // Agenda aberta em outros computadores (spec 0192, RF-8): vale para todos os caminhos e também sem lead.
+  await publishAgendaDayChange(appointment.organizationId, appointment.id);
+  if (!appointment.leadId) return;
   const leadId = appointment.leadId;
   const actorId = params.actorId ?? null;
 

@@ -19,6 +19,7 @@ import {
   MessageStatus,
 } from "@/features/tracking-chat/types";
 import {
+  MessageSentButNotSavedError,
   resolveWorkflowProvider,
   sendWithWorkflowErrors,
   toWorkflowSendError,
@@ -243,6 +244,8 @@ export async function sendTemplateMessage(params: {
       metadata: { source: "workflow", templateName: template.templateName, ...flowOriginMetadata(params.origin) },
     },
     include: { conversation: { include: { lead: true } } },
+  }).catch((error: unknown): never => {
+    throw new MessageSentButNotSavedError(error);
   });
 
   const messageCreated: CreatedMessageProps = {

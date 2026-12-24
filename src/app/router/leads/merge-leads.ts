@@ -6,6 +6,7 @@ import { LeadAction } from "@/generated/prisma/enums";
 import { z } from "zod";
 import { recordLeadHistory } from "./utils/history";
 import { logActivity } from "@/features/admin/lib/activity-logger";
+import { archiveRepeatedJourneyCards } from "@/features/leads/server/client-journey";
 import {
   publishLeadDeleted,
   publishLeadChanged,
@@ -140,6 +141,7 @@ export const mergeLeads = base
         await tx.leadHistory.updateMany(reassign);
         await tx.leadJourneyEvent.updateMany(reassign);
         await tx.leadFile.updateMany(reassign);
+        await archiveRepeatedJourneyCards(tx, sourceId, targetId);
         await tx.action.updateMany(reassign);
         await tx.appointment.updateMany(reassign);
         await tx.formResponses.updateMany(reassign);

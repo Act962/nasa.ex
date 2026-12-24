@@ -4,6 +4,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import prisma from "@/lib/prisma";
 import { logOrgActivity } from "@/features/admin/lib/org-activity-log";
+import { assertCardCanBeRestored } from "@/features/leads/server/client-journey";
 import { z } from "zod";
 
 export const updateActionFields = base
@@ -43,9 +44,9 @@ export const updateActionFields = base
     const changedFields = Object.keys(data).filter(
       (key) => (data as Record<string, unknown>)[key] !== undefined,
     );
-    const action = await prisma.action.update({
-      where: { id: actionId },
-      data,
+    const action = await prisma.$transaction(async (tx) => {
+      if (data.isArchived === false) await assertCardCanBeRestored(tx, actionId);
+      return tx.action.update({ where: { id: actionId }, data });
     });
 
     if (changedFields.length > 0) {

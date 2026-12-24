@@ -241,6 +241,8 @@ export const finishAttendanceExecutor: NodeExecutor = async ({ data, context, dr
 
 interface AiAgentState {
   replies: number;
+  /** Última mensagem do cliente que a IA já leu: rodada repetida sem nada novo não chama o modelo. */
+  lastAnsweredMessageId?: string | null;
 }
 
 export const aiAgentExecutor: NodeExecutor = async ({ nodeId, data, context, dryRun }) => {
@@ -274,13 +276,18 @@ export const aiAgentExecutor: NodeExecutor = async ({ nodeId, data, context, dry
       origin: flowOriginOf(context, nodeId),
       // Espera o cliente terminar de digitar antes de responder (CB-15); na entrada do bloco responde na hora.
       waitForMoreMessagesMs: waiting ? 3000 : 0,
+      lastAnsweredMessageId: waiting?.lastAnsweredMessageId ?? null,
     });
     const capturedVars = turn.capturedValues;
     if (turn.kind === "error") return { ...finishWith(AI_AGENT_OUTPUTS.error, { replies, reason: turn.reason }), output: { isWaitingReply: false, error: turn.reason, ...(turn.errorDetail ? { errorDetail: turn.errorDetail } : {}), vars: capturedVars } };
-    if (turn.exitOutput) {
+    if (turn.kind === "replied" && turn.exitOutput) {
       return { chosenOutput: turn.exitOutput, output: { isWaitingReply: false, finishedBy: turn.exitOutput, replies: replies + 1, vars: capturedVars }, starsSpent: turn.starsSpent };
     }
-    const nextReplies = replies + 1;
+    // Sem nada novo do cliente a rodada não conta como resposta: a etapa só volta a esperar.
+    const nextState: AiAgentState =
+      turn.kind === "replied"
+        ? { replies: replies + 1, lastAnsweredMessageId: turn.answeredMessageId }
+        : { replies, lastAnsweredMessageId: waiting?.lastAnsweredMessageId ?? null };
     await markAwaitingReply({ ...ref, nodeId, timeoutMinutes: config.replyDeadline.timeoutMinutes });
     return {
       status: "WAITING",
@@ -288,7 +295,7 @@ export const aiAgentExecutor: NodeExecutor = async ({ nodeId, data, context, dry
       output: {
         isWaitingReply: true,
         resumeSameNode: true,
-        state: { replies: nextReplies } satisfies AiAgentState,
+        state: nextState,
         eventNames: ["message-incoming"],
         timeoutMinutes: config.replyDeadline.timeoutMinutes,
         vars: capturedVars,

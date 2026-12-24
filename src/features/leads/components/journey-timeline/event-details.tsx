@@ -277,10 +277,21 @@ export function EventMetadataPreview({
     return <div className="text-xs text-muted-foreground mt-1">{cancelledLabel}</div>;
   }
 
+  if (kind === "appointment_presence" || kind === "appointment_outcome") {
+    const summary = typeof metadata.summary === "string" ? metadata.summary : null;
+    if (!summary) return null;
+    return <div className="text-xs text-muted-foreground mt-1">{summary}</div>;
+  }
+
   if (kind === "appointment_check") {
     const answer = typeof metadata.status === "string" ? APPOINTMENT_CHECK_ANSWER_LABEL[metadata.status] : null;
     if (!answer) return null;
     return <div className="text-xs text-muted-foreground mt-1">{answer}</div>;
+  }
+
+  if (kind === "journey_message_skipped") {
+    const summary = [metadata.title, metadata.detail].filter((part): part is string => typeof part === "string" && part.length > 0).join(" — ");
+    return summary ? <div className="text-xs text-muted-foreground mt-1">{summary}</div> : null;
   }
 
   if (kind.startsWith("proposal_") || kind.startsWith("contract_")) {

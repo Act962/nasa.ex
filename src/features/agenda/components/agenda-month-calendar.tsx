@@ -138,6 +138,13 @@ export interface AgendaAppointment {
   agendaId: string;
   agenda?: { id: string; name: string } | null;
   lead?: { id: string; name: string; email?: string | null } | null;
+  /** Sala e procedimentos (spec 0192). */
+  room?: { id: string; name: string } | null;
+  procedures?: { tag: { id: string; name: string; color: string | null } }[];
+  /** Painel do dia (spec 0192, D-1). */
+  arrivedAt?: Date | string | null;
+  inRoomAt?: Date | string | null;
+  inServiceAt?: Date | string | null;
   orgProject?: {
     id: string;
     name: string;

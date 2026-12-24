@@ -5,6 +5,7 @@ import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
+import { reschedulePatientAppointment } from "@/features/agenda/server/appointment-room-commands";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -36,27 +37,13 @@ export const reschedulePublicAppointment = base
     );
     const endsAt = startsAt.add(appointment.agenda.slotDuration, "minute");
 
-    // Verifica conflito (ignora o próprio)
-    const conflict = await prisma.appointment.findFirst({
-      where: {
-        id: { not: input.appointmentId },
-        agendaId: appointment.agendaId,
-        status: { notIn: ["CANCELLED"] },
-        startsAt: { lt: endsAt.toDate() },
-        endsAt: { gt: startsAt.toDate() },
-      },
+    const updated = await reschedulePatientAppointment({
+      appointmentId: input.appointmentId,
+      startsAt: startsAt.toDate(),
+      endsAt: endsAt.toDate(),
+      status: "CONFIRMED",
     });
-
-    if (conflict) throw errors.BAD_REQUEST({ message: "Este horário já está ocupado." });
-
-    const updated = await prisma.appointment.update({
-      where: { id: input.appointmentId },
-      data: {
-        startsAt: startsAt.toDate(),
-        endsAt: endsAt.toDate(),
-        status: "CONFIRMED",
-      },
-    });
+    if (!updated) throw errors.BAD_REQUEST({ message: "Este horário já está ocupado." });
 
     await recordAppointmentChange({
       appointmentId: input.appointmentId,

@@ -9,6 +9,7 @@ import {
 } from "@/inngest/utils";
 import { z } from "zod";
 import { logActivity } from "@/features/admin/lib/activity-logger";
+import { enterJourneyStageSafely } from "@/features/leads/server/client-journey";
 
 export const reorderAction = base
   .use(requiredAuthMiddleware)
@@ -86,6 +87,7 @@ export const reorderAction = base
     });
 
     if (result.previousColumnId !== columnId) {
+      await enterJourneyStageSafely(result.action.id);
       try {
         if (
           await hasMovedColumnWorkflow(result.action.workspaceId, columnId)

@@ -80,7 +80,7 @@ export const getColumnsByWorkspace = base
         : {}),
     };
 
-    const [result, doneGroups, overdueGroups] = await Promise.all([
+    const [result, doneGroups, overdueGroups, journeyBoard] = await Promise.all([
       prisma.workspaceColumn.findMany({
         where: {
           workspaceId: input.workspaceId,
@@ -117,6 +117,7 @@ export const getColumnsByWorkspace = base
         },
         _count: { _all: true },
       }),
+      prisma.workspace.findUnique({ where: { id: input.workspaceId }, select: { isClientJourney: true } }),
     ]);
 
     const doneByColumn = new Map(doneGroups.map((group) => [group.columnId, group._count._all]));
@@ -131,5 +132,7 @@ export const getColumnsByWorkspace = base
 
     return {
       columns,
+      /** Quadro de acompanhamento: a janela "Nova ação" oferece escolher o cliente (spec 0193, RF-24). */
+      isClientJourney: journeyBoard?.isClientJourney ?? false,
     };
   });
