@@ -1058,3 +1058,21 @@ body.is-grab-scrolling * {
     box-shadow: 0 0 0 2px rgb(14 165 233 / 0.55);
   }
 }
+
+/* Celular: popovers abrem no meio da tela, com 95% da largura (ver components/ui/popover.tsx). */
+@media (max-width: 639.98px) {
+  [data-radix-popper-content-wrapper]:has(> [data-slot="popover-content"]) {
+    transform: none !important;
+    inset: 0 !important;
+    min-width: 0 !important;
+    width: 100vw;
+    height: 100dvh;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  [data-slot="popover-content"] {
+    pointer-events: auto;
+  }
+}

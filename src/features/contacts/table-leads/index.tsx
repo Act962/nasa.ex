@@ -23,6 +23,8 @@ export function TableLeads() {
         from: filters.from?.toISOString(),
         to: filters.to?.toISOString(),
         segment: filters.segment,
+        journeyStageId: filters.journeyStageId,
+        hasOverdueItem: filters.hasOverdueItem || undefined,
       },
     }),
   );

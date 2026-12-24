@@ -17,6 +17,8 @@ export const rescheduleAppointment = base
       appointmentId: z.string().min(1),
       startsAt: z.string().min(1), // ISO string
       endsAt: z.string().min(1),   // ISO string
+      /** Sala de destino (visão por sala): ausente mantém a atual, nulo tira. */
+      roomId: z.string().min(1).nullable().optional(),
     }),
   )
   .handler(async ({ input, context }) => {
@@ -31,6 +33,7 @@ export const rescheduleAppointment = base
       appointmentId: input.appointmentId,
       startsAt: new Date(input.startsAt),
       endsAt: new Date(input.endsAt),
+      roomId: input.roomId,
     });
     return { appointment };
   });

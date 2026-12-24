@@ -16,6 +16,7 @@ import {
   updateWorkspaceAction,
   type ActionActor,
 } from "@/features/actions/server/lib/action-commands";
+import { createSubActionStep, deleteSubActionStep, STEP_TITLE_MAX, STEPS_QUERY, updateSubActionStep } from "@/features/actions/server/lib/sub-action-steps";
 import { resolveActionAccess } from "@/features/actions/server/lib/can-edit-action";
 import { postActionChatMessage } from "@/features/actions/server/lib/action-chat-commands";
 import { assertActionAccess } from "@/features/actions/server/routes/chat/_helpers";
@@ -23,6 +24,8 @@ import { descriptionToMarkdown, markdownToDescription } from "@/features/actions
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { isTrackingAccessibleByUser } from "@/features/workspace/lib/tracking-link";
 import { createWorkspaceColumnRecord, createWorkspaceRecord } from "@/features/workspace/server/lib/workspace-commands";
+import { assertCardCanBeRestored } from "@/features/leads/server/client-journey";
+import { notifyClientJourneyItemDone } from "@/features/leads/server/client-journey-messages";
 import { WORKSPACE_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
 
@@ -38,14 +41,14 @@ const NOT_FOUND_WORKSPACE = "Workspace não encontrado, ou você não é membro 
 const PRIORITIES = ["NONE", "LOW", "MEDIUM", "HIGH", "URGENT"] as const;
 
 
-interface OrganizationContext {
+export interface OrganizationContext {
   id: string;
   members: { userId: string; role: string }[];
   callerRole: string;
 }
 
 /** Empresas da pessoa; na chave, só as gravadas nela (RF-1). */
-async function listCallerOrganizationIds(caller: ExternalAiCaller): Promise<string[]> {
+export async function listCallerOrganizationIds(caller: ExternalAiCaller): Promise<string[]> {
   const memberships = await prisma.member.findMany({ where: { userId: caller.userId }, select: { organizationId: true } });
   return memberships
     .map((membership) => membership.organizationId)
@@ -58,7 +61,7 @@ export async function hasAnyWorkspaceMembership(userId: string): Promise<boolean
   return membership !== null;
 }
 
-async function loadOrganizationContext(caller: ExternalAiCaller, organizationId: string): Promise<OrganizationContext | null> {
+export async function loadOrganizationContext(caller: ExternalAiCaller, organizationId: string): Promise<OrganizationContext | null> {
   if (caller.credential === "key" && !caller.organizationIds.includes(organizationId)) return null;
   const members = await prisma.member.findMany({ where: { organizationId }, select: { userId: true, role: true } });
   const callerRole = members.find((member) => member.userId === caller.userId)?.role;
@@ -110,7 +113,7 @@ async function loadAction(caller: ExternalAiCaller, actionId: string, options: {
   return { actionId: action.id, workspaceId: action.workspaceId, organization };
 }
 
-async function loadActor(caller: ExternalAiCaller): Promise<ActionActor> {
+export async function loadActor(caller: ExternalAiCaller): Promise<ActionActor> {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: caller.userId }, select: { id: true, name: true, email: true, image: true } });
   return user;
 }
@@ -129,22 +132,22 @@ function parseDate(value: string, field: string): Date {
   return parsed;
 }
 
-const parseOptionalDate = (value: string | null | undefined, field: string) =>
+export const parseOptionalDate = (value: string | null | undefined, field: string) =>
   value === undefined ? undefined : value === null ? null : parseDate(value, field);
 
 const userSummary = { select: { id: true, name: true } } as const;
 
-const runWorkspaceTool = createScopedToolRunner({ scope: WORKSPACE_SCOPE, appName: "ao Workspace", rateLimitKey: "mcp-workspace" });
+export const runWorkspaceTool = createScopedToolRunner({ scope: WORKSPACE_SCOPE, appName: "ao Workspace", rateLimitKey: "mcp-workspace" });
 
 const DESCRIPTION_HINT = "Em Markdown: ## título, **negrito**, *itálico*, listas com - ou 1., > citação, [texto](link). Vira a formatação do editor do card.";
 
-const dateField = (description: string) => z.string().describe(`${description}. ISO: 2026-11-20 (fim do dia em Brasília) ou 2026-11-20T14:00:00-03:00`);
+export const dateField = (description: string) => z.string().describe(`${description}. ISO: 2026-11-20 (fim do dia em Brasília) ou 2026-11-20T14:00:00-03:00`);
 
 const COLUMNS_PER_WORKSPACE = 20;
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/).describe("Cor em hex, ex.: #1447e6");
 const columnInput = z.object({ name: z.string().trim().min(1).max(60), color: hexColor.optional() });
 
-async function logWorkspaceActivity(caller: ExternalAiCaller, organizationId: string, params: { action: string; label: string; resource: string; resourceId: string }) {
+export async function logWorkspaceActivity(caller: ExternalAiCaller, organizationId: string, params: { action: string; label: string; resource: string; resourceId: string }) {
   const actor = await loadActor(caller);
   await logActivity({
     organizationId,
@@ -355,7 +358,7 @@ export function registerWorkspaceMcpTools(server: McpServer, caller: ExternalAiC
             responsibles: { select: { user: userSummary } },
             participants: { select: { user: userSummary } },
             tags: { select: { tag: { select: { id: true, name: true } } } },
-            subActions: { select: { id: true, title: true, isDone: true, finishDate: true }, orderBy: { order: "asc" } },
+            subActions: { select: { id: true, title: true, description: true, isDone: true, finishDate: true, steps: STEPS_QUERY }, orderBy: { order: "asc" } },
             lead: { select: { id: true, name: true } },
           },
         });
@@ -723,7 +726,10 @@ function registerLifecycleTools(server: McpServer, caller: ExternalAiCaller) {
             next: CONFIRM_NEXT,
           };
         }
-        await prisma.action.update({ where: { id: actionId }, data: { isArchived: archived } });
+        await prisma.$transaction(async (tx) => {
+          if (!archived) await assertCardCanBeRestored(tx, actionId);
+          await tx.action.update({ where: { id: actionId }, data: { isArchived: archived } });
+        });
         await logWorkspaceActivity(caller, organization.id, {
           action: archived ? "workspace.action.archived" : "workspace.action.restored",
           label: `${archived ? "Arquivou" : "Restaurou"} a ação "${action.title}"`,
@@ -737,7 +743,7 @@ function registerLifecycleTools(server: McpServer, caller: ExternalAiCaller) {
   server.registerTool(
     "workspace_update_checklist_item",
     {
-      description: "Muda título, marca como feito (isDone) ou muda a data de um item do checklist. Ids dos itens em workspace_get_action.",
+      description: "Muda título, marca como feito (isDone) ou muda a data de um item do checklist. Ids dos itens em workspace_get_action. Em quadro de acompanhamento de cliente, marcar como feito pode mandar na hora a mensagem de WhatsApp configurada no item (clientMessage diz se saiu): confirme com o usuário antes.",
       inputSchema: {
         itemId: z.string(),
         title: z.string().trim().min(1).max(300).optional(),
@@ -760,7 +766,39 @@ function registerLifecycleTools(server: McpServer, caller: ExternalAiCaller) {
           resource: updated.title,
           resourceId: updated.actionId,
         });
-        return { itemId: updated.id, actionId: updated.actionId, title: updated.title, isDone: updated.isDone, finishDate: updated.finishDate };
+        const clientMessage = isDone === true ? await notifyClientJourneyItemDone(updated.id, caller.userId) : null;
+        return { itemId: updated.id, actionId: updated.actionId, title: updated.title, isDone: updated.isDone, finishDate: updated.finishDate, clientMessage };
+      }),
+  );
+
+  server.registerTool(
+    "workspace_update_checklist_steps",
+    {
+      description:
+        "Subitens de um item do checklist: cria (add), marca, reabre ou renomeia (update) e apaga (removeIds). Ids em workspace_get_action ou journey_get_client (steps). Subitem é só da equipe: não muda o progresso, não conclui o item e não avisa o cliente. Apagar não tem volta: confirme com o usuário.",
+      inputSchema: {
+        itemId: z.string(),
+        add: z.array(z.string().trim().min(1).max(STEP_TITLE_MAX)).max(20).optional().describe("Títulos, na ordem"),
+        update: z.array(z.object({ stepId: z.string(), title: z.string().trim().min(1).max(STEP_TITLE_MAX).optional(), isDone: z.boolean().optional() })).max(50).optional(),
+        removeIds: z.array(z.string()).max(50).optional(),
+      },
+    },
+    ({ itemId, add = [], update = [], removeIds = [] }) =>
+      runWorkspaceTool(caller, async () => {
+        const { item, organization } = await loadChecklistItem(caller, itemId);
+        const steps = await prisma.subActionStep.findMany({ where: { subActionId: item.id }, select: { id: true } });
+        const stepIds = new Set(steps.map((step) => step.id));
+        if ([...update.map((step) => step.stepId), ...removeIds].some((stepId) => !stepIds.has(stepId))) throw new Error("Há subitem que não é deste item. Leia os ids de novo.");
+        for (const step of update) await updateSubActionStep({ org: organization, userId: caller.userId, ...step });
+        for (const stepId of removeIds) await deleteSubActionStep({ org: organization, userId: caller.userId, stepId });
+        for (const title of add) await createSubActionStep({ org: organization, userId: caller.userId, subActionId: item.id, title });
+        await logWorkspaceActivity(caller, organization.id, {
+          action: "workspace.action.checklist.updated",
+          label: `Mudou os subitens de "${item.title}"`,
+          resource: item.title,
+          resourceId: item.actionId,
+        });
+        return { itemId: item.id, steps: await prisma.subActionStep.findMany({ where: { subActionId: item.id }, ...STEPS_QUERY }) };
       }),
   );
 

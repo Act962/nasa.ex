@@ -140,7 +140,7 @@ export function AgendaMessagesButton() {
   return (
     <Sheet open={isOpen} onOpenChange={setIsOpen}>
       <SheetTrigger asChild>
-        <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-full" data-guide={GUIDE_ANCHORS.agendaMessagesButton.id}>
+        <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-full max-sm:h-8 max-sm:min-w-8 max-sm:px-2" data-guide={GUIDE_ANCHORS.agendaMessagesButton.id}>
           <MailIcon className="size-4" />
           <span className="max-sm:hidden">Mensagens</span>
           {failedTodayCount > 0 && (

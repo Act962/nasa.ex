@@ -24,6 +24,8 @@ export const createAdminAppointment = base
       notes: z.string().optional(),
       timeZone: z.string().optional(),
       meetingType: z.enum(["ONLINE", "IN_PERSON"]).optional(),
+      roomId: z.string().min(1).optional(),
+      procedureTagIds: z.array(z.string().min(1)).max(20).optional(),
     }),
   )
   .handler(async ({ input, context }) => {

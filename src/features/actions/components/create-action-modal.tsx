@@ -12,6 +12,7 @@ import { z } from "zod";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import {
   Field,
   FieldError,
@@ -50,6 +51,7 @@ import {
 import { CheckIcon, UserPlusIcon, XIcon } from "lucide-react";
 import { useWorkspaceMembers } from "@/features/workspace/hooks/use-workspace";
 import { authClient } from "@/lib/auth-client";
+import { QuoteClientPicker, type QuoteClient } from "@/features/forge/components/quotes/quote-client-picker";
 import { ShareTargetsField } from "./share-targets-field";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { emitTourResult } from "@/features/tour/store";
@@ -194,6 +196,18 @@ export const CreateActionModal = ({
 
   const columns = data.columns;
 
+  // Quadro de acompanhamento (spec 0193, RF-24): o card pode nascer ligado a um cliente, com o checklist da jornada.
+  const canChooseClient = data.isClientJourney && !presetPublic;
+  const [client, setClient] = useState<QuoteClient | null>(null);
+  const chooseClient = (nextClient: QuoteClient | null) => {
+    const currentTitle = form.getValues("title").trim();
+    // O nome do cliente vira o título, sem apagar o que a pessoa já escreveu.
+    if (nextClient && (!currentTitle || currentTitle === client?.name)) {
+      form.setValue("title", nextClient.name, { shouldDirty: true, shouldValidate: true });
+    }
+    setClient(nextClient);
+  };
+
   const { data: session } = authClient.useSession();
   const currentUserId = session?.user?.id;
   const { members } = useWorkspaceMembers(workspaceId);
@@ -211,11 +225,14 @@ export const CreateActionModal = ({
     createAction.mutate(
       {
         ...values,
+        leadId: canChooseClient ? client?.id : undefined,
         description: plainTextToDescriptionDoc(values.description ?? ""),
       },
       {
         onSuccess: (result) => {
           form.reset();
+          setClient(null);
+          if (result.action.leadId) toast.success("Cliente colocado no acompanhamento, com o checklist");
           emitTourResult({ kind: GUIDE_RESULT_KINDS.actionCreated });
           // Quando há `onCreated`, deixamos o caller decidir o que fazer:
           // ele tipicamente fecha a modal E atualiza a URL atomicamente
@@ -227,6 +244,7 @@ export const CreateActionModal = ({
             onOpenChange(false);
           }
         },
+        onError: (error) => toast.error(error.message),
       },
     );
   };
@@ -252,6 +270,16 @@ export const CreateActionModal = ({
           className="flex min-h-0 flex-1 flex-col"
         >
           <FieldGroup className="min-h-0 flex-1 overflow-y-auto px-1 py-1 scroll-cols-tracking">
+            {canChooseClient && (
+              <Field>
+                <FieldLabel>Para qual cliente? (opcional)</FieldLabel>
+                {/* Enter na busca do cliente não pode enviar o formulário da ação. */}
+                <div onKeyDown={(event) => event.key === "Enter" && event.target instanceof HTMLInputElement && event.preventDefault()}>
+                  <QuoteClientPicker value={client} onChange={chooseClient} emptyHint="O card já nasce com o checklist do acompanhamento." />
+                </div>
+              </Field>
+            )}
+
             <Field>
               <FieldLabel>Título</FieldLabel>
               <Input

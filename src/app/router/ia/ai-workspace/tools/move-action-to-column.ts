@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { enterJourneyStageSafely } from "@/features/leads/server/client-journey";
 import { tool } from "ai";
 import { z } from "zod";
 
@@ -11,6 +12,7 @@ export const moveActionToColumnTool = (userId: string) =>
     }),
     execute: async ({ actionId, columnId }) => {
       try {
+        const previous = await prisma.action.findUnique({ where: { id: actionId }, select: { columnId: true } });
         const updatedAction = await prisma.action.update({
           where: { id: actionId },
           data: {
@@ -22,6 +24,8 @@ export const moveActionToColumnTool = (userId: string) =>
             column: true,
           },
         });
+
+        if (previous?.columnId !== columnId) await enterJourneyStageSafely(actionId);
 
         return {
           success: true,

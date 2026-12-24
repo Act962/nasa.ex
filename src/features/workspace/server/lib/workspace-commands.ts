@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 
 // Criar workspace e coluna, usados pela tela (rotas oRPC) e pelo MCP (spec 0143, RF-10).
@@ -8,6 +9,8 @@ export const DEFAULT_WORKSPACE_COLUMNS = ["Para fazer", "Em progresso", "Em revi
 export interface WorkspaceColumnInput {
   name: string;
   color?: string;
+  /** Itens da etapa, quando o quadro é uma jornada do cliente (spec 0193). */
+  checklistTemplate?: Prisma.InputJsonValue;
 }
 
 /** Todos os membros da empresa entram no workspace; quem cria é OWNER. Sem colunas, nasce com as quatro padrão. */
@@ -19,6 +22,8 @@ export async function createWorkspaceRecord(params: {
   icon?: string;
   trackingId?: string | null;
   columns?: WorkspaceColumnInput[];
+  isClientJourney?: boolean;
+  journeySenderTrackingId?: string | null;
 }) {
   const members = await prisma.member.findMany({ where: { organizationId: params.organizationId }, select: { userId: true } });
   const columns: WorkspaceColumnInput[] = params.columns?.length ? params.columns : DEFAULT_WORKSPACE_COLUMNS.map((name) => ({ name }));
@@ -31,13 +36,22 @@ export async function createWorkspaceRecord(params: {
       createdBy: params.userId,
       icon: params.icon,
       trackingId: params.trackingId ?? null,
+      isClientJourney: params.isClientJourney ?? false,
+      journeySenderTrackingId: params.journeySenderTrackingId ?? null,
       members: {
         createMany: {
           data: members.map((member) => ({ role: member.userId === params.userId ? "OWNER" : "MEMBER", userId: member.userId })),
         },
       },
       columns: {
-        createMany: { data: columns.map((column, index) => ({ name: column.name, color: column.color, order: index })) },
+        createMany: {
+          data: columns.map((column, index) => ({
+            name: column.name,
+            color: column.color,
+            order: index,
+            checklistTemplate: column.checklistTemplate,
+          })),
+        },
       },
     },
   });

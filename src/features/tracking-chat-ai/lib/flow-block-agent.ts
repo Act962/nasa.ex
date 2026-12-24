@@ -38,7 +38,21 @@ const MAX_ERROR_DETAIL_CHARS = 300;
 
 export type AiFlowBlockTurn =
   | { kind: "error"; reason: string; errorDetail?: string; capturedValues: Record<string, string>; starsSpent: number }
-  | { kind: "replied"; exitOutput: string | null; capturedValues: Record<string, string>; starsSpent: number };
+  | { kind: "replied"; exitOutput: string | null; answeredMessageId: string | null; capturedValues: Record<string, string>; starsSpent: number }
+  /** A IA já leu a última mensagem do cliente: a etapa segue esperando, sem chamar o modelo nem cobrar. */
+  | { kind: "nothing_new"; capturedValues: Record<string, string>; starsSpent: number };
+
+const BLOCK_ENTRY_NOTE = "(o cliente acabou de chegar nesta etapa)";
+const LATE_MESSAGES_NOTE =
+  "(as mensagens do cliente logo antes da sua última resposta chegaram enquanto você escrevia: responda só o que ainda não foi respondido, sem repetir o cumprimento)";
+
+/**
+ * Histórico que termina com mensagem da empresa: o cliente escreveu enquanto a IA respondia, ou o fluxo mandou
+ * algo antes desta etapa. Os modelos da Anthropic recusam conversa que termina assim ("prefill").
+ */
+export function endsWithCompanyMessage(history: ReadonlyArray<ModelMessage>): boolean {
+  return history.at(-1)?.role === "assistant";
+}
 
 const BRAZIL_TIME_ZONE = "America/Sao_Paulo";
 
@@ -150,6 +164,8 @@ export async function runAiFlowBlockTurn(params: {
   knownValues: Record<string, string>;
   origin: FlowMessageOrigin | null;
   waitForMoreMessagesMs: number;
+  /** Última mensagem do cliente que a IA já leu nesta etapa (rodada anterior). */
+  lastAnsweredMessageId?: string | null;
 }): Promise<AiFlowBlockTurn> {
   const capturedValues: Record<string, string> = {};
   const errorOf = (reason: string, errorDetail?: string): AiFlowBlockTurn => ({ kind: "error", reason, errorDetail, capturedValues, starsSpent: 0 });
@@ -184,6 +200,10 @@ export async function runAiFlowBlockTurn(params: {
   if (!settings) return errorOf("ai_not_configured");
   // Os menus da aba "Botões" do funil não entram numa etapa com assistente próprio: no fluxo, botão é bloco de mensagem.
   const checkedCtx = { ...loadedCtx, settings, availableButtonPresets: params.block.assistant ? [] : loadedCtx.availableButtonPresets };
+  // Repetição da rodada (mensagens em sequência, retry): a IA já leu tudo que o cliente mandou.
+  if (params.lastAnsweredMessageId && lastInbound?.id === params.lastAnsweredMessageId) {
+    return { kind: "nothing_new", capturedValues, starsSpent: 0 };
+  }
   if (!checkedCtx.instance) return errorOf("no_whatsapp_instance");
   const leadPhone = checkedCtx.lead.phone;
   if (!leadPhone) return errorOf("lead_no_phone");
@@ -250,7 +270,8 @@ export async function runAiFlowBlockTurn(params: {
       },
     ),
   };
-  const messages: ModelMessage[] = ctx.history.length > 0 ? ctx.history : [{ role: "user", content: "(o cliente acabou de chegar nesta etapa)" }];
+  const trailingNote = ctx.history.length === 0 ? BLOCK_ENTRY_NOTE : endsWithCompanyMessage(ctx.history) ? (params.lastAnsweredMessageId ? LATE_MESSAGES_NOTE : BLOCK_ENTRY_NOTE) : null;
+  const messages: ModelMessage[] = trailingNote ? [...ctx.history, { role: "user", content: trailingNote }] : ctx.history;
 
   const resolved = await resolveModel(ctx.modelConfig);
   let modelErrorDetail = "";
@@ -361,5 +382,5 @@ export async function runAiFlowBlockTurn(params: {
     }
   }
 
-  return { kind: "replied", exitOutput, capturedValues, starsSpent: 0 };
+  return { kind: "replied", exitOutput, answeredMessageId: lastInbound?.id ?? null, capturedValues, starsSpent: 0 };
 }

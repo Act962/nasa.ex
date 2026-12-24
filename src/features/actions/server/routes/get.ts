@@ -2,6 +2,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
+import { STEPS_QUERY } from "../lib/sub-action-steps";
 import z from "zod";
 
 export const getAction = base
@@ -68,6 +69,7 @@ export const getAction = base
         },
         subActions: {
           include: {
+            steps: STEPS_QUERY,
             responsibles: {
               select: {
                 user: {

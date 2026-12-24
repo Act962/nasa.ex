@@ -37,7 +37,7 @@ export const listAttachmentsByToken = base
       const id = (lead as { id?: string } | null)?.id;
       if (!id) throw errors.NOT_FOUND;
 
-      const items = await resolveLeadAttachments(id, 250);
+      const items = await resolveLeadAttachments(id, 250, { isPublic: true });
       return { items };
     } catch (err: any) {
       if (err?.code === "NOT_FOUND") throw err;

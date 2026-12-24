@@ -34,6 +34,7 @@ import { isInChatModeActiveForConversation as shouldSkipUazapiForConversation } 
 import { v4 as uuidv4 } from "uuid";
 import {
   assertFreeFormWindowOpenForLead,
+  MessageSentButNotSavedError,
   resolveWorkflowProvider,
   sendWithWorkflowErrors,
   toStoredMessageId,
@@ -137,6 +138,8 @@ export async function sendLinkToLead(
     include: {
       conversation: { include: { lead: true } },
     },
+  }).catch((error: unknown): never => {
+    throw skipUazapi ? error : new MessageSentButNotSavedError(error);
   });
 
   // 6. Pusher pra atualizar UI em tempo real

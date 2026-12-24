@@ -21,6 +21,7 @@ export const promoteSubAction = base
         action: { workspace: { organizationId: context.org.id } },
       },
       include: {
+        steps: { orderBy: { order: "asc" } },
         action: {
           select: {
             id: true,
@@ -69,6 +70,10 @@ export const promoteSubAction = base
           order: newOrder,
           participants: {
             create: { userId: context.user.id },
+          },
+          // Os subitens viram o checklist da ação nova, em vez de sumir com o item.
+          subActions: {
+            create: subAction.steps.map((step, order) => ({ title: step.title, isDone: step.isDone, order })),
           },
         },
       }),

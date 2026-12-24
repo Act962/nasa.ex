@@ -21,6 +21,11 @@ interface ContactsFiltersState {
   to?: Date;
   /** Card selecionado. `undefined` = Total, que é o estado sem recorte. */
   segment?: LeadSegment;
+  /** Etapa do acompanhamento do cliente (spec 0193, RF-11). */
+  journeyStageId?: string;
+  hasOverdueItem: boolean;
+  setJourneyStageId: (id?: string) => void;
+  setHasOverdueItem: (value: boolean) => void;
   setTrackingId: (id?: string) => void;
   setTagIds: (ids: string[]) => void;
   setDateField: (field: LeadDateField) => void;
@@ -31,6 +36,9 @@ interface ContactsFiltersState {
 export const useContactsFilters = create<ContactsFiltersState>((set) => ({
   tagIds: [],
   dateField: "createdAt",
+  hasOverdueItem: false,
+  setJourneyStageId: (journeyStageId) => set({ journeyStageId }),
+  setHasOverdueItem: (hasOverdueItem) => set({ hasOverdueItem }),
   setTrackingId: (trackingId) => set({ trackingId }),
   setTagIds: (tagIds) => set({ tagIds }),
   setDateField: (dateField) => set({ dateField }),
