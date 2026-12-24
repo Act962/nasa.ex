@@ -24,6 +24,7 @@ import { descriptionToMarkdown, markdownToDescription } from "@/features/actions
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { isTrackingAccessibleByUser } from "@/features/workspace/lib/tracking-link";
 import { createWorkspaceColumnRecord, createWorkspaceRecord } from "@/features/workspace/server/lib/workspace-commands";
+import { assertCardCanBeRestored } from "@/features/leads/server/client-journey";
 import { notifyClientJourneyItemDone } from "@/features/leads/server/client-journey-messages";
 import { WORKSPACE_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
@@ -725,7 +726,10 @@ function registerLifecycleTools(server: McpServer, caller: ExternalAiCaller) {
             next: CONFIRM_NEXT,
           };
         }
-        await prisma.action.update({ where: { id: actionId }, data: { isArchived: archived } });
+        await prisma.$transaction(async (tx) => {
+          if (!archived) await assertCardCanBeRestored(tx, actionId);
+          await tx.action.update({ where: { id: actionId }, data: { isArchived: archived } });
+        });
         await logWorkspaceActivity(caller, organization.id, {
           action: archived ? "workspace.action.archived" : "workspace.action.restored",
           label: `${archived ? "Arquivou" : "Restaurou"} a ação "${action.title}"`,

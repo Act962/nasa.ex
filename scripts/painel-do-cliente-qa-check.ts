@@ -18,6 +18,7 @@ import {
   startClientJourney,
   updateClientJourneyItem,
 } from "../src/features/leads/server/client-journey";
+import { resolveLeadAttachments } from "../src/features/leads/lib/attachments";
 import { getJourneyBoard, getJourneyHome, searchJourneyLeads } from "../src/features/leads/server/client-journey-overview";
 import {
   createJourneyBoard,
@@ -297,6 +298,11 @@ async function main() {
     const fileItem = panelWithFile.journey?.groups.flatMap((group) => group.subActions).find((item) => item.id === secondItem.id);
     check("RF-8 arquivo anexado aparece no item", fileItem?.files.length === 1 && fileItem.files[0].name === "exame.pdf");
     check("RF-8 o arquivo entra nos arquivos do lead", (await prisma.leadFile.count({ where: { leadId: lead.id, subActionId: secondItem.id } })) === 1);
+    const deletedItem = await prisma.subActions.create({ data: { title: "QA apagado", actionId: card.id } });
+    await attachClientJourneyFile({ org: orgA, userId: owner.id, leadId: lead.id, subActionId: deletedItem.id, file: { name: "interno.pdf", fileUrl: "qa/interno.pdf", mimeType: "pdf" } });
+    await prisma.subActions.delete({ where: { id: deletedItem.id } });
+    const publicFiles = await resolveLeadAttachments(lead.id, 50, { isPublic: true });
+    check("RF-9 anexo de item apagado não aparece no link do cliente", !publicFiles.some((file) => file.name === "interno.pdf"));
     const crossAttach = await expectError(() =>
       attachClientJourneyFile({ org: orgB, userId: owner.id, leadId: lead.id, subActionId: secondItem.id, file: { name: "x", fileUrl: "x", mimeType: "pdf" } }),
     );

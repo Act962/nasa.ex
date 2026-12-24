@@ -1434,6 +1434,8 @@ model LeadFile {
   /// Item do acompanhamento a que o arquivo pertence (spec 0193, RF-8).
   subActionId String?     @map("sub_action_id")
   subAction   SubActions? @relation("LeadFileSubAction", fields: [subActionId], references: [id], onDelete: SetNull)
+  /// Continua verdadeiro se o item for apagado: o anexo órfão não vai para o link do cliente (RF-9).
+  isFromJourneyItem Boolean @default(false) @map("is_from_journey_item")
 
   @@index([leadId])
   @@index([createdBy])

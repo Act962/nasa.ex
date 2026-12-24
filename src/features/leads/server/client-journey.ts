@@ -277,6 +277,15 @@ export async function assertCardsCanEnterJourney(tx: Prisma.TransactionClient, a
   }
 }
 
+/** Restaurar card arquivado: recusa se o cliente já tem outro card ativo na mesma jornada (CA-2). */
+export async function assertCardCanBeRestored(tx: Prisma.TransactionClient, actionId: string) {
+  const card = await tx.action.findFirst({
+    where: { id: actionId, isArchived: true, workspace: { isClientJourney: true } },
+    select: { workspaceId: true, lead: { select: { id: true, name: true } } },
+  });
+  if (card?.lead) await assertLeadOutOfJourney(tx, card.lead, card.workspaceId);
+}
+
 /** Mesclar leads: se os dois estão na mesma jornada, o card da origem é arquivado e fica o do destino (CA-2). */
 export async function archiveRepeatedJourneyCards(tx: Prisma.TransactionClient, sourceLeadId: string, targetLeadId: string) {
   const sourceCards = await tx.action.findMany({
@@ -585,7 +594,7 @@ export async function attachClientJourneyFile({
   });
   if (!item) throw new ORPCError("NOT_FOUND", { message: "Item não encontrado" });
   return prisma.leadFile.create({
-    data: { leadId, subActionId: item.id, name: file.name, fileUrl: file.fileUrl, mimeType: file.mimeType, createdBy: userId },
+    data: { leadId, subActionId: item.id, isFromJourneyItem: true, name: file.name, fileUrl: file.fileUrl, mimeType: file.mimeType, createdBy: userId },
     select: { id: true },
   });
 }

@@ -226,6 +226,7 @@ A alternativa era uma auto-relação em `SubActions`. Ela é lida em cerca de 30
 
 ## 10. Changelog da spec
 
+- 2026-12-24 — anexo de item apagado não vai para o link do cliente (RF-9; `LeadFile.isFromJourneyItem`, migration `20261225010000_lead_file_from_journey_item`); restaurar card arquivado, pela tela ou pelo MCP, confere se o cliente já está na jornada (CA-2).
 - 2026-12-24 — code-review da PR 616: anexo de item interno fora do link do cliente e "Preencher" só com formulário publicado (RF-9); concluir item pelo MCP e mexer em subitens exigem poder editar o card (RF-25, RF-27); mover card confere se o cliente já está na jornada de destino, e mesclar leads arquiva o card repetido da origem (CA-2); trocar o status dentro do card também inicia os prazos da etapa (RF-4); mensagem que saiu e não foi gravada não é reenviada (RF-19); gravar uma etapa que mudou desde a leitura é recusado (RF-17); duplicar jornada mantém o número que envia (RF-16); "Precisam de atenção" escolhe os atrasos mais antigos (RF-21).
 - 2026-12-24 — RF-26 e RF-27: card por cima da ficha, item que abre e subitens. Migration `20261225000000_sub_action_steps`.
 - 2026-12-24 — RF-24 (cliente em "Nova ação") e RF-25 (ferramentas `journey_*` no MCP).

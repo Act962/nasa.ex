@@ -440,7 +440,9 @@ export const useUpdateActionFields = () => {
           queryKey: [["action", "getWorkspaceCalendar"]] as const,
         });
       },
-      onError: () => toast.error("Erro ao atualizar ação!"),
+      // Recusa com motivo (ex.: cliente já está na jornada) aparece como veio do servidor.
+      onError: (error: Error & { code?: string }) =>
+        toast.error(error.code === "CONFLICT" ? error.message : "Erro ao atualizar ação!"),
     }),
   );
 };
