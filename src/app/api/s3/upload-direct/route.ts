@@ -16,11 +16,9 @@ import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { S3 } from "@/lib/s3-client";
+import { resolveUploadMaxBytes, uploadTooLargeMessage } from "@/lib/upload-size-limit";
 
 export const runtime = "nodejs";
-
-// 20MB — alinhado ao MAX_FILE_SIZE do `/api/s3/upload`.
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
 export async function POST(req: Request) {
   // Guard: mesma checagem de env vars do endpoint presigned.
@@ -59,12 +57,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Arquivo vazio" }, { status: 400 });
     }
 
-    if (file.size > MAX_FILE_SIZE) {
+    const maxFileBytes = await resolveUploadMaxBytes(file.type, req.headers);
+    if (file.size > maxFileBytes) {
       return NextResponse.json(
-        {
-          error:
-            "Tamanho do arquivo não permitido. O limite máximo é de 20MB.",
-        },
+        { error: uploadTooLargeMessage(maxFileBytes) },
         { status: 413 },
       );
     }

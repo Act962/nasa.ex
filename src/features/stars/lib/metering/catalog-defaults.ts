@@ -81,6 +81,12 @@ export const CATALOG_DEFAULTS: Record<string, CatalogDefault> = {
     maxCharge: 200,
     displayName: "ÓRBITA Planner — transcrição de áudio",
   },
+  workspace_action_transcription: {
+    unit: "minute",
+    minCharge: 1,
+    maxCharge: 30,
+    displayName: "Workspace — transcrição de áudio na descrição da ação",
+  },
   route_video_upload: {
     unit: "mb",
     minCharge: 1,

@@ -7,6 +7,10 @@ import { z } from "zod";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { requireVisibleLead } from "@/features/leads/server/client-journey";
 import { EVENT_CATEGORY_VALUES, createWorkspaceAction } from "../lib/action-commands";
+import {
+  MAX_ACTION_ATTACHMENTS_ON_CREATE,
+  actionAttachmentInputSchema,
+} from "../../lib/audio-attachments";
 
 export const createAction = base
   .use(requiredAuthMiddleware)
@@ -23,6 +27,10 @@ export const createAction = base
       leadId: z.string().min(1).optional(),
       orgProjectId: z.string().optional(),
       participantIds: z.array(z.string()).optional(),
+      attachments: z
+        .array(actionAttachmentInputSchema)
+        .max(MAX_ACTION_ATTACHMENTS_ON_CREATE)
+        .optional(),
       // Compartilhar com outras empresas (cross-org). Pra cada org:
       //  - Se user tem role owner/admin/moderador → cópia direta.
       //  - Se user é só member → cria ActionShare PENDING (Solicitar acesso).
@@ -59,6 +67,7 @@ export const createAction = base
         leadId: input.leadId,
         orgProjectId: input.orgProjectId,
         participantIds: input.participantIds,
+        attachments: input.attachments,
         isPublic: input.isPublic,
         eventCategory: input.eventCategory,
         state: input.state,
@@ -155,6 +164,9 @@ export const createAction = base
               city: input.city ?? undefined,
               address: input.address ?? undefined,
               registrationUrl: input.registrationUrl ?? undefined,
+              ...(input.attachments?.length
+                ? { attachments: input.attachments }
+                : {}),
               participants: {
                 create: [{ userId: context.user.id }],
               },

@@ -22,6 +22,7 @@ import {
   useAddParticipant,
   useRemoveParticipant,
 } from "../hooks/use-tasks";
+import { useAddActionAttachment } from "../hooks/use-action-audio-transcription";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useColumnsByWorkspace,
@@ -36,6 +37,8 @@ import { ActionTitle } from "./view-modal/title";
 import { ActionDescription } from "./view-modal/description";
 import { ActionSubActions } from "./sub-actions";
 import { AttachmentsSection } from "./view-modal/attachments-section";
+import type { ActionAttachment } from "../lib/audio-attachments";
+import { buildMeetingAiPrompt } from "../lib/meeting-ai-prompt";
 import { LinksSection } from "./view-modal/links-section";
 import { YoutubeSection } from "./view-modal/youtube-section";
 import { CardActionsMenu } from "./card-actions-menu";
@@ -51,7 +54,7 @@ import {
 import { ShieldAlert, HistoryIcon, PanelRightOpen } from "lucide-react";
 import { HistoricSheet } from "./view-modal/historic-sheet";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ChatSection } from "./chat";
 import { authClient } from "@/lib/auth-client";
 
@@ -70,6 +73,7 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
   const updateAction = useUpdateAction();
   const toggleActionDone = useToggleActionDone();
   const updateFields = useUpdateActionFields();
+  const addAttachment = useAddActionAttachment(actionId);
   const createSubAction = useCreateSubAction(actionId);
   const updateSubAction = useUpdateSubAction(actionId);
   const deleteSubAction = useDeleteSubAction(actionId);
@@ -96,6 +100,19 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
       { onError: () => toast.error("Erro ao atualizar ação") },
     );
   };
+
+  const { mutateAsync: updateActionAsync } = updateAction;
+  const handleSaveDescription = useCallback(
+    (description: string) =>
+      updateActionAsync(
+        { actionId, description },
+        { onError: () => toast.error("Erro ao atualizar ação") },
+      ),
+    [actionId, updateActionAsync],
+  );
+
+  const handleAddAttachment = (attachment: ActionAttachment) =>
+    addAttachment.mutateAsync({ actionId, attachment });
 
   const handleToggleDone = () => {
     if (!action?.id) return;
@@ -345,9 +362,12 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
                       </div>
 
                       <ActionDescription
+                        actionId={actionId}
                         description={action?.description}
-                        onDescriptionChange={(description) =>
-                          handleUpdateAction({ description })
+                        onDescriptionChange={handleSaveDescription}
+                        // Evento público: a transcrição da reunião iria direto para o calendário aberto.
+                        onAudioAttached={
+                          rawAction?.isPublic ? undefined : handleAddAttachment
                         }
                       />
 
@@ -356,7 +376,22 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
                         onUpdate={(attachments) =>
                           handleUpdateFields({ attachments })
                         }
+                        onAdd={(attachment) =>
+                          handleAddAttachment(attachment).catch(() =>
+                            toast.error("Erro ao adicionar anexo"),
+                          )
+                        }
                         onRemove={handleRemoveFile}
+                        buildAudioAiPrompt={(audio) =>
+                          buildMeetingAiPrompt({
+                            actionTitle: action?.title ?? "",
+                            workspaceName: action?.workspace?.name,
+                            memberNames: (members as { user: { name: string | null } }[]).map(
+                              (member) => member.user.name ?? "",
+                            ),
+                            recordedAt: audio.recordedAt,
+                          })
+                        }
                         disabled={
                           updateFields.isPending || removeFileAction.isPending
                         }

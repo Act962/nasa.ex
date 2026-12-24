@@ -14,6 +14,7 @@ import z from "zod";
 import { v4 as uuidv4 } from "uuid";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { S3 } from "@/lib/s3-client";
+import { resolveUploadMaxBytes, uploadTooLargeMessage } from "@/lib/upload-size-limit";
 
 export const fileUploadSchema = z.object({
   filename: z.string().min(1, { message: "Filename is required" }),
@@ -58,10 +59,10 @@ export async function POST(req: Request) {
 
     const { filename, contentType, size, isImage } = validation.data;
 
-    const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB
-    if (size > MAX_FILE_SIZE) {
+    const maxFileBytes = await resolveUploadMaxBytes(contentType, req.headers);
+    if (size > maxFileBytes) {
       return NextResponse.json(
-        { error: "Tamanho do arquivo não permitido. O limite máximo é de 20MB." },
+        { error: uploadTooLargeMessage(maxFileBytes) },
         { status: 413 },
       );
     }
