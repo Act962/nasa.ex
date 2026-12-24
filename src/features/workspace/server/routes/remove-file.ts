@@ -1,6 +1,7 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
+import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import { logOrgActivity } from "@/features/admin/lib/org-activity-log";
 import { z } from "zod";
@@ -24,7 +25,7 @@ export const removeFileAction = base
         id: actionId,
         workspace: { organizationId: context.org.id },
       },
-      select: { attachments: true, workspaceId: true, columnId: true },
+      select: { workspaceId: true, columnId: true },
     });
 
     if (!existingAction) {
@@ -32,28 +33,45 @@ export const removeFileAction = base
     }
 
     try {
-      const currentAttachments = Array.isArray(existingAction.attachments)
-        ? existingAction.attachments
-        : [];
-
-      const updatedAttachments = currentAttachments.filter(
-        (att: any) => att.url !== attachmentId,
-      );
-
-      await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/s3/delete`, {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          key: attachmentId,
-        }),
+      const action = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "actions" WHERE id = ${actionId} FOR UPDATE`;
+        const current = await tx.action.findUniqueOrThrow({
+          where: { id: actionId },
+          select: { attachments: true },
+        });
+        const currentAttachments = Array.isArray(current.attachments)
+          ? (current.attachments as Prisma.InputJsonValue[])
+          : [];
+        return tx.action.update({
+          where: { id: actionId },
+          data: {
+            attachments: currentAttachments.filter(
+              (attachment) =>
+                (attachment as { url?: string }).url !== attachmentId,
+            ),
+          },
+        });
       });
 
-      const action = await prisma.action.update({
-        where: { id: actionId },
-        data: { attachments: updatedAttachments },
+      // Cópia da ação (inclusive em outra empresa) usa o mesmo arquivo: só apaga
+      // do armazenamento quando nenhuma ação aponta mais para ele.
+      const otherActionWithFile = await prisma.action.findFirst({
+        where: { attachments: { array_contains: [{ url: attachmentId }] } },
+        select: { id: true },
       });
+      if (!otherActionWithFile) {
+        await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/s3/delete`, {
+          method: "DELETE",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            key: attachmentId,
+          }),
+        }).catch((error: unknown) =>
+          console.error("[remove-file] arquivo não apagado do storage", error),
+        );
+      }
 
       await logOrgActivity({
         organizationId: context.org.id,

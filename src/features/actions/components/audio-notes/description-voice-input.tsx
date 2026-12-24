@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckIcon,
   FileAudioIcon,
@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { authClient } from "@/lib/auth-client";
 import { uploadFileToStorage } from "@/lib/upload-to-storage";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { useTranscribeActionAudio } from "../../hooks/use-action-audio-transcription";
@@ -28,8 +29,10 @@ import {
 } from "../../lib/audio-attachments";
 import {
   buildRecordingBlob,
-  deleteRecording,
+  dropRecording,
+  holdRecording,
   listPendingRecordings,
+  releaseRecording,
   type MeetingRecordingMeta,
 } from "../../lib/meeting-recording-store";
 import { PendingRecordingsNotice } from "./pending-recordings-notice";
@@ -43,9 +46,17 @@ const LONG_AUDIO_NOTICE =
 interface Props {
   /** Chave da gravação no aparelho: `action:<id>` ou `new-action:<workspaceId>`. */
   scopeKey: string;
-  onTranscribed: (text: string) => void;
-  onAudioAttached: (audio: ActionAttachment) => void;
-  onProcessingChange?: (isProcessing: boolean) => void;
+  onTranscribed: (text: string) => void | Promise<void>;
+  /**
+   * "saved": o anexo já está na ação e a cópia do aparelho pode sair.
+   * "draft": ainda falta criar a ação; quem recebeu cuida da cópia (`recordingId`).
+   */
+  onAudioAttached: (
+    audio: ActionAttachment,
+    recordingId?: string,
+  ) => Promise<"saved" | "draft">;
+  /** Gravando, enviando ou transcrevendo. */
+  onBusyChange?: (isBusy: boolean) => void;
   disabled?: boolean;
 }
 
@@ -79,27 +90,49 @@ export function DescriptionVoiceInput({
   scopeKey,
   onTranscribed,
   onAudioAttached,
-  onProcessingChange,
+  onBusyChange,
   disabled,
 }: Props) {
+  const { data: session } = authClient.useSession();
+  const userId = session?.user?.id;
   const [isUploading, setIsUploading] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [pendingRecordings, setPendingRecordings] = useState<
     MeetingRecordingMeta[]
   >([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const transcribeAudio = useTranscribeActionAudio();
 
-  const isProcessing = isUploading || transcribeAudio.isPending;
-  useEffect(() => {
-    onProcessingChange?.(isProcessing);
-  }, [isProcessing, onProcessingChange]);
+  const isProcessing = isUploading || isTranscribing;
 
-  const refreshPendingRecordings = () => {
-    void listPendingRecordings(scopeKey)
+  const refreshPendingRecordings = useCallback(() => {
+    if (!userId) return;
+    void listPendingRecordings(scopeKey, userId)
       .then(setPendingRecordings)
       .catch(() => setPendingRecordings([]));
+  }, [scopeKey, userId]);
+  useEffect(refreshPendingRecordings, [refreshPendingRecordings]);
+
+  // `mutateAsync`: segue até o fim mesmo se a pessoa fechar a ação no meio.
+  const transcribe = async (file: File, durationSeconds?: number) => {
+    setIsTranscribing(true);
+    try {
+      const { text } = await transcribeAudio.mutateAsync({
+        audio: file,
+        fileName: file.name,
+        durationSeconds,
+      });
+      if (text) await onTranscribed(text);
+      else toast.info("Não encontrei fala nesse áudio para transcrever.");
+    } catch (error) {
+      toast.error(
+        (error instanceof Error && error.message) ||
+          "Não foi possível transcrever o áudio. Ele ficou salvo nos anexos.",
+      );
+    } finally {
+      setIsTranscribing(false);
+    }
   };
-  useEffect(refreshPendingRecordings, [scopeKey]);
 
   const processAudio = async ({
     file,
@@ -111,38 +144,29 @@ export function DescriptionVoiceInput({
     if (isLong) {
       toast.info(LONG_AUDIO_NOTICE);
     } else {
-      transcribeAudio.mutate(
-        { audio: file, fileName: file.name },
-        {
-          onSuccess: ({ text }) => {
-            if (text) onTranscribed(text);
-            else toast.info("Não encontrei fala nesse áudio para transcrever.");
-          },
-          onError: (error) =>
-            toast.error(
-              error.message ||
-                "Não foi possível transcrever o áudio. Ele ficou salvo nos anexos.",
-            ),
-        },
-      );
+      void transcribe(file, durationSeconds);
     }
 
     setIsUploading(true);
     try {
       const key = await uploadFileToStorage(file, { isImage: false });
-      onAudioAttached({
-        name: file.name,
-        url: key,
-        type: file.type || undefined,
-        size: file.size,
-        durationSeconds:
-          durationSeconds !== undefined
-            ? Math.round(durationSeconds)
-            : undefined,
-        recordedAt,
-      });
-      if (recordingId) await deleteRecording(recordingId);
+      const outcome = await onAudioAttached(
+        {
+          name: file.name,
+          url: key,
+          type: file.type || undefined,
+          size: file.size,
+          durationSeconds:
+            durationSeconds !== undefined
+              ? Math.round(durationSeconds)
+              : undefined,
+          recordedAt,
+        },
+        recordingId,
+      );
+      if (recordingId && outcome === "saved") await dropRecording(recordingId);
     } catch (error) {
+      if (recordingId) await releaseRecording(recordingId);
       toast.error(
         recordingId
           ? "Não deu para salvar a gravação agora. Ela ficou guardada neste aparelho: tente de novo pelo aviso."
@@ -168,11 +192,22 @@ export function DescriptionVoiceInput({
 
   const recorder = useMeetingRecorder({
     scopeKey,
-    onAutoStopped: (result) => {
-      toast.info("A gravação chegou a 2 horas e foi encerrada.");
+    userId,
+    onAutoStopped: (result, reason) => {
+      if (reason === "limit")
+        toast.info("A gravação chegou a 2 horas e foi encerrada.");
+      else
+        toast.warning(
+          "O microfone foi desligado e a gravação parou. Vou salvar o que foi gravado até aqui.",
+        );
       saveRecording(result);
     },
   });
+
+  const isBusyWithAudio = isProcessing || recorder.status !== "idle";
+  useEffect(() => {
+    onBusyChange?.(isBusyWithAudio);
+  }, [isBusyWithAudio, onBusyChange]);
 
   const handleFinish = async () => {
     const result = await recorder.stop();
@@ -181,15 +216,24 @@ export function DescriptionVoiceInput({
 
   const handleDiscard = async () => {
     const result = await recorder.stop();
-    if (result) await deleteRecording(result.recordingId);
+    if (result) await dropRecording(result.recordingId);
     refreshPendingRecordings();
   };
 
+  /** Outra aba pode estar salvando a mesma gravação. */
+  const takePendingRecording = async (meta: MeetingRecordingMeta) => {
+    if (await holdRecording(meta.recordingId)) return true;
+    toast.info("Essa gravação está em uso em outra aba.");
+    refreshPendingRecordings();
+    return false;
+  };
+
   const handleRecoverRecording = async (meta: MeetingRecordingMeta) => {
+    if (!(await takePendingRecording(meta))) return;
     const blob = await buildRecordingBlob(meta);
     if (!blob) {
       toast.error("Não encontrei essa gravação no aparelho.");
-      await deleteRecording(meta.recordingId);
+      await dropRecording(meta.recordingId);
       refreshPendingRecordings();
       return;
     }
@@ -203,7 +247,8 @@ export function DescriptionVoiceInput({
   };
 
   const handleDiscardPending = async (meta: MeetingRecordingMeta) => {
-    await deleteRecording(meta.recordingId);
+    if (!(await takePendingRecording(meta))) return;
+    await dropRecording(meta.recordingId);
     refreshPendingRecordings();
   };
 
@@ -225,7 +270,7 @@ export function DescriptionVoiceInput({
     });
   };
 
-  if (recorder.status !== "idle") {
+  if (recorder.status === "recording" || recorder.status === "paused") {
     const isPaused = recorder.status === "paused";
     return (
       <div className="flex basis-full items-center gap-2 rounded-full bg-secondary/60 px-3 py-1.5">
@@ -277,7 +322,7 @@ export function DescriptionVoiceInput({
     );
   }
 
-  const isBusy = disabled || isProcessing;
+  const isBusy = disabled || isBusyWithAudio;
 
   return (
     <>
@@ -310,7 +355,7 @@ export function DescriptionVoiceInput({
         {isProcessing && (
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Spinner className="size-3.5" />
-            {transcribeAudio.isPending
+            {isTranscribing
               ? "Transcrevendo..."
               : "Salvando áudio..."}
           </span>

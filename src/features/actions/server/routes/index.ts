@@ -1,5 +1,7 @@
 import { createAction } from "./create";
 import { transcribeActionAudio } from "./transcribe-audio";
+import { addActionAttachment } from "./add-attachment";
+import { appendActionDescription } from "./append-description";
 import { getAction } from "./get";
 import { listActionForms } from "./forms/list-forms";
 import { attachFormToAction } from "./forms/attach-form";
@@ -46,6 +48,8 @@ export const actionRoutes = {
   listRecent: listRecentActions,
   create: createAction,
   transcribeAudio: transcribeActionAudio,
+  addAttachment: addActionAttachment,
+  appendDescription: appendActionDescription,
   listByColumn: listActionByColumn,
   listByWorkspace: listActionByWorkspace,
   searchActions,

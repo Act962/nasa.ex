@@ -17,8 +17,12 @@ const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "ogg", "oga", "opus", "m4a", "aa
 export const LONG_AUDIO_SECONDS = 10 * 60;
 export const TRANSCRIBABLE_AUDIO_MAX_BYTES = 20 * 1024 * 1024;
 
-export function isLongAudio(attachment: Pick<ActionAttachment, "durationSeconds" | "size">): boolean {
-  return (attachment.durationSeconds ?? 0) > LONG_AUDIO_SECONDS || (attachment.size ?? 0) > TRANSCRIBABLE_AUDIO_MAX_BYTES;
+/** Sem duração conhecida, só o tamanho diz: 10 min na taxa do nosso gravador dão ~2 MB. */
+const UNKNOWN_DURATION_MAX_BYTES = 2 * 1024 * 1024;
+
+export function isLongAudio({ durationSeconds, size = 0 }: Pick<ActionAttachment, "durationSeconds" | "size">): boolean {
+  if (size > TRANSCRIBABLE_AUDIO_MAX_BYTES) return true;
+  return durationSeconds === undefined ? size > UNKNOWN_DURATION_MAX_BYTES : durationSeconds > LONG_AUDIO_SECONDS;
 }
 
 /** 75 → "01:15"; 3725 → "1:02:05". */
@@ -32,10 +36,16 @@ export function formatClock(totalSeconds: number): string {
 
 export const MAX_ACTION_ATTACHMENTS_ON_CREATE = 10;
 
-export function isAudioAttachment(attachment: ActionAttachment): boolean {
+export function isAudioAttachment(attachment: Partial<ActionAttachment>): boolean {
   if (attachment.type?.startsWith("audio/")) return true;
-  const extension = attachment.name.split(".").pop()?.toLowerCase() ?? "";
+  const extension = attachment.name?.split(".").pop()?.toLowerCase() ?? "";
   return AUDIO_EXTENSIONS.has(extension);
+}
+
+/** `Action.attachments` (Json) sem os áudios: gravação de reunião é só da equipe. */
+export function withoutAudioAttachments<Attachments>(attachments: Attachments): Attachments {
+  if (!Array.isArray(attachments)) return attachments;
+  return attachments.filter((item: unknown) => !(item && typeof item === "object" && isAudioAttachment(item))) as Attachments;
 }
 
 export function audioFileExtension(mimeType: string): string {

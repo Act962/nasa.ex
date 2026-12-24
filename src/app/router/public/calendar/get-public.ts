@@ -1,6 +1,7 @@
 import { base } from "@/app/middlewares/base";
 import { optionalAuthMiddleware } from "@/app/middlewares/auth";
 import prisma from "@/lib/prisma";
+import { withoutAudioAttachments } from "@/features/actions/lib/audio-attachments";
 import { z } from "zod";
 
 /**
@@ -82,7 +83,8 @@ export const getPublicEvent = base
     });
 
     return {
-      event,
+      // Áudio de reunião fica só para a equipe (spec 0194).
+      event: { ...event, attachments: withoutAudioAttachments(event.attachments) },
       isLikedByMe: false,
       related,
       viewer: {

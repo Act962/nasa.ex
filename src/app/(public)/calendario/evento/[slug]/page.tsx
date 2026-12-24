@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { cache } from "react";
 import prisma from "@/lib/prisma";
+import { withoutAudioAttachments } from "@/features/actions/lib/audio-attachments";
 import { EventClient } from "./event-client";
 
 interface Params {
@@ -10,7 +11,7 @@ interface Params {
 }
 
 const getFullEvent = cache(async (slug: string) => {
-  return prisma.action.findFirst({
+  const event = await prisma.action.findFirst({
     where: {
       publicSlug: slug,
       isPublic: true,
@@ -28,6 +29,8 @@ const getFullEvent = cache(async (slug: string) => {
       },
     },
   });
+  // Áudio de reunião fica só para a equipe (spec 0194).
+  return event && { ...event, attachments: withoutAudioAttachments(event.attachments) };
 });
 
 export async function generateStaticParams() {

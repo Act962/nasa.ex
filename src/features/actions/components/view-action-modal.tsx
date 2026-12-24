@@ -22,6 +22,7 @@ import {
   useAddParticipant,
   useRemoveParticipant,
 } from "../hooks/use-tasks";
+import { useAddActionAttachment } from "../hooks/use-action-audio-transcription";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useColumnsByWorkspace,
@@ -53,7 +54,7 @@ import {
 import { ShieldAlert, HistoryIcon, PanelRightOpen } from "lucide-react";
 import { HistoricSheet } from "./view-modal/historic-sheet";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ChatSection } from "./chat";
 import { authClient } from "@/lib/auth-client";
 
@@ -72,6 +73,7 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
   const updateAction = useUpdateAction();
   const toggleActionDone = useToggleActionDone();
   const updateFields = useUpdateActionFields();
+  const addAttachment = useAddActionAttachment(actionId);
   const createSubAction = useCreateSubAction(actionId);
   const updateSubAction = useUpdateSubAction(actionId);
   const deleteSubAction = useDeleteSubAction(actionId);
@@ -98,6 +100,19 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
       { onError: () => toast.error("Erro ao atualizar ação") },
     );
   };
+
+  const { mutateAsync: updateActionAsync } = updateAction;
+  const handleSaveDescription = useCallback(
+    (description: string) =>
+      updateActionAsync(
+        { actionId, description },
+        { onError: () => toast.error("Erro ao atualizar ação") },
+      ),
+    [actionId, updateActionAsync],
+  );
+
+  const handleAddAttachment = (attachment: ActionAttachment) =>
+    addAttachment.mutateAsync({ actionId, attachment });
 
   const handleToggleDone = () => {
     if (!action?.id) return;
@@ -349,16 +364,10 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
                       <ActionDescription
                         actionId={actionId}
                         description={action?.description}
-                        onDescriptionChange={(description) =>
-                          handleUpdateAction({ description })
-                        }
-                        onAudioAttached={(audio) =>
-                          handleUpdateFields({
-                            attachments: [
-                              ...((action?.attachments ?? []) as ActionAttachment[]),
-                              audio,
-                            ],
-                          })
+                        onDescriptionChange={handleSaveDescription}
+                        // Evento público: a transcrição da reunião iria direto para o calendário aberto.
+                        onAudioAttached={
+                          rawAction?.isPublic ? undefined : handleAddAttachment
                         }
                       />
 
@@ -366,6 +375,11 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
                         attachments={(action?.attachments ?? []) as any}
                         onUpdate={(attachments) =>
                           handleUpdateFields({ attachments })
+                        }
+                        onAdd={(attachment) =>
+                          handleAddAttachment(attachment).catch(() =>
+                            toast.error("Erro ao adicionar anexo"),
+                          )
                         }
                         onRemove={handleRemoveFile}
                         buildAudioAiPrompt={(audio) =>

@@ -20,12 +20,13 @@ export function plainTextToDescriptionDoc(text: string): string | undefined {
 function parseDoc(description: string | null | undefined): DocNode | null {
   if (!description) return null;
   try {
-    const parsed = JSON.parse(description) as DocNode;
-    return parsed?.type === "doc" ? parsed : null;
+    const parsed = JSON.parse(description) as DocNode | null;
+    if (parsed?.type === "doc") return parsed;
   } catch {
-    // Descrição antiga em texto puro.
-    return { type: "doc", content: textToParagraphs(description) };
+    // Texto puro: segue abaixo.
   }
+  // Descrição antiga em texto puro, inclusive a que parece JSON ("2026", "true").
+  return { type: "doc", content: textToParagraphs(description) };
 }
 
 const isEmptyParagraph = (node: DocNode) =>

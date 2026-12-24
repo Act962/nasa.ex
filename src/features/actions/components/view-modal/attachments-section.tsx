@@ -97,6 +97,8 @@ type Attachment = ActionAttachment;
 interface Props {
   attachments: Attachment[];
   onUpdate: (attachments: Attachment[]) => void;
+  /** Acrescenta no servidor, sem regravar a lista que a tela carregou. */
+  onAdd: (attachment: Attachment) => void;
   onRemove?: (url: string) => void;
   disabled?: boolean;
   buildAudioAiPrompt?: (audio: ActionAttachment) => string;
@@ -107,6 +109,7 @@ interface Props {
 export function AttachmentsSection({
   attachments = [],
   onUpdate,
+  onAdd,
   onRemove,
   disabled,
   buildAudioAiPrompt,
@@ -123,7 +126,7 @@ export function AttachmentsSection({
 
   const handleAdd = (url: string, name?: string) => {
     if (!url) return;
-    onUpdate([...attachments, { url, name: name ?? "Arquivo" }]);
+    onAdd({ url, name: name ?? "Arquivo" });
     setAdding(false);
   };
 

@@ -1,5 +1,6 @@
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
+import { withoutAudioAttachments } from "@/features/actions/lib/audio-attachments";
 import { z } from "zod";
 
 const EventCategoryEnum = z.enum([
@@ -96,5 +97,9 @@ export const listPublic = base
       nextCursor = nextItem?.id ?? null;
     }
 
-    return { events, nextCursor };
+    return {
+      // Áudio de reunião fica só para a equipe (spec 0194).
+      events: events.map((event) => ({ ...event, attachments: withoutAudioAttachments(event.attachments) })),
+      nextCursor,
+    };
   });

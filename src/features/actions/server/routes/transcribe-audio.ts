@@ -4,6 +4,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { transcribeAudioBuffer } from "@/features/astro-bot/lib/audio-transcription";
+import { isLongAudio } from "../../lib/audio-attachments";
 import { meter } from "@/features/stars/lib/metering/meter";
 
 // Áudio gravado na descrição da ação vira texto da descrição. Recebe o arquivo
@@ -20,12 +21,17 @@ export const transcribeActionAudio = base
     z.object({
       audio: z.instanceof(Blob).refine((audio) => audio.size > 0 && audio.size <= MAX_AUDIO_BYTES, "Áudio vazio ou maior que 20 MB"),
       fileName: z.string().trim().min(1).max(200),
+      durationSeconds: z.number().nonnegative().optional(),
     }),
   )
   .handler(async ({ input, context }) => {
     const mimeType = input.audio.type || "audio/webm";
     if (!mimeType.startsWith("audio/")) {
       throw new ORPCError("BAD_REQUEST", { message: "O arquivo não é um áudio" });
+    }
+
+    if (isLongAudio({ durationSeconds: input.durationSeconds, size: input.audio.size })) {
+      throw new ORPCError("BAD_REQUEST", { message: "O ÓRBITA transcreve áudios de até 10 minutos. Baixe e envie para o ChatGPT ou o Claude." });
     }
 
     const buffer = Buffer.from(await input.audio.arrayBuffer());

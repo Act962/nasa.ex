@@ -17,6 +17,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
+import { withoutAudioAttachments } from "@/features/actions/lib/audio-attachments";
 import { orpc } from "@/lib/orpc";
 import {
   PlannerPopup,
@@ -56,7 +57,8 @@ export function ActionToPlannerDialog({
   // ou objetos com `url`/`href`.
   const attachmentUrls: string[] = (() => {
     if (!action?.attachments) return [];
-    const raw = action.attachments as unknown;
+    // Áudio não serve de imagem de referência do post.
+    const raw: unknown = withoutAudioAttachments(action.attachments);
     if (!Array.isArray(raw)) return [];
     return raw
       .map((item) => {

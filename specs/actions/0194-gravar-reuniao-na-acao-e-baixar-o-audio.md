@@ -101,6 +101,10 @@ anexos e deixar baixar o arquivo com um clique para enviar ao ChatGPT ou ao Clau
 | CB-6 | Permissão do microfone negada | Aviso atual do gravador ("Erro ao acessar o microfone"). |
 | CB-7 | Ação apagada antes de salvar a recuperação | "Salvar" falha com "Ação não encontrada"; oferta de baixar os pedaços como arquivo. |
 | CB-8 | Gravação de mais de 2h vinda por arquivo | Aceita até 100 MB; não transcreve (RF-4 vale pela duração ou pelo tamanho > 20 MB). |
+| CB-11 | Evento público | O microfone não aparece, e as rotas públicas do calendário não devolvem os áudios dos anexos. |
+| CB-12 | Mesma ação aberta em outra aba, ou outra conta no mesmo navegador | A gravação em andamento não é oferecida como "não salva" (Web Locks), e a pendente só aparece para quem gravou. |
+| CB-13 | Gravação no modal de criar | A cópia do aparelho só sai quando a ação é criada; não dá para criar com a gravação em andamento. |
+| CB-14 | Microfone desconectado no meio | Aviso, e o que foi gravado vai para o envio. |
 | CB-9 | Quem não pode editar a ação | Não vê o microfone (regra atual de edição da ação). |
 | CB-10 | IA de fora não aceita áudio | Fora do nosso controle. O texto do RF-7 orienta; plano B no item 9. |
 
@@ -154,7 +158,7 @@ anexos e deixar baixar o arquivo com um clique para enviar ao ChatGPT ou ao Clau
 ## 7. Impacto
 
 - [ ] Schema / migration — **não**. Usa `Action.attachments`.
-- [x] Procedures oRPC — nenhuma nova; `action.transcribeAudio` passa a ser chamada só até 10 min.
+- [x] Procedures oRPC — `action.addAttachment` e `action.appendDescription` (acrescentam no servidor com a linha travada, sem regravar o que a tela carregou); `action.transcribeAudio` recusa acima de 10 min.
 - [ ] Realtime
 - [ ] Automações (Inngest) — **não**.
 - [ ] Env vars novas — **não**.
@@ -210,3 +214,4 @@ anexos e deixar baixar o arquivo com um clique para enviar ao ChatGPT ou ao Clau
 | 2026-12-24 | Weydson (com Claude) | Criada |
 | 2026-12-24 | Weydson (com Claude) | Aprovada com a regra dos nomes (RF-8); limite de 100 MB só com login; "Copiar pedido" só no detalhe da ação |
 | 2026-12-24 | Weydson (com Claude) | Implementada (D-5: gravador próprio); falta o teste manual no celular |
+| 2026-12-24 | João Gabriel (com Claude) | Correções da revisão do PR #617: privacidade em evento público e computador compartilhado, cópia do aparelho até o anexo estar salvo, anexo e transcrição acrescentados no servidor (CB-11 a CB-14) |

@@ -11,7 +11,7 @@ import { useSuspenseColumnsByWorkspace } from "@/features/workspace/hooks/use-wo
 import { z } from "zod";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Field,
@@ -62,6 +62,7 @@ import {
   MAX_ACTION_ATTACHMENTS_ON_CREATE,
   actionAttachmentInputSchema,
 } from "../lib/audio-attachments";
+import { dropRecording, releaseRecording } from "../lib/meeting-recording-store";
 import { plainTextToDescriptionDoc } from "../lib/description-doc";
 
 interface Props {
@@ -187,7 +188,28 @@ export const CreateActionModal = ({
   }, [open, defaultStartDate?.getTime(), defaultDueDate?.getTime()]);
 
   const createAction = useCreateTask();
-  const [isUploadingAudio, setIsUploadingAudio] = useState(false);
+  const [isAudioBusy, setIsAudioBusy] = useState(false);
+  const isPublicAction = form.watch("isPublic") ?? false;
+
+  // Gravações já enviadas, mas de uma ação que ainda não existe: a cópia do aparelho
+  // só sai quando a ação é criada (url do anexo → id da gravação).
+  const draftRecordingsRef = useRef(new Map<string, string>());
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    const draftRecordings = draftRecordingsRef.current;
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      draftRecordings.forEach((recordingId) => void releaseRecording(recordingId));
+      draftRecordings.clear();
+    };
+  }, []);
+  const dropDraftRecording = (url: string) => {
+    const recordingId = draftRecordingsRef.current.get(url);
+    if (!recordingId) return;
+    draftRecordingsRef.current.delete(url);
+    void dropRecording(recordingId);
+  };
   const { data } = useSuspenseColumnsByWorkspace(workspaceId);
   const { data: projectsData } = useQuery(
     orpc.orgProjects.list.queryOptions({ input: {} }),
@@ -222,6 +244,7 @@ export const CreateActionModal = ({
   }, [columns, defaultColumnId, form]);
 
   const onSubmit = (values: FormValues) => {
+    if (isAudioBusy) return;
     createAction.mutate(
       {
         ...values,
@@ -230,6 +253,7 @@ export const CreateActionModal = ({
       },
       {
         onSuccess: (result) => {
+          values.attachments?.forEach((audio) => dropDraftRecording(audio.url));
           form.reset();
           setClient(null);
           if (result.action.leadId) toast.success("Cliente colocado no acompanhamento, com o checklist");
@@ -306,9 +330,18 @@ export const CreateActionModal = ({
                   const audios = field.value ?? [];
                   return (
                     <div className="space-y-2">
-                      <DescriptionVoiceInput
+                      {/* Evento público nasce publicado: a reunião não pode ir para lá. */}
+                      {!isPublicAction && <DescriptionVoiceInput
                         scopeKey={`new-action:${workspaceId}`}
-                        onAudioAttached={(audio) => field.onChange([...(form.getValues("attachments") ?? []), audio])}
+                        onAudioAttached={async (audio, recordingId) => {
+                          if (recordingId && !isMountedRef.current) {
+                            await releaseRecording(recordingId);
+                            return "draft";
+                          }
+                          if (recordingId) draftRecordingsRef.current.set(audio.url, recordingId);
+                          field.onChange([...(form.getValues("attachments") ?? []), audio]);
+                          return "draft";
+                        }}
                         onTranscribed={(text) => {
                           const currentDescription = form.getValues("description")?.trim();
                           form.setValue(
@@ -317,12 +350,15 @@ export const CreateActionModal = ({
                             { shouldDirty: true },
                           );
                         }}
-                        onProcessingChange={setIsUploadingAudio}
+                        onBusyChange={setIsAudioBusy}
                         disabled={isPending || audios.length >= MAX_ACTION_ATTACHMENTS_ON_CREATE}
-                      />
+                      />}
                       <ActionAudioNotes
                         audios={audios}
-                        onRemove={(url) => field.onChange(audios.filter((audio) => audio.url !== url))}
+                        onRemove={(url) => {
+                          dropDraftRecording(url);
+                          field.onChange(audios.filter((audio) => audio.url !== url));
+                        }}
                         disabled={isPending}
                       />
                     </div>
@@ -598,7 +634,7 @@ export const CreateActionModal = ({
             </Button>
             <Button
               type="submit"
-              disabled={isPending || isUploadingAudio}
+              disabled={isPending || isAudioBusy}
               data-guide={GUIDE_ANCHORS.actionCreateSubmit.id}
             >
               {isPending && <Spinner className="size-4 mr-2" />}
