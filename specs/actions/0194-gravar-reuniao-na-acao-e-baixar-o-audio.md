@@ -7,7 +7,7 @@ autor: Weydson (com Claude)
 criada: 2026-12-24
 atualizada: 2026-12-24
 branch: feature/W-workspace-audio-descricao-acao-20261224
-pr:
+pr: https://github.com/Act962/nasa.ex/pull/617
 peso: completa
 ---
 
