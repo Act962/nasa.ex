@@ -153,14 +153,3 @@ export async function listOrgRooms(
   }
   return rooms.map((room) => ({ ...room, busy: busyByRoom.get(room.id) ?? null }));
 }
-
-/**
- * Remarcação feita pela paciente (link público, IA do WhatsApp, Astro): se a sala estiver ocupada no horário novo,
- * o agendamento perde a sala em vez de a paciente ser recusada; a equipe escolhe outra depois (spec 0192, RF-19).
- */
-export async function roomPatchAfterPatientReschedule(appointmentId: string, startsAt: Date, endsAt: Date): Promise<{ roomId?: null }> {
-  const appointment = await prisma.appointment.findUnique({ where: { id: appointmentId }, select: { roomId: true } });
-  if (!appointment?.roomId) return {};
-  const conflict = await findRoomConflict(prisma, { roomId: appointment.roomId, startsAt, endsAt, excludeAppointmentId: appointmentId });
-  return conflict ? { roomId: null } : {};
-}

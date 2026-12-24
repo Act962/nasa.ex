@@ -206,6 +206,7 @@ e some sozinha quando a paciente é agendada: o ✅ manual deixa de existir.
 
 ## 10. Changelog da spec
 
+- 2026-12-24 — revisão da PR 616: arrastar para outra sala e outro horário vai num pedido só, conferindo a sala de destino (RF-17); a remarcação da paciente confere agenda e sala na mesma transação que grava (D-2a); sala desativada com agendamento no dia continua como coluna na visão por sala (RF-22); a lista "A reagendar" lê todo o período em páginas, sem o teto de 5 mil (RNF-1).
 - 2026-12-24 — celular: + e ações na linha do Hoje, data na barra de cima, filtros de sala/procedimento dentro de Filtros, selos do topo só em Assinatura; botão Voltar; a Agenda guarda visão, dia, filtros e rolagem na aba (sessionStorage, por empresa). RF-7 (resumo do dia) retirado.
 - 2026-12-23 — cards da grade (Dia, Semana e visão por sala) passam a ser arrastáveis, como no Mês: soltar em outro horário remarca (passo de 15 min, mesma trava de agenda e sala); na visão por sala, soltar em outra coluna troca a sala. Concluídos, faltas e cancelados não arrastam.
 - 2026-12-23 — etapa 2b implementada: lista "A reagendar" (botão na Agenda, períodos de 7/30/60/90 dias, motivos retorno indicado, faltou, desmarcou e sem próxima sessão; sai sozinha quando a pessoa é agendada de novo na agenda certa; "Tirar da lista" com motivo; atalhos Agendar, Conversa e Ficha) e PDF da conferência agrupado por motivo (RF-10 a RF-15). A lista lê no máximo 5 mil agendamentos do período em 3 consultas fixas (RNF-1).

@@ -242,25 +242,34 @@ export async function rescheduleAgendaAppointment({
   appointmentId,
   startsAt: newStart,
   endsAt: newEnd,
-}: ActorContext & { appointmentId: string; startsAt: Date; endsAt: Date }) {
+  roomId,
+}: ActorContext & { appointmentId: string; startsAt: Date; endsAt: Date; /** Ausente = mantém a sala; nulo = tira. */ roomId?: string | null }) {
   const appointment = await prisma.appointment.findFirst({
     where: { id: appointmentId, agenda: { organizationId }, status: { notIn: ["CANCELLED"] } },
     select: { id: true, agendaId: true, endsAt: true, startsAt: true, roomId: true },
   });
   if (!appointment) throw new ORPCError("NOT_FOUND", { message: "Agendamento não encontrado" });
+  const targetRoomId = roomId === undefined ? appointment.roomId : roomId;
+  const isRoomChanged = targetRoomId !== appointment.roomId;
+  const newRoom = isRoomChanged && targetRoomId ? await requireOrgRoom(organizationId, targetRoomId) : null;
 
-  // Profissional e sala conferidos na mesma transação serializável (spec 0192, D-2a).
+  // Profissional e sala de destino conferidos na mesma transação serializável (spec 0192, D-2a).
   const result = await runSerializable(async (tx) => {
     const conflict = await tx.appointment.findFirst({
       where: { id: { not: appointmentId }, agendaId: appointment.agendaId, status: { notIn: ["CANCELLED"] }, startsAt: { lt: newEnd }, endsAt: { gt: newStart } },
       select: { id: true },
     });
     if (conflict) return { refusal: "Já existe um agendamento neste horário." };
-    if (appointment.roomId) {
-      const roomConflict = await findRoomConflict(tx, { roomId: appointment.roomId, startsAt: newStart, endsAt: newEnd, excludeAppointmentId: appointmentId });
+    if (targetRoomId) {
+      const roomConflict = await findRoomConflict(tx, { roomId: targetRoomId, startsAt: newStart, endsAt: newEnd, excludeAppointmentId: appointmentId });
       if (roomConflict) return { refusal: describeRoomConflict(roomConflict) };
     }
-    return { updated: await tx.appointment.update({ where: { id: appointmentId }, data: { startsAt: newStart, endsAt: newEnd } }) };
+    return {
+      updated: await tx.appointment.update({
+        where: { id: appointmentId },
+        data: { startsAt: newStart, endsAt: newEnd, ...(isRoomChanged ? { roomId: targetRoomId } : {}) },
+      }),
+    };
   });
   if (!result) throw new ORPCError("BAD_REQUEST", { message: "Esse horário acabou de ser ocupado. Atualize a tela." });
   if ("refusal" in result) throw new ORPCError("BAD_REQUEST", { message: result.refusal });
@@ -278,12 +287,19 @@ export async function rescheduleAgendaAppointment({
     action: "appointment.rescheduled",
     actionLabel: withVia(`Reagendou agendamento para ${formatDateTime(newStart)}`, via),
     resourceId: appointmentId,
-    metadata: { oldStart: appointment.startsAt, newStart, newEnd, ...viaMetadata(via) },
+    metadata: {
+      oldStart: appointment.startsAt,
+      newStart,
+      newEnd,
+      ...(isRoomChanged ? { roomId: targetRoomId, roomName: newRoom?.name ?? null } : {}),
+      ...viaMetadata(via),
+    },
   });
 
   await recordAppointmentChange({ appointmentId, change: "rescheduled", actorId: actor.id, previousStartsAt: appointment.startsAt }).catch(
     (error: unknown) => console.warn("[agenda.reschedule] atendimento do agendamento falhou", error),
   );
+  if (isRoomChanged) await publishAgendaDayChange(organizationId, appointmentId);
 
   return updated;
 }

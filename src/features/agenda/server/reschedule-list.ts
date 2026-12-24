@@ -1,9 +1,10 @@
 import "server-only";
 import { ORPCError } from "@orpc/server";
+import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 
 // Lista "A reagendar" (spec 0192, RF-10 a RF-15): quem precisa de um próximo horário e ainda não tem.
-// Uma consulta para os candidatos e outra para saber quem já marcou de novo (RNF-1): nada de consulta por paciente.
+// Candidatos em páginas e quem já marcou de novo em lotes (RNF-1): nada de consulta por paciente.
 
 export type RescheduleReason = "RETURN_DUE" | "NO_SHOW" | "CANCELLED" | "NO_NEXT";
 
@@ -11,8 +12,27 @@ export const RESCHEDULE_PERIOD_DAYS = [7, 30, 60, 90] as const;
 export const DISMISS_REASONS = ["NOT_INTERESTED", "TREATMENT_FINISHED", "OTHER"] as const;
 export type DismissReason = (typeof DISMISS_REASONS)[number];
 
-/** Teto de candidatos lidos: com 20 mil agendamentos no período, a lista continua num pedido só. */
-const MAX_CANDIDATES = 5000;
+/** Candidatos lidos por vez; a leitura segue até o fim do período, para ninguém sumir da lista. */
+const CANDIDATE_PAGE_SIZE = 5000;
+/** Leads por consulta: o Postgres limita os parâmetros de um pedido. */
+const LEAD_ID_CHUNK_SIZE = 10000;
+
+const CANDIDATE_SELECT = {
+  id: true,
+  status: true,
+  startsAt: true,
+  agendaId: true,
+  leadId: true,
+  nextReturnAt: true,
+  nextReturnAgendaId: true,
+  isDischarge: true,
+  outcomeNote: true,
+  agenda: { select: { id: true, name: true } },
+  nextReturnAgenda: { select: { id: true, name: true } },
+  lead: { select: { id: true, name: true, phone: true } },
+} satisfies Prisma.AppointmentSelect;
+
+type Candidate = Prisma.AppointmentGetPayload<{ select: typeof CANDIDATE_SELECT }>;
 
 export interface RescheduleItem {
   appointmentId: string;
@@ -36,49 +56,57 @@ function reasonFor(appointment: { status: string; nextReturnAt: Date | null; isD
   return appointment.nextReturnAt ? "RETURN_DUE" : "NO_NEXT";
 }
 
+/** Todos os candidatos do período, do mais recente ao mais antigo. */
+async function readCandidates(organizationId: string, from: Date, to: Date): Promise<Candidate[]> {
+  const candidates: Candidate[] = [];
+  let cursorId: string | null = null;
+  while (true) {
+    const page: Candidate[] = await prisma.appointment.findMany({
+      where: {
+        agenda: { organizationId },
+        leadId: { not: null },
+        lead: { isArchived: false },
+        startsAt: { gte: from, lte: to },
+        rescheduleDismissedAt: null,
+        OR: [{ status: { in: ["NO_SHOW", "CANCELLED"] } }, { status: "DONE", isDischarge: false }],
+      },
+      orderBy: [{ startsAt: "desc" }, { id: "desc" }],
+      take: CANDIDATE_PAGE_SIZE,
+      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+      select: CANDIDATE_SELECT,
+    });
+    candidates.push(...page);
+    if (page.length < CANDIDATE_PAGE_SIZE) return candidates;
+    cursorId = page[page.length - 1].id;
+  }
+}
+
+function toChunks(leadIds: string[]): string[][] {
+  return Array.from({ length: Math.ceil(leadIds.length / LEAD_ID_CHUNK_SIZE) }, (_, index) =>
+    leadIds.slice(index * LEAD_ID_CHUNK_SIZE, (index + 1) * LEAD_ID_CHUNK_SIZE),
+  );
+}
+
 export async function listRescheduleItems(organizationId: string, periodDays: number): Promise<RescheduleItem[]> {
   const now = new Date();
   const from = new Date(now.getTime() - periodDays * 24 * 60 * 60 * 1000);
 
-  const candidates = await prisma.appointment.findMany({
-    where: {
-      agenda: { organizationId },
-      leadId: { not: null },
-      lead: { isArchived: false },
-      startsAt: { gte: from, lte: now },
-      rescheduleDismissedAt: null,
-      OR: [{ status: { in: ["NO_SHOW", "CANCELLED"] } }, { status: "DONE", isDischarge: false }],
-    },
-    orderBy: { startsAt: "desc" },
-    take: MAX_CANDIDATES,
-    select: {
-      id: true,
-      status: true,
-      startsAt: true,
-      agendaId: true,
-      leadId: true,
-      nextReturnAt: true,
-      nextReturnAgendaId: true,
-      isDischarge: true,
-      outcomeNote: true,
-      agenda: { select: { id: true, name: true } },
-      nextReturnAgenda: { select: { id: true, name: true } },
-      lead: { select: { id: true, name: true, phone: true } },
-    },
-  });
+  const candidates = await readCandidates(organizationId, from, now);
   if (candidates.length === 0) return [];
 
   // Tudo o que a paciente marcou depois, em qualquer agenda da empresa: resolve o item se for na agenda certa (RF-11).
   const leadIds = [...new Set(candidates.map((candidate) => candidate.leadId!))];
-  const laterAppointments = await prisma.appointment.findMany({
-    where: { agenda: { organizationId }, leadId: { in: leadIds }, status: { not: "CANCELLED" }, startsAt: { gt: from } },
-    select: { leadId: true, agendaId: true, startsAt: true },
-  });
   const latestByLeadAgenda = new Map<string, Date>();
-  for (const later of laterAppointments) {
-    const key = `${later.leadId}:${later.agendaId}`;
-    const current = latestByLeadAgenda.get(key);
-    if (!current || later.startsAt > current) latestByLeadAgenda.set(key, later.startsAt);
+  for (const leadIdChunk of toChunks(leadIds)) {
+    const laterAppointments = await prisma.appointment.findMany({
+      where: { agenda: { organizationId }, leadId: { in: leadIdChunk }, status: { not: "CANCELLED" }, startsAt: { gt: from } },
+      select: { leadId: true, agendaId: true, startsAt: true },
+    });
+    for (const later of laterAppointments) {
+      const key = `${later.leadId}:${later.agendaId}`;
+      const current = latestByLeadAgenda.get(key);
+      if (!current || later.startsAt > current) latestByLeadAgenda.set(key, later.startsAt);
+    }
   }
 
   const items: RescheduleItem[] = [];
@@ -106,14 +134,16 @@ export async function listRescheduleItems(organizationId: string, periodDays: nu
     });
   }
 
-  const conversations = await prisma.conversation.findMany({
-    where: { leadId: { in: [...new Set(items.map((item) => item.lead.id))] } },
-    orderBy: { lastMessageAt: "desc" },
-    select: { id: true, leadId: true },
-  });
   const conversationByLead = new Map<string, string>();
-  for (const conversation of conversations) {
-    if (conversation.leadId && !conversationByLead.has(conversation.leadId)) conversationByLead.set(conversation.leadId, conversation.id);
+  for (const leadIdChunk of toChunks([...new Set(items.map((item) => item.lead.id))])) {
+    const conversations = await prisma.conversation.findMany({
+      where: { leadId: { in: leadIdChunk } },
+      orderBy: { lastMessageAt: "desc" },
+      select: { id: true, leadId: true },
+    });
+    for (const conversation of conversations) {
+      if (conversation.leadId && !conversationByLead.has(conversation.leadId)) conversationByLead.set(conversation.leadId, conversation.id);
+    }
   }
   return items.map((item) => ({ ...item, conversationId: conversationByLead.get(item.lead.id) ?? null }));
 }

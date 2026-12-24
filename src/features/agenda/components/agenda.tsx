@@ -145,19 +145,19 @@ export const AgendaList = () => {
     target: { startsAt: Date; endsAt: Date; roomId?: string | null },
   ) => {
     const isTimeChanged = !dayjs(appointment.startsAt).isSame(target.startsAt);
-    const changeRoom = () => {
-      if (target.roomId === undefined) return;
-      setAppointmentRoom.mutate({ appointmentId: appointment.id, roomId: target.roomId });
-    };
-    if (!isTimeChanged) return changeRoom();
+    if (!isTimeChanged) {
+      if (target.roomId !== undefined) setAppointmentRoom.mutate({ appointmentId: appointment.id, roomId: target.roomId });
+      return;
+    }
+    // Horário e sala vão juntos: o servidor confere a sala de destino, não a antiga.
     rescheduleAppointment.mutate(
-      { appointmentId: appointment.id, startsAt: target.startsAt.toISOString(), endsAt: target.endsAt.toISOString() },
       {
-        onSuccess: () => {
-          toast.success(`Movido para ${dayjs(target.startsAt).format("DD/MM [às] HH:mm")}`);
-          changeRoom();
-        },
+        appointmentId: appointment.id,
+        startsAt: target.startsAt.toISOString(),
+        endsAt: target.endsAt.toISOString(),
+        roomId: target.roomId,
       },
+      { onSuccess: () => toast.success(`Movido para ${dayjs(target.startsAt).format("DD/MM [às] HH:mm")}`) },
     );
   };
   const duplicateAgenda = useDuplicateAgenda();
@@ -267,7 +267,17 @@ export const AgendaList = () => {
     if (view === "day" && isRoomDay) {
       // Visão por sala (spec 0192, RF-22): uma coluna por sala e uma para quem ainda não tem sala (RF-19).
       const dayAppointments = shownAppointments.filter((appointment) => dayjs(appointment.startsAt).format(DAY_KEY_FORMAT) === dayKey);
-      const roomColumns = [...rooms.map((room) => ({ id: room.id, name: room.name })), { id: NO_ROOM_FILTER_VALUE, name: `Sem ${vocabulary.roomLabel.toLowerCase()}` }];
+      // Sala desativada com agendamento no dia continua na tela; senão a consulta sumiria desta visão.
+      const activeRoomIds = new Set(rooms.map((room) => room.id));
+      const inactiveRooms = new Map<string, string>();
+      for (const { room } of dayAppointments) {
+        if (room && !activeRoomIds.has(room.id)) inactiveRooms.set(room.id, `${room.name} (desativada)`);
+      }
+      const roomColumns = [
+        ...rooms.map((room) => ({ id: room.id, name: room.name })),
+        ...[...inactiveRooms].map(([id, name]) => ({ id, name })),
+        { id: NO_ROOM_FILTER_VALUE, name: `Sem ${vocabulary.roomLabel.toLowerCase()}` },
+      ];
       return roomColumns.map((room) => {
         const roomAppointments = dayAppointments.filter((appointment) =>
           room.id === NO_ROOM_FILTER_VALUE ? !appointment.room : appointment.room?.id === room.id,

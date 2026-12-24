@@ -60,6 +60,57 @@ export async function setAgendaAppointmentRoom({
   return result.updated;
 }
 
+const PATIENT_RESCHEDULE_ATTEMPTS = 3;
+
+/**
+ * Remarcação feita pela paciente (link público, IA do WhatsApp, Astro): se a sala estiver ocupada no horário novo,
+ * o agendamento perde a sala em vez de a paciente ser recusada; a equipe escolhe outra depois (spec 0192, RF-19).
+ * Agenda e sala são conferidas na mesma transação que grava (D-2a). `null` = horário ocupado.
+ */
+export async function reschedulePatientAppointment({
+  appointmentId,
+  startsAt,
+  endsAt,
+  status,
+}: {
+  appointmentId: string;
+  startsAt: Date;
+  endsAt: Date;
+  status?: "CONFIRMED";
+}) {
+  for (let attempt = 0; attempt < PATIENT_RESCHEDULE_ATTEMPTS; attempt++) {
+    const result = await runSerializable(async (tx) => {
+      const appointment = await tx.appointment.findFirst({
+        where: { id: appointmentId, status: { notIn: ["CANCELLED"] } },
+        select: { agendaId: true, roomId: true },
+      });
+      if (!appointment) return { updated: null };
+      const agendaConflict = await tx.appointment.findFirst({
+        where: {
+          id: { not: appointmentId },
+          agendaId: appointment.agendaId,
+          status: { notIn: ["CANCELLED"] },
+          startsAt: { lt: endsAt },
+          endsAt: { gt: startsAt },
+        },
+        select: { id: true },
+      });
+      if (agendaConflict) return { updated: null };
+      const roomConflict = appointment.roomId
+        ? await findRoomConflict(tx, { roomId: appointment.roomId, startsAt, endsAt, excludeAppointmentId: appointmentId })
+        : null;
+      return {
+        updated: await tx.appointment.update({
+          where: { id: appointmentId },
+          data: { startsAt, endsAt, ...(status ? { status } : {}), ...(roomConflict ? { roomId: null } : {}) },
+        }),
+      };
+    });
+    if (result) return result.updated;
+  }
+  return null;
+}
+
 /** Troca a lista de procedimentos do agendamento (spec 0192, RF-20). */
 export async function setAgendaAppointmentProcedures({
   organizationId,

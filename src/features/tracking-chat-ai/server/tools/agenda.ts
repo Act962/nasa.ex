@@ -6,7 +6,7 @@ import timezone from "dayjs/plugin/timezone";
 import prisma from "@/lib/prisma";
 import { listAgendaFreeSlots } from "@/features/agenda/server/agenda-slots";
 import { insertAgendaAppointment } from "@/features/agenda/server/appointment-commands";
-import { roomPatchAfterPatientReschedule } from "@/features/agenda/server/agenda-rooms";
+import { reschedulePatientAppointment } from "@/features/agenda/server/appointment-room-commands";
 import { buildAppointmentPublicUrl } from "@/features/astro/actions/agenda/schedule-steps";
 import {
   cancelGoogleEventForAppointment,
@@ -90,20 +90,6 @@ async function loadAllowedAgendas(scope: LeadAgendaScope) {
 
 function toStartsAt(date: string, time: string) {
   return dayjs.tz(`${date} ${time}`, AGENDA_TIME_ZONE);
-}
-
-async function hasConflict(agendaId: string, startsAt: Date, endsAt: Date, ignoreAppointmentId?: string) {
-  const conflict = await prisma.appointment.findFirst({
-    where: {
-      agendaId,
-      startsAt: { lt: endsAt },
-      endsAt: { gt: startsAt },
-      status: { notIn: ["CANCELLED"] },
-      ...(ignoreAppointmentId ? { id: { not: ignoreAppointmentId } } : {}),
-    },
-    select: { id: true },
-  });
-  return Boolean(conflict);
 }
 
 const OUTSIDE_AVAILABILITY_REPLY = {
@@ -301,15 +287,9 @@ export function makeLeadAgendaTools(scope: LeadAgendaScope): ToolSet {
         if (!(await isOfferedSlot({ agendaId: appointment.agendaId, slotDuration: appointment.agenda.slotDuration }, date, time))) {
           return OUTSIDE_AVAILABILITY_REPLY;
         }
-        if (await hasConflict(appointment.agendaId, startsAt.toDate(), endsAt.toDate(), appointment.id)) {
-          return { error: "Esse horário está ocupado. Consulte os horários de novo." };
-        }
-        const roomPatch = await roomPatchAfterPatientReschedule(appointment.id, startsAt.toDate(), endsAt.toDate());
-        const updated = await prisma.appointment.update({
-          where: { id: appointment.id },
-          data: { startsAt: startsAt.toDate(), endsAt: endsAt.toDate(), ...roomPatch },
-          select: { id: true, startsAt: true, agenda: { select: { name: true } } },
-        });
+        const rescheduled = await reschedulePatientAppointment({ appointmentId: appointment.id, startsAt: startsAt.toDate(), endsAt: endsAt.toDate() });
+        if (!rescheduled) return { error: "Esse horário está ocupado. Consulte os horários de novo." };
+        const updated = { id: rescheduled.id, startsAt: rescheduled.startsAt, agenda: { name: appointment.agenda.name } };
         await recordAppointmentChange({ appointmentId: updated.id, change: "rescheduled", previousStartsAt: appointment.startsAt }).catch((error: unknown) => console.warn("[tracking-chat-ai/agenda] atendimento do agendamento falhou", error));
         const meetingLink = await syncGoogleEvent(() => moveGoogleEventForAppointment(googleEventScope(scope, updated.id)));
         if (scope.reminderScope) {

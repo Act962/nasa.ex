@@ -339,6 +339,7 @@ export const useRescheduleAppointment = () => {
         queryClient.invalidateQueries(
           orpc.agenda.appointments.getManyByOrg.queryOptions({ input: {} }),
         );
+        queryClient.invalidateQueries({ queryKey: orpc.agenda.rooms.key() });
       },
       onError: (error) => {
         toast.error("Erro ao reagendar: " + error.message);
