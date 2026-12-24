@@ -71,6 +71,8 @@ dayjs.locale("pt-br");
 const DAY_KEY_FORMAT = "YYYY-MM-DD";
 const MONTH_GRID_DAYS = 42;
 const MAX_WORKING_HOURS_AGENDAS = 50;
+// Celular: cabem duas colunas e um pedaço da terceira, para mostrar que há mais ao lado.
+const DAY_COLUMN_WIDTH_COMPACT = "calc((100vw - 2rem - 56px) / 2.4)";
 
 type OrgAppointment = AgendaAppointment & {
   lead?: { id: string; name: string; email?: string | null; phone?: string | null } | null;
@@ -501,7 +503,7 @@ export const AgendaList = () => {
               columns={columns}
               agendaColorMap={colorMap}
               columnMinWidth={
-                view === "day" ? (isCompactScreen ? "calc(100vw - 6rem)" : "200px") : isCompactScreen ? "44vw" : "110px"
+                view === "day" ? (isCompactScreen ? DAY_COLUMN_WIDTH_COMPACT : "200px") : isCompactScreen ? "44vw" : "110px"
               }
               showAgendaName={view === "week" || isRoomDay}
               roomLabel={vocabulary.roomLabel}
