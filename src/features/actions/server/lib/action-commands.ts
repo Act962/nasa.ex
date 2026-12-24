@@ -6,6 +6,7 @@ import { awardPoints } from "@/app/router/space-point/utils";
 import { logActivity } from "@/features/admin/lib/activity-logger";
 import { logOrgActivity } from "@/features/admin/lib/org-activity-log";
 import { resolveWorkspaceTrackingId } from "@/features/actions/lib/workspace-tracking";
+import type { ActionAttachment } from "@/features/actions/lib/audio-attachments";
 import { generatePublicSlug } from "@/features/public-calendar/utils/slug";
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { findColumnInOrg as findWorkspaceColumnInOrg, findTagInOrg } from "@/features/workspace/server/lib/workspace-access";
@@ -80,6 +81,7 @@ export interface CreateWorkspaceActionInput {
   orgProjectId?: string;
   participantIds?: string[];
   responsibleIds?: string[];
+  attachments?: ActionAttachment[];
   isPublic?: boolean;
   eventCategory?: EventCategory | null;
   state?: string | null;
@@ -134,6 +136,7 @@ export async function createWorkspaceAction({ organizationId, actor, via, input 
       city: input.city ?? undefined,
       address: input.address ?? undefined,
       registrationUrl: input.registrationUrl ?? undefined,
+      ...(input.attachments?.length ? { attachments: input.attachments } : {}),
       participants: {
         create: Array.from(new Set([actor.id, ...(input.participantIds ?? [])])).map((userId) => ({ userId })),
       },

@@ -567,6 +567,10 @@ export const GUIDE_ANCHORS = {
     id: "action.create.submit",
     description: "Botão \"Criar ação\"",
   },
+  actionAudioRecord: {
+    id: "action.audio.record",
+    description: "Botão \"Gravar áudio\" na descrição da ação",
+  },
   paymentTabsBar: {
     id: "payment.tabs-bar",
     description: "Barra de abas do Financeiro (Painel, Receita, Despesa…)",

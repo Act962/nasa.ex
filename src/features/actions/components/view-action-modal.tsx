@@ -36,6 +36,8 @@ import { ActionTitle } from "./view-modal/title";
 import { ActionDescription } from "./view-modal/description";
 import { ActionSubActions } from "./sub-actions";
 import { AttachmentsSection } from "./view-modal/attachments-section";
+import type { ActionAttachment } from "../lib/audio-attachments";
+import { buildMeetingAiPrompt } from "../lib/meeting-ai-prompt";
 import { LinksSection } from "./view-modal/links-section";
 import { YoutubeSection } from "./view-modal/youtube-section";
 import { CardActionsMenu } from "./card-actions-menu";
@@ -345,9 +347,18 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
                       </div>
 
                       <ActionDescription
+                        actionId={actionId}
                         description={action?.description}
                         onDescriptionChange={(description) =>
                           handleUpdateAction({ description })
+                        }
+                        onAudioAttached={(audio) =>
+                          handleUpdateFields({
+                            attachments: [
+                              ...((action?.attachments ?? []) as ActionAttachment[]),
+                              audio,
+                            ],
+                          })
                         }
                       />
 
@@ -357,6 +368,16 @@ export function ViewActionModal({ actionId, open, onOpenChange }: Props) {
                           handleUpdateFields({ attachments })
                         }
                         onRemove={handleRemoveFile}
+                        buildAudioAiPrompt={(audio) =>
+                          buildMeetingAiPrompt({
+                            actionTitle: action?.title ?? "",
+                            workspaceName: action?.workspace?.name,
+                            memberNames: (members as { user: { name: string | null } }[]).map(
+                              (member) => member.user.name ?? "",
+                            ),
+                            recordedAt: audio.recordedAt,
+                          })
+                        }
                         disabled={
                           updateFields.isPending || removeFileAction.isPending
                         }

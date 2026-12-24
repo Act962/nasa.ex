@@ -11,7 +11,7 @@ import { useSuspenseColumnsByWorkspace } from "@/features/workspace/hooks/use-wo
 import { z } from "zod";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Field,
   FieldError,
@@ -54,6 +54,13 @@ import { ShareTargetsField } from "./share-targets-field";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { emitTourResult } from "@/features/tour/store";
 import { GUIDE_RESULT_KINDS } from "@/features/astro-guides/lib/result-kinds";
+import { ActionAudioNotes } from "./audio-notes/action-audio-notes";
+import { DescriptionVoiceInput } from "./audio-notes/description-voice-input";
+import {
+  MAX_ACTION_ATTACHMENTS_ON_CREATE,
+  actionAttachmentInputSchema,
+} from "../lib/audio-attachments";
+import { plainTextToDescriptionDoc } from "../lib/description-doc";
 
 interface Props {
   open: boolean;
@@ -96,6 +103,10 @@ const formSchema = z.object({
   isPublic: z.boolean().optional(),
   participantIds: z.array(z.string()).optional(),
   targetOrgIds: z.array(z.string()).optional(),
+  attachments: z
+    .array(actionAttachmentInputSchema)
+    .max(MAX_ACTION_ATTACHMENTS_ON_CREATE, "Limite de 10 áudios")
+    .optional(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -136,6 +147,7 @@ export const CreateActionModal = ({
       isPublic: presetPublic ?? false,
       participantIds: [],
       targetOrgIds: [],
+      attachments: [],
     },
   });
 
@@ -173,6 +185,7 @@ export const CreateActionModal = ({
   }, [open, defaultStartDate?.getTime(), defaultDueDate?.getTime()]);
 
   const createAction = useCreateTask();
+  const [isUploadingAudio, setIsUploadingAudio] = useState(false);
   const { data } = useSuspenseColumnsByWorkspace(workspaceId);
   const { data: projectsData } = useQuery(
     orpc.orgProjects.list.queryOptions({ input: {} }),
@@ -195,22 +208,10 @@ export const CreateActionModal = ({
   }, [columns, defaultColumnId, form]);
 
   const onSubmit = (values: FormValues) => {
-    const normalizedDescription = values.description?.trim();
-
     createAction.mutate(
       {
         ...values,
-        description: normalizedDescription
-          ? JSON.stringify({
-              type: "doc",
-              content: [
-                {
-                  type: "paragraph",
-                  content: [{ type: "text", text: normalizedDescription }],
-                },
-              ],
-            })
-          : undefined,
+        description: plainTextToDescriptionDoc(values.description ?? ""),
       },
       {
         onSuccess: (result) => {
@@ -270,7 +271,38 @@ export const CreateActionModal = ({
                 disabled={isPending}
                 className="max-h-32 resize-none overflow-y-auto"
               />
+              <Controller
+                control={form.control}
+                name="attachments"
+                render={({ field }) => {
+                  const audios = field.value ?? [];
+                  return (
+                    <div className="space-y-2">
+                      <DescriptionVoiceInput
+                        scopeKey={`new-action:${workspaceId}`}
+                        onAudioAttached={(audio) => field.onChange([...(form.getValues("attachments") ?? []), audio])}
+                        onTranscribed={(text) => {
+                          const currentDescription = form.getValues("description")?.trim();
+                          form.setValue(
+                            "description",
+                            currentDescription ? `${currentDescription}\n${text}` : text,
+                            { shouldDirty: true },
+                          );
+                        }}
+                        onProcessingChange={setIsUploadingAudio}
+                        disabled={isPending || audios.length >= MAX_ACTION_ATTACHMENTS_ON_CREATE}
+                      />
+                      <ActionAudioNotes
+                        audios={audios}
+                        onRemove={(url) => field.onChange(audios.filter((audio) => audio.url !== url))}
+                        disabled={isPending}
+                      />
+                    </div>
+                  );
+                }}
+              />
               <FieldError errors={[form.formState.errors.description]} />
+              <FieldError errors={[form.formState.errors.attachments]} />
             </Field>
 
             <Field>
@@ -538,7 +570,7 @@ export const CreateActionModal = ({
             </Button>
             <Button
               type="submit"
-              disabled={isPending}
+              disabled={isPending || isUploadingAudio}
               data-guide={GUIDE_ANCHORS.actionCreateSubmit.id}
             >
               {isPending && <Spinner className="size-4 mr-2" />}

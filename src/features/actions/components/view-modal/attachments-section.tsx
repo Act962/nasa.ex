@@ -21,6 +21,11 @@ import { Uploader } from "@/components/file-uploader/uploader";
 import { handleDownload } from "@/utils/handle-files";
 import { useConstructUrl } from "@/hooks/use-construct-url";
 import { ImagePreviewDialog } from "./image-preview-dialog";
+import { ActionAudioNotes } from "../audio-notes/action-audio-notes";
+import {
+  isAudioAttachment,
+  type ActionAttachment,
+} from "../../lib/audio-attachments";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -87,18 +92,14 @@ const getFileIcon = (fileName: string) => {
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
-interface Attachment {
-  name: string;
-  url: string;
-  type?: string;
-  size?: number;
-}
+type Attachment = ActionAttachment;
 
 interface Props {
   attachments: Attachment[];
   onUpdate: (attachments: Attachment[]) => void;
   onRemove?: (url: string) => void;
   disabled?: boolean;
+  buildAudioAiPrompt?: (audio: ActionAttachment) => string;
 }
 
 // ─── component ────────────────────────────────────────────────────────────────
@@ -108,6 +109,7 @@ export function AttachmentsSection({
   onUpdate,
   onRemove,
   disabled,
+  buildAudioAiPrompt,
 }: Props) {
   const [adding, setAdding] = useState(false);
   const [isExpanded, setIsExpanded] = useState(true);
@@ -115,6 +117,9 @@ export function AttachmentsSection({
   const [preview, setPreview] = useState<{ src: string; name: string } | null>(
     null,
   );
+
+  const audioAttachments = attachments.filter(isAudioAttachment);
+  const fileAttachments = attachments.filter((att) => !isAudioAttachment(att));
 
   const handleAdd = (url: string, name?: string) => {
     if (!url) return;
@@ -173,9 +178,15 @@ export function AttachmentsSection({
         </div>
         {isExpanded && (
           <div className="space-y-2">
-            {attachments.length > 0 && (
+            <ActionAudioNotes
+              audios={audioAttachments}
+              onRemove={handleRemove}
+              disabled={disabled}
+              buildAiPrompt={buildAudioAiPrompt}
+            />
+            {fileAttachments.length > 0 && (
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                {attachments.map((att, i) => {
+                {fileAttachments.map((att, i) => {
                   const isImage = isImageFile(att.name);
                   const resolvedUrl = useConstructUrl(att.url);
 
