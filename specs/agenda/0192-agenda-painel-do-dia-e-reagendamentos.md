@@ -85,7 +85,7 @@ e some sozinha quando a paciente é agendada: o ✅ manual deixa de existir.
 | RF-4 | Ao marcar **Na sala**, os responsáveis da agenda (`AgendaResponsible`) recebem aviso no sino e por push: "Fulana pronta na sala P2". |
 | RF-5 | **Em atendimento** grava a hora e tira o card do "aguardando". |
 | RF-6 | Cada ação pode ser desfeita no mesmo dia (volta ao passo anterior), para corrigir clique errado. |
-| RF-7 | Resumo do dia no topo (junto ao da 0184): aguardando chegada, na recepção, na sala, em atendimento, concluídos. Clicar filtra. |
+| RF-7 | ~~Resumo do dia no topo~~ — **retirado em 2026-12-24** a pedido do Weydson: os 5 contadores poluíam a tela. A chegada e a espera continuam no card. |
 | RF-8 | A visão Dia atualiza sozinha para todos que estão com ela aberta quando alguém muda um estado (sem recarregar). |
 | RF-9 | Cada ação entra no histórico do lead ("Chegou à recepção", "Na sala P2"), com quem fez e quando. |
 | RF-9a | **Concluir** abre o **desfecho da consulta** (opcional, uma tela curta): próximo retorno (data ou "em X dias/semanas", presencial ou online), **alta**, indicação de outra agenda/profissional ("consulta com a Dra. Marcela"), pedido de orçamento e observação. Grava na própria consulta e no histórico do lead. |
@@ -206,6 +206,7 @@ e some sozinha quando a paciente é agendada: o ✅ manual deixa de existir.
 
 ## 10. Changelog da spec
 
+- 2026-12-24 — celular: + e ações na linha do Hoje, data na barra de cima, filtros de sala/procedimento dentro de Filtros, selos do topo só em Assinatura; botão Voltar; a Agenda guarda visão, dia, filtros e rolagem na aba (sessionStorage, por empresa). RF-7 (resumo do dia) retirado.
 - 2026-12-23 — cards da grade (Dia, Semana e visão por sala) passam a ser arrastáveis, como no Mês: soltar em outro horário remarca (passo de 15 min, mesma trava de agenda e sala); na visão por sala, soltar em outra coluna troca a sala. Concluídos, faltas e cancelados não arrastam.
 - 2026-12-23 — etapa 2b implementada: lista "A reagendar" (botão na Agenda, períodos de 7/30/60/90 dias, motivos retorno indicado, faltou, desmarcou e sem próxima sessão; sai sozinha quando a pessoa é agendada de novo na agenda certa; "Tirar da lista" com motivo; atalhos Agendar, Conversa e Ficha) e PDF da conferência agrupado por motivo (RF-10 a RF-15). A lista lê no máximo 5 mil agendamentos do período em 3 consultas fixas (RNF-1).
 - 2026-12-23 — etapa 2a implementada: chegada, local e atendimento (RF-1 a RF-9), aviso ao responsável, tempo real, resumo do dia e desfecho da consulta (RF-9a). Decisões novas D-8 (termos da empresa) e D-9 (ações no detalhe). O aviso diz "Fulana aguarda · Sala P2" (neutro). Faltam "A reagendar" e o PDF (etapa 2b).

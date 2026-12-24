@@ -5,7 +5,6 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import type { AgendaView, MeetingTypeFilter } from "../components/agenda-toolbar";
 import type { AgendaRoomFilterState, DayGrouping } from "../components/agenda-room-filters";
 import type { AppointmentStatusKey } from "../lib/appointment-status";
-import type { PresenceState } from "../lib/presence";
 
 // Lembra como a pessoa deixou a Agenda (visão, dia, filtros, rolagem) enquanto a aba estiver aberta:
 // ao voltar de outra tela, ela reaparece igual.
@@ -26,7 +25,6 @@ export interface AgendaViewSnapshot {
   search: string;
   roomFilters: AgendaRoomFilterState | null;
   dayGrouping: DayGrouping;
-  presenceFilter: PresenceState | null;
   /** Rolagem da grade de horários, ligada às colunas que estavam abertas. */
   gridScroll: { key: string; top: number } | null;
 }
@@ -42,7 +40,6 @@ const DEFAULT_SNAPSHOT: AgendaViewSnapshot = {
   search: "",
   roomFilters: null,
   dayGrouping: "agenda",
-  presenceFilter: null,
   gridScroll: null,
 };
 
