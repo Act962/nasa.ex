@@ -2,6 +2,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import z from "zod";
+import { findLeadForParticipant } from "@/features/leads/server/lead-file-access";
 import { LeadAction } from "@/generated/prisma/enums";
 import { recordLeadHistory } from "./utils/history";
 import {
@@ -24,6 +25,8 @@ export const deleteLeadFile = base
     }),
   )
   .handler(async ({ input, errors, context }) => {
+    const lead = await findLeadForParticipant(input.leadId, context.user.id);
+    if (!lead) throw errors.NOT_FOUND();
     try {
       const pendingLeadEvents: RecordLeadEventInput[] = [];
 

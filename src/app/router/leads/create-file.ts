@@ -2,6 +2,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import z from "zod";
+import { findLeadForParticipant } from "@/features/leads/server/lead-file-access";
 import { LeadAction } from "@/generated/prisma/enums";
 import { recordLeadHistory } from "./utils/history";
 
@@ -61,6 +62,8 @@ export const createLeadFile = base
     }),
   )
   .handler(async ({ input, errors, context }) => {
+    const lead = await findLeadForParticipant(input.leadId, context.user.id);
+    if (!lead) throw errors.NOT_FOUND();
     try {
       const normalizedMime = normalizeMime(input.mimeType);
       const result = await prisma.$transaction(async (tx) => {
@@ -97,11 +100,7 @@ export const createLeadFile = base
       //
       // Best-effort: falha não derruba o upload.
       try {
-        const lead = await prisma.lead.findUnique({
-          where: { id: input.leadId },
-          select: { trackingId: true, tracking: { select: { organizationId: true } } },
-        });
-        if (lead?.tracking?.organizationId && lead.trackingId) {
+        if (lead.tracking.organizationId && lead.trackingId) {
           // Resolve presigned URL R2 (1h) se for key relativa.
           let mediaUrl = input.fileUrl;
           if (
