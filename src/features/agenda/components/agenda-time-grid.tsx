@@ -14,6 +14,7 @@ import {
 } from "@dnd-kit/core";
 import dayjs, { type Dayjs } from "dayjs";
 import { MonitorSmartphone, PersonStanding } from "lucide-react";
+import { useAgendaViewStore } from "../hooks/use-agenda-view-store";
 import { cn } from "@/lib/utils";
 import type { AgendaAppointment } from "./agenda-month-calendar";
 import { describePresence } from "../lib/presence";
@@ -182,6 +183,7 @@ export function AgendaTimeGrid({
   const toPx = (minute: number) => ((minute - firstMinute) / 60) * HOUR_HEIGHT_PX;
   const hasToday = columns.some((column) => column.day.isSame(now, "day"));
   const scrollKey = columns.map((column) => column.key).join("|");
+  const lastScrollTopRef = useRef(0);
 
   // Abre perto da hora atual (hoje) ou do primeiro agendamento.
   useEffect(() => {
@@ -191,7 +193,14 @@ export function AgendaTimeGrid({
       ...columns.flatMap((column) => column.appointments.map((appointment) => minutesOfDay(dayjs(appointment.startsAt)))),
     );
     const targetMinute = hasToday ? minutesOfDay(dayjs()) - 60 : Number.isFinite(firstAppointmentMinute) ? firstAppointmentMinute - 30 : firstMinute;
-    container.scrollTo({ top: Math.max(0, toPx(targetMinute)) });
+    // Voltando de outra tela para as mesmas colunas, fica onde a pessoa tinha parado.
+    const savedScroll = useAgendaViewStore.getState().gridScroll;
+    const restoredTop = savedScroll?.key === scrollKey ? savedScroll.top : null;
+    container.scrollTo({ top: restoredTop ?? Math.max(0, toPx(targetMinute)) });
+    lastScrollTopRef.current = container.scrollTop;
+    return () => {
+      useAgendaViewStore.getState().patch({ gridScroll: { key: scrollKey, top: lastScrollTopRef.current } });
+    };
     // Só ao trocar de dia ou de colunas: não pular enquanto a pessoa rola.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollKey]);
@@ -227,6 +236,9 @@ export function AgendaTimeGrid({
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd}>
     <div
       ref={scrollRef}
+      onScroll={(event) => {
+        lastScrollTopRef.current = event.currentTarget.scrollTop;
+      }}
       className="relative min-h-0 flex-1 overflow-auto overscroll-contain snap-x snap-mandatory lg:snap-none"
       style={{ scrollPaddingLeft: GUTTER_WIDTH_PX }}
     >

@@ -44,22 +44,20 @@ import {
   AgendaToolbar,
   FilterChip,
   type AgendaView,
-  type MeetingTypeFilter,
 } from "./agenda-toolbar";
 import { AgendaQuickMenu } from "./quick-menu/agenda-quick-menu";
 import { useAgendaProcedures, useAgendaRooms, useAgendaVocabulary } from "../hooks/use-agenda-rooms";
 import {
   ALL_FILTER_VALUE,
   AgendaRoomFilters,
-  EMPTY_ROOM_FILTERS,
   NO_ROOM_FILTER_VALUE,
   type AgendaRoomFilterState,
-  type DayGrouping,
 } from "./agenda-room-filters";
 import { ManageRoomsDialog } from "./manage-rooms-dialog";
 import { AgendaDaySummary } from "./agenda-day-summary";
 import { RescheduleListSheet } from "./reschedule-list-sheet";
 import { useAgendaDayRealtime } from "../hooks/use-agenda-presence";
+import { useAgendaViewState } from "../hooks/use-agenda-view-state";
 import { useSetAppointmentRoom } from "../hooks/use-agenda-rooms";
 import { getPresenceState, PRESENCE_STATES, type PresenceState } from "../lib/presence";
 import { CreateAgendaModal } from "./create-agenda-modal";
@@ -112,23 +110,16 @@ export const AgendaList = () => {
   const currentUserId = session?.user?.id;
   const isCompactScreen = useIsMobileOrTablet();
 
-  const [view, setView] = useState<AgendaView>("day");
-  const [date, setDate] = useState<Dayjs>(() => dayjs());
-  const [hiddenAgendaIds, setHiddenAgendaIds] = useState<Set<string>>(
-    () => new Set(agendas.filter((agenda) => !agenda.isActive).map((agenda) => agenda.id)),
-  );
-  const [statusFilter, setStatusFilter] = useState<AppointmentStatusKey | null>(null);
-  const [meetingType, setMeetingType] = useState<MeetingTypeFilter>("ALL");
-  const [onlyMine, setOnlyMine] = useState(false);
-  const [search, setSearch] = useState("");
-  const [roomFilters, setRoomFilters] = useState<AgendaRoomFilterState>(EMPTY_ROOM_FILTERS);
-  const [dayGrouping, setDayGrouping] = useState<DayGrouping>("agenda");
+  const { data: activeOrganization } = authClient.useActiveOrganization();
+  const {
+    isHydrated, view, setView, date, setDate, hiddenAgendaIds, setHiddenAgendaIds, statusFilter, setStatusFilter,
+    meetingType, setMeetingType, onlyMine, setOnlyMine, search, setSearch, roomFilters, setRoomFilters,
+    dayGrouping, setDayGrouping, presenceFilter, setPresenceFilter,
+  } = useAgendaViewState(agendas, activeOrganization?.id);
   const [isManageRoomsOpen, setIsManageRoomsOpen] = useState(false);
   const { rooms } = useAgendaRooms();
   const { procedures } = useAgendaProcedures();
   const { vocabulary } = useAgendaVocabulary();
-  const [presenceFilter, setPresenceFilter] = useState<PresenceState | null>(null);
-  const { data: activeOrganization } = authClient.useActiveOrganization();
   useAgendaDayRealtime(activeOrganization?.id);
   const specialties = useMemo(
     () => [...new Set(agendas.map((agenda) => agenda.specialty?.trim()).filter((specialty): specialty is string => !!specialty))].sort(),
@@ -370,7 +361,7 @@ export const AgendaList = () => {
       });
     }
     return [];
-  }, [view, isRoomDay, rooms, vocabulary.roomLabel, shownAppointments, visibleAgendas, workingHoursByKey, dayKey, colorMap, period.dates, variableHolidays, birthdaysByDay, birthdayDiscount]);
+  }, [view, isRoomDay, rooms, vocabulary.roomLabel, shownAppointments, visibleAgendas, workingHoursByKey, dayKey, colorMap, period.dates, variableHolidays, birthdaysByDay, birthdayDiscount, setDate, setView]);
 
   // ── Ações ─────────────────────────────────────────────────────────────────
   const toggleAgenda = (agendaId: string) =>
@@ -425,6 +416,9 @@ export const AgendaList = () => {
     );
   }
 
+  // Espera ler o que a pessoa tinha deixado aberto, para não piscar o dia de hoje antes.
+  if (!isHydrated) return <SkeletonAgendaList />;
+
   const emptyGridMessage = onlyMine && visibleAgendas.length === 0
     ? "Você não é responsável por nenhuma agenda marcada."
     : "Marque uma agenda à esquerda para ver os horários.";
@@ -437,6 +431,21 @@ export const AgendaList = () => {
       className="flex-row flex-wrap [&>*]:w-auto"
     />
   );
+
+  const roomFiltersPanel = (
+    <AgendaRoomFilters
+      specialties={specialties}
+      procedures={procedures}
+      rooms={rooms}
+      filters={roomFilters}
+      onFiltersChange={setRoomFilters}
+      dayGrouping={view === "day" ? dayGrouping : null}
+      onDayGroupingChange={setDayGrouping}
+      onManageRooms={() => setIsManageRoomsOpen(true)}
+      vocabulary={vocabulary}
+    />
+  );
+  const activeRoomFilterCount = Object.values(roomFilters).filter((value) => value !== ALL_FILTER_VALUE).length;
 
   return (
     <div className="flex h-[calc(100dvh-8rem)] min-h-[560px] flex-col gap-3">
@@ -452,6 +461,8 @@ export const AgendaList = () => {
         onlyMine={onlyMine}
         onOnlyMineChange={setOnlyMine}
         mobileAgendaFilter={mobileAgendaFilter}
+        mobileExtraFilters={roomFiltersPanel}
+        mobileExtraFilterCount={activeRoomFilterCount}
         onCreate={() => setCreateAppointment({ startsAt: date, withTime: false })}
       />
 
@@ -473,17 +484,7 @@ export const AgendaList = () => {
             roomLabel={vocabulary.roomLabel}
           />
         )}
-        <AgendaRoomFilters
-          specialties={specialties}
-          procedures={procedures}
-          rooms={rooms}
-          filters={roomFilters}
-          onFiltersChange={setRoomFilters}
-          dayGrouping={view === "day" ? dayGrouping : null}
-          onDayGroupingChange={setDayGrouping}
-          onManageRooms={() => setIsManageRoomsOpen(true)}
-          vocabulary={vocabulary}
-        />
+        <div className="max-sm:hidden">{roomFiltersPanel}</div>
         <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => setIsRescheduleOpen(true)}>
           <ListRestartIcon className="size-4" />
           A reagendar
