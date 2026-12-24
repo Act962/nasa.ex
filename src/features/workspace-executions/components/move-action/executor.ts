@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { logOrgActivity } from "@/features/admin/lib/org-activity-log";
 import { wsMoveActionChannel } from "@/inngest/channels/workspace";
 import { publishActionMoved } from "@/features/actions/realtime/publish";
+import { enterJourneyStageSafely } from "@/features/leads/server/client-journey";
 import { ActionContext } from "../../schemas";
 
 type Data = {
@@ -62,6 +63,7 @@ export const wsMoveActionExecutor: NodeExecutor<Data> = async ({
 
       const targetColumnId = cfg.columnId;
       const targetWorkspaceId = workspaceId;
+      if (targetColumnId !== previousColumnId) await enterJourneyStageSafely(action.id);
 
       if (
         targetColumnId !== previousColumnId ||

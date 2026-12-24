@@ -9,6 +9,7 @@ import {
   hasMovedColumnWorkflow,
   sendWorkspaceWorkflowEvent,
 } from "@/inngest/utils";
+import { enterJourneyStageSafely } from "@/features/leads/server/client-journey";
 import { z } from "zod";
 
 export const moveActions = base
@@ -52,6 +53,10 @@ export const moveActions = base
         });
       }),
     );
+
+    for (const action of actions) {
+      if (action.columnId !== input.columnId) await enterJourneyStageSafely(action.id);
+    }
 
     await Promise.all(
       actions.map((action) =>

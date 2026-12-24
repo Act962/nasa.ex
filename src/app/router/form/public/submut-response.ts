@@ -34,6 +34,7 @@ import {
   type PlaceLeadResult,
 } from "@/features/form/server/lib/resolve-and-place-lead-for-form";
 import { buildLeadOriginEvent } from "@/features/leads/lib/lead-origin/record-lead-origin";
+import { completeClientJourneyItemsByForm } from "@/features/leads/server/client-journey";
 
 type MovedLeadForBoard = {
   leadId: string;
@@ -636,6 +637,12 @@ export const submitResponse = base
       // pendingLeadEvents.leadId é o lead que recebeu o FORM_SUBMITTED.
       const submittedLeadId = pendingLeadEvents[0]?.leadId ?? null;
       syncFormLabelsToLeadDescription(prisma, submittedLeadId).catch(() => {});
+      // Item do acompanhamento ligado a este formulário fica feito (spec 0193, RF-10). Depois do commit, best-effort.
+      if (submittedLeadId) {
+        completeClientJourneyItemsByForm({ leadId: submittedLeadId, formId: id }).catch((error: unknown) =>
+          console.warn("[form.submit] item do acompanhamento não concluído", error),
+        );
+      }
 
       // Log activity (form owner como ator — submissão pública)
       try {

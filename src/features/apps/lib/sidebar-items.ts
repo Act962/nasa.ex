@@ -22,6 +22,7 @@ import {
   Fingerprint,
   Orbit,
   Workflow,
+  ListChecks,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type React from "react";
@@ -119,6 +120,14 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
     defaultVisible: true,
   },
   // ── Ocultos por padrão (opt-in via /apps "+") ───────────────────────────
+  {
+    key: "acompanhamento",
+    title: "Acompanhamento",
+    url: "/acompanhamento",
+    icon: ListChecks,
+    alwaysVisible: false,
+    defaultVisible: false,
+  },
   {
     key: "nbox",
     title: "N-Box",

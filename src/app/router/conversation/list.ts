@@ -21,6 +21,7 @@ import {
   buildOrderBy,
   CONVERSATION_SORT_BY,
 } from "@/features/tracking-chat/lib/conversation-list-order";
+import { ACTIVE_CLIENT_JOURNEY_INCLUDE } from "@/features/leads/lib/client-journey-include";
 import { SOCIAL_CHANNEL_BADGE_SELECT } from "@/features/tracking-chat/lib/social-channel-badge";
 
 
@@ -196,6 +197,8 @@ export const listConversation = base
               metrics: true,
               // Ícone de gatilho no card, girando se houver um ligado (spec 0038, RF-7).
               triggers: { select: { isActive: true } },
+              // Atalho do acompanhamento só para quem tem (spec 0193).
+              actions: ACTIVE_CLIENT_JOURNEY_INCLUDE,
             },
           },
         } satisfies Prisma.ConversationInclude;

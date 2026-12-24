@@ -51,6 +51,28 @@ import { listAttachmentsByToken } from "./list-attachments-by-token";
 import { listLeadProducts } from "./list-products";
 import { listLeadBirthdays, updateLeadBirthDate } from "./birthday";
 import { detectMergeConflicts } from "./detect-merge-conflicts";
+import {
+  commentOnLeadClientJourney,
+  addClientJourneyStage,
+  createClientJourneyBoard,
+  deleteClientJourneyStage,
+  getClientJourneyConfig,
+  reorderClientJourneyStages,
+  saveClientJourneyStage,
+  setClientJourneyBoardFlag,
+  updateClientJourneyBoard,
+  getLeadClientPanel,
+  getClientJourneyBoard,
+  getClientJourneyHome,
+  getNewClientJourneyOptions,
+  searchClientJourneyLeads,
+  attachLeadClientJourneyFile,
+  getPublicLeadClientJourney,
+  moveLeadClientJourneyStage,
+  startLeadClientJourney,
+  updateClientPanelLabels,
+  updateLeadClientJourneyItem,
+} from "./client-panel";
 import { mergeLeads } from "./merge-leads";
 
 export const leadRoutes = {
@@ -106,6 +128,30 @@ export const leadRoutes = {
   auditLead,
   listTriggers: listLeadTriggers,
   saveTrigger: saveLeadTrigger,
+  clientPanel: {
+    get: getLeadClientPanel,
+    home: getClientJourneyHome,
+    board: getClientJourneyBoard,
+    search: searchClientJourneyLeads,
+    attachFile: attachLeadClientJourneyFile,
+    publicJourney: getPublicLeadClientJourney,
+    start: startLeadClientJourney,
+    moveStage: moveLeadClientJourneyStage,
+    comment: commentOnLeadClientJourney,
+    updateItem: updateLeadClientJourneyItem,
+    config: {
+      get: getClientJourneyConfig,
+      newOptions: getNewClientJourneyOptions,
+      createBoard: createClientJourneyBoard,
+      setBoardFlag: setClientJourneyBoardFlag,
+      updateBoard: updateClientJourneyBoard,
+      addStage: addClientJourneyStage,
+      saveStage: saveClientJourneyStage,
+      deleteStage: deleteClientJourneyStage,
+      reorderStages: reorderClientJourneyStages,
+    },
+    updateLabels: updateClientPanelLabels,
+  },
   listAttachmentsByToken,
   detectMergeConflicts,
   mergeLeads,

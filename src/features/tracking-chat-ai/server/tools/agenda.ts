@@ -6,6 +6,7 @@ import timezone from "dayjs/plugin/timezone";
 import prisma from "@/lib/prisma";
 import { listAgendaFreeSlots } from "@/features/agenda/server/agenda-slots";
 import { insertAgendaAppointment } from "@/features/agenda/server/appointment-commands";
+import { roomPatchAfterPatientReschedule } from "@/features/agenda/server/agenda-rooms";
 import { buildAppointmentPublicUrl } from "@/features/astro/actions/agenda/schedule-steps";
 import {
   cancelGoogleEventForAppointment,
@@ -303,9 +304,10 @@ export function makeLeadAgendaTools(scope: LeadAgendaScope): ToolSet {
         if (await hasConflict(appointment.agendaId, startsAt.toDate(), endsAt.toDate(), appointment.id)) {
           return { error: "Esse horário está ocupado. Consulte os horários de novo." };
         }
+        const roomPatch = await roomPatchAfterPatientReschedule(appointment.id, startsAt.toDate(), endsAt.toDate());
         const updated = await prisma.appointment.update({
           where: { id: appointment.id },
-          data: { startsAt: startsAt.toDate(), endsAt: endsAt.toDate() },
+          data: { startsAt: startsAt.toDate(), endsAt: endsAt.toDate(), ...roomPatch },
           select: { id: true, startsAt: true, agenda: { select: { name: true } } },
         });
         await recordAppointmentChange({ appointmentId: updated.id, change: "rescheduled", previousStartsAt: appointment.startsAt }).catch((error: unknown) => console.warn("[tracking-chat-ai/agenda] atendimento do agendamento falhou", error));

@@ -5,6 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { logActivity } from "@/features/admin/lib/activity-logger";
+import { requireVisibleLead } from "@/features/leads/server/client-journey";
 import { EVENT_CATEGORY_VALUES, createWorkspaceAction } from "../lib/action-commands";
 
 export const createAction = base
@@ -19,6 +20,7 @@ export const createAction = base
       startDate: z.date().optional(),
       workspaceId: z.string().min(1, "Workspace é obrigatório"),
       columnId: z.string().min(1, "Coluna é obrigatória"),
+      leadId: z.string().min(1).optional(),
       orgProjectId: z.string().optional(),
       participantIds: z.array(z.string()).optional(),
       // Compartilhar com outras empresas (cross-org). Pra cada org:
@@ -36,6 +38,8 @@ export const createAction = base
     }),
   )
   .handler(async ({ input, context }) => {
+    // Quem não enxerga o cliente não pode pô-lo no quadro, mesmo sabendo o id.
+    if (input.leadId) await requireVisibleLead(context.org, context.user.id, input.leadId);
     const action = await createWorkspaceAction({
       organizationId: context.org.id,
       actor: {
@@ -52,6 +56,7 @@ export const createAction = base
         startDate: input.startDate,
         workspaceId: input.workspaceId,
         columnId: input.columnId,
+        leadId: input.leadId,
         orgProjectId: input.orgProjectId,
         participantIds: input.participantIds,
         isPublic: input.isPublic,

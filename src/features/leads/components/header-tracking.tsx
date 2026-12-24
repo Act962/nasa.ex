@@ -10,6 +10,7 @@ import { StarsWidget } from "@/features/stars";
 import { SpacePointWidget } from "@/features/space-point";
 import { AstroCommandButton } from "@/features/astro-commander/components/astro-command-button";
 import { FullscreenControls } from "@/components/fullscreen-controls/fullscreen-controls";
+import { HeaderWidgetsSlot } from "./header-widgets-slot";
 
 interface HeaderTrackingProps {
   title?: string;
@@ -20,12 +21,15 @@ interface HeaderTrackingProps {
   astroCommand?: { examples: readonly string[]; isHiddenOnMobile?: boolean };
   /** A página já mostra o próprio título: a barra de cima fica sem nome. */
   isTitleHidden?: boolean;
+  /** Só no celular: o que a página mostra no lugar dos selos (ex.: a data aberta na Agenda). */
+  mobileSlot?: React.ReactNode;
 }
 
 export function HeaderTracking({
   title,
   astroCommand,
   isTitleHidden = false,
+  mobileSlot,
 }: HeaderTrackingProps) {
   return (
     <header
@@ -66,6 +70,7 @@ export function HeaderTracking({
           </>
         )}
         {/* <LinkSpacehomeButton /> */}
+        {mobileSlot && <div className="min-w-0 truncate sm:hidden">{mobileSlot}</div>}
       </div>
 
       {/* ── Right: space point + stars widget ── */}
@@ -85,13 +90,15 @@ export function HeaderTracking({
             )}
           </>
         )}
-        <div data-tour="space-points">
-          <SpacePointWidget />
-        </div>
-        <div data-tour="stars">
-          <StarsWidget />
-        </div>
-        <FullscreenControls />
+        <HeaderWidgetsSlot>
+          <div data-tour="space-points">
+            <SpacePointWidget />
+          </div>
+          <div data-tour="stars">
+            <StarsWidget />
+          </div>
+          <FullscreenControls />
+        </HeaderWidgetsSlot>
       </div>
     </header>
   );

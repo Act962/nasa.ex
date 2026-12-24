@@ -20,7 +20,9 @@ import {
   GitBranch,
   Star,
   UsersIcon,
+  ListChecks,
 } from "lucide-react";
+import { clientPanelHref, journeyProgress } from "@/features/leads/lib/client-journey-include";
 import { toast } from "sonner";
 
 import { ListTags } from "./list-tags";
@@ -55,6 +57,8 @@ interface LeadBoxConversation extends Conversation {
   lead: Lead & {
     metrics?: LeadMetricsView | null;
     triggers?: { isActive: boolean }[];
+    /** Card de acompanhamento ativo (spec 0193): só para mostrar o atalho. */
+    actions?: { id: string; subActions?: { isDone: boolean }[] }[];
     leadTags?: {
       tag: {
         id: string;
@@ -109,6 +113,7 @@ export function LeadBox({
   instagramAccountLabel,
 }: UserBloxProps) {
   const router = useRouter();
+  const journey = journeyProgress(item.lead.actions);
   const { conversationId, trackingId } = useParams<{
     conversationId: string;
     trackingId?: string;
@@ -400,6 +405,28 @@ export function LeadBox({
             ) : null}
           </div>
           <div className="flex items-center gap-x-2">
+            {(item.lead.actions?.length ?? 0) > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Abrir acompanhamento do cliente"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      router.push(clientPanelHref(item.lead.id));
+                    }}
+                    className="flex items-center gap-0.5 text-[11px] tabular-nums text-muted-foreground hover:text-foreground"
+                  >
+                    <ListChecks className="size-3.5" />
+                    {journey.total > 0 && `${journey.done}/${journey.total}`}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Acompanhamento</p>
+                </TooltipContent>
+              </Tooltip>
+            )}
             {item.lead.statusFlow &&
               STATUS_FLOW_CONFIG[item.lead.statusFlow] &&
               (() => {

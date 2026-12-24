@@ -1,4 +1,5 @@
 import { boardLeadsAuthorizer } from "@/features/leads/realtime/board-leads-authorizer";
+import { agendaDayAuthorizer } from "@/features/agenda/realtime/agenda-day-authorizer";
 import type { ChannelAuthorizer } from "./types";
 
 /**
@@ -6,7 +7,7 @@ import type { ChannelAuthorizer } from "./types";
  * privado, registre o seu `ChannelAuthorizer` aqui — sem tocar no endpoint
  * de auth (Open/Closed).
  */
-const channelAuthorizers: ChannelAuthorizer[] = [boardLeadsAuthorizer];
+const channelAuthorizers: ChannelAuthorizer[] = [boardLeadsAuthorizer, agendaDayAuthorizer];
 
 /**
  * Tenta autorizar `channel` via registry.

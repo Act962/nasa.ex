@@ -91,7 +91,14 @@ export function ActionSubActions({
   const [addingTo, setAddingTo] = useState<string | null>(null); // null = not adding; string = groupId or ROOT_GROUP_ID
   const [newGroupName, setNewGroupName] = useState("");
   const [creatingGroup, setCreatingGroup] = useState(false);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
+  const toggleExpanded = (id: string) =>
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const itemsWithDetails = subActions.filter((sub) => sub.description || sub.steps?.length);
   const [activeId, setActiveId] = useState<string | null>(null);
   const subActionInputRef = useRef<HTMLInputElement>(null);
   const groupInputRef = useRef<HTMLInputElement>(null);
@@ -378,11 +385,9 @@ export function ActionSubActions({
               members={members}
               fromDate={actionStartDate ?? undefined}
               toDate={actionDueDate ?? undefined}
-              isExpanded={expandedId === sub.id}
+              isExpanded={expandedIds.has(sub.id)}
               isEditingTitle={editingTitleId === sub.id}
-              onToggleExpand={() =>
-                setExpandedId(expandedId === sub.id ? null : sub.id)
-              }
+              onToggleExpand={() => toggleExpanded(sub.id)}
               onEditTitleStart={() => setEditingTitleId(sub.id)}
               onEditTitleEnd={() => setEditingTitleId(null)}
               onToggle={onToggle}
@@ -461,6 +466,22 @@ export function ActionSubActions({
           )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          {(expandedIds.size > 0 || itemsWithDetails.length > 0) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs text-muted-foreground"
+              onClick={() =>
+                setExpandedIds(
+                  expandedIds.size > 0
+                    ? new Set()
+                    : new Set(itemsWithDetails.map((sub) => sub.id)),
+                )
+              }
+            >
+              {expandedIds.size > 0 ? "Ocultar detalhes" : "Mostrar detalhes"}
+            </Button>
+          )}
           {onCreateGroup && (
             <Button
               variant="ghost"

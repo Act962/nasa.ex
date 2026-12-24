@@ -30,7 +30,7 @@ export async function copyActionToOrg(
     where: { id: sourceActionId },
     include: {
       subActionGroups: { orderBy: { order: "asc" } },
-      subActions: { orderBy: { order: "asc" } },
+      subActions: { orderBy: { order: "asc" }, include: { steps: { orderBy: { order: "asc" } } } },
     },
   });
   if (!source) throw new Error("Ação de origem não encontrada");
@@ -90,6 +90,7 @@ export async function copyActionToOrg(
           order: s.order,
           actionId: copied.id,
           groupId: s.groupId ? (groupIdMap.get(s.groupId) ?? null) : null,
+          steps: { create: s.steps.map((step) => ({ title: step.title, isDone: step.isDone, order: step.order })) },
         },
       });
     }
