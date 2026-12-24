@@ -254,7 +254,16 @@ Builder de modelos de **marketing** e **utilidade** espelhando o Gerenciador do 
 - **Amostra de mídia ≠ mídia do disparo.** O `header_handle` é só pra análise da Meta. No disparo (Fase 3), cada contato pode receber uma mídia própria via parâmetro de header.
 - **Validação em duas camadas.** `validateTemplateInput` roda no client (desabilita/erros inline) e no server (`createTemplate` → `BAD_REQUEST`), garantindo payload íntegro antes da Graph.
 
-### 12.5 Env
+### 12.5 Modelos completos (spec 0192, 2026-12-23)
+
+- **Regras num lugar só:** `lib/template-rules.ts` (`findTemplateIssues`) vale para a tela, o servidor e o MCP. Cada problema aponta o campo; `warning` não bloqueia (regra que a Meta não documenta com número). `validateTemplateInput` saiu do `build-template-components.ts` para lá.
+- **Editar e excluir:** `campanhas.getTemplate`, `updateTemplate` e `deleteTemplate` (`src/app/router/campanhas/manage-template.ts` + `server/lib/manage-whatsapp-template.ts`). O modelo é sempre procurado na WABA do número da empresa antes de mexer.
+- **Editar substitui todos os componentes na Meta.** `lib/parse-template-components.ts` devolve `null` para o que o formulário não representa (carrossel, Flow, variável nomeada) e a edição é recusada.
+- **Mídia no cabeçalho** precisa de amostra nova a cada edição ou cópia: a leitura devolve um link, não o `handle`.
+- **Recusa da Meta** vira mensagem legível em `server/lib/template-meta-error.ts`; motivo da rejeição em `lib/template-rejection.ts`.
+- **Editor do corpo:** `components/templates/template-body-editor.tsx` (negrito, itálico, tachado, código, emoji, variável destacada) e `template-marks.tsx` (prévia formatada).
+
+### 12.6 Env
 
 - `META_APP_ID` / `META_APP_SECRET` — já usados pelo Embedded Signup; o upload de amostra monta o app access token `{id}|{secret}` pro Resumable Upload.
 

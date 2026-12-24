@@ -79,6 +79,17 @@ export const createTemplateSchema = createTemplateInputSchema.extend({
   trackingId: z.string().min(1),
 });
 
+/** O nome acompanha o id porque a Meta só busca modelo na WABA por nome. */
+export const templateTargetSchema = z.object({
+  trackingId: z.string().min(1),
+  templateId: z.string().min(1),
+  templateName: z.string().min(1),
+});
+
+export const updateTemplateSchema = templateTargetSchema.extend({
+  changes: createTemplateInputSchema,
+});
+
 export const listTemplatesSchema = z.object({
   trackingId: z.string().min(1),
 });
