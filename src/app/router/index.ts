@@ -94,8 +94,11 @@ export const router = {
   status: statusRoutes,
   column: columnRoutes,
   leads: leadRoutes,
-  tags: tagsRouter,
-  tagGroups: tagGroupsRouter,
+  // Consultar e aplicar etiqueta fica livre; a chave só vale para mexer no cadastro (spec 0195).
+  tags: base
+    .use(appRouterPermission("etiquetas", { skipPathSegments: ["listTags", "getTagByLead", "listTagsWithoutWidget", "getReferencedWorkflows", "getDuplicateTags"] }))
+    .router(tagsRouter),
+  tagGroups: base.use(appRouterPermission("etiquetas", { skipPathSegments: ["list"] })).router(tagGroupsRouter),
   trackingPresets: trackingPresetsRouter,
   agents: agentsRouter,
   /** Astro Bot via WhatsApp — config + binding por user. */

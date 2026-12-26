@@ -29,8 +29,9 @@ Paths com `public` ou listados em `skipPathSegments` não passam pelo guarda.
 | `nasa-pages` | `pages` | `registerVisit` e `public*` ficam livres |
 | `astro` | `astro` | O chat HTTP `/api/astro/chat` exige Ver |
 | `space-station` | `spaceStation` | |
+| `etiquetas` | `tags`, `tagGroups` | Consultar fica livre (`skipPathSegments`); aplicar no lead segue `tracking`. O MCP e o Astro conferem a mesma chave |
 
-**Padrão sem configuração:** esses 5 apps começam **liberados para todos os papéis** (`PREVIOUSLY_UNRESTRICTED_APPS`), porque não tinham restrição antes. Os demais apps seguem `DEFAULT_PERMISSIONS` por papel. O Master sempre tem tudo.
+**Padrão sem configuração:** esses 6 apps começam **liberados para todos os papéis** (`PREVIOUSLY_UNRESTRICTED_APPS`), porque não tinham restrição antes. Os demais apps seguem `DEFAULT_PERMISSIONS` por papel. O Master sempre tem tudo.
 
 ## Ações especiais
 Definidas em `EXTENDED_ACTIONS_BY_APP`: Financeiro (Aprovar, Pagar) e STAR FRIENDS (Aprovar).

@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { useCanCreateTags } from "@/features/tags/hooks/use-can-create-tags";
 import { useCreateTag } from "@/features/tags/hooks/use-tag";
 import { useTags } from "@/features/tags/hooks/use-tags";
 import { cn } from "@/lib/utils";
@@ -489,6 +490,7 @@ const CreateTagInline = ({ trackingId, onCreated }: CreateTagInlineProps) => {
   const [name, setName] = useState("");
   const [color, setColor] = useState(DEFAULT_UI_COLORS[0]);
   const createTag = useCreateTag();
+  const canCreateTags = useCanCreateTags();
 
   const handleCreate = () => {
     const trimmed = name.trim();
@@ -505,6 +507,8 @@ const CreateTagInline = ({ trackingId, onCreated }: CreateTagInlineProps) => {
       },
     );
   };
+
+  if (!canCreateTags) return null;
 
   if (!isOpen) {
     return (
