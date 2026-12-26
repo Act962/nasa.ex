@@ -7,7 +7,7 @@ autor: Weydson
 criada: 2026-12-26
 atualizada: 2026-12-26
 branch: feature/W-permissions-etiquetas-20261226
-pr:
+pr: Act962/nasa.ex#618
 peso: leve
 ---
 
