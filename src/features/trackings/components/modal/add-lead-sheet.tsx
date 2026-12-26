@@ -43,6 +43,7 @@ import { useStatus } from "@/features/status/hooks/use-status";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { useTags } from "@/features/tags/hooks/use-tags";
+import { useCanCreateTags } from "@/features/tags/hooks/use-can-create-tags";
 import { useCreateTag } from "@/features/tags/hooks/use-tag";
 import {
   Tags,
@@ -180,6 +181,7 @@ export default function AddLeadSheet({
 
   const { tags, isLoadingTags } = useTags({ trackingId: selectedTrackingId });
   const createTag = useCreateTag();
+  const canCreateTags = useCanCreateTags();
   const [newTag, setNewTag] = useState("");
 
   const selectedStatus = watch("statusId");
@@ -523,14 +525,18 @@ export default function AddLeadSheet({
 
                   <TagsList>
                     <TagsEmpty>
-                      <button
-                        type="button"
-                        className="mx-auto flex items-center gap-2"
-                        onClick={handleCreateTag}
-                      >
-                        <PlusIcon size={14} />
-                        Criar tag: {newTag}
-                      </button>
+                      {canCreateTags ? (
+                        <button
+                          type="button"
+                          className="mx-auto flex items-center gap-2"
+                          onClick={handleCreateTag}
+                        >
+                          <PlusIcon size={14} />
+                          Criar tag: {newTag}
+                        </button>
+                      ) : (
+                        "Nenhuma tag encontrada."
+                      )}
                     </TagsEmpty>
 
                     <TagsGroup>

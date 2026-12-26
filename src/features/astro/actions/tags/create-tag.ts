@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
+import { hasAppPermission } from "@/features/permissions/server/app-permission";
 import type { AstroAction, AstroActionResult } from "../types";
 import { parsePickedAnswer, type AstroPicker } from "@/features/astro/lib/astro-picker";
 
@@ -161,6 +162,15 @@ export const createTagAction: AstroAction<typeof inputSchema> = {
         internalUrl: `/workspaces/${workspace.id}`,
         openLabel: "Abrir Workspace",
         appName: "Workspaces",
+      };
+    }
+
+    if (!(await hasAppPermission(ctx.organizationId, ctx.userId, "etiquetas", "canCreate"))) {
+      return {
+        status: "error",
+        title: "Sem permissão",
+        description: "Você não pode criar etiquetas nesta empresa. Peça a quem cuida delas ou ao Master (Configurações → Permissões → Etiquetas).",
+        appName: "Tracking",
       };
     }
 
