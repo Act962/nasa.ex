@@ -78,6 +78,41 @@ export const FORM_GUIDES: GuideDef[] = [
     },
   },
   {
+    key: "form.asset-control",
+    app: "form",
+    title: "Montar o controle de patrimônio",
+    summary: "Crie o formulário de bens da empresa e escolha quem vê as fichas.",
+    topicPattern: /\b(patrimonio|patrimonial|bens da empresa|inventario de bens|ativo imobilizado)\b/,
+    steps: [
+      {
+        anchor: "formStarterTemplates",
+        route: "/form",
+        title: "Escolha \"Controle de patrimônio\"",
+        message: "Nos modelos prontos, clique em Controle de patrimônio. Ele já vem com número, valor, onde está e com quem está.",
+        position: "top",
+        advanceOn: "click",
+      },
+      {
+        anchor: "formBuilderSettingsTab",
+        title: "Abra as Configurações",
+        message: "Aqui você escolhe quem da empresa pode ver as fichas dos bens.",
+        position: "bottom",
+        advanceOn: "click",
+      },
+      {
+        anchor: "formResponsesVisibility",
+        title: "Escolha quem vê as fichas",
+        message: "Só administradores, ou pessoas escolhidas. Quem não puder ver todas continua vendo as fichas que cadastrou.",
+        position: "left",
+        advanceOn: "next",
+      },
+    ],
+    finish: {
+      title: "Controle de patrimônio pronto! 🏷️",
+      message: "Publique o formulário e cadastre cada bem. A lista de fichas mostra número, item, onde está e com quem está.",
+    },
+  },
+  {
     key: "form.create",
     app: "form",
     title: "Criar um formulário",

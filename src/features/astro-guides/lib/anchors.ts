@@ -479,6 +479,26 @@ export const GUIDE_ANCHORS = {
     id: "form.create-button",
     description: "Botão \"Criar formulário\" em /form",
   },
+  formResponsesVisibility: {
+    id: "form.settings.responses-visibility",
+    description: "Opção \"Quem vê as fichas\" nas configurações do formulário (spec 0198)",
+  },
+  nerpFeaturesButton: {
+    id: "nerp.features-button",
+    description: "Botão \"Escolher funcionalidades\" do NERP (spec 0199)",
+  },
+  nerpFeaturesList: {
+    id: "nerp.features-list",
+    description: "Lista de funcionalidades do NERP na janela de escolha",
+  },
+  formBuilderSettingsTab: {
+    id: "form.builder.settings-tab",
+    description: "Aba Configurações no editor de formulário",
+  },
+  formStarterTemplates: {
+    id: "form.starter-templates",
+    description: "Lista de modelos prontos de formulário",
+  },
   formCreateTitle: {
     id: "form.create.title",
     description: "Campo de título no modal de novo formulário",
@@ -1186,6 +1206,30 @@ export const GUIDE_ANCHORS = {
   timeClockReportExport: {
     id: "ponto.report-export",
     description: "Botões \"Planilha\" e \"PDF\" do relatório do mês do Ponto",
+  },
+  timeClockScheduleTab: {
+    id: "ponto.schedule-tab",
+    description: "Aba \"Escala\" do app Ponto: calendário de turnos e folgas do mês (só para quem gerencia)",
+  },
+  timeClockGenerateSchedule: {
+    id: "ponto.generate-schedule",
+    description: "Botão \"Gerar mês 5x2\" da aba Escala do Ponto",
+  },
+  timeClockMemberHistory: {
+    id: "ponto.member-history",
+    description: "Botão da ficha do colaborador (últimos meses de jornada, folgas e extras) no cartão da aba Equipe do Ponto",
+  },
+  timeClockAdmissionDate: {
+    id: "ponto.admission-date",
+    description: "Campos \"Data de admissão\" e \"Férias em dia até\" na configuração do colaborador do Ponto",
+  },
+  timeClockMarkVacation: {
+    id: "ponto.mark-vacation",
+    description: "Botão \"Marcar férias\" da aba Escala do Ponto",
+  },
+  timeClockLaborRisks: {
+    id: "ponto.labor-risks",
+    description: "Quadro \"Riscos trabalhistas\" no topo do Relatório do Ponto: férias vencidas, folgas não dadas e jornada extrapolada",
   },
   webhooksAddEndpoint: {
     id: "webhooks.add-endpoint",

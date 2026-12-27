@@ -3,6 +3,7 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 const ALL_PERIOD_TYPES = [
   "DAILY",
@@ -20,6 +21,7 @@ const ALL_PERIOD_TYPES = [
 export const getSalesGoalRankingSettings = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("ranking"))
   .input(z.object({}).optional())
   .handler(async ({ context }) => {
     const settings = await prisma.salesGoalRankingSettings.findUnique({

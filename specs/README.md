@@ -162,25 +162,25 @@ rascunho ──▶ em-revisao ──▶ aprovada ──▶ implementada
 
 | # | Domínio | Título | Status |
 | --- | --- | --- | --- |
-| [0001](form/0001-form-submit-lead-placement.md) | form | Posicionamento de lead no submit público de formulário | em-revisao |
-| [0002](form/0002-formularios-com-escopo-de-action.md) | form | Formulários e respostas com escopo de Action | em-revisao |
+| [0001](form/0001-form-submit-lead-placement.md) | form | Posicionamento de lead no submit público de formulário | aprovada |
+| [0002](form/0002-formularios-com-escopo-de-action.md) | form | Formulários e respostas com escopo de Action | aprovada |
 | [0003](tracking-chat/0003-tracking-chat-baseline.md) | tracking-chat | Baseline do Tracking Chat — contrato do domínio | implementada |
 | [0004](tracking-chat/0004-video-por-script.md) | tracking-chat | Envio de vídeo pelo chat via anexo em Script | implementada |
-| [0005](form/0005-bloqueio-edicao-respostas-por-autoria.md) | form | Política configurável de edição de respostas de formulário | em-revisao |
+| [0005](form/0005-bloqueio-edicao-respostas-por-autoria.md) | form | Política configurável de edição de respostas de formulário | aprovada |
 | [0006](form/0006-prefill-de-campos-pela-identificacao.md) | form | Pré-preencher campos do formulário com dados da identificação | rascunho |
 | [0007](payment/0007-acesso-financeiro-por-whitelist.md) | payment | Acesso ao módulo financeiro por whitelist, sem senha própria | aprovada |
 | [0010](tracking-chat/0010-telefone-br-e-erros-outbound-estruturados.md) | tracking-chat | Corrigir normalização de telefone BR e estruturar erros do outbound | implementada |
 | [0011](tracking-chat/0011-filtros-avancados-na-lista-de-conversas.md) | tracking-chat | Filtros avançados e ordenação na lista de conversas do chat | implementada |
-| [0014](astro/0014-astro-agente-financeiro-tools-e-confirmacao.md) | astro | Astro como agente financeiro — pack de tools, confirmação e leitura de documentos | em-revisao |
-| [0015](astro/0015-astro-widget-flutuante.md) | astro | Painel de chat do Astro no orb flutuante | em-revisao |
-| [0016](payment/0016-extrato-pdf-e-conciliacao-pelo-astro.md) | payment | Extrato bancário em PDF e conciliação pelo Astro | em-revisao |
-| [0017](payment/0017-lembretes-com-envio-de-boleto.md) | payment | Lembretes que enviam o boleto por WhatsApp e e-mail | em-revisao |
-| [0018](payment/0018-caixa-de-entrada-gmail.md) | payment | Caixa de entrada Gmail do financeiro | em-revisao |
-| [0019](astro-bot/0019-whatsapp-escopo-financeiro-e-stars.md) | astro-bot | Astro pelo WhatsApp — escopo financeiro, mídia inbound e Stars | em-revisao |
-| [0020](stars/0020-catalogo-unico-de-preco-e-ponto-unico-de-cobranca.md) | stars | Catálogo único de preço e ponto único de cobrança de Stars | em-revisao |
-| [0021](stars/0021-registro-de-custo-por-evento-e-instrumentacao.md) | stars | Registro de custo por evento e instrumentação das chamadas pagas | em-revisao |
-| [0021](trafego/0021-trafego-captura-lead-e-notificacao-admin.md) | trafego | Captura de lead no wizard e notificação do admin | em-revisao |
-| [0022](notifications/0022-web-push-notification-service.md) | notifications | Serviço de notificação Web Push | em-revisao |
+| [0014](astro/0014-astro-agente-financeiro-tools-e-confirmacao.md) | astro | Astro como agente financeiro — pack de tools, confirmação e leitura de documentos | aprovada |
+| [0015](astro/0015-astro-widget-flutuante.md) | astro | Painel de chat do Astro no orb flutuante | aprovada |
+| [0016](payment/0016-extrato-pdf-e-conciliacao-pelo-astro.md) | payment | Extrato bancário em PDF e conciliação pelo Astro | aprovada |
+| [0017](payment/0017-lembretes-com-envio-de-boleto.md) | payment | Lembretes que enviam o boleto por WhatsApp e e-mail | aprovada |
+| [0018](payment/0018-caixa-de-entrada-gmail.md) | payment | Caixa de entrada Gmail do financeiro | aprovada |
+| [0019](astro-bot/0019-whatsapp-escopo-financeiro-e-stars.md) | astro-bot | Astro pelo WhatsApp — escopo financeiro, mídia inbound e Stars | aprovada |
+| [0020](stars/0020-catalogo-unico-de-preco-e-ponto-unico-de-cobranca.md) | stars | Catálogo único de preço e ponto único de cobrança de Stars | aprovada |
+| [0021](stars/0021-registro-de-custo-por-evento-e-instrumentacao.md) | stars | Registro de custo por evento e instrumentação das chamadas pagas | aprovada |
+| [0021](trafego/0021-trafego-captura-lead-e-notificacao-admin.md) | trafego | Captura de lead no wizard e notificação do admin | aprovada |
+| [0022](notifications/0022-web-push-notification-service.md) | notifications | Serviço de notificação Web Push | aprovada |
 | [0022](trafego/0022-trafego-pix-asaas.md) | trafego | Cobrança PIX automática pelo Asaas no checkout do trafeGO | rascunho |
 | [0023](astro/0023-astro-roteamento-por-intencao-e-proposta-com-link.md) | astro | Roteamento do Astro por intenção, com a proposta comercial como piloto | aprovada |
 | [0024](astro/0024-catalogo-de-verbos-do-astro.md) | astro | Catálogo de verbos do Astro — recorte por onda | aprovada |
@@ -197,27 +197,27 @@ rascunho ──▶ em-revisao ──▶ aprovada ──▶ implementada
 | [0037](notifications/0037-alerta-tokens-ia.md) | notifications | Alertar crédito de IA esgotado e consumo alto de tokens | implementada |
 | [0038](tracking-chat/0038-gatilho-do-lead.md) | tracking-chat | Gatilho do lead — mensagem agendada com período de ativação | implementada |
 | [0039](workflows/0039-construtor-rapido-de-gatilhos.md) | workflows | Construtor rápido de Gatilhos Automáticos (passo a passo, por frase e por lead) | implementada |
-| [0040](campanhas/0040-disparo-em-massa-self-service.md) | campanhas | Disparo em Massa self-service — número oficial, custos, taxa e subida de volume | em-revisao |
+| [0040](campanhas/0040-disparo-em-massa-self-service.md) | campanhas | Disparo em Massa self-service — número oficial, custos, taxa e subida de volume | aprovada |
 | [0046](astro/0046-astro-guia-na-tela.md) | astro | Astro Guia — passo a passo na tela real, com seta e balão | implementada |
-| [0047](comments/0047-guia-conectar-instagram-comments.md) | comments | Guia passo a passo para conectar o Instagram no COMMENTS | em-revisao |
-| [0048](astro/0048-astro-guia-em-outros-apps.md) | astro | Astro Guia em Chat, Agenda, Forge e Formulários | em-revisao |
-| [0049](astro/0049-astro-guia-workspace-financeiro-campanhas-contatos-equipe.md) | astro | Astro Guia em Workspace, Financeiro, Campanhas, Contatos e Equipe | em-revisao |
-| [0050](astro/0050-astro-guia-em-todos-os-apps.md) | astro | Astro Guia em todos os apps restantes | em-revisao |
-| [0051](accounting/0051-aba-contabil-fundacao.md) | accounting | Aba Contábil — fundação contábil, guias, documentos, créditos e precificação | em-revisao |
+| [0047](comments/0047-guia-conectar-instagram-comments.md) | comments | Guia passo a passo para conectar o Instagram no COMMENTS | aprovada |
+| [0048](astro/0048-astro-guia-em-outros-apps.md) | astro | Astro Guia em Chat, Agenda, Forge e Formulários | aprovada |
+| [0049](astro/0049-astro-guia-workspace-financeiro-campanhas-contatos-equipe.md) | astro | Astro Guia em Workspace, Financeiro, Campanhas, Contatos e Equipe | aprovada |
+| [0050](astro/0050-astro-guia-em-todos-os-apps.md) | astro | Astro Guia em todos os apps restantes | aprovada |
+| [0051](accounting/0051-aba-contabil-fundacao.md) | accounting | Aba Contábil — fundação contábil, guias, documentos, créditos e precificação | aprovada |
 | [0069](comments/0069-contas-do-instagram-nos-satelites.md) | comments | Conectar várias contas do Instagram pelos Satélites e escolher a conta no Comments | aprovada |
 | [0070](nasa-planner/0070-kits-da-marca-por-conta.md) | nasa-planner | Vários Kits da Marca por empresa, vinculados à conta do Instagram | aprovada |
 | [0071](nasa-planner/0071-planner-publica-pelas-contas-dos-satelites.md) | nasa-planner | Planner publica no Instagram pelas contas conectadas nos Satélites | aprovada |
-| [0072](tracking-chat/0072-resposta-da-equipe-a-visitante-sem-telefone.md) | tracking-chat | Equipe responde pelo Chat a visitante do ASTRO CHAT sem telefone | em-revisao |
-| [0074](payment/0074-lead-ganho-vira-conta-a-receber.md) | payment | Lead marcado como ganho vira conta a receber | em-revisao |
-| [0075](form/0075-fichas-com-itens-calculo-e-fechamento.md) | form | Fichas com itens, cálculo e fechamento por cliente | em-revisao |
+| [0072](tracking-chat/0072-resposta-da-equipe-a-visitante-sem-telefone.md) | tracking-chat | Equipe responde pelo Chat a visitante do ASTRO CHAT sem telefone | aprovada |
+| [0074](payment/0074-lead-ganho-vira-conta-a-receber.md) | payment | Lead marcado como ganho vira conta a receber | aprovada |
+| [0075](form/0075-fichas-com-itens-calculo-e-fechamento.md) | form | Fichas com itens, cálculo e fechamento por cliente | aprovada |
 | [0076](leads/0076-vinculados-do-lead.md) | leads | Vinculados do lead (dependentes, filiais) com cobrança pelo Financeiro | implementada |
 | [0077](workflows/0077-correcoes-api-oficial-e-gatilhos-orbita.md) | workflows | Correções API Oficial e Gatilhos ÓRBITA — jornada comentário → WhatsApp → curso → lead ganho | rascunho |
-| [0115](payment/0115-cobrancas-no-orbita-com-confirmacao-de-pagamento.md) | payment | Cobranças dentro do ÓRBITA, com confirmação do pagamento por várias fontes | em-revisao |
-| [0117](orbita-station/0117-orbita-station-3d-etapa-1.md) | orbita-station | Órbita Station 3D, etapa 1 — a estação do protótipo como código do app, em rota própria e sem banco | em-revisao |
-| [0118](orbita-station/0118-loja-orbita-itens-na-estacao.md) | orbita-station | Órbita Station 3D, etapa 5 — decorar a estação (itens grátis; a Loja Órbita com STARS fica para depois) | em-revisao |
+| [0115](payment/0115-cobrancas-no-orbita-com-confirmacao-de-pagamento.md) | payment | Cobranças dentro do ÓRBITA, com confirmação do pagamento por várias fontes | aprovada |
+| [0117](orbita-station/0117-orbita-station-3d-etapa-1.md) | orbita-station | Órbita Station 3D, etapa 1 — a estação do protótipo como código do app, em rota própria e sem banco | aprovada |
+| [0118](orbita-station/0118-loja-orbita-itens-na-estacao.md) | orbita-station | Órbita Station 3D, etapa 5 — decorar a estação (itens grátis; a Loja Órbita com STARS fica para depois) | aprovada |
 | [0119](orbita-station/0119-orbita-station-etapa-2-estacao-da-empresa.md) | orbita-station | Órbita Station 3D, etapa 2 — a estação da empresa no banco, avatar no servidor e colegas ao vivo | rascunho |
-| [0120](orbita-station/0120-orbita-station-etapa-3-salas-ligadas-aos-modulos.md) | orbita-station | Órbita Station 3D, etapa 3 — salas ligadas aos módulos, portas trancadas e interação por perto | em-revisao |
-| [0121](orbita-station/0121-orbita-station-etapa-4-dados-reais-nas-salas.md) | orbita-station | Órbita Station 3D, etapa 4 — dados reais nas salas, painel "O que pede atenção" e fila de leads do chat | em-revisao |
+| [0120](orbita-station/0120-orbita-station-etapa-3-salas-ligadas-aos-modulos.md) | orbita-station | Órbita Station 3D, etapa 3 — salas ligadas aos módulos, portas trancadas e interação por perto | aprovada |
+| [0121](orbita-station/0121-orbita-station-etapa-4-dados-reais-nas-salas.md) | orbita-station | Órbita Station 3D, etapa 4 — dados reais nas salas, painel "O que pede atenção" e fila de leads do chat | aprovada |
 | [0168](comments/0168-avaliacoes-do-google-no-comments.md) | comments | Avaliações do Google (Perfil da Empresa) como canal do Comments e do Chat | rascunho |
 | [0169](comments/0169-comentarios-do-tiktok-no-comments.md) | comments | Comentários do TikTok como canal do Comments e do Chat | rascunho |
 | [0122](trafego/0122-trafego-base-meta-e-desempenho.md) | trafego | Base Meta pelos Satélites, Desempenho com a conta real do cliente e "Corrigir valores" | implementada |
@@ -233,6 +233,10 @@ rascunho ──▶ em-revisao ──▶ aprovada ──▶ implementada
 | [0132](trafego/0132-trafego-avaliacao-do-claude-antes-de-publicar.md) | trafego | O Claude avalia o pedido completo a cada 2 horas pelo MCP, o cliente libera ("Aprovado, publicar" ou "Avaliar melhorias e aprovar") e o Claude publica pelo MCP da Meta | implementada |
 | [0130](payment/0130-banco-inter-pix-com-baixa-automatica.md) | payment | Conectar o Banco Inter para gerar o PIX de cada cobrança e dar baixa sozinho | rascunho |
 | [0194](actions/0194-gravar-reuniao-na-acao-e-baixar-o-audio.md) | actions | Gravar reunião de até 2h na ação sem perder o áudio e baixar o arquivo para transcrever e dividir as tarefas no ChatGPT ou no Claude | implementada |
+| [0196](time-clock/0196-escala-de-trabalho-5x2.md) | time-clock | Aba Escala de trabalho no Ponto: calendário do mês por colaborador, gerador 5x2, avisos da CLT e ficha do colaborador; o relatório usa a escala do dia | aprovada |
+| [0197](time-clock/0197-riscos-trabalhistas.md) | time-clock | Relatório de riscos trabalhistas no Ponto: férias vencidas (data de admissão e férias na escala), folgas não dadas e jornada extrapolada pelas batidas | aprovada |
+| [0198](form/0198-controle-de-patrimonio-e-quem-ve-as-fichas.md) | form | Modelo "Controle de patrimônio" nos Formulários e escolha de quem vê as fichas de cada formulário | aprovada |
+| [0199](nerp/0199-escolher-funcionalidades-do-nerp-na-conexao.md) | integrations | Escolher na conexão quais funcionalidades do NERP (estoque, vendas, catálogo...) vão para a empresa no ÓRBITA | aprovada |
 
 ---
 

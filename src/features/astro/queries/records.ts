@@ -1,6 +1,7 @@
 import "server-only";
 import prisma from "@/lib/prisma";
 import { money, periodFrom, plural, startOfMonth, startOfToday, type AstroQuery, type AstroQueryResult } from "./types";
+import { visibleRecordsWhere } from "@/features/form/server/responses-access";
 
 // Fichas com próxima data (spec 0081): previstas, vencidas, feitas, faturado e fichas de um cliente.
 // O vocabulário vem do nome dos formulários de ficha da empresa — "Manutenção" responde a
@@ -181,7 +182,8 @@ const recordsQuery: AstroQuery = {
     if (!subject) return null;
 
     const period = periodFrom(normalizedText);
-    const scope = { organizationId, formId: { in: subject.formIds } };
+    // Quem vê as fichas (spec 0198): o Astro responde só com o que a pessoa veria na tela.
+    const scope = { organizationId, formId: { in: subject.formIds }, AND: [await visibleRecordsWhere(organizationId, ctx.userId)] };
     const countLabel = (count: number) => `${count} ${plural(count, subject.noun.one, subject.noun.many)}`;
 
     // Feitas e faturado: fichas finalizadas pela data da ficha. Sem período, o mês corrente.

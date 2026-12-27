@@ -7,6 +7,7 @@ import { normalizeSearchText, readNextDateLabel } from "@/features/form-records/
 import { NEXT_DUE_FILTERS, nextDueBounds } from "@/features/form-records/lib/next-due-window";
 import { summarizeRecords, toDateRangeBounds } from "@/features/form-records/lib/records-summary";
 import { flattenBlocks } from "@/features/form-records/lib/response-values";
+import { formRecordsWhere } from "@/features/form/server/responses-access";
 
 // Lista de fichas de um formulário (spec 0075, RF-9): colunas vindas dos campos
 // marcados como "mostrar na lista", total por ficha e soma do filtro.
@@ -121,7 +122,8 @@ export const listFormRecords = base
     });
     if (!form) throw errors.NOT_FOUND({ message: "Formulário não encontrado" });
 
-    const scope = { organizationId, formId: form.id };
+    // Quem vê as fichas (spec 0198): fora da lista, só as que a pessoa cadastrou.
+    const scope = { organizationId, formId: form.id, ...(await formRecordsWhere(form.id, context.user.id)) };
     const dateBounds = toDateRangeBounds(input.dateFrom, input.dateTo);
     const where = {
       ...scope,

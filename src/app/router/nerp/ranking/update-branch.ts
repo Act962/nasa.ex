@@ -5,6 +5,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { requireOrgAdmin } from "../_access";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 const updateSalesGoalBranchInputSchema = z.object({
   branchId: z.string(),
@@ -18,6 +19,7 @@ const updateSalesGoalBranchInputSchema = z.object({
 export const updateSalesGoalBranch = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("ranking"))
   .input(updateSalesGoalBranchInputSchema)
   .handler(async ({ input, context }) => {
     await requireOrgAdmin(context.org.id, context.user.id);

@@ -11,6 +11,7 @@ import {
   resolveEditPolicy,
   EDIT_BLOCKED_MESSAGE,
 } from "@/features/form/lib/can-edit-response";
+import { canViewAllFormResponses, type ResponsesVisibility } from "@/features/form/lib/responses-visibility";
 
 /**
  * Busca uma `FormResponses` específica por ID, retornando junto:
@@ -111,6 +112,19 @@ export const getResponseById = base
         throw errors.UNAUTHORIZED({
           message: "Você não tem acesso a esta resposta",
         });
+      }
+
+      // Quem vê as fichas do formulário (spec 0198): fora da lista, só as próprias.
+      const canViewAll = canViewAllFormResponses(
+        {
+          visibility: (response.form.settings?.responsesVisibility ?? "ORG_MEMBERS") as ResponsesVisibility,
+          viewerUserIds: response.form.settings?.responsesViewerUserIds ?? [],
+          formCreatorId: response.form.userId,
+        },
+        { userId, memberRole: member.role },
+      );
+      if (!canViewAll && response.createdById !== userId) {
+        throw errors.FORBIDDEN({ message: "Você não tem acesso às fichas deste formulário." });
       }
 
       // Regra de NEGÓCIO: só participantes do tracking ATUAL do lead

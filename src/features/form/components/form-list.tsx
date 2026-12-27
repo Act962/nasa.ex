@@ -46,6 +46,7 @@ export function FormList() {
               name={form.name}
               published={form.published}
               isPublicOnSpace={form.isPublicOnSpace}
+              isRestricted={(form.settings?.responsesVisibility ?? "ORG_MEMBERS") !== "ORG_MEMBERS"}
               createdAt={form.createdAt}
               responses={form.responses}
               handlePublish={handlePublish}

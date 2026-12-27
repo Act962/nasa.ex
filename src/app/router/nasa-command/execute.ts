@@ -27,6 +27,7 @@ import { createProposalAction } from "@/features/astro/actions/forge/create-prop
 import { chargeStarsByAction } from "@/features/stars/lib/charge-by-action";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
 import { UNRESTRICTED_ITEM_FILTER } from "@/features/nbox/server/can-view-restricted-nbox";
+import { formResponsesWhere } from "@/features/form/server/responses-access";
 
 // ─── Fuzzy normaliser ─────────────────────────────────────────────────────────
 // Maps common misspellings / phonetic variants to canonical tokens so intent
@@ -1973,7 +1974,7 @@ CTA: [chamada para ação]`;
         }
 
         const recentResponses = await prisma.formResponses.findMany({
-          where: { formId: form.id },
+          where: { formId: form.id, ...(await formResponsesWhere(form.id, context.user.id)) },
           orderBy: { createdAt: "desc" },
           take: 10,
           select: { id: true, createdAt: true, lead: { select: { name: true } } },

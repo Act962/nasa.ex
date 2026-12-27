@@ -1,9 +1,95 @@
 import type { GuideDef } from "../types";
 import { GUIDE_RESULT_KINDS } from "../result-kinds";
 
-// Guias do app Ponto (spec 0164). Assunto mais específico (regra, relatório) antes de marcar.
+// Guias do app Ponto (specs 0164, 0196 e 0197). Assunto mais específico (riscos, férias, escala, regra, relatório) antes de marcar.
 
 export const TIME_CLOCK_GUIDES: GuideDef[] = [
+  {
+    key: "ponto.labor-risks",
+    app: "ponto",
+    title: "Ver os riscos trabalhistas da equipe",
+    summary: "Veja quem está com férias vencidas, semana sem folga ou jornada acima do limite, a partir das batidas.",
+    topicPattern: /\b(riscos? trabalhist\w*|passivo trabalhist\w*|processo trabalhist\w*|ferias vencidas)\b/,
+    steps: [
+      {
+        anchor: "timeClockReportTab",
+        route: "/ponto",
+        title: "Abra a aba Relatório",
+        message: "O quadro de riscos fica no topo, com o mês escolhido.",
+        position: "bottom",
+        advanceOn: "click",
+      },
+      {
+        anchor: "timeClockLaborRisks",
+        title: "Toque num bloco",
+        message: "Férias, Folgas ou Jornada: a lista mostra cada pessoa e os dias. Tocar na pessoa abre as marcações dela.",
+        position: "bottom",
+        advanceOn: "next",
+      },
+    ],
+    finish: {
+      title: "Tudo à vista! 🛡️",
+      message: "É um alerta para conferência, não um parecer jurídico: a convenção coletiva pode mudar os limites.",
+    },
+  },
+  {
+    key: "ponto.vacations",
+    app: "ponto",
+    title: "Marcar as férias de um colaborador",
+    summary: "Registre a data de admissão e marque os dias de férias na escala para o Ponto controlar o prazo.",
+    topicPattern: /\b(ferias|admissao|periodo aquisitivo|concessivo)\b/,
+    steps: [
+      {
+        anchor: "timeClockScheduleTab",
+        route: "/ponto",
+        title: "Abra a aba Escala",
+        message: "As férias ficam na escala, junto dos turnos e folgas.",
+        position: "bottom",
+        advanceOn: "click",
+      },
+      {
+        anchor: "timeClockMarkVacation",
+        title: "Clique em Marcar férias",
+        message: "Escolha a pessoa, o primeiro dia e quantos dias. O saldo aparece antes de gravar.",
+        position: "bottom",
+        advanceOn: "result",
+        resultKind: GUIDE_RESULT_KINDS.timeClockVacationMarked,
+      },
+    ],
+    finish: {
+      title: "Férias marcadas! 🏖️",
+      message: "Lembre de preencher a data de admissão em Equipe → Configurar para o prazo de férias ser calculado.",
+    },
+  },
+  {
+    key: "ponto.schedule",
+    app: "ponto",
+    title: "Montar a escala de trabalho 5x2",
+    summary: "Gere o mês com turnos e folgas de cada colaborador e ajuste dia a dia, com os avisos da CLT.",
+    topicPattern: /\b(escala|5x2|6x1|folgas?|turnos?)\b/,
+    steps: [
+      {
+        anchor: "timeClockScheduleTab",
+        route: "/ponto",
+        title: "Abra a aba Escala",
+        message: "O calendário mostra o turno ou a folga de cada pessoa em cada dia do mês.",
+        position: "bottom",
+        advanceOn: "click",
+      },
+      {
+        anchor: "timeClockGenerateSchedule",
+        title: "Clique em Gerar mês 5x2",
+        message: "Escolha a jornada, o intervalo, as 2 folgas da semana e os colaboradores. Depois toque num dia para ajustar.",
+        position: "bottom",
+        advanceOn: "result",
+        resultKind: GUIDE_RESULT_KINDS.timeClockScheduleGenerated,
+      },
+    ],
+    finish: {
+      title: "Escala pronta! 📅",
+      message: "O relatório já usa a escala de cada dia. Os avisos em amarelo mostram o que passa dos limites da CLT.",
+    },
+  },
   {
     key: "ponto.overtime-rule",
     app: "ponto",

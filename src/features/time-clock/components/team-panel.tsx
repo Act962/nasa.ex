@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClock, Settings2, Users } from "lucide-react";
+import { CalendarClock, FileClock, Settings2, Users } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -10,25 +10,19 @@ import { cn } from "@/lib/utils";
 import { formatCentsToMoney } from "@/utils/mask-money";
 import { useTimeClockTeam } from "../hooks/use-time-clock";
 import { MemberConfigSheet } from "./member-config-sheet";
+import { MemberHistorySheet } from "./member-history-sheet";
+import { initialsOf } from "./schedule-format";
 import { MemberPunchesSheet } from "./member-punches-sheet";
 
-// Equipe do Ponto: quem participa, diária e regras; atalho para as marcações de cada um.
+// Equipe do Ponto: quem participa, diária e regras; atalho para as marcações e a ficha de cada um.
 
 export type TeamMember = NonNullable<ReturnType<typeof useTimeClockTeam>["data"]>["members"][number];
-
-function initialsOf(name: string): string {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase())
-    .join("");
-}
 
 export function TeamPanel({ currentMonthKey }: { currentMonthKey: string }) {
   const { data, isLoading } = useTimeClockTeam();
   const [configMemberId, setConfigMemberId] = useState<string | null>(null);
-  const [punchesMember, setPunchesMember] = useState<{ id: string; name: string } | null>(null);
+  const [punchesMember, setPunchesMember] = useState<{ id: string; name: string; monthKey: string } | null>(null);
+  const [historyMember, setHistoryMember] = useState<{ id: string; name: string } | null>(null);
 
   if (isLoading) {
     return (
@@ -87,10 +81,21 @@ export function TeamPanel({ currentMonthKey }: { currentMonthKey: string }) {
               <Button
                 variant="outline"
                 className="flex-1 rounded-full"
-                onClick={() => setPunchesMember({ id: member.id, name: member.name })}
+                onClick={() => setPunchesMember({ id: member.id, name: member.name, monthKey: currentMonthKey })}
                 disabled={!member.profile}
               >
                 <CalendarClock className="size-4" /> Marcações
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                className="size-9 shrink-0 rounded-full"
+                aria-label="Ficha do colaborador"
+                onClick={() => setHistoryMember({ id: member.id, name: member.name })}
+                disabled={!member.profile}
+                data-guide={GUIDE_ANCHORS.timeClockMemberHistory.id}
+              >
+                <FileClock className="size-4" />
               </Button>
             </div>
           </div>
@@ -99,10 +104,19 @@ export function TeamPanel({ currentMonthKey }: { currentMonthKey: string }) {
 
       <MemberConfigSheet member={configMember} onOpenChange={(open) => !open && setConfigMemberId(null)} />
       <MemberPunchesSheet
-        key={punchesMember?.id ?? "none"}
+        key={punchesMember ? `${punchesMember.id}-${punchesMember.monthKey}` : "none"}
         member={punchesMember}
-        initialMonthKey={currentMonthKey}
+        initialMonthKey={punchesMember?.monthKey ?? currentMonthKey}
         onOpenChange={(open) => !open && setPunchesMember(null)}
+      />
+      <MemberHistorySheet
+        member={historyMember}
+        onOpenChange={(open) => !open && setHistoryMember(null)}
+        onOpenMonth={(monthKey) => {
+          if (!historyMember) return;
+          setPunchesMember({ ...historyMember, monthKey });
+          setHistoryMember(null);
+        }}
       />
     </div>
   );

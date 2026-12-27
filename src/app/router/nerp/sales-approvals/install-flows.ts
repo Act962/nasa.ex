@@ -9,11 +9,13 @@ import { createWorkflowFromBlueprint } from "@/features/workflows/lib/agent-pres
 import { findOrCreateTags } from "@/features/workflows/lib/agent-presets/find-or-create-tags";
 import { buildGuidedSaleBlueprints, GUIDED_SALE_TAGS } from "@/features/workflows/lib/agent-presets/venda-guiada-catalogo";
 import { listChatFields } from "@/features/workflows/lib/form-chat";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 // Spec 0104, D-5: cria os fluxos prontos da venda guiada nos Gatilhos do funil. Nascem pausados.
 export const installGuidedSaleFlows = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("sales"))
   .use(requireAppPermission("catalogo-online", "canEdit"))
   .input(z.object({ trackingId: z.string().min(1).optional(), registrationFormId: z.string().min(1).optional() }))
   .handler(async ({ input, context, errors }) => {

@@ -5,6 +5,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { requireAppPermission } from "@/app/middlewares/app-permission";
 import { CatalogQuoteError, sendOrderQuote } from "@/features/nerp-catalog/lib/order-quote-actions";
 import { InvalidQuoteError } from "@/features/nerp-catalog/lib/order-quote";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 const moneySchema = z.number().nonnegative().max(10_000_000);
 
@@ -12,6 +13,7 @@ const moneySchema = z.number().nonnegative().max(10_000_000);
 export const sendCatalogOrderQuote = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("catalog"))
   .use(requireAppPermission("lead-produtos", "canEdit"))
   .input(
     z.object({

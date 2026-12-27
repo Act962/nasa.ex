@@ -8,10 +8,12 @@ import { IntegrationPlatform } from "@/generated/prisma/enums";
 import { readNerpScopes, type StoredNerpConfig } from "@/features/nerp/lib/credentials";
 import { NERP_CATALOG_ORDER_SCOPE } from "@/features/nerp-catalog/lib/constants";
 import { buildAsaasWebhookUrl } from "@/features/nerp-catalog/lib/asaas-webhook-url";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 export const getNerpCatalogIntegration = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("catalog"))
   .use(requireAppPermission("catalogo-online", "canView"))
   .input(z.object({}).optional())
   .handler(async ({ context }) => {

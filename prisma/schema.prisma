@@ -566,6 +566,7 @@ model Organization {
   timeClockProfiles TimeClockProfile[]
   timeClockRules    TimeClockRule[]
   timeClockPunches  TimeClockPunch[]
+  timeClockShifts   TimeClockShift[]
 
   // ── App Webhooks (spec 0176) ──
   webhookEndpoints WebhookEndpoint[]
@@ -588,6 +589,7 @@ model Member {
   timeClockProfile TimeClockProfile?
   timeClockRules   TimeClockRule[]
   timeClockPunches TimeClockPunch[]
+  timeClockShifts  TimeClockShift[]
 
   @@unique([userId, organizationId])
   @@index([organizationId])
@@ -2514,6 +2516,12 @@ model FormSettings {
   /// com ids de bloco. Igual para a equipe toda. NULL = ordem do formulário, nada oculto.
   responsesDashboard Json? @map("responses_dashboard")
 
+  /// Quem vê as fichas deste formulário (spec 0198). Quem criou, dono e administradores
+  /// sempre veem; quem não pode ver todas ainda vê as que ele mesmo criou.
+  responsesVisibility    FormResponsesVisibility @default(ORG_MEMBERS) @map("responses_visibility")
+  /// Ids de usuário que veem todas as fichas quando `responsesVisibility = SELECTED`.
+  responsesViewerUserIds String[]                @default([]) @map("responses_viewer_user_ids")
+
   tracking Tracking? @relation(fields: [trackingId], references: [id], onDelete: SetNull)
   status   Status?   @relation(fields: [statusId], references: [id], onDelete: SetNull)
   form     Form      @relation(fields: [formId], references: [id], onDelete: Cascade)
@@ -2523,6 +2531,12 @@ model FormSettings {
 
 /// Quem pode editar as respostas de um formulário. Ordenado do mais aberto ao
 /// mais restrito; todo nível é subconjunto do padrão (spec 0005, D-15).
+enum FormResponsesVisibility {
+  ORG_MEMBERS // todos da empresa (padrão = hoje)
+  ADMINS // só quem criou o formulário, dono e administradores
+  SELECTED // além desses, as pessoas escolhidas
+}
+
 enum FormResponseEditPolicy {
   TRACKING_PARTICIPANTS // participantes do tracking atual do lead (padrão = hoje)
   AUTHOR_ONLY // apenas quem preencheu (gestores sempre passam)
@@ -12706,23 +12720,32 @@ enum TimeClockPunchSource {
   MANUAL
 }
 
+enum TimeClockShiftKind {
+  WORK
+  OFF
+  VACATION
+}
+
 /// Quem participa do ponto, a diária e a jornada normal de cada dia (minutos).
 model TimeClockProfile {
-  id               String   @id @default(cuid())
-  organizationId   String   @map("organization_id")
-  memberId         String   @unique @map("member_id")
-  isActive         Boolean  @default(true) @map("is_active")
-  dailyRateCents   Int      @default(0) @map("daily_rate_cents")
-  mondayMinutes    Int      @default(480) @map("monday_minutes")
-  tuesdayMinutes   Int      @default(480) @map("tuesday_minutes")
-  wednesdayMinutes Int      @default(480) @map("wednesday_minutes")
-  thursdayMinutes  Int      @default(480) @map("thursday_minutes")
-  fridayMinutes    Int      @default(480) @map("friday_minutes")
-  saturdayMinutes  Int      @default(0) @map("saturday_minutes")
-  sundayMinutes    Int      @default(0) @map("sunday_minutes")
-  timezone         String   @default("America/Sao_Paulo")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id                      String    @id @default(cuid())
+  organizationId          String    @map("organization_id")
+  memberId                String    @unique @map("member_id")
+  isActive                Boolean   @default(true) @map("is_active")
+  dailyRateCents          Int       @default(0) @map("daily_rate_cents")
+  mondayMinutes           Int       @default(480) @map("monday_minutes")
+  tuesdayMinutes          Int       @default(480) @map("tuesday_minutes")
+  wednesdayMinutes        Int       @default(480) @map("wednesday_minutes")
+  thursdayMinutes         Int       @default(480) @map("thursday_minutes")
+  fridayMinutes           Int       @default(480) @map("friday_minutes")
+  saturdayMinutes         Int       @default(0) @map("saturday_minutes")
+  sundayMinutes           Int       @default(0) @map("sunday_minutes")
+  timezone                String    @default("America/Sao_Paulo")
+  /// Data de admissão e "férias em dia até": base do cálculo de férias (spec 0197).
+  admissionDate           DateTime? @map("admission_date") @db.Date
+  vacationsSettledThrough DateTime? @map("vacations_settled_through") @db.Date
+  createdAt               DateTime  @default(now()) @map("created_at")
+  updatedAt               DateTime  @updatedAt @map("updated_at")
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
@@ -12781,6 +12804,30 @@ model TimeClockPunch {
   @@index([organizationId, memberId, punchedAt])
   @@index([organizationId, punchedAt])
   @@map("time_clock_punches")
+}
+
+/// Dia da escala de um colaborador (spec 0196, D-1): trabalho com horário e intervalo, ou folga.
+/// Minutos do dia; saída menor que a entrada = turno que atravessa a meia-noite.
+model TimeClockShift {
+  id             String             @id @default(cuid())
+  organizationId String             @map("organization_id")
+  memberId       String             @map("member_id")
+  workDate       DateTime           @map("work_date") @db.Date
+  kind           TimeClockShiftKind
+  startMinute    Int?               @map("start_minute")
+  endMinute      Int?               @map("end_minute")
+  breakMinutes   Int                @default(0) @map("break_minutes")
+  createdById    String             @map("created_by_id")
+  updatedById    String             @map("updated_by_id")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, workDate])
+  @@index([organizationId, workDate])
+  @@map("time_clock_shifts")
 }
 
 // ================= ÓRBITA STATION 3D (specs 0117 e 0119) =================

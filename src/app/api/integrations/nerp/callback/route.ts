@@ -39,6 +39,13 @@ export async function GET(req: NextRequest) {
 
   try {
     const creds = await exchangeNerpCode(code);
+    // A escolha de funcionalidades sobrevive a reconectar (spec 0199, RF-10).
+    const previous = await prisma.platformIntegration.findUnique({
+      where: { organizationId_platform: { organizationId: state.orgId, platform: IntegrationPlatform.NERP } },
+      select: { config: true },
+    });
+    const previousFeatures = ((previous?.config ?? {}) as { enabledFeatures?: unknown }).enabledFeatures;
+    const keptFeatures = Array.isArray(previousFeatures) ? { enabledFeatures: previousFeatures } : {};
 
     await prisma.platformIntegration.upsert({
       where: {
@@ -70,6 +77,7 @@ export async function GET(req: NextRequest) {
           scopes: creds.scopes ?? [...NERP_DEFAULT_SCOPES],
           connectedAt: new Date().toISOString(),
           consentByUserId: state.userId,
+          ...keptFeatures,
         },
         lastSyncAt: new Date(),
         lastErrorAt: null,
@@ -79,6 +87,8 @@ export async function GET(req: NextRequest) {
 
     const target = new URL(state.returnUrl, origin);
     target.searchParams.set("nerp_connected", "1");
+    // Primeira conexão (sem escolha salva): a tela abre a escolha de funcionalidades (RF-3).
+    if (!Array.isArray(previousFeatures)) target.searchParams.set("nerp_choose_features", "1");
     return NextResponse.redirect(target);
   } catch (err) {
     console.error("[nerp/callback] exchange falhou:", err);

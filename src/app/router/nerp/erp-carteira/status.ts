@@ -5,11 +5,13 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { isImportInProgress } from "@/features/erp-carteira/server/run-import";
 import { isOrgAdmin } from "../_access";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 // Spec 0106: situação da importação da carteira do ERP (card na integração NERP).
 export const getErpCarteiraStatus = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("customers"))
   .input(z.object({}).optional())
   .handler(async ({ context }) => {
     const [record, canImport] = await Promise.all([

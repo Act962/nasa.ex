@@ -13,6 +13,7 @@ import {
   resolveEditPolicy,
   EDIT_BLOCKED_MESSAGE,
 } from "@/features/form/lib/can-edit-response";
+import { visibleResponsesWhere } from "@/features/form/server/responses-access";
 
 /**
  * Lista todas as respostas de formulários vinculadas a um lead.
@@ -62,8 +63,9 @@ export const listFormResponsesByLead = base
     }
 
     try {
+      const visibleWhere = await visibleResponsesWhere(lead.tracking.organizationId, context.user.id);
       const responses = await prisma.formResponses.findMany({
-        where: { leadId: input.leadId },
+        where: { leadId: input.leadId, AND: [visibleWhere] },
         orderBy: { createdAt: "desc" },
         select: {
           id: true,

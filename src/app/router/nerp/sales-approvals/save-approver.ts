@@ -6,10 +6,12 @@ import { requireAppPermission } from "@/app/middlewares/app-permission";
 import prisma from "@/lib/prisma";
 import { toApproverPhone } from "@/features/nerp-catalog/lib/approvals/order-approvals";
 import { salesRoundSchema, salesSectorSchema } from "./shared";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 export const saveSalesApprover = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("sales"))
   .use(requireAppPermission("catalogo-online", "canEdit"))
   .input(
     z.object({

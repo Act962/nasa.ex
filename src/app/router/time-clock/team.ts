@@ -2,9 +2,11 @@ import { getPositionLabel } from "@/features/company/constants";
 import { DAY_KINDS, DEFAULT_TIME_ZONE, RULE_UNITS, RULE_VALUE_KINDS } from "@/features/time-clock/lib/constants";
 import { parseClockToMinutes } from "@/features/time-clock/lib/zoned-time";
 import {
+  dateKeyToWorkDate,
   findMemberInOrganization,
   fromWeeklyMinutes,
   toWeeklyMinutes,
+  workDateToDateKeyOrNull,
 } from "@/features/time-clock/server/time-clock-data";
 import prisma from "@/lib/prisma";
 import z from "zod";
@@ -13,6 +15,7 @@ import { timeClockManagerProcedure } from "./procedure";
 // Equipe do Ponto: quem participa, diária, jornada e regras de adicional (spec 0164, RF-7 a RF-9).
 
 const MAX_DAILY_RATE_CENTS = 100_000_00;
+const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const listTeam = timeClockManagerProcedure
   .route({ method: "GET", path: "/time-clock/team", summary: "Colaboradores, perfis e regras do ponto" })
@@ -43,6 +46,8 @@ export const listTeam = timeClockManagerProcedure
               dailyRateCents: member.timeClockProfile.dailyRateCents,
               weeklyMinutes: toWeeklyMinutes(member.timeClockProfile),
               timezone: member.timeClockProfile.timezone,
+              admissionDateKey: workDateToDateKeyOrNull(member.timeClockProfile.admissionDate),
+              vacationsSettledThroughKey: workDateToDateKeyOrNull(member.timeClockProfile.vacationsSettledThrough),
             }
           : null,
         rules: member.timeClockRules.map((rule) => ({
@@ -68,6 +73,8 @@ export const saveProfile = timeClockManagerProcedure
       isActive: z.boolean(),
       dailyRateCents: z.number().int().min(0).max(MAX_DAILY_RATE_CENTS),
       weeklyMinutes: z.array(z.number().int().min(0).max(24 * 60)).length(7),
+      admissionDateKey: dateKeySchema.nullish(),
+      vacationsSettledThroughKey: dateKeySchema.nullish(),
     }),
   )
   .handler(async ({ input, context, errors }) => {
@@ -78,6 +85,13 @@ export const saveProfile = timeClockManagerProcedure
       isActive: input.isActive,
       dailyRateCents: input.dailyRateCents,
       ...fromWeeklyMinutes(input.weeklyMinutes),
+      // `undefined` mantém o que está salvo; `null` apaga (spec 0197, RF-1 e RF-2).
+      ...(input.admissionDateKey !== undefined && {
+        admissionDate: input.admissionDateKey ? dateKeyToWorkDate(input.admissionDateKey) : null,
+      }),
+      ...(input.vacationsSettledThroughKey !== undefined && {
+        vacationsSettledThrough: input.vacationsSettledThroughKey ? dateKeyToWorkDate(input.vacationsSettledThroughKey) : null,
+      }),
     };
     await prisma.timeClockProfile.upsert({
       where: { memberId: member.id },

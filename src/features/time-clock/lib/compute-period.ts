@@ -52,10 +52,15 @@ export interface DayPair {
   exitAt: string | null;
 }
 
+export type JourneySource = "SCHEDULE" | "PROFILE";
+
 export interface DayResult {
   dateKey: string;
   weekday: number;
   isHoliday: boolean;
+  /** Jornada esperada do dia e de onde veio: a escala (spec 0196, D-3) ou a jornada fixa. */
+  expectedMinutes: number;
+  journeySource: JourneySource;
   pairs: DayPair[];
   workedMinutes: number;
   normalMinutes: number;
@@ -83,6 +88,8 @@ export interface ComputePeriodInput {
   rules: ComputeRule[];
   fromDateKey: string;
   toDateKey: string;
+  /** Jornada esperada por dia vinda da escala (spec 0196); dia fora do mapa usa a jornada fixa. */
+  scheduledMinutesByDate?: Map<string, number>;
 }
 
 interface RawPair {
@@ -181,10 +188,13 @@ function computeDay(dateKey: string, dayPairs: RawPair[], input: ComputePeriodIn
     return isHoliday;
   };
   const weekday = toLocalParts(dayPairs[0].entry.punchedAt, input.profile.timeZone).weekday;
-  const journeyMinutes = input.profile.weeklyMinutes[weekday] ?? 0;
+  const profileMinutes = input.profile.weeklyMinutes[weekday] ?? 0;
+  const scheduledMinutes = input.scheduledMinutesByDate?.get(dateKey);
+  const journeyMinutes = scheduledMinutes ?? profileMinutes;
+  // A hora-base do adicional em % segue a jornada fixa, para a escala não mudar o valor da hora (D-3).
   const valuation: DayValuation = {
     dailyRateCents: dayPairs[0].entry.dailyRateCentsSnapshot,
-    baseMinutes: journeyMinutes > 0 ? journeyMinutes : Math.max(0, ...input.profile.weeklyMinutes),
+    baseMinutes: profileMinutes > 0 ? profileMinutes : Math.max(0, ...input.profile.weeklyMinutes),
   };
 
   const minutesByRule = new Map<string, number>();
@@ -240,6 +250,8 @@ function computeDay(dateKey: string, dayPairs: RawPair[], input: ComputePeriodIn
     dateKey,
     weekday,
     isHoliday: isHolidayOn(dateKey),
+    expectedMinutes: journeyMinutes,
+    journeySource: scheduledMinutes === undefined ? "PROFILE" : "SCHEDULE",
     pairs: dayPairs.map((pair) => ({
       entryId: pair.entry.id,
       entryAt: pair.entry.punchedAt.toISOString(),

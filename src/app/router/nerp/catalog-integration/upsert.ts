@@ -9,6 +9,7 @@ import { decryptSecret, encryptSecret, last4 } from "@/lib/crypto";
 import { getAccountInfo, upsertPaymentWebhook } from "@/lib/asaas";
 import { toAsaasEnv } from "@/features/nerp-catalog/lib/integration-config";
 import { buildAsaasWebhookUrl } from "@/features/nerp-catalog/lib/asaas-webhook-url";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 const upsertInput = z.object({
   isActive: z.boolean(),
@@ -47,6 +48,7 @@ async function checkTrackingStatus(
 export const upsertNerpCatalogIntegration = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("catalog"))
   .use(requireAppPermission("catalogo-online", "canEdit"))
   .input(upsertInput)
   .handler(async ({ input, context, errors }) => {

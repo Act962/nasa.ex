@@ -21,6 +21,8 @@ import {
 import { NerpConnectCard } from "@/features/nerp/components/nerp-connect-card";
 import { NerpShell } from "../../../../features/nerp/components/nerp-shell";
 import { useNerpConnection } from "@/features/nerp/hooks/use-nerp-connection";
+import { NerpFeaturesPicker } from "@/features/nerp/components/nerp-features-picker";
+import { nerpFeatureForPath } from "@/features/nerp/lib/features";
 
 const DOMAINS = [
   {
@@ -80,12 +82,16 @@ export default function NerpHubPage() {
     <NerpShell
       title="nerp · ERP"
       description="Gerencie produtos, vendas, clientes e dashboards do seu ERP direto do ÓRBITA."
+      actions={<NerpFeaturesPicker />}
     >
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-4">
           {conn.connected && conn.isActive ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {DOMAINS.map(({ href, label, desc, icon: Icon }) => (
+              {DOMAINS.filter(({ href }) => {
+                const feature = nerpFeatureForPath(href);
+                return !feature || conn.enabledFeatures.includes(feature);
+              }).map(({ href, label, desc, icon: Icon }) => (
                 <Link key={href} href={href}>
                   <Card className="h-full transition-colors hover:bg-muted/50">
                     <CardHeader className="space-y-1">

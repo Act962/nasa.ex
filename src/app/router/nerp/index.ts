@@ -1,6 +1,7 @@
 import { nerpSalesApprovalsRouter } from "./sales-approvals";
 import { getNerpConnectionStatus } from "./get-connection-status";
 import { disconnectNerp } from "./disconnect";
+import { saveNerpFeatures } from "./features";
 import { nerpOrgRouter } from "./org";
 import { nerpProductsRouter } from "./products";
 import { nerpCategoriesRouter } from "./categories";
@@ -20,6 +21,7 @@ import { nerpErpCarteiraRouter } from "./erp-carteira";
 export const nerpRouter = {
   getConnectionStatus: getNerpConnectionStatus,
   disconnect: disconnectNerp,
+  saveFeatures: saveNerpFeatures,
   org: nerpOrgRouter,
   products: nerpProductsRouter,
   categories: nerpCategoriesRouter,

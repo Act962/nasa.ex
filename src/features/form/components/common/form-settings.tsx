@@ -50,6 +50,7 @@ import { GenerateActionsSection } from "./generate-actions-section";
 import { VariablePicker } from "@/features/tracking-executions/components/send-message/variable-picker";
 import { useVariableAutocomplete } from "@/features/tracking-executions/components/send-message/use-variable-autocomplete";
 import { OrbitaSpinner } from "@/components/orbita-spinner";
+import { ResponsesVisibilitySection } from "./responses-visibility-section";
 
 export function FormSettings() {
   const { formData, updateSettings } = useBuilderStore();
@@ -324,6 +325,10 @@ export function FormSettings() {
           )}
         </div>
       </section>
+
+      <Separator />
+
+      {formId && <ResponsesVisibilitySection formId={formId} />}
 
       <Separator />
 

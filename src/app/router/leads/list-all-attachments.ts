@@ -3,6 +3,7 @@ import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import z from "zod";
 import { resolveLeadAttachments } from "@/features/leads/lib/attachments";
+import { visibleResponsesWhere } from "@/features/form/server/responses-access";
 
 /**
  * Versão internal (autenticada) que retorna TODOS os anexos do lead já
@@ -22,15 +23,16 @@ export const listAllAttachments = base
       leadId: z.string(),
     }),
   )
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, context, errors }) => {
     try {
       const lead = await prisma.lead.findUnique({
         where: { id: input.leadId },
-        select: { id: true },
+        select: { id: true, tracking: { select: { organizationId: true } } },
       });
       if (!lead) throw errors.NOT_FOUND;
 
-      const items = await resolveLeadAttachments(input.leadId, 250);
+      const formResponsesWhere = await visibleResponsesWhere(lead.tracking.organizationId, context.user.id);
+      const items = await resolveLeadAttachments(input.leadId, 250, { formResponsesWhere });
       return { items };
     } catch (err: any) {
       if (err?.code === "NOT_FOUND") throw err;

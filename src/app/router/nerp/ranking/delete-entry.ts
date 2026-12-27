@@ -5,10 +5,12 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { requireOrgAdmin } from "../_access";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 export const deleteSalesGoalEntry = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("ranking"))
   .input(z.object({ entryId: z.string() }))
   .handler(async ({ input, context }) => {
     await requireOrgAdmin(context.org.id, context.user.id);

@@ -7,6 +7,7 @@ import { ORBIT_LOOKUP_BLOCK_TYPE } from "@/features/form-records/lib/orbit-looku
 import { toPeriodKey } from "@/features/form-records/lib/record-fields";
 import { flattenBlocks } from "@/features/form-records/lib/response-values";
 import { readKeyFieldValues } from "./lookup";
+import { visibleRecordsWhere } from "@/features/form/server/responses-access";
 
 // Tela inicial das fichas (spec 0075, RF-16): junta o formulário de abertura e
 // o que continua a partir dele (o que tem uma "Busca no Órbita" apontando para
@@ -122,8 +123,10 @@ export const getFormWorkspace = base
     const continuedRecordIds = continuedRecords
       .map((record) => record.sourceRecordId)
       .filter((recordId): recordId is string => recordId !== null);
-    const pendingWhere = { organizationId, formId: openingForm.id, id: { notIn: continuedRecordIds } };
-    const completedWhere = { organizationId, formId: completedFormId };
+    // Quem vê as fichas (spec 0198): listas e clientes só com o que a pessoa pode ver.
+    const visibleWhere = await visibleRecordsWhere(organizationId, context.user.id);
+    const pendingWhere = { organizationId, formId: openingForm.id, id: { notIn: continuedRecordIds }, AND: [visibleWhere] };
+    const completedWhere = { organizationId, formId: completedFormId, AND: [visibleWhere] };
     const recentFirst = [{ referenceDate: "desc" as const }, { createdAt: "desc" as const }];
 
     const currentPeriodKey = toPeriodKey(new Date());
@@ -134,7 +137,7 @@ export const getFormWorkspace = base
       followUpForm ? prisma.formRecord.count({ where: pendingWhere }) : 0,
       prisma.formRecord.findMany({ where: completedWhere, orderBy: recentFirst, take: LIST_SIZE, select: RECORD_SELECT }),
       prisma.formRecord.count({ where: completedWhere }),
-      prisma.formRecord.groupBy({ by: ["leadId"], where: { organizationId, formId: { in: formIds } }, _count: { _all: true } }),
+      prisma.formRecord.groupBy({ by: ["leadId"], where: { organizationId, formId: { in: formIds }, AND: [visibleWhere] }, _count: { _all: true } }),
       prisma.formRecord.groupBy({ by: ["periodKey"], where: { organizationId, formId: { in: formIds } }, orderBy: { periodKey: "desc" } }),
       prisma.formRecord.count({ where: { ...monthScope, formId: openingForm.id } }),
       prisma.formRecord.aggregate({ where: { ...monthScope, formId: completedFormId }, _count: { _all: true }, _sum: { usageTotalCents: true } }),

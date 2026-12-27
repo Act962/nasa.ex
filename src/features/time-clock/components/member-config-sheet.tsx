@@ -42,12 +42,21 @@ function MemberConfigSheetBody({ member, onOpenChange }: { member: TeamMember; o
   const [journeyClocks, setJourneyClocks] = useState<string[]>(
     (member.profile?.weeklyMinutes ?? DEFAULT_WEEKLY_MINUTES).map(formatMinutesAsClock),
   );
+  const [admissionDateKey, setAdmissionDateKey] = useState(member.profile?.admissionDateKey ?? "");
+  const [vacationsSettledThroughKey, setVacationsSettledThroughKey] = useState(member.profile?.vacationsSettledThroughKey ?? "");
   const [ruleDialog, setRuleDialog] = useState<{ open: boolean; rule: EditableRule | null }>({ open: false, rule: null });
 
   const handleSaveProfile = () => {
     const weeklyMinutes = journeyClocks.map((clock) => parseClockToMinutes(clock || "00:00") ?? 0);
     saveProfile.mutate(
-      { memberId: member.id, isActive, dailyRateCents: unmaskMoney(dailyRateMasked), weeklyMinutes },
+      {
+        memberId: member.id,
+        isActive,
+        dailyRateCents: unmaskMoney(dailyRateMasked),
+        weeklyMinutes,
+        admissionDateKey: admissionDateKey || null,
+        vacationsSettledThroughKey: vacationsSettledThroughKey || null,
+      },
       {
         onSuccess: () => toast.success("Ponto do colaborador salvo."),
         onError: (error) => toast.error(error.message || "Não foi possível salvar."),
@@ -97,6 +106,35 @@ function MemberConfigSheetBody({ member, onOpenChange }: { member: TeamMember; o
             onChange={(event) => setDailyRateMasked(maskMoney(event.target.value))}
           />
           <p className="text-xs text-muted-foreground">Base das regras em % da diária.</p>
+        </div>
+
+        <div className="flex flex-col gap-2" data-guide={GUIDE_ANCHORS.timeClockAdmissionDate.id}>
+          <Label>Férias</Label>
+          <p className="text-xs text-muted-foreground">
+            Com a data de admissão, o Relatório avisa férias vencidas e a vencer. Só quem gerencia o Ponto vê.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="admission-date" className="text-xs font-normal">
+                Data de admissão
+              </Label>
+              <Input id="admission-date" type="date" value={admissionDateKey} onChange={(event) => setAdmissionDateKey(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="vacations-settled" className="text-xs font-normal">
+                Férias em dia até
+              </Label>
+              <Input
+                id="vacations-settled"
+                type="date"
+                value={vacationsSettledThroughKey}
+                onChange={(event) => setVacationsSettledThroughKey(event.target.value)}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            &quot;Férias em dia até&quot;: use se as férias até essa data foram dadas fora do sistema.
+          </p>
         </div>
 
         <div className="flex flex-col gap-2">

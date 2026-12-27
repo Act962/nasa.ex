@@ -9,23 +9,14 @@ import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { formatCentsToMoney } from "@/utils/mask-money";
 import { useTimeClockReport } from "../hooks/use-time-clock";
 import { buildReportCsv } from "../lib/report-csv";
-import { formatDurationMinutes } from "../lib/zoned-time";
+import { LaborRisksPanel } from "./labor-risks-panel";
+import { formatDurationMinutes, formatMonthLabel, shiftMonthKey } from "../lib/zoned-time";
 
-// Relatório do mês (spec 0164, RF-12): por colaborador, horas e valor de cada regra.
+// Relatório do mês (spec 0164, RF-12): por colaborador, horas e valor de cada regra; riscos trabalhistas no topo (spec 0197).
 
 type ReportMember = NonNullable<ReturnType<typeof useTimeClockReport>["data"]>["members"][number];
 
 const WEEKDAY_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-
-function shiftMonth(monthKey: string, delta: number): string {
-  const [year, month] = monthKey.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1 + delta, 1)).toISOString().slice(0, 7);
-}
-
-function formatMonthLabel(monthKey: string): string {
-  const [year, month] = monthKey.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("pt-BR", { timeZone: "UTC", month: "long", year: "numeric" });
-}
 
 function formatDayLabel(dateKey: string, weekday: number): string {
   return `${dateKey.slice(8, 10)}/${dateKey.slice(5, 7)} ${WEEKDAY_SHORT[weekday]}`;
@@ -152,11 +143,11 @@ export function ReportPanel({ currentMonthKey }: { currentMonthKey: string }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Button size="icon" variant="outline" className="size-9 rounded-full" aria-label="Mês anterior" onClick={() => setMonthKey(shiftMonth(monthKey, -1))}>
+          <Button size="icon" variant="outline" className="size-9 rounded-full" aria-label="Mês anterior" onClick={() => setMonthKey(shiftMonthKey(monthKey, -1))}>
             <ChevronLeft className="size-4" />
           </Button>
           <span className="min-w-36 text-center text-sm font-semibold capitalize">{monthLabel}</span>
-          <Button size="icon" variant="outline" className="size-9 rounded-full" aria-label="Próximo mês" onClick={() => setMonthKey(shiftMonth(monthKey, 1))}>
+          <Button size="icon" variant="outline" className="size-9 rounded-full" aria-label="Próximo mês" onClick={() => setMonthKey(shiftMonthKey(monthKey, 1))}>
             <ChevronRight className="size-4" />
           </Button>
         </div>
@@ -189,6 +180,8 @@ export function ReportPanel({ currentMonthKey }: { currentMonthKey: string }) {
           <p className="text-lg font-bold tabular-nums">{members.length}</p>
         </div>
       </div>
+
+      <LaborRisksPanel monthKey={monthKey} />
 
       {isLoading ? (
         <div className="grid h-40 place-items-center">

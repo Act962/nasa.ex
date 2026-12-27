@@ -22,6 +22,7 @@ import { flattenBlocks, parseResponse, type RecordBlock } from "@/features/form-
 import { isOrgActionAllowed, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
 import { FORMS_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
+import { visibleResponsesWhere } from "@/features/form/server/responses-access";
 
 // Formulário pelo MCP (spec 0154): ler respostas legíveis e montar formulários com os mesmos blocos do editor.
 
@@ -85,10 +86,17 @@ async function loadActor(caller: ExternalAiCaller): Promise<FormActor> {
  * O dono da empresa vê todas.
  */
 async function responseVisibilityFilter(caller: ExternalAiCaller, organizationId: string): Promise<Prisma.FormResponsesWhereInput> {
+  // Quem vê as fichas do formulário (spec 0198) vale também para a IA.
+  const formVisibility = await visibleResponsesWhere(organizationId, caller.userId);
   const member = await prisma.member.findFirst({ where: { userId: caller.userId, organizationId }, select: { role: true } });
-  if (member?.role === "owner") return {};
+  if (member?.role === "owner") return formVisibility;
   const participations = await prisma.trackingParticipant.findMany({ where: { userId: caller.userId, tracking: { organizationId } }, select: { trackingId: true } });
-  return { OR: [{ leadId: null }, { lead: { trackingId: { in: participations.map((participation) => participation.trackingId) } } }] };
+  return {
+    AND: [
+      formVisibility,
+      { OR: [{ leadId: null }, { lead: { trackingId: { in: participations.map((participation) => participation.trackingId) } } }] },
+    ],
+  };
 }
 
 /** CPF com só os dois últimos dígitos à vista. */

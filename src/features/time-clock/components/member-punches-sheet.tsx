@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { useAddManualPunch, useMemberPunches, useVoidPunch } from "../hooks/use-time-clock";
-import { monthRange } from "../lib/zoned-time";
+import { formatMonthLabel, monthRange, shiftMonthKey } from "../lib/zoned-time";
 import { describePunch } from "./punch-chip";
 import { PunchDayGroups } from "./punch-day-groups";
 import { TimeClockSheet } from "./time-clock-sheet";
@@ -16,17 +16,6 @@ import { TimeClockSheet } from "./time-clock-sheet";
 // Marcações de um colaborador e correção pelo gestor (spec 0164, RF-13, D-7).
 
 type MemberPunch = NonNullable<ReturnType<typeof useMemberPunches>["data"]>["punches"][number];
-
-function shiftMonth(monthKey: string, delta: number): string {
-  const [year, month] = monthKey.split("-").map(Number);
-  const shifted = new Date(Date.UTC(year, month - 1 + delta, 1));
-  return shifted.toISOString().slice(0, 7);
-}
-
-function formatMonthLabel(monthKey: string): string {
-  const [year, month] = monthKey.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("pt-BR", { timeZone: "UTC", month: "long", year: "numeric" });
-}
 
 interface MemberPunchesSheetProps {
   member: { id: string; name: string } | null;
@@ -90,11 +79,11 @@ export function MemberPunchesSheet({ member, initialMonthKey, onOpenChange }: Me
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2">
-          <Button size="icon" variant="outline" className="size-9 rounded-full" aria-label="Mês anterior" onClick={() => setMonthKey(shiftMonth(monthKey, -1))}>
+          <Button size="icon" variant="outline" className="size-9 rounded-full" aria-label="Mês anterior" onClick={() => setMonthKey(shiftMonthKey(monthKey, -1))}>
             <ChevronLeft className="size-4" />
           </Button>
           <span className="text-sm font-semibold capitalize">{formatMonthLabel(monthKey)}</span>
-          <Button size="icon" variant="outline" className="size-9 rounded-full" aria-label="Próximo mês" onClick={() => setMonthKey(shiftMonth(monthKey, 1))}>
+          <Button size="icon" variant="outline" className="size-9 rounded-full" aria-label="Próximo mês" onClick={() => setMonthKey(shiftMonthKey(monthKey, 1))}>
             <ChevronRight className="size-4" />
           </Button>
         </div>

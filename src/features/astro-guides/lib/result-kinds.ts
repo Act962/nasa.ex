@@ -45,6 +45,8 @@ export const GUIDE_RESULT_KINDS = {
   forgeEventRuleSaved: "forge.event-rule-saved",
   timeClockPunched: "ponto.punched",
   timeClockRuleSaved: "ponto.rule-saved",
+  timeClockScheduleGenerated: "ponto.schedule-generated",
+  timeClockVacationMarked: "ponto.vacation-marked",
   webhookEndpointCreated: "webhooks.endpoint-created",
   loyaltyCampaignSaved: "loyalty-campaign-saved",
   reportSaved: "insights.report-saved",
