@@ -19,6 +19,7 @@ import {
 import { useTags } from "@/features/tags/hooks/use-tags";
 import { useTagGroups } from "@/features/tags/hooks/use-tag-groups";
 import { TagSheet } from "@/features/tags/components/tag-sheet";
+import { useCanCreateTags } from "@/features/tags/hooks/use-can-create-tags";
 import { orpc } from "@/lib/orpc";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, SettingsIcon, TagsIcon, XIcon } from "lucide-react";
@@ -30,6 +31,7 @@ export function TagsFilter() {
   const params = useParams<{ trackingId?: string }>();
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
+  const canCreateTags = useCanCreateTags();
   const { tags, isLoadingTags } = useTags({ trackingId: "ALL" });
   const { data: groupsData } = useTagGroups();
   const [search, setSearch] = useState("");
@@ -143,7 +145,7 @@ export function TagsFilter() {
                   "Carregando tags..."
                 ) : (
                   <div className="flex flex-col items-center justify-center gap-2">
-                    {!search ? (
+                    {!search || !canCreateTags ? (
                       "Nenhuma tag encontrada."
                     ) : (
                       <div

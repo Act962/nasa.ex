@@ -1,5 +1,6 @@
 "use client";
 
+import { isDefinedError } from "@orpc/client";
 import { orpc } from "@/lib/orpc";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -108,6 +109,10 @@ export const useCreateTag = () => {
 
         if (error.message === "Tag já existe") {
           toast.error("Tag já existe");
+          return;
+        }
+        if (isDefinedError(error) && error.code === "FORBIDDEN") {
+          toast.error(error.message);
           return;
         }
         toast.error("Erro ao criar tag, tente novamente");

@@ -4,6 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Prisma } from "@/generated/prisma/client";
 import { Decimal } from "@prisma/client/runtime/client";
 import prisma from "@/lib/prisma";
+import { hasAppPermission } from "@/features/permissions/server/app-permission";
+import type { PermissionAction } from "@/features/permissions/lib/app-permission-catalog";
 import { normalizeWhatsappPhoneBr } from "@/utils/format-phone";
 import { moveLeadToStage } from "@/features/leads/lib/move-lead";
 import {
@@ -108,9 +110,12 @@ async function loadTracking(caller: ExternalAiCaller, trackingId: string, option
 }
 
 /** Etiquetas são da empresa: quem só vê funis (VIEWER em todos) não cria nem muda etiqueta. */
-async function assertCanEditOrganizationTags(caller: ExternalAiCaller, organizationId: string) {
+async function assertCanEditOrganizationTags(caller: ExternalAiCaller, organizationId: string, action: PermissionAction) {
   const organizationRole = await loadOrganizationRole(caller, organizationId);
   if (!organizationRole) throw new Error("Empresa não encontrada, ou esta chave não dá acesso a ela.");
+  if (!(await hasAppPermission(organizationId, caller.userId, "etiquetas", action))) {
+    throw new Error("Você não tem permissão para mexer nas etiquetas desta empresa. Peça ao Master em Configurações → Permissões → Etiquetas.");
+  }
   if (ORG_MANAGER_ROLES.includes(organizationRole)) return;
   const editorParticipation = await prisma.trackingParticipant.findFirst({
     where: { userId: caller.userId, role: { not: "VIEWER" }, tracking: { organizationId, isArchived: false } },
@@ -119,13 +124,13 @@ async function assertCanEditOrganizationTags(caller: ExternalAiCaller, organizat
   if (!editorParticipation) throw new Error("Você só pode ver os funis desta empresa, não mudar as etiquetas dela.");
 }
 
-async function loadTag(caller: ExternalAiCaller, tagId: string) {
+async function loadTag(caller: ExternalAiCaller, tagId: string, action: PermissionAction) {
   const tag = await prisma.tag.findFirst({
     where: { id: tagId, ...(caller.credential === "key" ? { organizationId: { in: caller.organizationIds } } : {}) },
     select: { id: true, name: true, color: true, organizationId: true, trackingId: true, archivedAt: true },
   });
   if (!tag) throw new Error("Etiqueta não encontrada.");
-  await assertCanEditOrganizationTags(caller, tag.organizationId);
+  await assertCanEditOrganizationTags(caller, tag.organizationId, action);
   // Etiqueta do modo antigo (de um funil só): precisa mexer naquele funil.
   if (tag.trackingId) {
     await loadTracking(caller, tag.trackingId, { forEdit: true }).catch((error: unknown) => {
@@ -807,7 +812,7 @@ function registerTagTools(server: McpServer, caller: ExternalAiCaller) {
     },
     (input) =>
       runTrackingTool(caller, async () => {
-        await assertCanEditOrganizationTags(caller, input.organizationId);
+        await assertCanEditOrganizationTags(caller, input.organizationId, "canCreate");
         const tag = await createTagRecord({ actor: await loadActor(caller), via: caller.label, ...input });
         return { tagId: tag.id, name: tag.name, color: tag.color, organizationId: tag.organizationId };
       }),
@@ -827,7 +832,7 @@ function registerTagTools(server: McpServer, caller: ExternalAiCaller) {
     },
     ({ tagId, ...fields }) =>
       runTrackingTool(caller, async () => {
-        const tag = await loadTag(caller, tagId);
+        const tag = await loadTag(caller, tagId, "canEdit");
         if (Object.values(fields).every((value) => value === undefined)) throw new Error("Nada para mudar: mande name, color, description ou restore.");
         const updated = await updateTagRecord({ actor: await loadActor(caller), via: caller.label, tagId: tag.id, ...fields });
         return { tagId: updated.id, name: updated.name, color: updated.color, description: updated.description, archived: updated.archivedAt !== null };
@@ -843,7 +848,7 @@ function registerTagTools(server: McpServer, caller: ExternalAiCaller) {
     },
     ({ tagId, confirm }) =>
       runTrackingTool(caller, async () => {
-        const tag = await loadTag(caller, tagId);
+        const tag = await loadTag(caller, tagId, "canDelete");
         if (tag.archivedAt) throw new Error(`A etiqueta "${tag.name}" já está arquivada.`);
         if (confirm !== true) {
           const leadCount = await prisma.leadTag.count({ where: { tagId } });

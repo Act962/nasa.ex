@@ -18,6 +18,17 @@ export const ALL_APPS: AppPermissionDefinition[] = [
   // Core
   { key: "tracking",              label: "Tracking / CRM",          icon: "🎯" },
   { key: "tracking-automacoes",   label: "Tracking (Automações)",   icon: "⚡" },
+  {
+    key: "etiquetas",
+    label: "Etiquetas",
+    icon: "🏷️",
+    actionHints: {
+      canView: "Sem efeito: quem usa o CRM ou o chat sempre vê e aplica as etiquetas que já existem",
+      canCreate: "Criar etiquetas e grupos de etiquetas",
+      canEdit: "Renomear, descrever, agrupar e juntar etiquetas",
+      canDelete: "Arquivar e excluir etiquetas",
+    },
+  },
   { key: "contatos",              label: "Contatos",                icon: "👥" },
   {
     key: "lead-produtos",
@@ -211,7 +222,7 @@ export const APPS_WITH_EXTENDED_ACTIONS = new Set<string>(Object.keys(EXTENDED_A
 
 // Apps que já existiam sem nenhuma restrição por papel: começam liberados
 // para todos, para o deploy não tirar acesso de ninguém. O Master restringe.
-const PREVIOUSLY_UNRESTRICTED_APPS = new Set(["nerp", "comments", "nasa-pages", "astro", "space-station"]);
+const PREVIOUSLY_UNRESTRICTED_APPS = new Set(["nerp", "comments", "nasa-pages", "astro", "space-station", "etiquetas"]);
 
 // Apps novos que começam fechados para todos menos o Master: ele libera para a equipe quando quiser
 // (Órbita Station 3D, spec 0119, D-4 — a liberação gradual por empresa substitui um feature flag).

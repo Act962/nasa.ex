@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
 import { DuplicatesBanner } from "./duplicates-banner";
+import { useCanCreateTags } from "@/features/tags/hooks/use-can-create-tags";
 import { TagCreateForm } from "./tag-create-form";
 import { TagList } from "./tag-list";
 
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export function TagSheet({ open, onOpenChange, trackingId }: Props) {
+  const canCreateTags = useCanCreateTags();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent>
@@ -32,9 +34,12 @@ export function TagSheet({ open, onOpenChange, trackingId }: Props) {
         <DuplicatesBanner />
 
         <div className="space-y-4 flex flex-col flex-1 min-h-0 overflow-y-auto scroll-cols-tracking">
-          <TagCreateForm open={open} trackingId={trackingId} />
-
-          <Separator className="my-4" />
+          {canCreateTags && (
+            <>
+              <TagCreateForm open={open} trackingId={trackingId} />
+              <Separator className="my-4" />
+            </>
+          )}
 
           <TagList />
         </div>
