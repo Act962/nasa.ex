@@ -233,6 +233,7 @@ rascunho ──▶ em-revisao ──▶ aprovada ──▶ implementada
 | [0132](trafego/0132-trafego-avaliacao-do-claude-antes-de-publicar.md) | trafego | O Claude avalia o pedido completo a cada 2 horas pelo MCP, o cliente libera ("Aprovado, publicar" ou "Avaliar melhorias e aprovar") e o Claude publica pelo MCP da Meta | implementada |
 | [0130](payment/0130-banco-inter-pix-com-baixa-automatica.md) | payment | Conectar o Banco Inter para gerar o PIX de cada cobrança e dar baixa sozinho | rascunho |
 | [0194](actions/0194-gravar-reuniao-na-acao-e-baixar-o-audio.md) | actions | Gravar reunião de até 2h na ação sem perder o áudio e baixar o arquivo para transcrever e dividir as tarefas no ChatGPT ou no Claude | implementada |
+| [0195](permissions/0195-permissao-de-etiquetas.md) | permissions | Permissão "Etiquetas": o Master escolhe quem cria, edita e exclui etiquetas; aplicar no lead continua livre | implementada |
 | [0196](time-clock/0196-escala-de-trabalho-5x2.md) | time-clock | Aba Escala de trabalho no Ponto: calendário do mês por colaborador, gerador 5x2, avisos da CLT e ficha do colaborador; o relatório usa a escala do dia | aprovada |
 | [0197](time-clock/0197-riscos-trabalhistas.md) | time-clock | Relatório de riscos trabalhistas no Ponto: férias vencidas (data de admissão e férias na escala), folgas não dadas e jornada extrapolada pelas batidas | aprovada |
 | [0198](form/0198-controle-de-patrimonio-e-quem-ve-as-fichas.md) | form | Modelo "Controle de patrimônio" nos Formulários e escolha de quem vê as fichas de cada formulário | aprovada |

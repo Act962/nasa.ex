@@ -23,12 +23,13 @@ check("borda: Moderador vê app só do Master por padrão", getDefaultAppPermiss
 // RF-10: herança recurso → app.
 const all = { canView: true, canCreate: true, canEdit: true, canDelete: true, canApprove: false, canPay: false };
 const noTagCreate = { ...all, canCreate: false };
-check("CA-10 Ana sem criar tag: recurso recusa", !resolvePermissionsWithResources("member", "tracking:tags", { member: { "tracking:tags": noTagCreate }, role: {} }).canCreate);
-check("CA-10 ...mas segue criando lead", resolvePermissionsWithResources("member", "tracking:leads", { member: { "tracking:tags": noTagCreate }, role: {} }).canCreate);
+// Tags seguem a permissão "Etiquetas" (spec 0195), que chegou na main antes da 0201.
+check("CA-10 Ana sem criar tag: Etiquetas recusa", !resolvePermissionsWithResources("member", "etiquetas", { member: { etiquetas: noTagCreate }, role: {} }).canCreate);
+check("CA-10 ...mas segue criando lead", resolvePermissionsWithResources("member", "tracking:leads", { member: { etiquetas: noTagCreate }, role: {} }).canCreate);
 check("RF-10 recurso sem exceção herda a do app", !resolvePermissionsWithResources("member", "tracking:colunas", { member: { tracking: restricted }, role: {} }).canEdit);
-check("RF-10 pessoa no app vence papel no recurso", resolvePermissionsWithResources("member", "tracking:tags", { member: { tracking: all }, role: { "tracking:tags": restricted } }).canCreate);
-check("RF-10 Moderador ignora restrição de recurso", resolvePermissionsWithResources("moderador", "tracking:tags", { member: { "tracking:tags": restricted }, role: {} }).canCreate);
-check("CA-11 toda ferramenta de escrita do MCP do Tracking tem recurso", Object.values(TRACKING_MCP_TOOL_PERMISSIONS).every(([key]) => ALL_RESOURCES.some((resource) => resource.key === key)));
+check("RF-10 pessoa no app vence papel no recurso", resolvePermissionsWithResources("member", "tracking:colunas", { member: { tracking: all }, role: { "tracking:colunas": restricted } }).canCreate);
+check("RF-10 Moderador ignora restrição de recurso", resolvePermissionsWithResources("moderador", "tracking:colunas", { member: { "tracking:colunas": restricted }, role: {} }).canCreate);
+check("CA-11 toda ferramenta de escrita do MCP do Tracking tem recurso", Object.values(TRACKING_MCP_TOOL_PERMISSIONS).every(([key]) => key === "etiquetas" || ALL_RESOURCES.some((resource) => resource.key === key)));
 
 // Chat e Formulários: Single não perde nada no deploy (a tela não conferia).
 const none = { member: {}, role: {} };

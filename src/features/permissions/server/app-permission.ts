@@ -23,7 +23,7 @@ export async function getUserAppPermissions(
   });
   if (!member) return null;
   if (isFullAccessRole(member.role)) return resolveAppPermissions(member.role, key, null);
-  // Recurso (`tracking:tags`) herda do app: lê as duas chaves de uma vez (spec 0201, RF-10).
+  // Recurso (`tracking:leads`) herda do app: lê as duas chaves de uma vez (spec 0201, RF-10).
   const keys = [...new Set([key, appKeyOf(key)])];
   const [memberRows, roleRows] = await Promise.all([
     prisma.memberAppPermission.findMany({ where: { organizationId, userId, appKey: { in: keys } }, select: PERMISSION_ROW_SELECT }),

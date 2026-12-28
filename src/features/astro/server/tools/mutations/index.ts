@@ -3,6 +3,7 @@ import { insertAgendaAppointment } from "@/features/agenda/server/appointment-co
 import { tool } from "ai";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
+import { hasAppPermission } from "@/features/permissions/server/app-permission";
 import { recordAppointmentChange } from "@/features/org-defaults/lib/attendance/appointment";
 import { resolveOutboundProvider } from "@/features/tracking-chat/lib/providers";
 import {
@@ -188,6 +189,9 @@ export function buildMutationTools(ctx: AgentContext) {
       execute: async ({ name, color, scope, description }) => {
         if (!(await userBelongsToOrg(ctx.userId, ctx.organizationId))) {
           return { error: "Sem acesso à organização" };
+        }
+        if (!(await hasAppPermission(ctx.organizationId, ctx.userId, "etiquetas", "canCreate"))) {
+          return { error: "Você não tem permissão para criar etiquetas nesta empresa (Configurações → Permissões → Etiquetas)." };
         }
         const slug = name
           .normalize("NFD")

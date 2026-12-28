@@ -33,21 +33,6 @@ export const LEADS_ROUTER_PERMISSIONS: Record<string, Requirement> = {
   exportLeads: ["tracking:exportar", "canView"],
 };
 
-export const TAGS_ROUTER_PERMISSIONS: Record<string, Requirement> = {
-  createTag: ["tracking:tags", "canCreate"],
-  updateTag: ["tracking:tags", "canEdit"],
-  mergeDuplicateTags: ["tracking:tags", "canEdit"],
-  deleteTag: ["tracking:tags", "canDelete"],
-  purgeTag: ["tracking:tags", "canDelete"],
-};
-
-export const TAG_GROUPS_ROUTER_PERMISSIONS: Record<string, Requirement> = {
-  create: ["tracking:tags", "canCreate"],
-  update: ["tracking:tags", "canEdit"],
-  reorder: ["tracking:tags", "canEdit"],
-  delete: ["tracking:tags", "canDelete"],
-};
-
 export const STATUS_ROUTER_PERMISSIONS: Record<string, Requirement> = {
   create: ["tracking:colunas", "canCreate"],
   update: ["tracking:colunas", "canEdit"],
@@ -72,9 +57,9 @@ export const TRACKING_MCP_TOOL_PERMISSIONS: Record<string, Requirement> = {
   tracking_create_column: ["tracking:colunas", "canCreate"],
   tracking_update_column: ["tracking:colunas", "canEdit"],
   tracking_delete_column: ["tracking:colunas", "canDelete"],
-  tracking_create_tag: ["tracking:tags", "canCreate"],
-  tracking_update_tag: ["tracking:tags", "canEdit"],
-  tracking_archive_tag: ["tracking:tags", "canDelete"],
+  tracking_create_tag: ["etiquetas", "canCreate"],
+  tracking_update_tag: ["etiquetas", "canEdit"],
+  tracking_archive_tag: ["etiquetas", "canDelete"],
 };
 
 // Chat e Formulários (spec 0201, Etapa 2). Financeiro tem acesso próprio por pessoa (spec 0165): não entra aqui.

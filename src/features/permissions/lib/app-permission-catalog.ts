@@ -18,6 +18,17 @@ export const ALL_APPS: AppPermissionDefinition[] = [
   // Core
   { key: "tracking",              label: "Tracking / CRM",          icon: "🎯" },
   { key: "tracking-automacoes",   label: "Tracking (Automações)",   icon: "⚡" },
+  {
+    key: "etiquetas",
+    label: "Etiquetas",
+    icon: "🏷️",
+    actionHints: {
+      canView: "Sem efeito: quem usa o CRM ou o chat sempre vê e aplica as etiquetas que já existem",
+      canCreate: "Criar etiquetas e grupos de etiquetas",
+      canEdit: "Renomear, descrever, agrupar e juntar etiquetas",
+      canDelete: "Arquivar e excluir etiquetas",
+    },
+  },
   { key: "contatos",              label: "Contatos",                icon: "👥" },
   {
     key: "lead-produtos",
@@ -231,7 +242,7 @@ export const APPS_WITH_EXTENDED_ACTIONS = new Set<string>(Object.keys(EXTENDED_A
 // para todos, para o deploy não tirar acesso de ninguém. O Master restringe.
 // Tracking entra aqui na spec 0201 (Etapa 2): a tela não conferia a matriz, e Adm e Single moviam, editavam e
 // excluíam leads como participantes do funil. Começar liberado evita tirar isso de alguém no deploy.
-const PREVIOUSLY_UNRESTRICTED_APPS = new Set(["nerp", "comments", "nasa-pages", "astro", "space-station", "tracking", "workspace"]);
+const PREVIOUSLY_UNRESTRICTED_APPS = new Set(["nerp", "comments", "nasa-pages", "astro", "space-station", "tracking", "workspace", "etiquetas"]);
 
 // Apps novos que começam fechados para todos menos o Master: ele libera para a equipe quando quiser
 // (Órbita Station 3D, spec 0119, D-4 — a liberação gradual por empresa substitui um feature flag).
@@ -303,7 +314,6 @@ export const RESOURCES_BY_APP: Record<string, AppResourceDefinition[]> = {
     { key: "tracking:leads", label: "Leads", description: "Criar, importar, editar dados, anotar, etiquetar e encerrar leads", actions: ["canCreate", "canEdit"] },
     { key: "tracking:mover-lead", label: "Mover lead", description: "Arrastar o lead entre colunas e funis", actions: ["canEdit"] },
     { key: "tracking:excluir-lead", label: "Excluir e arquivar lead", description: "Mandar para a lixeira, arquivar e juntar leads duplicados", actions: ["canDelete"] },
-    { key: "tracking:tags", label: "Tags", description: "Criar, renomear e apagar tags da empresa", actions: ["canCreate", "canEdit", "canDelete"] },
     { key: "tracking:colunas", label: "Colunas", description: "Criar, renomear, reordenar e apagar colunas do funil", actions: ["canCreate", "canEdit", "canDelete"] },
     { key: "tracking:participantes", label: "Participantes do funil", description: "Pôr e tirar pessoas de um funil", actions: ["canEdit"] },
     { key: "tracking:exportar", label: "Exportar leads", description: "Baixar a planilha de leads", actions: ["canView"] },
@@ -349,7 +359,7 @@ export function isResourceKey(key: string): boolean {
   return RESOURCE_KEYS.has(key);
 }
 
-/** App dono da chave: `tracking:tags` → `tracking`; chave de app devolve ela mesma. */
+/** App dono da chave: `tracking:leads` → `tracking`; chave de app devolve ela mesma. */
 export function appKeyOf(key: string): string {
   return key.split(":")[0];
 }

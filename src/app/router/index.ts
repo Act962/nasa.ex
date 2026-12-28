@@ -84,8 +84,6 @@ import {
   SCRIPTS_ROUTER_PERMISSIONS,
   LEADS_ROUTER_PERMISSIONS,
   STATUS_ROUTER_PERMISSIONS,
-  TAGS_ROUTER_PERMISSIONS,
-  TAG_GROUPS_ROUTER_PERMISSIONS,
   TRACKING_ROUTER_PERMISSIONS,
 } from "@/features/permissions/lib/tracking-resource-permissions";
 import { commentsRouter } from "./comments";
@@ -111,8 +109,11 @@ export const router = {
   status: base.use(resourceRouterPermission(STATUS_ROUTER_PERMISSIONS)).router(statusRoutes),
   column: base.use(resourceRouterPermission(COLUMN_ROUTER_PERMISSIONS)).router(columnRoutes),
   leads: base.use(resourceRouterPermission(LEADS_ROUTER_PERMISSIONS)).router(leadRoutes),
-  tags: base.use(resourceRouterPermission(TAGS_ROUTER_PERMISSIONS)).router(tagsRouter),
-  tagGroups: base.use(resourceRouterPermission(TAG_GROUPS_ROUTER_PERMISSIONS)).router(tagGroupsRouter),
+  // Consultar e aplicar etiqueta fica livre; a chave só vale para mexer no cadastro (spec 0195).
+  tags: base
+    .use(appRouterPermission("etiquetas", { skipPathSegments: ["listTags", "getTagByLead", "listTagsWithoutWidget", "getReferencedWorkflows", "getDuplicateTags"] }))
+    .router(tagsRouter),
+  tagGroups: base.use(appRouterPermission("etiquetas", { skipPathSegments: ["list"] })).router(tagGroupsRouter),
   trackingPresets: trackingPresetsRouter,
   agents: agentsRouter,
   /** Astro Bot via WhatsApp — config + binding por user. */
