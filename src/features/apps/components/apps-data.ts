@@ -4,6 +4,7 @@ import {
   Calendar,
   CircleCheck,
   Fingerprint,
+  Gamepad2,
   ClipboardType,
   FolderOpen,
   GraduationCap,
@@ -47,6 +48,7 @@ import {
   GatilhosIcon,
   FlowAstroIcon,
   PontoIcon,
+  OrbitaPlayIcon,
   WebhooksIcon,
 } from "./app-icons";
 
@@ -338,6 +340,25 @@ export const APPS: AppDef[] = [
     activeUsers: null,
     theme: "purple",
     sidebarKey: "nasa-planner",
+  },
+  {
+    // Spec 0204 — jogos de prêmio para o totem, com a marca do cliente e o lead no funil.
+    id: "play",
+    name: "Órbita Play",
+    byline: "by ÓRBITA®",
+    status: "installed",
+    icon: OrbitaPlayIcon,
+    lineIcon: Gamepad2,
+    shortDesc: "Roleta, Raspadinha e Baú para totem, com prêmios e estoque",
+    fullDesc:
+      "Monte jogos de prêmio com as cores, o fundo e o logo do cliente, defina os prêmios com chance e estoque e abra no totem pelo navegador ou pelo APK. O visitante se cadastra por um formulário do Órbita, joga, e o lead entra no funil com o prêmio que ganhou. A engrenagem do totem, com senha, ajusta prêmios e estoque na hora.",
+    category: "Marketing",
+    integration: "Formulários · Tracking · Totem",
+    action: "internal",
+    href: "/play",
+    activeUsers: null,
+    theme: "purple",
+    sidebarKey: "play",
   },
   {
     // Spec 0164 — ponto pelo celular com diária e regras de hora extra por colaborador.

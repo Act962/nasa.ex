@@ -1,0 +1,22 @@
+{
+  "packageId": "com.orbitahub.play",
+  "host": "orbita.nasaex.com",
+  "name": "Órbita Play",
+  "launcherName": "Órbita Play",
+  "display": "fullscreen",
+  "orientation": "default",
+  "themeColor": "#0F172A",
+  "navigationColor": "#0F172A",
+  "backgroundColor": "#0F172A",
+  "enableNotifications": false,
+  "startUrl": "/totem",
+  "iconUrl": "https://orbita.nasaex.com/play/icon-512.png",
+  "maskableIconUrl": "https://orbita.nasaex.com/play/icon-512.png",
+  "webManifestUrl": "https://orbita.nasaex.com/play-manifest.webmanifest",
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "signingKey": { "path": "./orbita-play.keystore", "alias": "orbita-play" },
+  "fallbackType": "customtabs",
+  "features": {},
+  "minSdkVersion": 23
+}

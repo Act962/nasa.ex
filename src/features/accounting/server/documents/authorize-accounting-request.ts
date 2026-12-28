@@ -1,4 +1,5 @@
 import "server-only";
+import { PERMISSION_DENIED_MESSAGE } from "@/features/permissions/lib/permission-denied";
 
 import { auth } from "@/lib/auth";
 import { ensureOrgOwnerPaymentAccess } from "@/features/payment/server/ensure-payment-access";
@@ -38,7 +39,7 @@ export async function authorizeAccountingRequest(
 
   const access = await ensureOrgOwnerPaymentAccess(session.user, organization.id);
   if (!access || !access.isAuthorized) {
-    return { ok: false, status: 403, message: "Sem acesso ao módulo financeiro" };
+    return { ok: false, status: 403, message: PERMISSION_DENIED_MESSAGE };
   }
 
   const effective = resolveEffectivePermissions(access.role, access.permissions);

@@ -115,9 +115,9 @@ export function DashboardFilters({
   );
 
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      {/* Sem sombra nos controles: a linha rola na horizontal e cortava a sombra, desenhando uma faixa escura atrás deles. */}
-      <div className="flex flex-col gap-2 overflow-x-auto p-0.5 sm:flex-row sm:items-center [&_[data-slot=button]]:shadow-none [&_[data-slot=select-trigger]]:shadow-none">
+    <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* Os filtros quebram linha em vez de vazar para o lado da tela. */}
+      <div className="flex min-w-0 flex-col gap-2 p-0.5 sm:flex-row sm:flex-wrap sm:items-center [&_[data-slot=button]]:shadow-none [&_[data-slot=select-trigger]]:shadow-none">
         <OrganizationFilterButton
           options={organizationOptions}
           selectedIds={organizationIds}

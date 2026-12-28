@@ -5,6 +5,42 @@ const WORKSPACE_PATH = "^/workspaces/[^/]+";
 
 export const WORKSPACE_GUIDES: GuideDef[] = [
   {
+    key: "workspace.recurring-action",
+    app: "workspace",
+    title: "Fazer uma ação se repetir",
+    summary: "Rotinas da equipe voltam sozinhas: ao concluir, a próxima nasce com a nova data.",
+    topicPattern: /\b(repet\w*|recorrent\w*|rotinas?|toda (semana|segunda|terca|quarta|quinta|sexta)|todo (dia|mes))\b/,
+    steps: [
+      {
+        anchor: "workspaceList",
+        route: "/workspaces",
+        skipWhenPath: WORKSPACE_PATH,
+        title: "Abra o workspace",
+        message: "Clique no workspace da rotina.",
+        position: "top",
+        advanceOn: "click",
+      },
+      {
+        anchor: "actionNewButton",
+        title: "Clique em Nova ação",
+        message: "Ou abra uma ação que já existe: o campo Repetir fica na lateral.",
+        position: "bottom",
+        advanceOn: "click",
+      },
+      {
+        anchor: "actionRecurrence",
+        title: "Escolha como repete",
+        message: "Defina antes a data de entrega. Ao concluir, a próxima aparece na primeira coluna, com o checklist desmarcado.",
+        position: "top",
+        advanceOn: "click",
+      },
+    ],
+    finish: {
+      title: "Rotina pronta 🔁",
+      message: "Para parar, abra a ação e escolha \"Não repete\".",
+    },
+  },
+  {
     key: "workspace.create-action",
     app: "workspace",
     title: "Criar uma ação no workspace",

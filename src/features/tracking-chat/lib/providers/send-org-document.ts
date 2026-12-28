@@ -92,6 +92,10 @@ export async function sendOrganizationWhatsAppTemplate(params: {
   languageCode: string;
   bodyParameters: string[];
   senderTrackingId?: string | null;
+  /** Modelo com imagem no cabeçalho: link público da imagem. */
+  headerImageUrl?: string;
+  /** Parâmetros de botão (ex.: botão "copiar código" do modelo de autenticação). */
+  buttonParameters?: ReadonlyArray<{ index: number; subType: "quick_reply" | "url"; value: string }>;
 }): Promise<OrganizationWhatsAppSendResult> {
   const recipientPhone = normalizePhoneToMetaE164(params.phone);
   if (recipientPhone.length < 10) return { isSent: false, reason: "invalid_phone" };
@@ -107,6 +111,8 @@ export async function sendOrganizationWhatsAppTemplate(params: {
       templateName: params.templateName,
       languageCode: params.languageCode,
       bodyParameters: params.bodyParameters,
+      headerImageUrl: params.headerImageUrl,
+      buttonParameters: params.buttonParameters,
       markPreviousAsRead: false,
     });
     return { isSent: true, externalMessageId: result.externalMessageId, trackingId: resolved.trackingId };

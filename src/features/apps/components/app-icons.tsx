@@ -26,4 +26,5 @@ export {
   SpaceStationIcon,
   PontoIcon,
   WebhooksIcon,
+  OrbitaPlayIcon,
 } from "./app-icons-b";

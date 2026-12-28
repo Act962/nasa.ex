@@ -8,7 +8,7 @@ import { KPIGeneralCards } from "./kpi/general-cards";
 import { StatusConversionPanel } from "./status-conversion/status-conversion-panel";
 import { ChartWrapper } from "./chart-wrapper";
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 // Charts puxam recharts (pesado) e só aparecem nesta rota de insights. Lazy com
 // ssr:false mantém recharts fora do grafo até o dashboard montar de fato.
@@ -57,6 +57,7 @@ import { OrgLayoutProvider } from "@/features/insights/context/org-layout-provid
 import { AppMetricCard } from "./app-metric-card";
 import { AddInsightButton } from "./add-insight-button";
 import { LayoutEditToolbar } from "./layout-edit-toolbar";
+import { AppliedTemplateBanner } from "./reports/applied-template-banner";
 import { WidgetTag } from "./widget";
 import {
   ForgeSection,
@@ -86,6 +87,7 @@ import { CrossChart } from "./cross-chart/cross-chart";
 import { CrossInsightTiles } from "./cross-insight-tiles";
 import { InsightReport } from "./insight-report";
 import { InsightsSidebar } from "./insights-sidebar";
+import { useInsightsStore } from "../context/use-insights";
 
 interface TrackingDashboardProps {
   initialData?: DashboardReport;
@@ -201,6 +203,12 @@ export function TrackingDashboard({
   );
   const { trackings } = useQueryListAllTrackings(organizationIds);
   const { data: organization } = authClient.useListOrganizations();
+  const { data: activeOrganization } = authClient.useActiveOrganization();
+  const defaultOrganizationTo = useInsightsStore((state) => state.defaultOrganizationTo);
+  // Abre filtrado na empresa atual até a pessoa escolher outra coisa no filtro.
+  useEffect(() => {
+    if (activeOrganization?.id) defaultOrganizationTo(activeOrganization.id);
+  }, [activeOrganization?.id, defaultOrganizationTo]);
 
   const appsInput = {
     organizationIds: organizationIds.length ? organizationIds : undefined,
@@ -437,6 +445,7 @@ export function TrackingDashboard({
               )}
             >
               <LayoutEditToolbar />
+              <AppliedTemplateBanner />
 
           {/* Toggle pra recolher "Todos os Apps" + "Filtros" — bloco que
               ocupa bastante espaço vertical e nem sempre precisa ficar à

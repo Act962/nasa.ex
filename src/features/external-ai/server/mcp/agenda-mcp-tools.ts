@@ -29,6 +29,7 @@ import { loadApprovedTemplates } from "@/app/router/integrations/list-whatsapp-t
 import { isOrgActionAllowed, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
 import { AGENDA_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
+import { noteMcpOrganization } from "./mcp-guard";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -60,6 +61,7 @@ async function listCallerOrganizationIds(caller: ExternalAiCaller): Promise<stri
 
 async function isAgendaActionAllowed(caller: ExternalAiCaller, organizationId: string, action: AgendaAction): Promise<boolean> {
   if (caller.credential === "key" && !caller.organizationIds.includes(organizationId)) return false;
+  noteMcpOrganization(organizationId);
   return isOrgActionAllowed(await resolveOrgPermissions(caller.userId, organizationId), APP_KEY, action);
 }
 

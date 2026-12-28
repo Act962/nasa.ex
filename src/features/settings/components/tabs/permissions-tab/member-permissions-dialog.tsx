@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronDown, RotateCcw } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Bot, ChevronDown, RotateCcw, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { useSetMemberPermissions } from "@/features/permissions/hooks/use-member-permissions";
@@ -12,6 +13,8 @@ import { MemberFinanceAccess } from "@/features/payment/components/access/member
 import {
   ALL_APPS,
   EXTENDED_ACTIONS_BY_APP,
+  MCP_READ_ONLY_KEY,
+  RESOURCES_BY_APP,
   ROLE_LABELS,
   type AppPermissions,
   type PermissionAction,
@@ -25,6 +28,12 @@ const BASE_ACTIONS: { action: PermissionAction; label: string }[] = [
 ];
 
 const EXTENDED_LABELS: Partial<Record<PermissionAction, string>> = { canApprove: "Aprovar", canPay: "Pagar" };
+const ACTION_LABELS: Record<PermissionAction, string> = { canView: "Ver", canCreate: "Criar", canEdit: "Editar", canDelete: "Excluir", canApprove: "Aprovar", canPay: "Pagar" };
+const NO_ACCESS: AppPermissions = { canView: false, canCreate: false, canEdit: false, canDelete: false, canApprove: false, canPay: false };
+
+function normalize(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
 
 interface MemberPermissionsDialogProps {
   open: boolean;
@@ -43,7 +52,52 @@ export function MemberPermissionsDialog({ open, onOpenChange, member, rolePermis
 
   // Campos do Financeiro por pessoa (spec 0165): abre o mesmo acesso de Financeiro → Acesso.
   const [isFinanceDetailOpen, setIsFinanceDetailOpen] = useState(false);
-  const effectiveFor = (appKey: string): AppPermissions => overrides[appKey] ?? rolePermissions[appKey];
+  const [searchTerm, setSearchTerm] = useState("");
+  const [expandedApps, setExpandedApps] = useState<Set<string>>(new Set());
+  const effectiveFor = (appKey: string): AppPermissions => overrides[appKey] ?? rolePermissions[appKey] ?? NO_ACCESS;
+  // Recurso herda (spec 0201, RF-10): pessoa no recurso → pessoa no app → papel no recurso (já herda do app).
+  const resourceEffectiveFor = (appKey: string, resourceKey: string): AppPermissions =>
+    overrides[resourceKey] ?? overrides[appKey] ?? rolePermissions[resourceKey] ?? effectiveFor(appKey);
+  const keysOfApp = (appKey: string) => [appKey, ...(RESOURCES_BY_APP[appKey] ?? []).map((resource) => resource.key)];
+
+  const toggleResource = (appKey: string, resourceKey: string, action: PermissionAction, isEnabled: boolean) =>
+    setOverrides({ ...overrides, [resourceKey]: { ...resourceEffectiveFor(appKey, resourceKey), [action]: isEnabled } });
+
+  const removeKeys = (keys: string[]) => {
+    const next = { ...overrides };
+    for (const key of keys) delete next[key];
+    setOverrides(next);
+  };
+
+  /** Atalhos por app (RF-13): aplicam no app e limpam os recursos, que voltam a herdar dele. */
+  const applyPreset = (appKey: string, preset: "view" | "default" | "all") => {
+    const next = { ...overrides };
+    for (const key of keysOfApp(appKey)) delete next[key];
+    const extended = EXTENDED_ACTIONS_BY_APP[appKey] ?? [];
+    if (preset === "view") next[appKey] = { ...NO_ACCESS, canView: true };
+    if (preset === "all") next[appKey] = { canView: true, canCreate: true, canEdit: true, canDelete: true, canApprove: extended.includes("canApprove"), canPay: extended.includes("canPay") };
+    setOverrides(next);
+  };
+
+  const toggleExpanded = (appKey: string) => {
+    const next = new Set(expandedApps);
+    if (next.has(appKey)) next.delete(appKey);
+    else next.add(appKey);
+    setExpandedApps(next);
+  };
+
+  const normalizedSearch = normalize(searchTerm.trim());
+  const visibleApps = useMemo(
+    () =>
+      ALL_APPS.flatMap((app) => {
+        const allResources = RESOURCES_BY_APP[app.key] ?? [];
+        if (!normalizedSearch) return [{ app, resources: allResources, isAppMatch: true }];
+        const isAppMatch = normalize(app.label).includes(normalizedSearch);
+        const resources = allResources.filter((resource) => isAppMatch || normalize(`${resource.label} ${resource.description}`).includes(normalizedSearch));
+        return isAppMatch || resources.length > 0 ? [{ app, resources, isAppMatch }] : [];
+      }),
+    [normalizedSearch],
+  );
 
   const toggle = (appKey: string, action: PermissionAction, isEnabled: boolean) => {
     const next = { ...effectiveFor(appKey), [action]: isEnabled };
@@ -53,9 +107,14 @@ export function MemberPermissionsDialog({ open, onOpenChange, member, rolePermis
     setOverrides({ ...overrides, [appKey]: next });
   };
 
-  const resetApp = (appKey: string) => {
-    const { [appKey]: _removed, ...rest } = overrides;
-    setOverrides(rest);
+  // "Pelo MCP: só consultar" (spec 0201, RF-6): linha própria, fora da lista de apps.
+  const isMcpReadOnly = Boolean(overrides[MCP_READ_ONLY_KEY]);
+  const setMcpReadOnly = (isEnabled: boolean) => {
+    if (!isEnabled) return removeKeys([MCP_READ_ONLY_KEY]);
+    setOverrides({
+      ...overrides,
+      [MCP_READ_ONLY_KEY]: { canView: true, canCreate: false, canEdit: false, canDelete: false, canApprove: false, canPay: false },
+    });
   };
 
   const save = () => {
@@ -77,32 +136,68 @@ export function MemberPermissionsDialog({ open, onOpenChange, member, rolePermis
         <DialogHeader>
           <DialogTitle>Permissões de {member.name}</DialogTitle>
           <DialogDescription>
-            Cada app segue o papel {ROLE_LABELS[member.role] ?? member.role} até você mudar algo. Sem &quot;Ver&quot;, o app some do menu dessa pessoa.
+            Cada app e recurso segue o papel {ROLE_LABELS[member.role] ?? member.role} até você mudar algo. Sem &quot;Ver&quot;, o app some do menu dessa pessoa.
           </DialogDescription>
         </DialogHeader>
 
+        <label className="flex items-start gap-3 rounded-xl border bg-muted/30 px-3 py-3">
+          <Bot className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">Pelo MCP: só consultar</span>
+            <span className="block text-xs text-muted-foreground">
+              Ligado, o Claude, o ChatGPT e outras IAs conectadas só leem dados em nome desta pessoa. Para criar, mudar ou excluir, ela usa a tela.
+            </span>
+          </span>
+          <Switch checked={isMcpReadOnly} onCheckedChange={setMcpReadOnly} aria-label="Pelo MCP: só consultar" />
+        </label>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Buscar app ou recurso (ex.: tag, coluna, exportar)"
+            className="h-9 pl-8 text-sm"
+          />
+        </div>
+
         <ul className="min-h-0 flex-1 divide-y overflow-y-auto rounded-xl border">
-          {ALL_APPS.map((app) => {
+          {visibleApps.length === 0 && <li className="px-3 py-8 text-center text-sm text-muted-foreground">Nada encontrado para “{searchTerm}”.</li>}
+          {visibleApps.map(({ app, resources, isAppMatch }) => {
             const permissions = effectiveFor(app.key);
-            const isCustom = Boolean(overrides[app.key]);
-            const actions = [
-              ...BASE_ACTIONS,
-              ...(EXTENDED_ACTIONS_BY_APP[app.key] ?? []).map((action) => ({ action, label: EXTENDED_LABELS[action] ?? action })),
-            ];
+            const isCustom = keysOfApp(app.key).some((key) => Boolean(overrides[key]));
+            const isExpanded = expandedApps.has(app.key) || (Boolean(normalizedSearch) && !isAppMatch);
+            // App com recursos: as ações ficam nos recursos; no app sobra só o "Ver" (se aparece no menu).
+            const hasResources = (RESOURCES_BY_APP[app.key] ?? []).length > 0;
+            const actions = hasResources
+              ? BASE_ACTIONS.filter(({ action }) => action === "canView")
+              : [
+                  ...BASE_ACTIONS,
+                  ...(EXTENDED_ACTIONS_BY_APP[app.key] ?? []).map((action) => ({ action, label: EXTENDED_LABELS[action] ?? action })),
+                ];
             return (
               <li key={app.key} className={cn("space-y-2 px-3 py-3", !permissions?.canView && "opacity-70")}>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                     <span aria-hidden>{app.icon}</span>
                     <span className="truncate">{app.label}</span>
+                    {isCustom ? (
+                      <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-semibold text-warning">Personalizado</span>
+                    ) : (
+                      <span className="text-[11px] font-normal text-muted-foreground">Padrão do papel</span>
+                    )}
                   </span>
-                  {isCustom ? (
-                    <Button type="button" size="sm" variant="ghost" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => resetApp(app.key)}>
-                      <RotateCcw className="size-3" /> Voltar ao padrão
+                  <span className="flex shrink-0 items-center gap-1">
+                    <Button type="button" size="sm" variant="outline" className="h-6 rounded-full px-2 text-[11px]" onClick={() => applyPreset(app.key, "view")}>
+                      Só ver
                     </Button>
-                  ) : (
-                    <span className="shrink-0 text-[11px] text-muted-foreground">Padrão do papel</span>
-                  )}
+                    <Button type="button" size="sm" variant="outline" className="h-6 gap-1 rounded-full px-2 text-[11px]" onClick={() => applyPreset(app.key, "default")} disabled={!isCustom}>
+                      <RotateCcw className="size-3" /> Padrão
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" className="h-6 rounded-full px-2 text-[11px]" onClick={() => applyPreset(app.key, "all")}>
+                      Tudo
+                    </Button>
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-2">
                   {actions.map(({ action, label }) => (
@@ -115,7 +210,46 @@ export function MemberPermissionsDialog({ open, onOpenChange, member, rolePermis
                       {label}
                     </label>
                   ))}
+                  {hasResources && <span className="self-center text-[11px] text-muted-foreground">Criar, editar e excluir: nos recursos abaixo.</span>}
                 </div>
+                {resources.length > 0 && (
+                  <div className="rounded-lg border bg-muted/20">
+                    <button type="button" className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium" onClick={() => toggleExpanded(app.key)} aria-expanded={isExpanded}>
+                      Recursos de {app.label} ({resources.length})
+                      <ChevronDown className={cn("size-3.5 transition-transform", isExpanded && "rotate-180")} />
+                    </button>
+                    {isExpanded && (
+                      <ul className="divide-y border-t">
+                        {resources.map((resource) => {
+                          const resourcePermissions = resourceEffectiveFor(app.key, resource.key);
+                          return (
+                            <li key={resource.key} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                              <span className="min-w-0">
+                                <span className="flex items-center gap-1.5 text-xs font-medium">
+                                  {resource.label}
+                                  {overrides[resource.key] && <span className="size-1.5 rounded-full bg-warning" aria-label="Personalizado" />}
+                                </span>
+                                <span className="block text-[11px] text-muted-foreground">{resource.description}</span>
+                              </span>
+                              <span className="flex flex-wrap gap-x-3 gap-y-1">
+                                {resource.actions.map((action) => (
+                                  <label key={action} className="flex items-center gap-1.5 text-xs">
+                                    <Switch
+                                      checked={resourcePermissions[action]}
+                                      onCheckedChange={(isEnabled) => toggleResource(app.key, resource.key, action, isEnabled)}
+                                      aria-label={`${ACTION_LABELS[action]} ${resource.label}`}
+                                    />
+                                    {ACTION_LABELS[action]}
+                                  </label>
+                                ))}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                )}
                 {app.key === "financeiro" && (
                   <div className="space-y-2 pt-1">
                     <Button

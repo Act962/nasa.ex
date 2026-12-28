@@ -12,6 +12,7 @@ export const LEAD_SOURCE_LABELS: Record<string, string> = {
   IN_CHAT: "Chat",
   ASTRO_CHAT: "Chat do ASTRO",
   NERP_CATALOG: "Catálogo NERP",
+  PLAY: "Órbita Play",
   OTHER: "Outro",
 };
 

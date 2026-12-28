@@ -16,6 +16,7 @@ import { StarConsumptionBadge } from "./star-consumption-badge";
 interface Props {
   userIds?: string[];
   appSlug?: string;
+  onlyMcp?: boolean;
   startDate: string;
   endDate?: string;
   limit: number;
@@ -81,9 +82,17 @@ function prettifyFeatureKey(key: string | null | undefined, subAppSlug: string |
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** IA que fez a alteração pelo MCP, pelo rótulo "(via Claude)" que essas linhas levam (spec 0201, RF-8). */
+function mcpVia(log: { subAppSlug?: string | null; actionLabel: string }): string | null {
+  const viaMatch = /\(via (.+)\)\s*$/.exec(log.actionLabel);
+  if (viaMatch) return viaMatch[1];
+  return log.subAppSlug === "mcp" ? "IA" : null;
+}
+
 export function ActivityTable({
   userIds,
   appSlug,
+  onlyMcp,
   startDate,
   endDate,
   limit,
@@ -95,6 +104,7 @@ export function ActivityTable({
       input: {
         ...(userIds && userIds.length > 0 ? { userIds } : {}),
         ...(appSlug ? { appSlug } : {}),
+        ...(onlyMcp ? { onlyMcp } : {}),
         startDate,
         ...(endDate ? { endDate } : {}),
         limit,
@@ -214,6 +224,11 @@ export function ActivityTable({
                         {prettifyFeatureKey(log.featureKey, log.subAppSlug)}
                       </td>
                       <td className="px-3 py-2 max-w-[300px] truncate" title={log.actionLabel}>
+                        {mcpVia(log) && (
+                          <Badge variant="outline" className="mr-1.5 border-info/40 bg-info/10 text-[10px] font-medium text-info">
+                            MCP · {mcpVia(log)}
+                          </Badge>
+                        )}
                         {log.actionLabel}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">

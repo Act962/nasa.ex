@@ -4,6 +4,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
+import { isFullAccessRole } from "@/features/permissions/lib/app-permission-catalog";
 
 export const updatePermission = base
   .use(requiredAuthMiddleware)
@@ -24,17 +25,16 @@ export const updatePermission = base
   .handler(async ({ input, context }) => {
     const orgId = context.org.id;
 
-    // Only owner (master) can change permissions
+    // Só Master ou Moderador alteram permissões (spec 0201, RF-1)
     const currentMember = await prisma.member.findFirst({
       where: { organizationId: orgId, userId: context.user.id },
     });
-    if (!currentMember || currentMember.role !== "owner") {
-      throw new ORPCError("FORBIDDEN", { message: "Apenas o Master pode alterar permissões" });
+    if (!currentMember || !isFullAccessRole(currentMember.role)) {
+      throw new ORPCError("FORBIDDEN", { message: "Apenas o Master ou um Moderador pode alterar permissões" });
     }
 
-    // Cannot change owner permissions
-    if (input.role === "owner") {
-      throw new ORPCError("BAD_REQUEST", { message: "Permissões do Master não podem ser alteradas" });
+    if (isFullAccessRole(input.role)) {
+      throw new ORPCError("BAD_REQUEST", { message: "Master e Moderador sempre têm acesso a tudo" });
     }
 
     const canApprove = input.canApprove ?? false;

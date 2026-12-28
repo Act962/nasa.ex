@@ -15,6 +15,10 @@ import {
   DEFAULT_PERMISSIONS,
   EXTENDED_ACTIONS_BY_APP,
   getDefaultAppPermissions,
+  isFullAccessRole,
+  ALL_RESOURCES,
+  appKeyOf,
+  getDefaultResourcePermissions,
   NASA_ROLES,
   ROLE_COLORS,
   ROLE_LABELS,
@@ -62,7 +66,8 @@ export const getPermissions = base
     for (const role of NASA_ROLES) {
       matrix[role] = {};
       for (const app of ALL_APPS) {
-        const override = dbPerms.find((p) => p.role === role && p.appKey === app.key);
+        // Master e Moderador sempre podem tudo: linha antiga no banco não vale para eles (spec 0201).
+        const override = isFullAccessRole(role) ? undefined : dbPerms.find((p) => p.role === role && p.appKey === app.key);
         matrix[role][app.key] = override
           ? {
               canView:    override.canView,
@@ -74,11 +79,27 @@ export const getPermissions = base
             }
           : getDefaultAppPermissions(role, app.key);
       }
+      // Recursos (spec 0201): exceção do papel no recurso ou, sem ela, o que vale para o app.
+      for (const resource of ALL_RESOURCES) {
+        const resourceOverride = isFullAccessRole(role) ? undefined : dbPerms.find((p) => p.role === role && p.appKey === resource.key);
+        matrix[role][resource.key] = resourceOverride
+          ? {
+              canView:    resourceOverride.canView,
+              canCreate:  resourceOverride.canCreate,
+              canEdit:    resourceOverride.canEdit,
+              canDelete:  resourceOverride.canDelete,
+              canApprove: resourceOverride.canApprove,
+              canPay:     resourceOverride.canPay,
+            }
+          : isFullAccessRole(role) || dbPerms.some((p) => p.role === role && p.appKey === appKeyOf(resource.key))
+            ? { ...matrix[role][appKeyOf(resource.key)] }
+            : getDefaultResourcePermissions(role, resource.key);
+      }
     }
 
     // Exceções por pessoa (spec 0152): o Master recebe as de todos, para editar; os demais, só as próprias.
     const callerRole = members.find((member) => member.userId === context.user.id)?.role;
-    const isCallerMaster = callerRole === "owner";
+    const isCallerMaster = isFullAccessRole(callerRole);
     const memberOverrides = isCallerMaster ? await loadOrgMemberOverrides(orgId) : {};
     const myOverrides = isCallerMaster ? {} : await loadMemberAppOverrides(orgId, context.user.id);
 

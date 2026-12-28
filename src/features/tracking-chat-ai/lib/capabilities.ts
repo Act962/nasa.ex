@@ -81,6 +81,14 @@ export const aiCapabilitiesSchema = z.object({
   voiceCall: z.boolean().default(false),
   /** Duração máxima da chamada do cliente, em minutos (spec 0100, RF-5). Valor fora da faixa vale o padrão. */
   voiceCallMaxMinutes: z.number().int().min(MIN_VOICE_CALL_MINUTES).max(MAX_VOICE_CALL_MINUTES).catch(MAX_VOICE_CALL_MINUTES).default(MAX_VOICE_CALL_MINUTES),
+  /** Quem atende a ligação do WhatsApp oficial (spec 0202, RF-1): Astro, equipe, ou equipe e Astro se ninguém atender. */
+  voiceCallAnsweredBy: z.enum(["astro", "team", "team_then_astro"]).catch("astro").default("astro"),
+  /** Por quanto tempo toca para a equipe antes de desistir, em segundos (spec 0202, RF-2). */
+  voiceCallRingSeconds: z.number().int().min(10).max(45).catch(25).default(25),
+  /** Gravar as ligações atendidas, pela gravação da própria Meta (spec 0202, RF-19). */
+  voiceCallRecord: z.boolean().default(false),
+  /** Motivo da gravação, exigido pela Meta (até 250 caracteres). */
+  voiceCallRecordPurpose: z.string().trim().max(250).catch("").default(""),
   /** Atender por botões e listas o que é roteiro (marcar, ver, remarcar, cancelar), sem modelo (spec 0089). */
   guidedMenu: z.boolean().default(false),
   /** Cada resposta da assistente sai numa mensagem só, curta, em vez de 2 a 4 mensagens em sequência. */

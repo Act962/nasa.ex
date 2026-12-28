@@ -60,6 +60,11 @@ type FormSubmitProps = {
     responseJson: string,
     currentResponseId: string | null,
   ) => Promise<{ responseId: string } | null | undefined>;
+  /**
+   * Totem do Órbita Play (spec 0204): entrega o envio a quem chamou, sem mudar o modo de edição
+   * (os campos de nome e telefone continuam aparecendo). Quem chama manda para o servidor ou guarda offline.
+   */
+  onPublicSubmit?: (payload: { responseJson: string; tracking: ReturnType<typeof getTrackingParamsClient> }) => Promise<void>;
 };
 
 export function FormSubmitComponent({
@@ -69,6 +74,7 @@ export function FormSubmitComponent({
   initialLead,
   initialResponseValues,
   onSubmitOverride,
+  onPublicSubmit,
   allowIncompleteSave = false,
   submitLabel,
   readOnly,
@@ -322,7 +328,7 @@ export function FormSubmitComponent({
     // Sem permissão de edição, navegar entre etapas não pode gerar requisição
     // nenhuma — o servidor devolveria 403 a cada "Próximo" (spec 0005, RF-11).
     if (readOnly) return;
-    if (onSubmitOverride && !onPartialSave) return;
+    if ((onSubmitOverride && !onPartialSave) || onPublicSubmit) return;
     if (dbSaveDebounceRef.current) {
       clearTimeout(dbSaveDebounceRef.current);
       dbSaveDebounceRef.current = null;
@@ -417,6 +423,15 @@ export function FormSubmitComponent({
     });
     const tracking = getTrackingParamsClient();
 
+    if (onPublicSubmit) {
+      try {
+        await onPublicSubmit({ responseJson, tracking });
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     if (onSubmitOverride) {
       try {
         await onSubmitOverride(responseJson, { isComplete });
@@ -495,7 +510,7 @@ export function FormSubmitComponent({
       }
     }
 
-    if (resumeSession && showPhone && leadInfo.phone.trim() && !onSubmitOverride) {
+    if (resumeSession && showPhone && leadInfo.phone.trim() && !onSubmitOverride && !onPublicSubmit) {
       setResumeLoading(true);
       try {
         const phoneNormalized = normalizePhone(`${selectedCountry.ddi} ${leadInfo.phone}`);

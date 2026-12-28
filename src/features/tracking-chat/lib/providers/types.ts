@@ -289,6 +289,8 @@ export interface SendCanonicalTemplate extends SendBase {
   readonly languageCode: string;
   readonly bodyParameters?: string[];
   readonly headerParameters?: string[];
+  /** Link público da imagem do cabeçalho (modelo com header de imagem). */
+  readonly headerImageUrl?: string;
   /** Payload de resposta rápida ou sufixo de URL dinâmica, por botão. */
   readonly buttonParameters?: ReadonlyArray<{ index: number; subType: "quick_reply" | "url"; value: string }>;
 }

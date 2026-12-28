@@ -65,6 +65,8 @@ export function PermissionsTab() {
   const isMaster = currentMember?.role === "owner";
   const isModerador = currentMember?.role === "moderador";
   const canManage = isMaster || isModerador;
+  // Master e Moderador gerenciam permissões (spec 0201, RF-1).
+  const canManagePermissions = canManage;
 
   // Acesso financeiro: visível pra OWNER/ADMIN do Payment. Exceção bootstrap:
   // se a org ainda não tem NINGUÉM autorizado E o caller é master da org,
@@ -198,6 +200,7 @@ export function PermissionsTab() {
             })
           }
           onRemoveMember={(memberId) => removeMember.mutate(memberId)}
+          canEditPermissions={canManagePermissions}
           onEditPermissions={(member) => setEditingMember({ userId: member.userId, name: member.user.name, role: member.role })}
         />
         {editingMember && data ? (
@@ -229,9 +232,9 @@ export function PermissionsTab() {
 
         {showMatrix && (
           <div className="rounded-xl border overflow-hidden">
-            {!isMaster && (
+            {!canManagePermissions && (
               <div className="flex items-center gap-2 px-4 py-2.5 bg-warning/15 text-xs text-warning">
-                <Lock className="size-3.5" /> Apenas o Master pode editar as
+                <Lock className="size-3.5" /> Apenas o Master ou um Moderador pode editar as
                 permissões
               </div>
             )}
@@ -240,7 +243,7 @@ export function PermissionsTab() {
                 apps={data?.apps ?? []}
                 extendedActionsByApp={data?.extendedActionsByApp ?? {}}
                 matrix={data?.matrix ?? {}}
-                isMaster={isMaster}
+                isMaster={canManagePermissions}
                 onUpdate={handlePermUpdate}
               />
             </div>

@@ -38,6 +38,7 @@ export const GUIDE_RESULT_KINDS = {
   courseCreated: "route.course-created",
   lessonCreated: "route.lesson-created",
   stationSaved: "station.saved",
+  playGameCreated: "play.game-created",
   rewardSaved: "star-friends.reward-saved",
   forgeCatalogImported: "forge.catalog-imported",
   forgeQuoteSaved: "forge.quote-saved",

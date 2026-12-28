@@ -14,6 +14,7 @@ import {
 import { isOrgActionAllowed, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
 import { WEBHOOKS_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
+import { noteMcpOrganization } from "./mcp-guard";
 
 // App Webhooks pelo MCP (spec 0176, RF-14): configurar destinos (n8n, Make) e acompanhar entregas. Mandar dados
 // de leads para um endereço de fora é o que o app faz; por isso criar e trocar o endereço pedem confirm.
@@ -34,6 +35,7 @@ const eventsInput = z.array(z.enum(WEBHOOK_EVENT_TYPES)).min(1).describe("Tipos 
 
 async function isWebhooksActionAllowed(caller: ExternalAiCaller, organizationId: string, action: WebhookAction): Promise<boolean> {
   if (caller.credential === "key" && !caller.organizationIds.includes(organizationId)) return false;
+  noteMcpOrganization(organizationId);
   return isOrgActionAllowed(await resolveOrgPermissions(caller.userId, organizationId), APP_KEY, action);
 }
 

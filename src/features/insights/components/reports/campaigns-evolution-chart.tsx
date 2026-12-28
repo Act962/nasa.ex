@@ -121,8 +121,10 @@ export function CampaignsEvolutionChart({
   if (reports.length === 0 || campaigns.length === 0) {
     return (
       <div className="flex items-center justify-center h-[320px] rounded-lg border border-dashed text-sm text-muted-foreground">
-        Selecione pelo menos 2 relatórios com campanhas para visualizar a
-        evolução.
+        <span className="max-w-md px-4 text-center">
+          Selecione pelo menos 2 relatórios com campanhas da Meta. O relatório só guarda as campanhas quando é salvo
+          com o app <strong>Satélites</strong> marcado em Apps e com a conta de anúncios conectada.
+        </span>
       </div>
     );
   }

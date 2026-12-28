@@ -23,6 +23,15 @@ import { saveReport } from "./saved-reports/save-report";
 import { listSavedReports } from "./saved-reports/list-saved-reports";
 import { getSavedReport } from "./saved-reports/get-saved-report";
 import { deleteSavedReport } from "./saved-reports/delete-saved-report";
+import {
+  listReportFolders,
+  createReportFolder,
+  renameReportFolder,
+  deleteReportFolder,
+  moveReportToFolder,
+  getReportFolderEvolution,
+  renameSavedReport,
+} from "./saved-reports/report-folders";
 import { getOrgLayout } from "./layout/get-org-layout";
 import { saveOrgLayout } from "./layout/save-org-layout";
 import { getAppMetric } from "./layout/get-app-metric";
@@ -68,6 +77,13 @@ export const insightsRouter = {
   listSavedReports,
   getSavedReport,
   deleteSavedReport,
+  listReportFolders,
+  createReportFolder,
+  renameReportFolder,
+  deleteReportFolder,
+  moveReportToFolder,
+  getReportFolderEvolution,
+  renameSavedReport,
   getOrgLayout,
   saveOrgLayout,
   getAppMetric,

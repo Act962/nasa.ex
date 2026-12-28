@@ -9,6 +9,7 @@ import {
   PinIcon,
   PinOffIcon,
   RefreshCwIcon,
+  SettingsIcon,
 } from "lucide-react";
 import { useHeaderPin } from "../context/use-header-pin";
 import { SettingsPanel } from "./settings-panel";
@@ -18,13 +19,14 @@ import type {
   DashboardSettings,
   DateRange,
 } from "@/features/insights/types";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SharingInsights } from "./sharing-insight-modal";
 import { useDashboardStore } from "../hooks/use-dashboard-store";
 import { authClient } from "@/lib/auth-client";
 import { useFullscreen } from "@/hooks/use-full-screen";
 import { SaveReportModal } from "./reports/save-report-modal";
+import { useAppliedTemplateStore } from "../context/use-applied-template";
+import { findReportTemplate } from "../lib/report-templates";
 import {
   Tooltip,
   TooltipContent,
@@ -81,12 +83,21 @@ export function DashboardHeader({
   const { isFullscreen, toggleFullscreen } = useFullscreen();
   const isPinned = useHeaderPin((s) => s.isPinned);
   const togglePin = useHeaderPin((s) => s.toggle);
+  const appliedTemplate = findReportTemplate(useAppliedTemplateStore((state) => state.templateId));
 
   return (
     <TooltipProvider delayDuration={200}>
       {/* `contents` deixa cada botão flutuar direto no flex container da
           sidebar (que decide layout coluna-coluna vs linha conforme retraído). */}
       <div className="contents">
+        <ActionButton
+          label="Salvar relatório"
+          icon={<BookmarkPlusIcon className="size-4" />}
+          onClick={() => setSaveOpen(true)}
+          disabled={isLoading}
+          isHighlighted
+          guideAnchorId={GUIDE_ANCHORS.insightsSaveReportButton.id}
+        />
         <SharingInsights
           filters={{
             trackingId: store.trackingId,
@@ -113,21 +124,15 @@ export function DashboardHeader({
           onClick={onRefresh}
           disabled={isLoading}
         />
-        <ActionButton
-          label="Salvar Relatório"
-          icon={<BookmarkPlusIcon className="size-4" />}
-          onClick={() => setSaveOpen(true)}
-          disabled={isLoading}
-          guideAnchorId={GUIDE_ANCHORS.insightsSaveReportButton.id}
-        />
         <SettingsPanel
+          trigger={<ActionButton label="Configurações" icon={<SettingsIcon className="size-4" />} />}
           settings={settings}
           onToggleSection={onToggleSection}
           onChartTypeChange={onChartTypeChange}
           onReset={onReset}
         />
         <ActionButton
-          label={isPinned ? "Desafixar header" : "Fixar header"}
+          label={isPinned ? "Soltar filtros do topo" : "Fixar filtros no topo"}
           icon={
             isPinned ? (
               <PinOffIcon className="size-4" />
@@ -153,7 +158,11 @@ export function DashboardHeader({
         <SaveReportModal
           open={saveOpen}
           onOpenChange={setSaveOpen}
-          defaultName={`Relatório ${new Date().toLocaleDateString("pt-BR")}`}
+          defaultName={
+            appliedTemplate
+              ? `${appliedTemplate.title} — ${new Date().toLocaleDateString("pt-BR")}`
+              : `Relatório ${new Date().toLocaleDateString("pt-BR")}`
+          }
           filters={filters ?? store}
           modules={modules ?? []}
           snapshot={
@@ -166,29 +175,38 @@ export function DashboardHeader({
   );
 }
 
-interface ActionButtonProps {
+type ActionButtonProps = Omit<React.ComponentProps<"button">, "children"> & {
   label: string;
   icon: React.ReactNode;
-  onClick?: () => void;
-  disabled?: boolean;
+  /** Destaque da ação principal (Salvar relatório). */
+  isHighlighted?: boolean;
   /** Âncora do guia do Astro (spec 0050). */
   guideAnchorId?: string;
-}
+};
 
-function ActionButton({ label, icon, onClick, disabled, guideAnchorId }: ActionButtonProps) {
+// Mesmo desenho dos itens do menu da lateral: ícone + nome, um abaixo do outro.
+// Com a lateral recolhida, fica só o ícone e o nome vai para o tooltip.
+function ActionButton({ label, icon, isHighlighted, guideAnchorId, className, ...buttonProps }: ActionButtonProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onClick}
-          disabled={disabled}
+        <button
+          type="button"
           aria-label={label}
           data-guide={guideAnchorId}
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-sm transition-colors disabled:pointer-events-none disabled:opacity-50",
+            "group-data-[sidebar-collapsed=true]/insights-actions:w-auto group-data-[sidebar-collapsed=true]/insights-actions:justify-center",
+            isHighlighted
+              ? "bg-primary font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            className,
+          )}
+          {...buttonProps}
         >
-          {icon}
-        </Button>
+          <span className="shrink-0 [&_svg]:size-4">{icon}</span>
+          <span className="truncate group-data-[sidebar-collapsed=true]/insights-actions:hidden">{label}</span>
+        </button>
       </TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>

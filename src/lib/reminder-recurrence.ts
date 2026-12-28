@@ -7,7 +7,7 @@ const BRT_OFFSET_MS = 3 * 60 * 60 * 1000;
  * Retorna a data local em BRT ("YYYY-MM-DD") para um timestamp UTC.
  * Usa aritmética pura de millisegundos — sem dependência de timezone do runtime.
  */
-function dateBRT(utcDate: Date | string): string {
+export function dateBRT(utcDate: Date | string): string {
   const ms = typeof utcDate === "string" ? new Date(utcDate).getTime() : utcDate.getTime();
   const brt = new Date(ms - BRT_OFFSET_MS);
   const y = brt.getUTCFullYear();
@@ -19,7 +19,7 @@ function dateBRT(utcDate: Date | string): string {
 /**
  * Retorna o horário local em BRT ("HH:mm") para um timestamp UTC.
  */
-function timeBRT(utcDate: Date | string): string {
+export function timeBRT(utcDate: Date | string): string {
   const ms = typeof utcDate === "string" ? new Date(utcDate).getTime() : utcDate.getTime();
   const brt = new Date(ms - BRT_OFFSET_MS);
   const h = String(brt.getUTCHours()).padStart(2, "0");
@@ -31,20 +31,20 @@ function timeBRT(utcDate: Date | string): string {
  * Cria um Date UTC a partir de uma data local BRT ("YYYY-MM-DD") e horário ("HH:mm").
  * BRT + 3h = UTC.
  */
-function fromBRT(localDate: string, localTime: string): Date {
+export function fromBRT(localDate: string, localTime: string): Date {
   const [year, month, day] = localDate.split("-").map(Number);
   const [hours, minutes] = localTime.split(":").map(Number);
   return new Date(Date.UTC(year, month - 1, day, hours + 3, minutes, 0, 0));
 }
 
 /** Retorna o número de dias no mês de uma data "YYYY-MM-DD" (tratada como UTC). */
-function daysInMonth(localDate: string): number {
+export function daysInMonth(localDate: string): number {
   const [year, month] = localDate.split("-").map(Number);
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
 /** Avança uma data "YYYY-MM-DD" por N dias. */
-function addDays(localDate: string, days: number): string {
+export function addDays(localDate: string, days: number): string {
   const [year, month, day] = localDate.split("-").map(Number);
   const d = new Date(Date.UTC(year, month - 1, day + days));
   const y = d.getUTCFullYear();
@@ -54,7 +54,7 @@ function addDays(localDate: string, days: number): string {
 }
 
 /** Avança uma data "YYYY-MM-DD" por 1 mês; dia 29 a 31 vira o último dia do mês seguinte em vez de pular para o outro. */
-function addOneMonth(localDate: string): string {
+export function addOneMonth(localDate: string): string {
   const [year, month, day] = localDate.split("-").map(Number);
   const firstOfNextMonth = new Date(Date.UTC(year, month, 1)); // month (1-based) → mês seguinte (0-based)
   const y = firstOfNextMonth.getUTCFullYear();

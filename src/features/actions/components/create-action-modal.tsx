@@ -1,3 +1,5 @@
+import { ACTION_RECURRENCES } from "../lib/action-recurrence";
+import { RecurrenceField } from "./recurrence-field";
 import {
   Dialog,
   DialogContent,
@@ -100,6 +102,8 @@ const formSchema = z.object({
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]),
   dueDate: z.date().optional(),
   startDate: z.date().optional(),
+  recurrence: z.enum(ACTION_RECURRENCES).nullable().optional(),
+  recurrenceEndsAt: z.date().nullable().optional(),
   workspaceId: z.string().min(1, "Workspace é obrigatório"),
   columnId: z.string().min(1, "Coluna é obrigatória"),
   orgProjectId: z.string().optional(),
@@ -621,6 +625,19 @@ export const CreateActionModal = ({
                 <FieldError errors={[form.formState.errors.dueDate]} />
               </Field>
             </div>
+
+            <Field>
+              <FieldLabel>Repetir</FieldLabel>
+              <RecurrenceField
+                recurrence={form.watch("recurrence")}
+                endsAt={form.watch("recurrenceEndsAt")}
+                hasDueDate={Boolean(form.watch("dueDate"))}
+                onChange={({ recurrence, recurrenceEndsAt }) => {
+                  form.setValue("recurrence", recurrence);
+                  form.setValue("recurrenceEndsAt", recurrenceEndsAt);
+                }}
+              />
+            </Field>
           </FieldGroup>
 
           <DialogFooter className="mt-4 shrink-0 pt-4">

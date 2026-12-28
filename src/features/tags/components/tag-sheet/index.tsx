@@ -8,6 +8,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
+import { useCheckPermission } from "@/hooks/use-check-permission";
+import { PERMISSION_DENIED_MESSAGE } from "@/features/permissions/lib/permission-denied";
 import { DuplicatesBanner } from "./duplicates-banner";
 import { TagCreateForm } from "./tag-create-form";
 import { TagList } from "./tag-list";
@@ -19,6 +21,9 @@ interface Props {
 }
 
 export function TagSheet({ open, onOpenChange, trackingId }: Props) {
+  const { checkPermission, isLoading } = useCheckPermission();
+  // Sem "Criar" em Tracking › Tags (spec 0201), o campo some; o servidor também recusa.
+  const canCreateTag = isLoading || checkPermission("tracking:tags", "canCreate");
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent>
@@ -32,7 +37,13 @@ export function TagSheet({ open, onOpenChange, trackingId }: Props) {
         <DuplicatesBanner />
 
         <div className="space-y-4 flex flex-col flex-1 min-h-0 overflow-y-auto scroll-cols-tracking">
-          <TagCreateForm open={open} trackingId={trackingId} />
+          {canCreateTag ? (
+            <TagCreateForm open={open} trackingId={trackingId} />
+          ) : (
+            <p className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              {PERMISSION_DENIED_MESSAGE}
+            </p>
+          )}
 
           <Separator className="my-4" />
 

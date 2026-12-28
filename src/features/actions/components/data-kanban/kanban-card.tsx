@@ -1,5 +1,6 @@
 "use client";
 
+import { useToggleActionDone } from "../../hooks/use-tasks";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -20,10 +21,8 @@ import {
   StarIcon,
   PinIcon,
   CircleIcon,
-  CircleCheckIcon,
   UserRoundIcon,
-  ClipboardListIcon,
-} from "lucide-react";
+  ClipboardListIcon, Repeat2Icon, SquareIcon, SquareCheckIcon } from "lucide-react";
 import { useConstructUrl } from "@/hooks/use-construct-url";
 import { useActionStore } from "../../context/use-action";
 import { ActionFormsDialog } from "@/features/actions/components/action-forms-dialog";
@@ -95,6 +94,7 @@ export function KanbanCard({ action, isOverlay }: Props) {
 
   const { isSelected, toggleAction } = useActionStore();
   const selected = isSelected(action.id);
+  const toggleDone = useToggleActionDone();
 
   return (
     <>
@@ -212,40 +212,56 @@ export function KanbanCard({ action, isOverlay }: Props) {
           </div>
 
           {/* Title */}
-          <div className="relative flex items-center gap-2">
-            {(!isOverlay || selected) && (
-              <div
-                className={cn(
-                  "absolute left-0 top-1/2 -translate-y-1/2 transition-all duration-300 cursor-pointer z-20",
-                  selected
-                    ? "opacity-100 translate-x-0"
-                    : "opacity-0 -translate-x-4 group-hover/card:translate-x-0 group-hover/card:opacity-100",
-                )}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleAction(action.id);
+          <div className="relative flex items-start gap-2">
+            {!isOverlay && (
+              <button
+                type="button"
+                aria-label={action.isDone ? "Reabrir ação" : "Concluir ação"}
+                title={action.isDone ? "Reabrir" : "Concluir"}
+                className="mt-0.5 shrink-0 cursor-pointer text-muted-foreground transition-colors hover:text-success"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleDone.mutate({ actionId: action.id, isDone: !action.isDone });
                 }}
               >
-                {selected ? (
-                  <CircleCheckIcon className="size-4 text-primary fill-primary/10 drop-shadow-sm" />
+                {action.isDone ? (
+                  <CheckCircle2Icon className="size-4 fill-success text-background" />
                 ) : (
-                  <CircleIcon className="size-4 text-primary drop-shadow-sm" />
+                  <CircleIcon className="size-4" />
                 )}
-              </div>
+              </button>
             )}
             <p
               className={cn(
-                "text-sm font-semibold leading-snug line-clamp-2 transition-transform duration-300",
-
-                (selected || true) &&
-                  !isOverlay &&
-                  "group-hover/card:translate-x-5 pr-3",
-                selected && "translate-x-5",
+                "text-sm font-semibold leading-snug line-clamp-2 pr-5",
                 action.isDone && "line-through text-muted-foreground",
               )}
             >
               {action.title}
             </p>
+            {!isOverlay && (
+              <button
+                type="button"
+                aria-label={selected ? "Tirar da seleção" : "Selecionar para ações em lote"}
+                title="Selecionar"
+                className={cn(
+                  "absolute right-0 top-0.5 cursor-pointer transition-opacity",
+                  selected ? "opacity-100" : "opacity-0 group-hover/card:opacity-100",
+                )}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleAction(action.id);
+                }}
+              >
+                {selected ? (
+                  <SquareCheckIcon className="size-4 text-primary" />
+                ) : (
+                  <SquareIcon className="size-4 text-muted-foreground" />
+                )}
+              </button>
+            )}
           </div>
 
           {/* Vínculo com o lead (1:N). Selo puramente visual — sem handlers
@@ -289,6 +305,9 @@ export function KanbanCard({ action, isOverlay }: Props) {
                 </span>
               )}
 
+              {action.recurrence && (
+                <Repeat2Icon aria-label="Ação que se repete" className="size-3.5 shrink-0 text-muted-foreground" />
+              )}
               {dueDateInfo && (
                 <span
                   className={cn(

@@ -1,3 +1,4 @@
+import { ACTION_RECURRENCES } from "@/features/actions/lib/action-recurrence";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
@@ -22,6 +23,8 @@ export const createAction = base
       priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]),
       dueDate: z.date().optional(),
       startDate: z.date().optional(),
+      recurrence: z.enum(ACTION_RECURRENCES).nullable().optional(),
+      recurrenceEndsAt: z.date().nullable().optional(),
       workspaceId: z.string().min(1, "Workspace é obrigatório"),
       columnId: z.string().min(1, "Coluna é obrigatória"),
       leadId: z.string().min(1).optional(),
@@ -62,6 +65,8 @@ export const createAction = base
         priority: input.priority,
         dueDate: input.dueDate,
         startDate: input.startDate,
+        recurrence: input.recurrence,
+        recurrenceEndsAt: input.recurrenceEndsAt,
         workspaceId: input.workspaceId,
         columnId: input.columnId,
         leadId: input.leadId,

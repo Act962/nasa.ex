@@ -247,6 +247,8 @@ export interface SendTemplateInput {
   bodyParameters?: string[];
   /** Valores das variáveis do header de texto, na ordem. */
   headerParameters?: string[];
+  /** Link público da imagem do cabeçalho, para modelo com header de imagem (Órbita Play, spec 0206). */
+  headerImageUrl?: string;
   /** Parâmetros de botão: payload da resposta rápida ou sufixo da URL dinâmica. */
   buttonParameters?: TemplateButtonParameter[];
   replyToWamid?: Wamid;

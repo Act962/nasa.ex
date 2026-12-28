@@ -422,3 +422,13 @@ export const WebhooksIcon = () => (
     <path d="M22 20 17.5 27M26 20l4.5 7M20.5 31h7" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
   </svg>
 );
+
+export const OrbitaPlayIcon = () => (
+  <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" className={S}>
+    <rect width="48" height="48" rx="12" fill="#DB2777" />
+    <circle cx="24" cy="25" r="12" fill="white" fillOpacity="0.15" stroke="white" strokeWidth="2" />
+    <path d="M24 13v24M12 25h24M15.5 16.5l17 17M32.5 16.5l-17 17" stroke="white" strokeWidth="1.6" strokeOpacity="0.8" />
+    <circle cx="24" cy="25" r="3" fill="white" />
+    <path d="M21 9h6l-3 5z" fill="#FACC15" />
+  </svg>
+);

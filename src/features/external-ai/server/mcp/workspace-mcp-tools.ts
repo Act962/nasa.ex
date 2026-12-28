@@ -1,4 +1,5 @@
 import "server-only";
+import { ACTION_RECURRENCES } from "@/features/actions/lib/action-recurrence";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Prisma } from "@/generated/prisma/client";
@@ -28,6 +29,7 @@ import { assertCardCanBeRestored } from "@/features/leads/server/client-journey"
 import { notifyClientJourneyItemDone } from "@/features/leads/server/client-journey-messages";
 import { WORKSPACE_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
+import { assertMcpAppPermission } from "./mcp-guard";
 
 // Workspace pelo MCP (specs 0143 e 0174): a IA da pessoa lê e mexe nos cards com as permissões que ela tem na tela.
 
@@ -66,6 +68,7 @@ export async function loadOrganizationContext(caller: ExternalAiCaller, organiza
   const members = await prisma.member.findMany({ where: { organizationId }, select: { userId: true, role: true } });
   const callerRole = members.find((member) => member.userId === caller.userId)?.role;
   if (!callerRole) return null;
+  await assertMcpAppPermission(caller, organizationId, "workspace");
   return { id: organizationId, members, callerRole };
 }
 
@@ -163,6 +166,8 @@ export async function logWorkspaceActivity(caller: ExternalAiCaller, organizatio
     metadata: { via: caller.label },
   });
 }
+
+const RECURRENCE_HINT = "Repete a ação: DAILY (todo dia), WEEKDAYS (dias úteis), WEEKLY, BIWEEKLY (a cada 15 dias) ou MONTHLY. Exige dueDate; null para de repetir. Ao concluir, a próxima nasce sozinha.";
 
 export function registerWorkspaceMcpTools(server: McpServer, caller: ExternalAiCaller) {
   server.registerTool(
@@ -399,6 +404,8 @@ export function registerWorkspaceMcpTools(server: McpServer, caller: ExternalAiC
         priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).optional().describe("Padrão: MEDIUM"),
         dueDate: dateField("Prazo").optional(),
         startDate: dateField("Início").optional(),
+        recurrence: z.enum(ACTION_RECURRENCES).optional().describe(RECURRENCE_HINT),
+        recurrenceEndsAt: dateField("Repete até").optional(),
         responsibleIds: z.array(z.string()).max(PEOPLE_PER_CALL).optional().describe("Ids de pessoas (de workspace_list_workspaces)"),
         participantIds: z.array(z.string()).max(PEOPLE_PER_CALL).optional().describe("Você já entra como participante"),
       },
@@ -421,6 +428,8 @@ export function registerWorkspaceMcpTools(server: McpServer, caller: ExternalAiC
             priority: input.priority ?? "MEDIUM",
             dueDate: input.dueDate ? parseDate(input.dueDate, "dueDate") : undefined,
             startDate: input.startDate ? parseDate(input.startDate, "startDate") : undefined,
+            recurrence: input.recurrence,
+            recurrenceEndsAt: input.recurrenceEndsAt ? parseDate(input.recurrenceEndsAt, "recurrenceEndsAt") : undefined,
             workspaceId: workspace.id,
             columnId,
             participantIds: input.participantIds,
@@ -443,6 +452,8 @@ export function registerWorkspaceMcpTools(server: McpServer, caller: ExternalAiC
         dueDate: dateField("Prazo").nullable().optional(),
         startDate: dateField("Início").nullable().optional(),
         endDate: dateField("Fim").nullable().optional(),
+        recurrence: z.enum(ACTION_RECURRENCES).nullable().optional().describe(RECURRENCE_HINT),
+        recurrenceEndsAt: dateField("Repete até").nullable().optional(),
       },
     },
     (input) =>
@@ -460,9 +471,11 @@ export function registerWorkspaceMcpTools(server: McpServer, caller: ExternalAiC
             dueDate: parseOptionalDate(input.dueDate, "dueDate"),
             startDate: parseOptionalDate(input.startDate, "startDate"),
             endDate: parseOptionalDate(input.endDate, "endDate"),
+            recurrence: input.recurrence,
+            recurrenceEndsAt: parseOptionalDate(input.recurrenceEndsAt, "recurrenceEndsAt"),
           },
         });
-        return { actionId: action.id, title: action.title, priority: action.priority, dueDate: action.dueDate, startDate: action.startDate, endDate: action.endDate };
+        return { actionId: action.id, title: action.title, priority: action.priority, dueDate: action.dueDate, startDate: action.startDate, endDate: action.endDate, recurrence: action.recurrence };
       }),
   );
 

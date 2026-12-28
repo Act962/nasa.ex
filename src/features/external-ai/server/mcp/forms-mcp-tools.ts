@@ -20,6 +20,7 @@ import { buildPublicFormUrl } from "@/features/form/lib/public-form-url";
 import { createFormRecord, setFormPublished, type FormActor } from "@/features/form/server/form-commands";
 import { flattenBlocks, parseResponse, type RecordBlock } from "@/features/form-records/lib/response-values";
 import { isOrgActionAllowed, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
+import { assertMcpToolResource } from "./mcp-guard";
 import { FORMS_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
 import { visibleResponsesWhere } from "@/features/form/server/responses-access";
@@ -48,7 +49,8 @@ async function listCallerOrganizationIds(caller: ExternalAiCaller): Promise<stri
 
 async function isFormsActionAllowed(caller: ExternalAiCaller, organizationId: string, action: FormAction): Promise<boolean> {
   if (caller.credential === "key" && !caller.organizationIds.includes(organizationId)) return false;
-  return isOrgActionAllowed(await resolveOrgPermissions(caller.userId, organizationId), APP_KEY, action);
+  const isResourceChecked = action !== "view" && (await assertMcpToolResource(organizationId));
+  return isOrgActionAllowed(await resolveOrgPermissions(caller.userId, organizationId), APP_KEY, isResourceChecked ? "view" : action);
 }
 
 /** O app aparece para quem pode ver Formulários em alguma empresa. Para no primeiro "sim". */

@@ -1,5 +1,6 @@
 "use client";
 
+import { CallAnsweringSettings } from "./call-answering/call-answering-settings";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/spinner";
 import { DISABLED_AI_CAPABILITIES, type AiCapabilities } from "@/features/tracking-chat-ai/lib/capabilities";
@@ -52,6 +53,8 @@ function CapabilitiesForm({
         scope="funnel"
         isAttendanceManaged={isAttendanceManaged}
       />
+
+      <CallAnsweringSettings trackingId={trackingId} capabilities={capabilities} onChange={setCapabilities} />
 
       {!canSave && (
         <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">

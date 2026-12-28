@@ -466,6 +466,14 @@ Credenciais por-tracking vivem no banco (`WhatsAppInstance.meta*`, cifradas). En
 
 ## 10. Changelog
 
+### 2026-12-27 — Ligação atendida pela equipe no Chat (spec 0202)
+
+- Arquivos: `src/http/whats-oficial/calls.ts` (gravação no `accept`, `getOfficialCallingStatus`, `enableOfficialCalling`), `src/http/whats-oficial/meta-error.ts` (leitura comum da recusa da Meta, usada também nos modelos das Campanhas), `src/features/tracking-chat/server/human-call/`, `src/features/tracking-chat/lib/human-call/` (eventos, áudio do navegador, catálogo de impedimentos), `src/app/router/chat-call/`, `src/inngest/functions/store-call-recording.ts`, `src/features/tracking-chat/components/human-call/human-call-ringer.tsx`.
+- Webhook `calls`: com o flag `NEXT_PUBLIC_CHAT_HUMAN_CALLS` e o funil em "Equipe", o `connect` toca para os participantes (Pusher `private-user-*`) em vez de ir para o Astro; `terminate` fecha a ligação da equipe; `call_recording` dispara `calls/recording.available`.
+- Áudio direto navegador ↔ Meta (a Meta é ICE-lite); o servidor só repassa a resposta SDP no `pre_accept`/`accept`.
+- Colunas novas em `whatsapp_instances`: `calling_status`, `calling_checked_at`, `calling_blocked_code`, `calling_blocked_at` (migration `20261227180000_whatsapp_calling_status`).
+- Status: 🚧 codado, sem ligação real testada.
+
 | Data | Mudança |
 | --- | --- |
 | 2026-12-23 | **Editar e excluir modelos.** Novos `edit-message-template.ts` (`POST /{template_id}`, substitui todos os componentes) e `delete-message-template.ts` (`DELETE /{waba_id}/message_templates` com `hsm_id` + `name`, só aquele idioma). `getMessageTemplates` aceita `name` e lê `rejected_reason` e `parameter_format`. Spec 0192. |

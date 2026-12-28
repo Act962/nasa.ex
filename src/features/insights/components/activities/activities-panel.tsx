@@ -20,7 +20,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Activity, Filter } from "lucide-react";
+import { Activity, Bot, Filter } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { APP_LABELS } from "@/features/admin/lib/activity-constants";
 import { CompanyMultiSelect } from "./company-multi-select";
@@ -125,6 +125,7 @@ export function ActivitiesPanel() {
   });
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [selectedApp, setSelectedApp] = useState<string>("all");
+  const [isOnlyMcp, setIsOnlyMcp] = useState(false);
   const [orgIds, setOrgIds] = useState<string[]>([]);
   const [logsLimit, setLogsLimit] = useState(50);
   const [activeTab, setActiveTab] = useState("geral");
@@ -222,7 +223,18 @@ export function ActivitiesPanel() {
           </SelectContent>
         </Select>
 
-        {(memberIds.length > 0 || selectedApp !== "all" || orgIds.length > 0) && (
+        <Button
+          type="button"
+          variant={isOnlyMcp ? "default" : "outline"}
+          size="sm"
+          className="h-8 gap-1.5 text-xs"
+          aria-pressed={isOnlyMcp}
+          onClick={() => setIsOnlyMcp((isActive) => !isActive)}
+        >
+          <Bot className="size-3.5" /> Feito pelo MCP
+        </Button>
+
+        {(memberIds.length > 0 || selectedApp !== "all" || orgIds.length > 0 || isOnlyMcp) && (
           <Button
             variant="ghost"
             size="sm"
@@ -231,6 +243,7 @@ export function ActivitiesPanel() {
               setMemberIds([]);
               setSelectedApp("all");
               setOrgIds([]);
+              setIsOnlyMcp(false);
             }}
           >
             Limpar
@@ -255,6 +268,7 @@ export function ActivitiesPanel() {
           <ActivityTable
             userIds={memberIds}
             appSlug={selectedApp !== "all" ? selectedApp : undefined}
+            onlyMcp={isOnlyMcp}
             startDate={startDate}
             endDate={endDate}
             limit={logsLimit}
@@ -267,6 +281,7 @@ export function ActivitiesPanel() {
           <ActivityTable
             userIds={memberIds}
             appSlug="chat"
+            onlyMcp={isOnlyMcp}
             startDate={startDate}
             endDate={endDate}
             limit={logsLimit}
@@ -279,6 +294,7 @@ export function ActivitiesPanel() {
           <ActivityTable
             userIds={memberIds}
             appSlug="tracking"
+            onlyMcp={isOnlyMcp}
             startDate={startDate}
             endDate={endDate}
             limit={logsLimit}

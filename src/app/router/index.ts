@@ -1,3 +1,4 @@
+import { chatCallRouter } from "./chat-call";
 import { leadRoutes } from "./leads";
 import { statusRoutes } from "./status";
 import { trackingRoutes } from "./trackings";
@@ -52,6 +53,7 @@ import { supportRouter } from "./support";
 import { scriptsRouter } from "./scripts";
 import { linnkerRouter } from "./linnker";
 import { timeClockRouter } from "./time-clock";
+import { playRouter } from "./play";
 import { spaceStationRouter } from "./space-station";
 import { orbitaStationRouter } from "./orbita-station";
 import { worldEventsRouter } from "./world-events";
@@ -70,7 +72,22 @@ import { astroRoutes } from "@/features/astro/server/routes";
 import { nerpRouter } from "./nerp";
 import { starFriendsRouter } from "./star-friends";
 import { base } from "@/app/middlewares/base";
-import { appRouterPermission } from "@/app/middlewares/app-router-permission";
+import { appRouterPermission, resourceRouterPermission } from "@/app/middlewares/app-router-permission";
+import {
+  ACTION_ROUTER_PERMISSIONS,
+  COLUMN_ROUTER_PERMISSIONS,
+  WORKSPACE_ROUTER_PERMISSIONS,
+  CONVERSATION_ROUTER_PERMISSIONS,
+  FORM_ROUTER_PERMISSIONS,
+  MESSAGE_ROUTER_PERMISSIONS,
+  RODIZIO_ROUTER_PERMISSIONS,
+  SCRIPTS_ROUTER_PERMISSIONS,
+  LEADS_ROUTER_PERMISSIONS,
+  STATUS_ROUTER_PERMISSIONS,
+  TAGS_ROUTER_PERMISSIONS,
+  TAG_GROUPS_ROUTER_PERMISSIONS,
+  TRACKING_ROUTER_PERMISSIONS,
+} from "@/features/permissions/lib/tracking-resource-permissions";
 import { commentsRouter } from "./comments";
 import { socialAccountsRouter } from "./social-accounts";
 import { livekitRouter } from "./livekit";
@@ -90,12 +107,12 @@ import { trafegoRouter } from "./trafego";
 import { seiRouter } from "./sei";
 
 export const router = {
-  tracking: trackingRoutes,
-  status: statusRoutes,
-  column: columnRoutes,
-  leads: leadRoutes,
-  tags: tagsRouter,
-  tagGroups: tagGroupsRouter,
+  tracking: base.use(resourceRouterPermission(TRACKING_ROUTER_PERMISSIONS)).router(trackingRoutes),
+  status: base.use(resourceRouterPermission(STATUS_ROUTER_PERMISSIONS)).router(statusRoutes),
+  column: base.use(resourceRouterPermission(COLUMN_ROUTER_PERMISSIONS)).router(columnRoutes),
+  leads: base.use(resourceRouterPermission(LEADS_ROUTER_PERMISSIONS)).router(leadRoutes),
+  tags: base.use(resourceRouterPermission(TAGS_ROUTER_PERMISSIONS)).router(tagsRouter),
+  tagGroups: base.use(resourceRouterPermission(TAG_GROUPS_ROUTER_PERMISSIONS)).router(tagGroupsRouter),
   trackingPresets: trackingPresetsRouter,
   agents: agentsRouter,
   /** Astro Bot via WhatsApp — config + binding por user. */
@@ -109,16 +126,17 @@ export const router = {
   attendanceFlow: attendanceFlowRoutes,
   automationsHub: automationsHubRouter,
   workflowFolder: workflowFolderRoutes,
-  message: messageRouter,
-  conversation: conversationRouter,
+  message: base.use(resourceRouterPermission(MESSAGE_ROUTER_PERMISSIONS)).router(messageRouter),
+  conversation: base.use(resourceRouterPermission(CONVERSATION_ROUTER_PERMISSIONS)).router(conversationRouter),
+  chatCall: chatCallRouter,
   integrations: integrationsRouter,
   ia: iaRouter,
   insights: insightsRouter,
   agenda: agendaRouter,
-  rodizio: rodizioRouter,
+  rodizio: base.use(resourceRouterPermission(RODIZIO_ROUTER_PERMISSIONS)).router(rodizioRouter),
   widgets: widgetsRouter,
-  workspace: workspaceRoutes,
-  action: actionRoutes,
+  workspace: base.use(resourceRouterPermission(WORKSPACE_ROUTER_PERMISSIONS)).router(workspaceRoutes),
+  action: base.use(resourceRouterPermission(ACTION_ROUTER_PERMISSIONS)).router(actionRoutes),
   platformIntegrations: platformIntegrationsRouter,
   channelInsights: channelInsightsRouter,
   forge: forgeRouter,
@@ -129,7 +147,7 @@ export const router = {
   nasaCommand: nasaCommandRouter,
   permissions: permissionsRouter,
   activity: activityRouter,
-  form: formRouter,
+  form: base.use(resourceRouterPermission(FORM_ROUTER_PERMISSIONS)).router(formRouter),
   formRecords: formRecordsRouter,
   leadMembers: leadMembersRouter,
   admin: adminRouter,
@@ -146,10 +164,11 @@ export const router = {
   orgProjects: orgProjectsRouter,
   clientPortal: clientPortalRouter,
   support: supportRouter,
-  scripts: scriptsRouter,
+  scripts: base.use(resourceRouterPermission(SCRIPTS_ROUTER_PERMISSIONS)).router(scriptsRouter),
   linnker: linnkerRouter,
   /** App Ponto (spec 0164). */
   timeClock: timeClockRouter,
+  play: playRouter,
   spaceStation: base.use(appRouterPermission("space-station")).router(spaceStationRouter),
   // Avatar é dado pessoal: fica fora da matriz (spec 0119, RF-4).
   orbitaStation: base.use(appRouterPermission("orbita-station", { skipPathSegments: ["avatar"] })).router(orbitaStationRouter),

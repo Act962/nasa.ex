@@ -237,6 +237,16 @@ rascunho ──▶ em-revisao ──▶ aprovada ──▶ implementada
 | [0197](time-clock/0197-riscos-trabalhistas.md) | time-clock | Relatório de riscos trabalhistas no Ponto: férias vencidas (data de admissão e férias na escala), folgas não dadas e jornada extrapolada pelas batidas | aprovada |
 | [0198](form/0198-controle-de-patrimonio-e-quem-ve-as-fichas.md) | form | Modelo "Controle de patrimônio" nos Formulários e escolha de quem vê as fichas de cada formulário | aprovada |
 | [0199](nerp/0199-escolher-funcionalidades-do-nerp-na-conexao.md) | integrations | Escolher na conexão quais funcionalidades do NERP (estoque, vendas, catálogo...) vão para a empresa no ÓRBITA | aprovada |
+| [0200](insights/0200-pastas-de-relatorios-com-evolucao.md) | insights | Pastas de relatórios salvos por usuário, com gráfico de evolução dos relatórios de cada pasta | aprovada |
+| [0201](permissions/0201-papeis-mcp-e-permissao-por-recurso.md) | permissions | Moderador com poder de Master, MCP obedecendo às permissões e aparecendo nas Atividades, permissão por recurso dentro de cada app | aprovada |
+| [0202](tracking-chat/0202-atendente-humano-atende-ligacao-no-chat.md) | tracking-chat | Atendente humano atende a ligação do WhatsApp oficial no Chat, com áudio direto entre o navegador e a Meta, avisos de impedimento da Meta e gravação no Chat e no N-Box | aprovada |
+| [0203](workspace/0203-acao-que-se-repete.md) | workspace | Ação que se repete no Workspace: ao concluir, a próxima nasce sozinha com a nova data | aprovada |
+| [0204](play/0204-orbita-play-fase-1.md) | play | Órbita Play, fase 1: cadastro, Roleta, Raspadinha e Baú no totem, motor de prêmios com estoque, senha do admin e APK | aprovada |
+| [0205](play/0205-orbita-play-bingo-e-adedonha.md) | play | Órbita Play, fase 4: Bingo interativo e Adedonha com partida ao vivo, jogadores pelo celular (QR no telão) e tempo real | aprovada |
+| [0206](play/0206-orbita-play-foto-totem.md) | play | Órbita Play, fase 5: Foto Totem com moldura do cliente, QR para baixar, WhatsApp e post no Planner na fila de aprovação | aprovada |
+| [0207](play/0207-orbita-play-modo-online.md) | play | Órbita Play: modo online, link aberto para jogar no celular, com limite por telefone e IP, confirmação por WhatsApp e código do prêmio | aprovada |
+| [0208](play/0208-orbita-play-aparelho-com-varios-jogos.md) | play | Aparelho com vários jogos: jogo do momento ou menu de jogos, um link e um APK por aparelho | aprovada |
+| [0209](play/0209-orbita-play-quebra-cabeca-real.md) | play | Quebra-cabeça de verdade: peças com encaixe, mesa livre, ímã e progresso salvo | aprovada |
 
 ---
 

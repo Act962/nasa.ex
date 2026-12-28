@@ -1,35 +1,35 @@
 import { base } from "@/app/middlewares/base";
+import { requiredAuthMiddleware } from "@/app/middlewares/auth";
+import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
+// Só relatórios da empresa ativa de quem está logado. A página pública lê pelo token direto no servidor.
 export const getSavedReport = base
+  .use(requiredAuthMiddleware)
+  .use(requireOrgMiddleware)
   .input(
     z.object({
       id: z.string().optional(),
       shareToken: z.string().optional(),
     }),
   )
-  .handler(async ({ input }) => {
+  .handler(async ({ input, context }) => {
     if (!input.id && !input.shareToken) {
       throw new ORPCError("BAD_REQUEST", { message: "id ou shareToken obrigatório" });
     }
 
-    const report = input.shareToken
-      ? await prisma.savedInsightReport.findUnique({
-          where: { shareToken: input.shareToken },
-          include: {
-            createdBy: { select: { id: true, name: true, image: true } },
-            organization: { select: { id: true, name: true, logo: true } },
-          },
-        })
-      : await prisma.savedInsightReport.findUnique({
-          where: { id: input.id! },
-          include: {
-            createdBy: { select: { id: true, name: true, image: true } },
-            organization: { select: { id: true, name: true, logo: true } },
-          },
-        });
+    const report = await prisma.savedInsightReport.findFirst({
+      where: {
+        organizationId: context.org.id,
+        ...(input.shareToken ? { shareToken: input.shareToken } : { id: input.id }),
+      },
+      include: {
+        createdBy: { select: { id: true, name: true, image: true } },
+        organization: { select: { id: true, name: true, logo: true } },
+      },
+    });
 
     if (!report) {
       throw new ORPCError("NOT_FOUND", { message: "Relatório não encontrado" });

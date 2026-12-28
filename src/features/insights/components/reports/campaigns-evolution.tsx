@@ -123,11 +123,17 @@ export function CampaignsEvolution() {
     refetchOnWindowFocus: false,
   });
 
-  const allReports = (reportsListQuery.data?.reports ?? []) as Array<{
-    id: string;
-    name: string;
-    createdAt: string;
-  }>;
+  // Só relatórios salvos com o app Satélites: os outros (Tracking, Formulários…) não têm campanhas da Meta.
+  const allReports = useMemo(
+    () =>
+      ((reportsListQuery.data?.reports ?? []) as Array<{
+        id: string;
+        name: string;
+        createdAt: string;
+        modules: string[];
+      }>).filter((report) => report.modules.includes("integrations")),
+    [reportsListQuery.data?.reports],
+  );
 
   // Auto-seleciona os 6 últimos relatórios na primeira carga
   useEffect(() => {
@@ -205,11 +211,11 @@ export function CampaignsEvolution() {
         <CardContent className="p-8 text-center space-y-2">
           <TrendingUp className="size-6 mx-auto text-muted-foreground/50" />
           <p className="text-sm font-medium">
-            Você precisa de pelo menos 2 relatórios salvos pra ver a evolução.
+            Você precisa de pelo menos 2 relatórios de tráfego salvos para ver a evolução das campanhas.
           </p>
           <p className="text-xs text-muted-foreground">
-            Salve relatórios periodicamente em <strong>Visão Geral</strong> →{" "}
-            <strong>Salvar relatório</strong> e volte aqui pra acompanhar.
+            Na <strong>Visão Geral</strong>, marque o app <strong>Satélites</strong> em Apps, com a conta de anúncios
+            conectada, e clique em <strong>Salvar relatório</strong>. Relatórios de outros apps não entram aqui.
           </p>
         </CardContent>
       </Card>
@@ -279,8 +285,7 @@ export function CampaignsEvolution() {
         {reportsMissing.length > 0 && (
           <Badge variant="outline" className="text-[10px] gap-1">
             ⚠ {reportsMissing.length} relatório
-            {reportsMissing.length === 1 ? "" : "s"} sem campanhas (salvos
-            antes da feature)
+            {reportsMissing.length === 1 ? "" : "s"} sem campanhas da Meta
           </Badge>
         )}
       </div>
@@ -325,7 +330,7 @@ export function CampaignsEvolution() {
             <Skeleton className="h-32 w-full" />
           ) : campaigns.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-6">
-              Nenhuma campanha encontrada nos relatórios selecionados.
+              Nenhuma campanha da Meta nos relatórios selecionados.
             </p>
           ) : (
             <div className="overflow-x-auto">

@@ -587,6 +587,42 @@ export const GUIDE_ANCHORS = {
     id: "action.create.submit",
     description: "Botão \"Criar ação\"",
   },
+  playNewGame: {
+    id: "play.new-game",
+    description: "Botão \"Novo jogo\" do Órbita Play",
+  },
+  playPrizesTab: {
+    id: "play.prizes-tab",
+    description: "Aba \"Prêmios\" do jogo no Órbita Play",
+  },
+  playTotemTab: {
+    id: "play.totem-tab",
+    description: "Aba \"Totem\" do jogo: senha do admin e aparelhos vinculados",
+  },
+  playLiveTab: {
+    id: "play.live-tab",
+    description: "Aba Partida do Bingo e da Adedonha: regras da partida ao vivo",
+  },
+  playPhotoTab: {
+    id: "play.photo-tab",
+    description: "Aba Foto do Foto Totem no Órbita Play: moldura, câmera, Instagram e WhatsApp",
+  },
+  playOnlineTab: {
+    id: "play.online-tab",
+    description: "Aba Online do jogo no Órbita Play: link aberto, QR, limites e código pelo WhatsApp",
+  },
+  playDevicesNew: {
+    id: "play.devices-new",
+    description: "Botão Novo aparelho na tela Aparelhos do Órbita Play (totem com vários jogos).",
+  },
+  playDevicesCurrentGame: {
+    id: "play.devices-current-game",
+    description: "Seletor do jogo do momento de um aparelho, na tela Aparelhos do Órbita Play.",
+  },
+  actionRecurrence: {
+    id: "action.recurrence",
+    description: "Campo \"Repetir\" da ação (todo dia, dias úteis, semana, 15 dias, mês)",
+  },
   actionAudioRecord: {
     id: "action.audio.record",
     description: "Botão \"Gravar áudio\" na descrição da ação",
@@ -1106,6 +1142,26 @@ export const GUIDE_ANCHORS = {
   insightsReportSave: {
     id: "insights.report.save",
     description: "Botão \"Salvar\" do relatório",
+  },
+  insightsReportFolderField: {
+    id: "insights.report.folder",
+    description: "Escolha da pasta ao salvar o relatório",
+  },
+  insightsNewReportFolder: {
+    id: "insights.reports.new-folder",
+    description: "Botão \"Nova pasta\" em Relatórios salvos",
+  },
+  insightsReportFolderList: {
+    id: "insights.reports.folders",
+    description: "Lista de pastas em Relatórios salvos",
+  },
+  insightsFolderMetric: {
+    id: "insights.reports.folder-metric",
+    description: "Escolha do número no gráfico de evolução da pasta",
+  },
+  insightsReportsViewMode: {
+    id: "insights.reports.view-mode",
+    description: "Troca entre blocos e lista nos relatórios salvos",
   },
   insightsAddInsightButton: {
     id: "insights.add-insight",

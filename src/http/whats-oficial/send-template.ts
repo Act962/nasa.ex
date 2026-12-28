@@ -31,6 +31,10 @@ export async function sendOfficialTemplate(
     });
   }
 
+  if (input.headerImageUrl) {
+    components.push({ type: "header", parameters: [{ type: "image", image: { link: input.headerImageUrl } }] });
+  }
+
   if (input.bodyParameters?.length) {
     components.push({
       type: "body",

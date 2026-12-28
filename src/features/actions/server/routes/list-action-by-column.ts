@@ -89,6 +89,7 @@ export const listActionByColumn = base
         description: true,
         dueDate: true,
         startDate: true,
+        recurrence: true,
         columnId: true,
         createdBy: true,
         order: true,

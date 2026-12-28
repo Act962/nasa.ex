@@ -1,11 +1,13 @@
 import {
   defaultShouldDehydrateQuery,
+  MutationCache,
   QueryClient,
 } from "@tanstack/react-query";
 import { serializer } from "../serializer";
 
-export function createQueryClient() {
+export function createQueryClient(options: { onMutationError?: (error: unknown) => void } = {}) {
   return new QueryClient({
+    mutationCache: new MutationCache({ onError: (error) => options.onMutationError?.(error) }),
     defaultOptions: {
       queries: {
         queryKeyHashFn(queryKey) {

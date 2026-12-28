@@ -45,6 +45,7 @@ export type GuideApp =
   | "astro"
   | "nerp"
   | "ponto"
+  | "play"
   | "webhooks";
 
 export interface GuideDef {

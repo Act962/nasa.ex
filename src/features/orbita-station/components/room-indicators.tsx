@@ -22,6 +22,7 @@ const SOURCE_LABELS: Record<string, string> = {
   IN_CHAT: "Página de WhatsApp",
   ASTRO_CHAT: "Chat do site",
   NERP_CATALOG: "Catálogo online",
+  PLAY: "Órbita Play",
   LINNKER: "Linnker",
   ERP: "ERP",
   OTHER: "Outros",

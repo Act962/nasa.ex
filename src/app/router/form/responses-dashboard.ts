@@ -62,7 +62,7 @@ export const getResponsesSummary = base
 export const updateResponsesDashboard = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
-  .use(requireAppPermission("formularios", "canEdit"))
+  .use(requireAppPermission("formularios:formularios", "canEdit"))
   .route({ method: "POST", path: "/forms/:formId/responses-dashboard", summary: "Save responses dashboard layout", tags: ["Forms"] })
   .input(
     z.object({

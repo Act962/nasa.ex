@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Activity,
   FileBarChart2,
+  LayoutTemplate,
   BarChart3,
   Route,
   ChevronLeft,
@@ -26,8 +27,9 @@ const navItems = [
   { label: "Visão Geral", href: "/insights", icon: LayoutDashboard, exact: true },
   { label: "Jornada do Lead", href: "/insights/jornada", icon: Route },
   { label: "Atividades", href: "/insights/atividades", icon: Activity },
-  { label: "Relatórios Completos", href: "/insights/relatorios-completos", icon: BarChart3 },
-  { label: "Relatórios", href: "/insights/relatorios", icon: FileBarChart2 },
+  { label: "Desempenho da equipe", href: "/insights/relatorios-completos", icon: BarChart3 },
+  { label: "Relatórios salvos", href: "/insights/relatorios", icon: FileBarChart2 },
+  { label: "Modelos", href: "/insights/modelos", icon: LayoutTemplate },
 ];
 
 interface InsightsSidebarProps {
@@ -123,10 +125,7 @@ export function InsightsSidebar({ actions }: InsightsSidebarProps) {
         {/* Action buttons (Compartilhar, Atualizar, etc.) */}
         {actions && (
           <div
-            className={cn(
-              "border-t p-2 flex gap-1.5",
-              collapsed ? "flex-col items-center" : "flex-wrap",
-            )}
+            className={cn("group/insights-actions border-t p-2 flex flex-col gap-1", collapsed && "items-center")}
             data-sidebar-collapsed={collapsed ? "true" : "false"}
           >
             {actions}

@@ -1,4 +1,6 @@
+import { Fragment } from "react";
 import { Switch } from "@/components/ui/switch";
+import { RESOURCES_BY_APP } from "@/features/permissions/lib/app-permission-catalog";
 import { CheckCircle2, AlertCircle, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ROLE_META, RoleBadge, PERM_KEYS, PERM_LABELS } from "./role-config";
@@ -37,7 +39,8 @@ export function PermissionMatrix({
   isMaster,
   onUpdate,
 }: PermissionMatrixProps) {
-  const editableRoles = ["admin", "member", "moderador"];
+  // Master e Moderador podem tudo (spec 0201): coluna travada, sem chaves.
+  const editableRoles = ["admin", "member"];
 
   return (
     <div className="overflow-x-auto">
@@ -56,7 +59,7 @@ export function PermissionMatrix({
                   ROLE_META.owner.bg,
                 )}
               >
-                <Lock className="size-2.5" /> Master
+                <Lock className="size-2.5" /> Master e Moderador
               </span>
             </th>
             {editableRoles.map((r) => (
@@ -100,10 +103,8 @@ export function PermissionMatrix({
         </thead>
         <tbody>
           {apps.map((app) => (
-            <tr
-              key={app.key}
-              className="border-b hover:bg-muted/10 transition-colors"
-            >
+            <Fragment key={app.key}>
+            <tr className="border-b hover:bg-muted/10 transition-colors">
               <td className="py-2 px-3 font-medium" title={describeHints(app)}>
                 <span className="mr-1.5">{app.icon}</span>
                 {app.label}
@@ -132,6 +133,8 @@ export function PermissionMatrix({
                 <td key={role} className="py-2 px-2">
                   <div className="flex justify-center gap-1">
                     {PERM_KEYS.map((k) => {
+                      // App com recursos: só o "Ver" fica no app; o resto é configurado nos recursos (linhas abaixo).
+                      if (k !== "canView" && (RESOURCES_BY_APP[app.key] ?? []).length > 0) return <div key={k} className="w-6" />;
                       const val = matrix[role]?.[app.key]?.[k] ?? false;
                       return (
                         <div
@@ -159,6 +162,45 @@ export function PermissionMatrix({
                 </td>
               ))}
             </tr>
+            {(RESOURCES_BY_APP[app.key] ?? []).map((resource) => (
+              <tr key={resource.key} className="border-b bg-muted/5 hover:bg-muted/10 transition-colors">
+                <td className="py-1.5 pl-8 pr-3" title={resource.description}>
+                  <span className="text-muted-foreground">↳ </span>
+                  {resource.label}
+                </td>
+                <td className="py-1.5 px-2">
+                  <div className="flex justify-center gap-1">
+                    {PERM_KEYS.map((k) => (
+                      <div key={k} className="w-6 flex justify-center">
+                        {resource.actions.includes(k) && <CheckCircle2 className="size-3.5 text-info" />}
+                      </div>
+                    ))}
+                  </div>
+                </td>
+                {editableRoles.map((role) => (
+                  <td key={role} className="py-1.5 px-2">
+                    <div className="flex justify-center gap-1">
+                      {PERM_KEYS.map((k) => {
+                        if (!resource.actions.includes(k)) return <div key={k} className="w-6" />;
+                        const val = matrix[role]?.[resource.key]?.[k] ?? false;
+                        return (
+                          <div key={k} className="w-6 flex justify-center" title={`${PERM_LABELS[k].label} · ${resource.label}`}>
+                            {isMaster ? (
+                              <Switch checked={val} onCheckedChange={(v) => onUpdate(role, resource.key, k, v)} className="scale-50 -m-1.5" />
+                            ) : val ? (
+                              <CheckCircle2 className="size-3.5 text-success" />
+                            ) : (
+                              <AlertCircle className="size-3.5 text-muted-foreground/50" />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </td>
+                ))}
+              </tr>
+            ))}
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -205,7 +247,7 @@ function ExtendedActionsTable({
             <th className="text-left py-2 px-3 font-semibold text-muted-foreground">Ação</th>
             <th className="py-2 px-2 text-center min-w-[96px]">
               <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold", ROLE_META.owner.color, ROLE_META.owner.bg)}>
-                <Lock className="size-2.5" /> Master
+                <Lock className="size-2.5" /> Master e Moderador
               </span>
             </th>
             {editableRoles.map((role) => (
