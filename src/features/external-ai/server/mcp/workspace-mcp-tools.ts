@@ -29,7 +29,7 @@ import { assertCardCanBeRestored } from "@/features/leads/server/client-journey"
 import { notifyClientJourneyItemDone } from "@/features/leads/server/client-journey-messages";
 import { WORKSPACE_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
-import { assertMcpAppPermission } from "./mcp-guard";
+import { assertMcpAppPermission, filterMcpAllowedOrganizationIds } from "./mcp-guard";
 
 // Workspace pelo MCP (specs 0143 e 0174): a IA da pessoa lê e mexe nos cards com as permissões que ela tem na tela.
 
@@ -50,11 +50,16 @@ export interface OrganizationContext {
 }
 
 /** Empresas da pessoa; na chave, só as gravadas nela (RF-1). */
-export async function listCallerOrganizationIds(caller: ExternalAiCaller): Promise<string[]> {
+async function listCallerOrganizationIds(caller: ExternalAiCaller): Promise<string[]> {
   const memberships = await prisma.member.findMany({ where: { userId: caller.userId }, select: { organizationId: true } });
   return memberships
     .map((membership) => membership.organizationId)
     .filter((organizationId) => caller.credential !== "key" || caller.organizationIds.includes(organizationId));
+}
+
+/** Empresas em que a pessoa pode ver o Workspace: as listas sem empresa no pedido pulam as outras. */
+export async function listPermittedOrganizationIds(caller: ExternalAiCaller): Promise<string[]> {
+  return filterMcpAllowedOrganizationIds(caller, await listCallerOrganizationIds(caller), "workspace");
 }
 
 /** O app aparece para quem é membro de alguma empresa: na tela, todo membro cria workspace (spec 0143, RF-1). */
@@ -179,7 +184,7 @@ export function registerWorkspaceMcpTools(server: McpServer, caller: ExternalAiC
     },
     () =>
       runWorkspaceTool(caller, async () => {
-        const organizationIds = await listCallerOrganizationIds(caller);
+        const organizationIds = await listPermittedOrganizationIds(caller);
         const workspaces = await prisma.workspace.findMany({
           where: { organizationId: { in: organizationIds }, isArchived: false, members: { some: { userId: caller.userId } } },
           select: {
@@ -296,7 +301,7 @@ export function registerWorkspaceMcpTools(server: McpServer, caller: ExternalAiC
     },
     ({ query, workspaceId, onlyOverdue, includeDone }) =>
       runWorkspaceTool(caller, async () => {
-        const organizationIds = workspaceId ? [(await loadWorkspace(caller, workspaceId)).organization.id] : await listCallerOrganizationIds(caller);
+        const organizationIds = workspaceId ? [(await loadWorkspace(caller, workspaceId)).organization.id] : await listPermittedOrganizationIds(caller);
         const organizations = (await Promise.all(organizationIds.map((organizationId) => loadOrganizationContext(caller, organizationId)))).filter(
           (organization): organization is OrganizationContext => organization !== null,
         );

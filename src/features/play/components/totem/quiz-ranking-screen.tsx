@@ -7,6 +7,7 @@ import { useTotemGame, useTotemQuizRanking } from "../../hooks/use-play-totem";
 import { mediaUrl } from "../../lib/media-url";
 import { PLAY_DEVICE_TOKEN_PARAM } from "../../lib/play-constants";
 import { rememberDeviceToken } from "../../lib/offline-queue";
+import { isAccessRevoked } from "../../lib/play-request-error";
 import { GameStage } from "../game-stage";
 
 // Ranking ao vivo do Quiz para o telão: os 10 primeiros, atualizando a cada 5 s.
@@ -19,7 +20,7 @@ export function QuizRankingScreen({ gameId }: { gameId: string }) {
   const { data: gameData } = useTotemGame(gameId, deviceToken);
   const { data: ranking, error } = useTotemQuizRanking(gameId, deviceToken);
 
-  if (!deviceToken || error) {
+  if (!deviceToken || (error && (!ranking || isAccessRevoked(error)))) {
     return <div className="flex h-dvh items-center justify-center bg-slate-950 p-8 text-center text-3xl font-bold text-white">Abra o telão com o link de um aparelho vinculado ao jogo.</div>;
   }
   if (!gameData || !ranking) return <div className="flex h-dvh items-center justify-center bg-slate-950 text-2xl text-white">Carregando…</div>;

@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Gem, Gift, Heart, Rocket, Star, Trophy, type LucideIcon } from "lucide-react";
 import { mediaUrl } from "../../lib/media-url";
-import type { GameRendererProps, PlayResult } from "../../lib/play-types";
+import type { GameRendererProps } from "../../lib/play-types";
+import { DrawRetry } from "./draw-retry";
+import { usePrizeDraw } from "./use-prize-draw";
 
 // Jogo da memória (spec 0204). A pessoa acha os 6 pares; ao terminar, o servidor sorteia o prêmio (RF-9).
 // A habilidade não muda a chance: achar os pares é o que libera o sorteio.
@@ -43,10 +45,9 @@ export function MemoryGame({ settings, onPlay, onFinished, isDisabled }: GameRen
   const [flippedIds, setFlippedIds] = useState<number[]>([]);
   const [matchedSymbols, setMatchedSymbols] = useState<number[]>([]);
   const [moves, setMoves] = useState(0);
-  const [isDrawing, setIsDrawing] = useState(false);
+  const { isDrawing, hasFailed, drawPrize } = usePrizeDraw({ requestPrize: onPlay, onFinished, revealDelayMs: 900 });
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const hasDrawnRef = useRef(false);
   const logo = mediaUrl(settings.logoUrl);
   const isComplete = matchedSymbols.length === CARD_SYMBOLS.length;
 
@@ -55,19 +56,6 @@ export function MemoryGame({ settings, onPlay, onFinished, isDisabled }: GameRen
     const timer = window.setInterval(() => setElapsedSeconds(Math.floor((performance.now() - startedAt) / 1000)), 500);
     return () => window.clearInterval(timer);
   }, [startedAt, isComplete]);
-
-  // Último par achado: pede o resultado ao servidor uma vez só.
-  const drawPrize = () => {
-    if (hasDrawnRef.current) return;
-    hasDrawnRef.current = true;
-    setIsDrawing(true);
-    void onPlay()
-      .catch(() => null)
-      .then((played: PlayResult | null) => {
-        setIsDrawing(false);
-        if (played) window.setTimeout(() => onFinished(played), 900);
-      });
-  };
 
   // `timeStamp` do toque usa o mesmo relógio do performance.now() do cronômetro.
   const handleFlip = (card: Card, timeStamp: number) => {
@@ -127,6 +115,7 @@ export function MemoryGame({ settings, onPlay, onFinished, isDisabled }: GameRen
       <p className="text-xl font-semibold" style={{ color: settings.colors.text }}>
         {isDrawing ? "Sorteando seu prêmio…" : isComplete ? "Muito bem!" : "Ache os pares"}
       </p>
+      {hasFailed ? <DrawRetry settings={settings} onRetry={drawPrize} /> : null}
     </div>
   );
 }

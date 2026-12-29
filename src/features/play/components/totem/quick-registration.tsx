@@ -17,6 +17,16 @@ export type QuickRegistrationPayload = {
 };
 
 const MAX_LOCAL_PHONE_DIGITS = 11;
+const COUNTRY_CODE = "55";
+
+/** Colado ou preenchido pelo navegador vem com +55. Digitado número a número, 55 é o DDD de Santa Maria. */
+function toLocalPhoneDigits(typedValue: string, previousDigits: string): string {
+  const digits = typedValue.replace(/\D/g, "");
+  const isPasted = digits.length - previousDigits.length > 1;
+  const hasCountryCode = isPasted && digits.length >= 12 && digits.startsWith(COUNTRY_CODE);
+  return (hasCountryCode ? digits.slice(COUNTRY_CODE.length) : digits).slice(0, MAX_LOCAL_PHONE_DIGITS);
+}
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function QuickRegistration({
@@ -82,7 +92,7 @@ export function QuickRegistration({
         <input
           className={fieldClass}
           value={phoneMaskFull(phoneDigits)}
-          onChange={(event) => setPhoneDigits(event.target.value.replace(/\D/g, "").slice(0, MAX_LOCAL_PHONE_DIGITS))}
+          onChange={(event) => setPhoneDigits(toLocalPhoneDigits(event.target.value, phoneDigits))}
           inputMode="tel"
           autoComplete="tel"
           placeholder="(00) 00000-0000"

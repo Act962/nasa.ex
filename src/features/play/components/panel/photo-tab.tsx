@@ -170,6 +170,7 @@ export function PhotoTab({
                 suggestedOrder={SUGGESTED_ORDER}
                 categories={TEMPLATE_CATEGORIES}
                 title="Modelo aprovado da Meta"
+                sends="image_header"
                 description="A pessoa nunca escreveu para o número, então a Meta só aceita modelo aprovado."
                 noneLabel="Sem modelo (a foto não sai pelo WhatsApp)"
                 emptyText="Nenhum modelo aprovado neste número. Crie um em Campanhas, de preferência com imagem no cabeçalho."

@@ -62,6 +62,6 @@ export function scoreWordGameRound(letter: string, categoryCount: number, player
       if (!answer) return WORD_GAME_POINTS.invalid;
       return (counts[categoryIndex].get(answer) ?? 0) > 1 ? WORD_GAME_POINTS.repeated : WORD_GAME_POINTS.unique;
     });
-    return { playerId: player.playerId, points, total: points.reduce((sum, value) => sum + value, 0) };
+    return { playerId: player.playerId, points, total: points.reduce<number>((sum, value) => sum + value, 0) };
   });
 }

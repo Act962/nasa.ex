@@ -129,5 +129,6 @@ Tanto a tela quanto o MCP concluem por `setWorkspaceActionDone` (`src/features/a
 
 ## 10. Changelog da spec
 
+- 2026-12-29 — correções da revisão da PR 619: a próxima nasce por qualquer caminho que conclua a ação (tela do lead, Astro e conclusão em lote), não só pela tela do Workspace. No "Todo mês", vale o dia da ação concluída: mudar a entrega de 10 para 20 passa a valer para as próximas. Só quando ela cai no último dia do mês (28/02, 30/04) o dia vem das ações anteriores da série.
 - 2026-12-27 — **aprovada** e código escrito: `features/actions/lib/action-recurrence.ts` (datas, reaproveita as funções de `src/lib/reminder-recurrence.ts`, agora exportadas), `server/lib/create-next-recurring-action.ts` (chamado ao concluir por `setWorkspaceActionDone` e também por `updateWorkspaceAction` com `isDone`), campo Repetir na criação e na lateral da ação, 🔁 no card, MCP `workspace_create_action`/`workspace_update_action` com `recurrence`, guia do Astro "Fazer uma ação se repetir". "Todo mês" guarda o dia da primeira ação da série: depois de fevereiro volta ao 31. `scripts/action-recurrence-qa-check.ts` cobre CA-1 a CA-5. Migration `20261227200000_action_recurrence` ainda não aplicada.
 - 2026-12-27 — criada a pedido do Weydson, depois da comparação com o Todoist.

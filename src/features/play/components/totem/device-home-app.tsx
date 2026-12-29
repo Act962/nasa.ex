@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDeviceHome, useDeviceSwitchGame, useDeviceUnlock } from "../../hooks/use-play-totem";
 import { rememberDeviceToken } from "../../lib/offline-queue";
+import { isAccessRevoked } from "../../lib/play-request-error";
 import { PLAY_DEVICE_TOKEN_PARAM } from "../../lib/play-constants";
 import { PLAY_GAME_COVERS } from "../../lib/play-covers";
 import type { PlayGameTypeValue } from "../../lib/play-settings";
@@ -145,7 +146,7 @@ export function DeviceHomeApp() {
   }, [menuGameId, backToMenu]);
 
   if (!deviceToken) return <TotemMessage title="Aparelho não vinculado" subtitle="Abra o link do aparelho gerado no painel (Órbita Play → Aparelhos)." />;
-  if (error) return <TotemMessage title="Aparelho desconectado" subtitle={error.message || "Chame o responsável."} />;
+  if (error && (!data || isAccessRevoked(error))) return <TotemMessage title="Aparelho desconectado" subtitle={error.message || "Chame o responsável."} />;
   if (!data) return <TotemMessage title="Carregando…" />;
 
   const switchButton = (

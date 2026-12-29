@@ -1,5 +1,5 @@
 // Conferência da spec 0203 (ação que se repete): cálculo das datas.
-import { computeNextDueDate, shiftByDelta } from "../src/features/actions/lib/action-recurrence";
+import { computeNextDueDate, resolveMonthlyAnchorDay, shiftByDelta } from "../src/features/actions/lib/action-recurrence";
 import { dateBRT } from "../src/lib/reminder-recurrence";
 
 let failures = 0;
@@ -20,6 +20,12 @@ check("CA-3 todo mês dia 31 → 28/02", next({ recurrence: "MONTHLY", dueDate: 
 check("CA-3 todo mês volta a 31 depois de fevereiro", next({ recurrence: "MONTHLY", dueDate: brt("2027-02-28"), anchorDay: 31, now: brt("2027-02-28") }), "2027-03-31");
 check("CA-3 ano bissexto → 29/02", next({ recurrence: "MONTHLY", dueDate: brt("2028-01-31"), anchorDay: 31, now: brt("2028-01-31") }), "2028-02-29");
 check("CA-3 dia 30 → 30/04", next({ recurrence: "MONTHLY", dueDate: brt("2027-03-30"), anchorDay: 30, now: brt("2027-03-30") }), "2027-04-30");
+const anchor = (dueDate: string, ...previousDates: string[]) => String(resolveMonthlyAnchorDay(brt(dueDate), previousDates.map((date) => brt(date))));
+check("CA-3 série do dia 31, concluindo 28/02 → segue o 31", anchor("2027-02-28", "2027-01-31"), "31");
+check("CA-3 meses curtos com um pulo no meio → segue o 31", anchor("2027-04-30", "2027-02-28", "2027-01-31"), "31");
+check("RF-4 entrega mudada de 10 para 20 → segue o 20", anchor("2027-03-20", "2027-02-10", "2027-01-10"), "20");
+check("RF-4 entrega mudada para 30, depois de fevereiro → segue o 30", anchor("2027-02-28", "2027-01-30", "2026-12-31"), "30");
+check("RF-4 entrega mudada de 15 para o último dia de fevereiro → segue o 28", anchor("2027-02-28", "2027-01-15"), "28");
 check("CA-4 dias úteis: sexta → segunda", next({ recurrence: "WEEKDAYS", dueDate: brt("2027-01-08"), now: brt("2027-01-08") }), "2027-01-11");
 check("CA-5 depois do Até → não cria", next({ recurrence: "WEEKLY", dueDate: brt("2027-01-26"), endsAt: brt("2027-01-31"), now: brt("2027-01-26") }), null);
 check("CA-5 dentro do Até → cria", next({ recurrence: "WEEKLY", dueDate: brt("2027-01-19"), endsAt: brt("2027-01-31"), now: brt("2027-01-19") }), "2027-01-26");

@@ -1,6 +1,6 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
-import prisma from "@/lib/prisma";
+import { findLeadForParticipant } from "@/features/leads/server/lead-file-access";
 import z from "zod";
 import { resolveLeadAttachments } from "@/features/leads/lib/attachments";
 import { visibleResponsesWhere } from "@/features/form/server/responses-access";
@@ -25,11 +25,8 @@ export const listAllAttachments = base
   )
   .handler(async ({ input, context, errors }) => {
     try {
-      const lead = await prisma.lead.findUnique({
-        where: { id: input.leadId },
-        select: { id: true, tracking: { select: { organizationId: true } } },
-      });
-      if (!lead) throw errors.NOT_FOUND;
+      const lead = await findLeadForParticipant(input.leadId, context.user.id);
+      if (!lead) throw errors.NOT_FOUND();
 
       const formResponsesWhere = await visibleResponsesWhere(lead.tracking.organizationId, context.user.id);
       const items = await resolveLeadAttachments(input.leadId, 250, { formResponsesWhere });

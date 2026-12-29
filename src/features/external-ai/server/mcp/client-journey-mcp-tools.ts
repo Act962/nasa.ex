@@ -22,7 +22,7 @@ import { getJourneyBoard, getJourneyHome } from "@/features/leads/server/client-
 import type { ExternalAiCaller } from "../access-tokens";
 import {
   dateField,
-  listCallerOrganizationIds,
+  listPermittedOrganizationIds,
   loadActor,
   loadOrganizationContext,
   logWorkspaceActivity,
@@ -161,7 +161,7 @@ export function registerClientJourneyMcpTools(server: McpServer, caller: Externa
     },
     ({ organizationId }) =>
       runWorkspaceTool(caller, async () => {
-        const organizationIds = organizationId ? [organizationId] : await listCallerOrganizationIds(caller);
+        const organizationIds = organizationId ? [organizationId] : await listPermittedOrganizationIds(caller);
         const names = new Map(
           (await prisma.organization.findMany({ where: { id: { in: organizationIds } }, select: { id: true, name: true } })).map((organization) => [organization.id, organization.name]),
         );

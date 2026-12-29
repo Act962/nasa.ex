@@ -1,9 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { CheckIcon } from "lucide-react";
-import type { GameRendererProps, PlayResult } from "../../lib/play-types";
+import type { GameRendererProps } from "../../lib/play-types";
 import { buildWordSearchGrid, cellsBetween, matchWord, type GridCell } from "../../lib/word-search-grid";
+import { DrawRetry } from "./draw-retry";
+import { usePrizeDraw } from "./use-prize-draw";
 
 // Caça-palavras (spec 0204). Arraste o dedo sobre a palavra (ou toque na primeira e na última letra).
 // Achadas todas, o servidor sorteia o prêmio; achar rápido não muda a chance.
@@ -20,8 +22,7 @@ export function WordSearchGame({ settings, onPlay, onFinished, isDisabled }: Gam
   const [dragStart, setDragStart] = useState<GridCell | null>(null);
   const [dragEnd, setDragEnd] = useState<GridCell | null>(null);
   const [tapStart, setTapStart] = useState<GridCell | null>(null);
-  const [isDrawing, setIsDrawing] = useState(false);
-  const hasDrawnRef = useRef(false);
+  const { isDrawing, hasFailed, drawPrize } = usePrizeDraw({ requestPrize: onPlay, onFinished, revealDelayMs: 1200 });
   const isComplete = grid.words.length > 0 && foundWords.length === grid.words.length;
 
   const foundColorByCell = new Map<string, string>();
@@ -31,18 +32,6 @@ export function WordSearchGame({ settings, onPlay, onFinished, isDisabled }: Gam
   });
   const selectionStart = dragStart ?? tapStart;
   const selectedKeys = new Set(selectionStart && dragEnd ? cellsBetween(selectionStart, dragEnd).map(cellKey) : selectionStart ? [cellKey(selectionStart)] : []);
-
-  const drawPrize = () => {
-    if (hasDrawnRef.current) return;
-    hasDrawnRef.current = true;
-    setIsDrawing(true);
-    void onPlay()
-      .catch(() => null)
-      .then((played: PlayResult | null) => {
-        setIsDrawing(false);
-        if (played) window.setTimeout(() => onFinished(played), 1200);
-      });
-  };
 
   const trySelection = (start: GridCell, end: GridCell) => {
     const word = matchWord(grid, cellsBetween(start, end), foundWords);
@@ -146,6 +135,7 @@ export function WordSearchGame({ settings, onPlay, onFinished, isDisabled }: Gam
         <p className="text-lg font-semibold" style={{ color: settings.colors.text }}>
           {isDrawing ? "Sorteando seu prêmio…" : isComplete ? "Muito bem!" : tapStart ? "Agora toque na última letra" : "Arraste o dedo sobre a palavra"}
         </p>
+        {hasFailed ? <DrawRetry settings={settings} onRetry={drawPrize} /> : null}
       </div>
     </div>
   );

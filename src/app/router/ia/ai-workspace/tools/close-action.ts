@@ -1,3 +1,4 @@
+import { createNextRecurringActionSafely } from "@/features/actions/server/lib/create-next-recurring-action";
 import prisma from "@/lib/prisma";
 import { tool } from "ai";
 import { z } from "zod";
@@ -17,6 +18,8 @@ export const closeActionTool = (userId: string) =>
             closedAt: new Date(),
           },
         });
+
+        await createNextRecurringActionSafely(closedAction.id);
 
         return {
           success: true,

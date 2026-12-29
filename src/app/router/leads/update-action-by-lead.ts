@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import z from "zod";
 import { LeadAction } from "@/generated/prisma/enums";
 import { recordLeadHistory } from "./utils/history";
+import { createNextRecurringActionSafely } from "@/features/actions/server/lib/create-next-recurring-action";
 import { resolveActionAccess } from "@/features/actions/server/lib/can-edit-action";
 
 export const updateActionByLead = base
@@ -39,7 +40,7 @@ export const updateActionByLead = base
         id: input.actionId,
         workspace: { organizationId: context.org.id },
       },
-      select: { id: true, leadId: true, trackingId: true },
+      select: { id: true, leadId: true, trackingId: true, isDone: true },
     });
 
     if (!existingAction) {
@@ -145,6 +146,9 @@ export const updateActionByLead = base
 
       return { action, detachedResponses };
     });
+
+    // Ação que se repete (spec 0203): a próxima nasce depois do commit (regra 18).
+    if (!existingAction.isDone && input.isDone) await createNextRecurringActionSafely(input.actionId);
 
     return result;
   });

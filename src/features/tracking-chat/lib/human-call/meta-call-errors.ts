@@ -54,7 +54,7 @@ const CATALOG: CatalogEntry[] = [
   {
     key: "messaging_limit",
     codes: [],
-    matchDetail: /messaging limit|2000|2,000|tier/i,
+    matchDetail: /messaging limit|\b2,?000\b|\btier\b/i,
     title: "Este número ainda não pode receber ligações: a Meta libera a partir do limite de 2.000 conversas.",
     howToFix: "O limite sobe sozinho com volume de conversas e boa qualidade das mensagens.",
     owner: "meta",
@@ -97,7 +97,7 @@ const CATALOG: CatalogEntry[] = [
   {
     key: "sdp_rejected",
     codes: [],
-    matchDetail: /sdp|session description|ice/i,
+    matchDetail: /\bsdp\b|session description|\bice\b/i,
     title: "Não foi possível conectar o áudio desta ligação.",
     howToFix: "Confira o microfone e a internet. Em rede de empresa, o firewall pode estar bloqueando o áudio.",
     owner: "equipe",

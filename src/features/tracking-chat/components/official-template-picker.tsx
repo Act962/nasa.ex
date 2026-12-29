@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ExternalLink, FileText } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { WhatsAppTemplateSummary } from "@/app/router/integrations/list-whatsapp-templates";
 import { useWhatsAppTemplates } from "@/features/tracking-chat/hooks/use-whatsapp-templates";
 
 const NO_TEMPLATE = "__none__";
@@ -27,6 +28,7 @@ export function OfficialTemplatePicker({
   description,
   noneLabel,
   emptyText,
+  sends = "text",
 }: {
   senderTrackingId: string;
   value: OfficialTemplateSelection;
@@ -39,10 +41,17 @@ export function OfficialTemplatePicker({
   description: string;
   noneLabel: string;
   emptyText: string;
+  /** O que a tela sabe enviar além do texto: a imagem do cabeçalho ou o código no botão de copiar. */
+  sends?: "text" | "image_header" | "code_button";
 }) {
   const { data, isLoading, error } = useWhatsAppTemplates(senderTrackingId);
+  const canSend = (template: WhatsAppTemplateSummary) => {
+    if (sends === "code_button") return template.hasCodeButton && template.headerType === "NONE";
+    if (sends === "image_header" && template.headerType === "IMAGE") return !template.hasButtons;
+    return template.sendable;
+  };
   const templates = (data?.templates ?? []).filter(
-    (template) => categories.includes(template.category as OfficialTemplateCategory) && template.sendable && template.headerVariableCount === 0,
+    (template) => categories.includes(template.category as OfficialTemplateCategory) && canSend(template) && template.headerVariableCount === 0,
   );
   const selected = value ? templates.find((template) => template.name === value.name && template.language === value.language) : undefined;
   const selectedKey = value ? `${value.name}::${value.language}` : NO_TEMPLATE;

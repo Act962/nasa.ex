@@ -19,6 +19,8 @@ import { useAnswerHumanCall, useDeclineHumanCall, useGiveUpHumanCall, useHangUpH
 
 // Toque e controles da ligação do WhatsApp em qualquer tela do Órbita, no computador e no celular (spec 0202, RF-4 a RF-9).
 
+const GIVE_UP_GRACE_MS = 500;
+
 type ActiveCall = HumanCallRingingPayload & { answeredAt: number };
 
 function formatElapsed(seconds: number): string {
@@ -29,7 +31,9 @@ function formatElapsed(seconds: number): string {
 export function HumanCallRinger() {
   const { data: session } = authClient.useSession();
   const userId = session?.user?.id ?? null;
-  const [ringing, setRinging] = useState<HumanCallRingingPayload | null>(null);
+  const [ringingCalls, setRingingCalls] = useState<HumanCallRingingPayload[]>([]);
+  // Duas ligações ao mesmo tempo: mostra a mais antiga e guarda a outra.
+  const ringing = ringingCalls[0] ?? null;
   const [active, setActive] = useState<ActiveCall | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -37,10 +41,11 @@ export function HumanCallRinger() {
   const audioRef = useRef<BrowserCallAudio | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeMessageIdRef = useRef<string | null>(null);
+  const giveUpTimersRef = useRef(new Map<string, number>());
 
   const answerMutation = useAnswerHumanCall();
   const declineMutation = useDeclineHumanCall();
-  const giveUpMutation = useGiveUpHumanCall();
+  const { mutate: giveUpCall } = useGiveUpHumanCall();
   const hangUpMutation = useHangUpHumanCall();
 
   const closeAudio = useCallback(() => {
@@ -52,25 +57,44 @@ export function HumanCallRinger() {
     setElapsedSeconds(0);
   }, []);
 
+  const removeRinging = useCallback((messageId: string) => {
+    setRingingCalls((calls) => calls.filter((call) => call.messageId !== messageId));
+  }, []);
+
+  const cancelGiveUp = useCallback((messageId: string) => {
+    window.clearTimeout(giveUpTimersRef.current.get(messageId));
+    giveUpTimersRef.current.delete(messageId);
+  }, []);
+
   useEffect(() => {
     if (!userId) return;
+    const giveUpTimers = giveUpTimersRef.current;
     // Outro componente cancela e refaz a assinatura deste mesmo canal; escutar no cliente inteiro não perde o evento.
     pusherClient.subscribe(`private-user-${userId}`);
     const onRinging = (payload: HumanCallRingingPayload) => {
+      // Todo navegador que recebeu o toque avisa o fim do tempo, mesmo quem recusou ou está em outra ligação.
+      cancelGiveUp(payload.messageId);
+      const msUntilGiveUp = Math.max(0, payload.ringUntil - Date.now()) + GIVE_UP_GRACE_MS;
+      giveUpTimers.set(
+        payload.messageId,
+        window.setTimeout(() => {
+          giveUpTimers.delete(payload.messageId);
+          giveUpCall({ messageId: payload.messageId });
+          removeRinging(payload.messageId);
+        }, msUntilGiveUp),
+      );
       if (activeMessageIdRef.current) return;
-      setRinging(payload);
+      setRingingCalls((calls) => [...calls.filter((call) => call.messageId !== payload.messageId), payload]);
     };
     const onTaken = (payload: HumanCallTakenPayload) => {
-      setRinging((current) => {
-        if (current?.messageId === payload.messageId && payload.answeredByUserId !== userId) {
-          toast.info(`${payload.answeredByName} atendeu a ligação.`);
-          return null;
-        }
-        return current;
-      });
+      cancelGiveUp(payload.messageId);
+      if (activeMessageIdRef.current === payload.messageId) return;
+      removeRinging(payload.messageId);
+      if (payload.answeredByUserId !== userId && !activeMessageIdRef.current) toast.info(`${payload.answeredByName} atendeu a ligação.`);
     };
     const onEnded = (payload: HumanCallEndedPayload) => {
-      setRinging((current) => (current?.messageId === payload.messageId ? null : current));
+      cancelGiveUp(payload.messageId);
+      removeRinging(payload.messageId);
       if (activeMessageIdRef.current === payload.messageId) {
         toast.info(payload.status === "completed" ? "A ligação terminou." : "A ligação caiu.");
         closeAudio();
@@ -83,24 +107,16 @@ export function HumanCallRinger() {
       pusherClient.unbind(HUMAN_CALL_EVENTS.ringing, onRinging);
       pusherClient.unbind(HUMAN_CALL_EVENTS.taken, onTaken);
       pusherClient.unbind(HUMAN_CALL_EVENTS.ended, onEnded);
+      giveUpTimers.forEach((timer) => window.clearTimeout(timer));
+      giveUpTimers.clear();
     };
-  }, [userId, closeAudio]);
+  }, [userId, closeAudio, cancelGiveUp, giveUpCall, removeRinging]);
 
+  const isRingtonePlaying = ringing !== null && !active;
   useEffect(() => {
-    if (!ringing) return;
-    const stopRingtone = startRingtone();
-    const msUntilGiveUp = Math.max(0, ringing.ringUntil - Date.now());
-    const timeout = window.setTimeout(() => {
-      giveUpMutation.mutate({ messageId: ringing.messageId });
-      setRinging((current) => (current?.messageId === ringing.messageId ? null : current));
-    }, msUntilGiveUp + 500);
-    return () => {
-      stopRingtone();
-      window.clearTimeout(timeout);
-    };
-    // giveUpMutation muda a cada render; o toque depende só da ligação.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ringing]);
+    if (!isRingtonePlaying) return;
+    return startRingtone();
+  }, [isRingtonePlaying]);
 
   const hangUp = useCallback(() => {
     const messageId = activeMessageIdRef.current;
@@ -137,14 +153,15 @@ export function HumanCallRinger() {
           hangUp();
         }
       });
-      setRinging(null);
+      removeRinging(call.messageId);
       setActive({ ...call, answeredAt: Date.now() });
     } catch (answerError) {
       audioRef.current?.close();
       audioRef.current = null;
       activeMessageIdRef.current = null;
-      setRinging(null);
+      // Microfone bloqueado é só do navegador: o toque continua na tela para atender depois de liberar.
       const isMicrophoneBlocked = answerError instanceof DOMException && answerError.name === "NotAllowedError";
+      if (!isMicrophoneBlocked) removeRinging(call.messageId);
       toast.error(
         isMicrophoneBlocked
           ? "O navegador bloqueou o microfone. Libere o microfone para o Órbita e atenda de novo."
@@ -160,11 +177,8 @@ export function HumanCallRinger() {
 
   const decline = () => {
     if (!ringing) return;
-    const { messageId, ringUntil } = ringing;
-    declineMutation.mutate({ messageId });
-    // Quem recusou ainda fecha o toque no fim do tempo: quem tocou para colegas sem o Órbita aberto não fica tocando para sempre.
-    window.setTimeout(() => giveUpMutation.mutate({ messageId }), Math.max(0, ringUntil - Date.now()) + 500);
-    setRinging(null);
+    declineMutation.mutate({ messageId: ringing.messageId });
+    removeRinging(ringing.messageId);
   };
 
   return (

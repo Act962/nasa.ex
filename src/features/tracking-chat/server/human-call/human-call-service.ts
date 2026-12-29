@@ -4,6 +4,7 @@ import { pusherServer } from "@/lib/pusher";
 import { sendOfficialCallAction, type OfficialCallRecording } from "@/http/whats-oficial/calls";
 import { decryptStoredMetaCredentialsPartial } from "@/features/tracking-chat/lib/providers/meta-credentials";
 import { parseAiCapabilities, type AiCapabilities } from "@/features/tracking-chat-ai/lib/capabilities";
+import { isCallEnabledForTracking } from "@/features/astro-bot/lib/voice-call/call-config";
 import { findOrCreateCallerLead } from "@/features/astro-bot/lib/voice-call/call-record";
 import { ensureLeadConversation } from "@/features/tracking-executions/lib/send-template-to-lead";
 import { hasAppPermission } from "@/features/permissions/server/app-permission";
@@ -100,6 +101,24 @@ async function listUsersWhoCanAnswer(trackingId: string, organizationId: string)
   return allowed.filter((userId): userId is string => userId !== null);
 }
 
+/** Só toca para quem está com o Órbita aberto (RF-3): sem ninguém, nenhum navegador encerraria o toque. */
+async function filterUsersOnline(userIds: string[]): Promise<string[]> {
+  const presence = await Promise.all(
+    userIds.map(async (userId) => {
+      try {
+        const response = await pusherServer.get({ path: `/channels/private-user-${userId}` });
+        const channel = (await response.json()) as { occupied?: boolean };
+        return response.ok ? channel.occupied === true : true;
+      } catch (presenceError) {
+        // Sem resposta do Pusher, toca do mesmo jeito: pior seria recusar uma ligação que alguém atenderia.
+        console.warn("[ligacao] não deu para ver quem está com o Órbita aberto:", presenceError instanceof Error ? presenceError.message.slice(0, 120) : "erro");
+        return true;
+      }
+    }),
+  );
+  return userIds.filter((_userId, index) => presence[index]);
+}
+
 async function publishToUsers(userIds: string[], event: string, payload: unknown): Promise<void> {
   await Promise.all(
     userIds.map((userId) =>
@@ -120,67 +139,83 @@ async function writeCallState(messageId: string, state: HumanCallState, body: { 
   });
 }
 
-/** Toca a ligação para quem pode atender (RF-3, RF-4). Devolve `false` quando ninguém pode atender. */
-export async function ringTeamForCall(params: {
+interface IncomingTeamCall {
   instance: OfficialCallInstance;
   metaCallId: string;
   sdpOffer: string;
   callerPhone: string;
   callerName: string | null;
   capabilities: AiCapabilities;
-}): Promise<{ isRinging: boolean; messageId: string | null }> {
-  const { instance, capabilities } = params;
-  const userIds = await listUsersWhoCanAnswer(instance.trackingId, instance.organizationId);
-  if (userIds.length === 0) return { isRinging: false, messageId: null };
+}
 
+/** Grava a ligação na conversa do lead (cria o lead se for número novo). */
+async function saveIncomingCall(params: IncomingTeamCall, status: "ringing" | "missed", ringedUserIds: string[]) {
+  const { instance, capabilities } = params;
   const lead = await findOrCreateCallerLead({
     trackingId: instance.trackingId,
     callerPhone: params.callerPhone,
     callerName: params.callerName,
   });
-  if (!lead) return { isRinging: false, messageId: null };
+  if (!lead) return null;
   const conversationId = await ensureLeadConversation(instance.trackingId, { id: lead.id, phone: lead.phone });
-  const [leadRecord, tracking] = await Promise.all([
-    prisma.lead.findUnique({ where: { id: lead.id }, select: { name: true } }),
-    prisma.tracking.findUnique({ where: { id: instance.trackingId }, select: { name: true } }),
-  ]);
-
   const messageId = `wa-call-${params.metaCallId}`;
-  const ringUntil = Date.now() + capabilities.voiceCallRingSeconds * 1000;
+  const now = Date.now();
+  const ringUntil = status === "ringing" ? now + capabilities.voiceCallRingSeconds * 1000 : now;
   const state: HumanCallState = {
-    status: "ringing",
+    status,
     metaCallId: params.metaCallId,
     callerPhone: params.callerPhone,
     sdpOffer: params.sdpOffer,
     ringUntil,
     maxMinutes: capabilities.voiceCallMaxMinutes,
-    ringedUserIds: userIds,
+    ringedUserIds,
     declinedUserIds: [],
     answeredByUserId: null,
     answeredByName: null,
     answeredAt: null,
-    endedAt: null,
+    endedAt: status === "missed" ? now : null,
     handedToAstro: false,
   };
+  const body = JSON.stringify({ type: "voice", status: status === "missed" ? "missed" : "started", durationSec: null });
   await prisma.message.upsert({
     where: { messageId },
     create: {
       conversationId,
       messageId,
-      body: JSON.stringify({ type: "voice", status: "started", durationSec: null }),
+      body,
       mediaType: "voice_call",
       fromMe: false,
       status: "SEEN",
       senderName: params.callerName,
       metadata: { humanCall: state } as object,
     },
-    update: { metadata: { humanCall: state } as object },
+    update: { body, metadata: { humanCall: state } as object },
   });
+  return { messageId, conversationId, leadId: lead.id, ringUntil };
+}
+
+/** Ninguém para atender: a ligação aparece como perdida na conversa, para a equipe retornar (RF-9, RF-10). */
+export async function recordMissedTeamCall(params: IncomingTeamCall): Promise<void> {
+  await saveIncomingCall(params, "missed", []);
+}
+
+/** Toca a ligação para quem pode atender (RF-3, RF-4). Devolve `false` quando ninguém pode atender agora. */
+export async function ringTeamForCall(params: IncomingTeamCall): Promise<{ isRinging: boolean; messageId: string | null }> {
+  const { instance, capabilities } = params;
+  const userIds = await filterUsersOnline(await listUsersWhoCanAnswer(instance.trackingId, instance.organizationId));
+  if (userIds.length === 0) return { isRinging: false, messageId: null };
+  const saved = await saveIncomingCall(params, "ringing", userIds);
+  if (!saved) return { isRinging: false, messageId: null };
+  const { messageId, conversationId, leadId, ringUntil } = saved;
+  const [leadRecord, tracking] = await Promise.all([
+    prisma.lead.findUnique({ where: { id: leadId }, select: { name: true } }),
+    prisma.tracking.findUnique({ where: { id: instance.trackingId }, select: { name: true } }),
+  ]);
 
   const payload: HumanCallRingingPayload = {
     messageId,
     conversationId,
-    leadId: lead.id,
+    leadId,
     leadName: leadRecord?.name ?? params.callerName ?? "Cliente",
     callerPhone: params.callerPhone,
     trackingName: tracking?.name ?? "",
@@ -320,7 +355,7 @@ export async function giveUpHumanCall(params: { organizationId: string; messageI
   });
   if (isClaimed.count === 0) return { handOffToAstro: null };
   await publishToUsers(loaded.state.ringedUserIds, HUMAN_CALL_EVENTS.ended, { messageId: params.messageId, status: "missed" } satisfies HumanCallEndedPayload);
-  if (capabilities.voiceCallAnsweredBy === "team_then_astro" && capabilities.voiceCall) {
+  if (capabilities.voiceCallAnsweredBy === "team_then_astro" && capabilities.voiceCall && isCallEnabledForTracking(loaded.trackingId)) {
     await writeCallState(params.messageId, { ...missed, handedToAstro: true }, { status: "started", durationSec: null });
     return {
       handOffToAstro: {
@@ -350,8 +385,12 @@ export async function endHumanCallFromMeta(metaCallId: string): Promise<boolean>
   return true;
 }
 
+/** Só impedimento do número ou da conta marca o número. Cliente que desligou, áudio que falhou e "espere" são daquela ligação. */
+const CALL_ONLY_ISSUE_OWNERS: ReadonlySet<MetaCallIssue["owner"]> = new Set(["equipe", "espera"]);
+
 /** Guarda o impedimento no número e avisa o Master e os Moderadores no sino, no máximo uma vez por dia (RF-16). */
 export async function recordCallingBlocked(instance: Pick<OfficialCallInstance, "instanceId" | "organizationId">, issue: MetaCallIssue) {
+  if (CALL_ONLY_ISSUE_OWNERS.has(issue.owner)) return;
   const current = await prisma.whatsAppInstance.findUnique({
     where: { id: instance.instanceId },
     select: { callingBlockedCode: true, callingBlockedAt: true },

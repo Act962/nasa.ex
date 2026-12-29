@@ -39,6 +39,11 @@ export function toLiveJson(data: LivePlayerData): Prisma.InputJsonValue {
   return data as unknown as Prisma.InputJsonValue;
 }
 
+/** Trava a jogada: `liveData` é lido e gravado inteiro, então dois pedidos ao mesmo tempo apagariam um ao outro. */
+export async function lockPlayRound(tx: Prisma.TransactionClient, roundId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM play_rounds WHERE id = ${roundId} FOR UPDATE`;
+}
+
 export function liveChannelFor(sessionId: string): string {
   return `play-live-${sessionId}`;
 }

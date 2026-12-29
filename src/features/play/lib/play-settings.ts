@@ -42,6 +42,11 @@ export function isLivePlayGame(type: PlayGameTypeValue): boolean {
   return PLAY_LIVE_GAME_TYPES.includes(type);
 }
 
+/** Jogos que pedem o prêmio direto. Quiz, Foto Totem e partidas ao vivo têm rota própria, que confere antes. */
+export function isDirectDrawGame(type: PlayGameTypeValue): boolean {
+  return type !== "QUIZ" && type !== "PHOTO" && !isLivePlayGame(type);
+}
+
 export const PLAY_REGISTRATION_MODES = ["NONE", "QUICK", "FORM"] as const;
 export type PlayRegistrationModeValue = (typeof PLAY_REGISTRATION_MODES)[number];
 

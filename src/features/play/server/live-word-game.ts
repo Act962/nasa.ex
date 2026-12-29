@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import { parsePlayGameSettings } from "../lib/play-settings";
 import { drawWordGameLetter, scoreWordGameRound } from "../lib/word-game-scoring";
 import { drawPrizeForRound } from "./draw-prize";
-import { notifyLiveChanged, readLiveData, toLiveJson, WORD_ANSWER_GRACE_MS, wordPhaseOf, type LiveSessionRow } from "./live-session";
+import { lockPlayRound, notifyLiveChanged, readLiveData, toLiveJson, WORD_ANSWER_GRACE_MS, wordPhaseOf, type LiveSessionRow } from "./live-session";
 
 // Adedonha ao vivo (spec 0205, RF-8 a RF-10): letra, cronômetro, "Stop!", pontos no servidor e ranking.
 
@@ -61,13 +61,18 @@ export async function saveWordAnswers(session: LiveSessionRow, roundId: string, 
   if (!canStillAnswer(session)) return { kind: "closed" };
   const settings = await wordSettingsOf(session.gameId);
   const cleanAnswers = settings.categories.map((_category, index) => (answers[index] ?? "").trim().slice(0, 40));
-  const round = await prisma.playRound.findUniqueOrThrow({ where: { id: roundId }, select: { liveData: true } });
-  const data = readLiveData(round.liveData);
   const roundKey = String(session.roundNumber);
-  const previous = data.wordRounds?.[roundKey];
-  if (previous?.points) return { kind: "closed" };
-  const entry = { answers: cleanAnswers, annulled: previous?.annulled ?? [], savedAt: Date.now() };
-  await prisma.playRound.update({ where: { id: roundId }, data: { liveData: toLiveJson({ ...data, wordRounds: { ...(data.wordRounds ?? {}), [roundKey]: entry } }) } });
+  const isSaved = await prisma.$transaction(async (tx) => {
+    await lockPlayRound(tx, roundId);
+    const round = await tx.playRound.findUniqueOrThrow({ where: { id: roundId }, select: { liveData: true } });
+    const data = readLiveData(round.liveData);
+    const previous = data.wordRounds?.[roundKey];
+    if (previous?.points) return false;
+    const entry = { answers: cleanAnswers, annulled: previous?.annulled ?? [], savedAt: Date.now() };
+    await tx.playRound.update({ where: { id: roundId }, data: { liveData: toLiveJson({ ...data, wordRounds: { ...(data.wordRounds ?? {}), [roundKey]: entry } }) } });
+    return true;
+  });
+  if (!isSaved) return { kind: "closed" };
   if (!stop) return { kind: "saved" };
   if (cleanAnswers.some((answer) => !answer)) return { kind: "incomplete" };
   await closeWordRound(session.id);
@@ -77,18 +82,23 @@ export async function saveWordAnswers(session: LiveSessionRow, roundId: string, 
 /** Juiz humano (RF-9): o admin anula ou devolve uma resposta antes de confirmar a rodada. */
 export async function setAnswerAnnulled(session: LiveSessionRow, playerRoundId: string, categoryIndex: number, isAnnulled: boolean): Promise<boolean> {
   if (wordPhaseOf(session) !== "reviewing") return false;
-  const round = await prisma.playRound.findFirst({ where: { id: playerRoundId, liveSessionId: session.id }, select: { id: true, liveData: true } });
-  if (!round) return false;
-  const data = readLiveData(round.liveData);
   const roundKey = String(session.roundNumber);
-  const entry = data.wordRounds?.[roundKey] ?? { answers: [], annulled: [], savedAt: 0 };
-  const annulled = new Set(entry.annulled);
-  if (isAnnulled) annulled.add(categoryIndex);
-  else annulled.delete(categoryIndex);
-  await prisma.playRound.update({
-    where: { id: round.id },
-    data: { liveData: toLiveJson({ ...data, wordRounds: { ...(data.wordRounds ?? {}), [roundKey]: { ...entry, annulled: [...annulled] } } }) },
+  const isChanged = await prisma.$transaction(async (tx) => {
+    await lockPlayRound(tx, playerRoundId);
+    const round = await tx.playRound.findFirst({ where: { id: playerRoundId, liveSessionId: session.id }, select: { id: true, liveData: true } });
+    if (!round) return false;
+    const data = readLiveData(round.liveData);
+    const entry = data.wordRounds?.[roundKey] ?? { answers: [], annulled: [], savedAt: 0 };
+    const annulled = new Set(entry.annulled);
+    if (isAnnulled) annulled.add(categoryIndex);
+    else annulled.delete(categoryIndex);
+    await tx.playRound.update({
+      where: { id: round.id },
+      data: { liveData: toLiveJson({ ...data, wordRounds: { ...(data.wordRounds ?? {}), [roundKey]: { ...entry, annulled: [...annulled] } } }) },
+    });
+    return true;
   });
+  if (!isChanged) return false;
   void notifyLiveChanged(session.id);
   return true;
 }
@@ -126,6 +136,7 @@ export async function confirmWordRound(session: LiveSessionRow): Promise<Confirm
     // Espera os celulares mandarem o que tinham: nenhuma resposta chega depois dos pontos.
     if (Date.now() - locked.roundClosedAt.getTime() < WORD_ANSWER_GRACE_MS) return "too_soon" as const;
     const roundKey = String(locked.roundNumber);
+    await tx.$queryRaw`SELECT id FROM play_rounds WHERE live_session_id = ${session.id} ORDER BY id FOR UPDATE`;
     const players = await tx.playRound.findMany({ where: { liveSessionId: session.id }, select: { id: true, liveData: true, score: true, durationMs: true } });
     const scored = scoreWordGameRound(
       locked.currentLetter,
@@ -171,12 +182,18 @@ export async function awardWordGameWinners(sessionId: string, winnersCount: numb
     where: { liveSessionId: sessionId, score: { gt: 0 } },
     orderBy: [{ score: "desc" }, { durationMs: "asc" }, { createdAt: "asc" }],
     take: winnersCount,
-    select: { id: true, liveData: true },
+    select: { id: true },
   });
   for (const [index, winner] of top.entries()) {
-    const data = readLiveData(winner.liveData);
-    if (data.wonAt) continue;
-    await prisma.playRound.update({ where: { id: winner.id }, data: { liveData: toLiveJson({ ...data, wonAt: Date.now() + index }) } });
+    const isNewWinner = await prisma.$transaction(async (tx) => {
+      await lockPlayRound(tx, winner.id);
+      const round = await tx.playRound.findUniqueOrThrow({ where: { id: winner.id }, select: { liveData: true } });
+      const data = readLiveData(round.liveData);
+      if (data.wonAt) return false;
+      await tx.playRound.update({ where: { id: winner.id }, data: { liveData: toLiveJson({ ...data, wonAt: Date.now() + index }) } });
+      return true;
+    });
+    if (!isNewWinner) continue;
     const draw = await drawPrizeForRound(winner.id, { onlyWinning: true, ignorePlayLimit: true });
     if (draw.kind !== "won") await prisma.playRound.updateMany({ where: { id: winner.id, status: "REGISTERED" }, data: { status: "PLAYED", playedAt: new Date() } });
   }

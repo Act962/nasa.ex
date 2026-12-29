@@ -30,6 +30,30 @@ function readPhoneDigits(responseJson: string | null): string {
   }
 }
 
+function readFormPlayerName(responseJson: string | null): string | null {
+  if (!responseJson) return null;
+  try {
+    const parsed = JSON.parse(responseJson) as Record<string, unknown>;
+    return typeof parsed.user_name === "string" && parsed.user_name.trim() ? parsed.user_name.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+const ONLINE_SEND_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * Outro navegador assume a jogada aberta daquele telefone (spec 0207, RS-1): a confirmação do navegador anterior
+ * não vale para ele. A contagem de envios fica (RS-3) e só zera depois de uma hora.
+ */
+async function takeOverOnlineRound(roundId: string, online: { accessTokenHash: string; ipHash: string }): Promise<void> {
+  await prisma.playRound.update({
+    where: { id: roundId },
+    data: { accessTokenHash: online.accessTokenHash, ipHash: online.ipHash, phoneVerifiedAt: null, otpHash: null, otpExpiresAt: null },
+  });
+  await prisma.playRound.updateMany({ where: { id: roundId, otpSentAt: { lt: new Date(Date.now() - ONLINE_SEND_WINDOW_MS) } }, data: { otpSendCount: 0 } });
+}
+
 /** `acceptsImage`: uso de imagem, só no Foto Totem (spec 0206). */
 export type QuickRegistration = QuickPlayer & { acceptsPrivacy: boolean; acceptsContact: boolean; acceptsImage?: boolean };
 
@@ -53,14 +77,16 @@ export async function registerPlayer(params: {
   quick?: QuickRegistration | null;
   tracking?: TrackingParams;
 }): Promise<RegisterOutcome> {
+  // Link aberto: devolve o nome digitado, nunca o do cadastro, que pode ser de outra pessoa com aquele telefone.
+  const typedName = params.quick?.name ?? readFormPlayerName(params.responseJson);
   // Fila offline reenviando o mesmo cadastro: devolve a jogada que já existe (caso de borda).
   const existing = await prisma.playRound.findUnique({
     where: { clientRoundId: params.clientRoundId },
     select: { id: true, gameId: true, lead: { select: { name: true } } },
   });
   if (existing && existing.gameId === params.game.id) {
-    if (params.online) await prisma.playRound.update({ where: { id: existing.id }, data: { accessTokenHash: params.online.accessTokenHash } });
-    return { kind: "registered", roundId: existing.id, playerName: existing.lead?.name ?? null };
+    if (params.online) await takeOverOnlineRound(existing.id, params.online);
+    return { kind: "registered", roundId: existing.id, playerName: params.online ? typedName : (existing.lead?.name ?? null) };
   }
 
   const isQuick = params.game.registrationMode === "QUICK";
@@ -83,11 +109,9 @@ export async function registerPlayer(params: {
       select: { id: true, puzzleProgress: true, lead: { select: { name: true } } },
     });
     if (unfinished) {
-      await prisma.playRound.update({
-        where: { id: unfinished.id },
-        data: params.online ? { accessTokenHash: params.online.accessTokenHash, ipHash: params.online.ipHash } : { deviceId: params.deviceId },
-      });
-      return { kind: "registered", roundId: unfinished.id, playerName: unfinished.lead?.name ?? null, puzzleProgress: unfinished.puzzleProgress };
+      if (params.online) await takeOverOnlineRound(unfinished.id, params.online);
+      else await prisma.playRound.update({ where: { id: unfinished.id }, data: { deviceId: params.deviceId } });
+      return { kind: "registered", roundId: unfinished.id, playerName: params.online ? typedName : (unfinished.lead?.name ?? null), puzzleProgress: unfinished.puzzleProgress };
     }
   }
 
@@ -97,11 +121,11 @@ export async function registerPlayer(params: {
     const pending = await prisma.playRound.findFirst({
       where: { gameId: params.game.id, channel: "ONLINE", phoneHash, status: "REGISTERED", createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
       orderBy: { createdAt: "desc" },
-      select: { id: true, lead: { select: { name: true } } },
+      select: { id: true },
     });
     if (pending) {
-      await prisma.playRound.update({ where: { id: pending.id }, data: { accessTokenHash: params.online.accessTokenHash, ipHash: params.online.ipHash } });
-      return { kind: "registered", roundId: pending.id, playerName: pending.lead?.name ?? null };
+      await takeOverOnlineRound(pending.id, params.online);
+      return { kind: "registered", roundId: pending.id, playerName: typedName };
     }
   }
 
@@ -127,7 +151,7 @@ export async function registerPlayer(params: {
     if (!form) return { kind: "form_unavailable" };
     const submitted = await call(submitResponse, { id: form.id, response: params.responseJson, tracking: params.tracking }, { context: { headers: params.headers } });
     leadId = submitted.lead?.id ?? null;
-    playerName = submitted.lead?.name ?? null;
+    playerName = params.online ? typedName : (submitted.lead?.name ?? null);
   }
 
   const round = await prisma.playRound.create({

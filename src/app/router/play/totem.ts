@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { base } from "@/app/middlewares/base";
 import { trackingParamsSchema } from "@/lib/tracking/tracking-params";
-import { isLivePlayGame, parsePlayGameSettings, toDeviceSafeSettings } from "@/features/play/lib/play-settings";
+import { isDirectDrawGame, isLivePlayGame, parsePlayGameSettings, toDeviceSafeSettings } from "@/features/play/lib/play-settings";
 import { PlayDeviceError, resolvePlayDevice } from "@/features/play/server/play-device";
 import { registerPlayer } from "@/features/play/server/register-player";
 import { drawPrizeForRound } from "@/features/play/server/draw-prize";
@@ -124,8 +124,8 @@ export const drawTotemPrize = base
   .input(z.object({ ...deviceInput, roundId: z.string() }))
   .handler(async ({ input, errors }) => {
     const device = await deviceOrThrow(input.gameId, input.deviceToken, errors);
-    const round = await prisma.playRound.findFirst({ where: { id: input.roundId, gameId: input.gameId, deviceId: device.id }, select: { id: true } });
-    if (!round) throw errors.NOT_FOUND({ message: "Jogada não encontrada" });
+    const round = await prisma.playRound.findFirst({ where: { id: input.roundId, gameId: input.gameId, deviceId: device.id }, select: { id: true, game: { select: { type: true } } } });
+    if (!round || !isDirectDrawGame(round.game.type)) throw errors.NOT_FOUND({ message: "Jogada não encontrada" });
     try {
       await assertPuzzleCompleted(round.id, "TOTEM");
     } catch (puzzleError) {

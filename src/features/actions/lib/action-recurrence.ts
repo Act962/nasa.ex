@@ -43,13 +43,28 @@ function stepOnce(localDate: string, recurrence: ActionRecurrenceValue, anchorDa
 }
 
 /**
+ * Dia do mês que a série "todo mês" segue. Vale o dia da ação concluída, então mudar a entrega muda as próximas.
+ * Só quando ela caiu no último dia do mês (28/02, 30/04) o dia pode ter sido encurtado: aí vale o das anteriores.
+ */
+export function resolveMonthlyAnchorDay(dueDate: Date, previousDueDates: readonly Date[]): number {
+  let anchorDay = 0;
+  for (const date of [dueDate, ...previousDueDates]) {
+    const localDate = dateBRT(date);
+    const day = Number(localDate.slice(8, 10));
+    anchorDay = Math.max(anchorDay, day);
+    if (day !== daysInMonth(localDate)) break;
+  }
+  return anchorDay;
+}
+
+/**
  * Próxima data de entrega a partir da entrega da ação concluída (RF-4).
  * Se a data já passou, pula para a primeira data futura. Devolve `null` quando passa do "Até" (RF-7).
  */
 export function computeNextDueDate(params: {
   recurrence: ActionRecurrenceValue;
   dueDate: Date;
-  /** Dia do mês da primeira ação da série (só para "todo mês"). */
+  /** Dia do mês que a série segue (só para "todo mês"), de `resolveMonthlyAnchorDay`. */
   anchorDay?: number;
   endsAt?: Date | null;
   now?: Date;

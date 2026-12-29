@@ -22,6 +22,7 @@ check("0198 CA-2: todos da empresa = qualquer membro vê tudo", canViewAllFormRe
 check("0198 CA-3: só administradores barra o membro", !canViewAllFormResponses(adminsRule, member));
 check("0198 CA-3: só administradores deixa o admin ver", canViewAllFormResponses(adminsRule, admin));
 check("0198 CA-3: só administradores deixa o dono ver", canViewAllFormResponses(adminsRule, owner));
+check("0198 CA-3: só administradores deixa o Moderador ver", canViewAllFormResponses(adminsRule, { userId: "user-moderador", memberRole: "moderador" }));
 check("0198 CA-4: pessoa escolhida vê", canViewAllFormResponses(selectedRule, member));
 check("0198 CA-4: pessoa não escolhida não vê", !canViewAllFormResponses(selectedRule, { userId: "user-other", memberRole: "member" }));
 check("0198 RF-4: quem criou o formulário sempre vê", canViewAllFormResponses(adminsRule, { userId: creator, memberRole: "member" }));

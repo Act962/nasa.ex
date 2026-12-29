@@ -3,7 +3,7 @@
 export const RESPONSES_VISIBILITY_VALUES = ["ORG_MEMBERS", "ADMINS", "SELECTED"] as const;
 export type ResponsesVisibility = (typeof RESPONSES_VISIBILITY_VALUES)[number];
 
-export const FORM_RESPONSES_ADMIN_ROLES: ReadonlySet<string> = new Set(["owner", "admin"]);
+export const FORM_RESPONSES_ADMIN_ROLES: ReadonlySet<string> = new Set(["owner", "moderador", "admin"]);
 
 export type ResponsesVisibilityRule = {
   visibility: ResponsesVisibility;
@@ -29,7 +29,7 @@ export function canViewAllFormResponses(rule: ResponsesVisibilityRule, viewer: R
   return false;
 }
 
-/** Quem pode mudar a opção: quem criou o formulário, dono ou administrador (RF-6). */
+/** Quem pode mudar a opção: quem criou o formulário, Master, Moderador ou administrador (RF-6). */
 export function canManageResponsesVisibility(formCreatorId: string, viewer: ResponsesViewer): boolean {
   return formCreatorId === viewer.userId || (!!viewer.memberRole && FORM_RESPONSES_ADMIN_ROLES.has(viewer.memberRole));
 }

@@ -2,7 +2,7 @@ import z from "zod";
 import prisma from "@/lib/prisma";
 import { base } from "@/app/middlewares/base";
 import { trackingParamsSchema } from "@/lib/tracking/tracking-params";
-import { parsePlayGameSettings, toDeviceSafeSettings } from "@/features/play/lib/play-settings";
+import { isDirectDrawGame, parsePlayGameSettings, toDeviceSafeSettings } from "@/features/play/lib/play-settings";
 import { registerPlayer } from "@/features/play/server/register-player";
 import { drawPrizeForRound } from "@/features/play/server/draw-prize";
 import { assertPuzzleCompleted, PUZZLE_PROGRESS_MAX_CHARS, PuzzleProgressError, savePuzzleProgress } from "@/features/play/server/puzzle-progress";
@@ -146,7 +146,7 @@ export const sendOnlineCode = base
   .handler(async ({ input }) => {
     try {
       const sent = await sendOnlinePhoneCode(input);
-      return { kind: "sent" as const, expiresAt: sent.expiresAt };
+      return { kind: "sent" as const, expiresAt: sent.expiresAt, isAlreadyVerified: sent.isAlreadyVerified };
     } catch (onlineError) {
       return toFailure(onlineError);
     }
@@ -169,7 +169,8 @@ export const drawOnlinePrize = base
   .input(z.object(roundInput))
   .handler(async ({ input }) => {
     try {
-      const { online } = await loadOpenOnlineGame(input.gameId);
+      const { game, online } = await loadOpenOnlineGame(input.gameId);
+      if (!isDirectDrawGame(game.type)) throw new OnlinePlayError("not_found");
       const round = await resolveOnlineRound(input.gameId, input.roundId, input.accessToken);
       assertPhoneConfirmed(round, online.requirePhoneCode);
       await assertPuzzleCompleted(round.id, "ONLINE");

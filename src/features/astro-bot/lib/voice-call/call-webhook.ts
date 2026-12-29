@@ -19,6 +19,7 @@ import {
   endHumanCallFromMeta,
   loadCallCapabilities,
   loadOfficialCallInstance,
+  recordMissedTeamCall,
   ringTeamForCall,
 } from "@/features/tracking-chat/server/human-call/human-call-service";
 
@@ -76,7 +77,8 @@ async function handleIncomingCall(callEvent: CallEvent, instance: CallInstance):
   // Funil que chama a equipe não depende da chave do Astro no ambiente (spec 0202, RF-1).
   const capabilities = isHumanCallsEnabled() ? await loadCallCapabilities(instance.trackingId) : null;
   const isTeamRoute = capabilities !== null && capabilities.voiceCallAnsweredBy !== "astro";
-  if (!isTeamRoute && !isCallEnabledForTracking(instance.trackingId)) return rejectSilently("disabled");
+  const isAstroEnabled = isCallEnabledForTracking(instance.trackingId);
+  if (!isTeamRoute && !isAstroEnabled) return rejectSilently("disabled");
   if (callEvent.direction !== "USER_INITIATED" || callEvent.session?.sdp_type !== "offer" || !callEvent.from) {
     return rejectSilently("unsupported_call");
   }
@@ -86,12 +88,14 @@ async function handleIncomingCall(callEvent: CallEvent, instance: CallInstance):
     trackingId: instance.trackingId,
     trackingOrganizationId: instance.organizationId,
   });
-  if (!gate.allowed || !gate.binding) {
+  // Com o Astro desligado neste funil, quem é da equipe segue o caminho de qualquer cliente: toca para os colegas.
+  if (!gate.allowed || !gate.binding || !isAstroEnabled) {
     const clientCall = callEvent as CallEvent & { from: string; session: { sdp: string } };
     if (isTeamRoute && capabilities) {
       const teamOutcome = await ringTeam(clientCall, instance, capabilities);
       if (teamOutcome === "ringing") return "ringing_team";
-      if (capabilities.voiceCallAnsweredBy === "team" || !isCallEnabledForTracking(instance.trackingId)) {
+      if (capabilities.voiceCallAnsweredBy === "team" || !isAstroEnabled) {
+        await recordTeamMiss(clientCall, instance, capabilities);
         return rejectSilently("no_team_available");
       }
     }
@@ -125,6 +129,23 @@ async function ringTeam(
     capabilities,
   });
   return ring.isRinging ? "ringing" : "nobody";
+}
+
+async function recordTeamMiss(
+  callEvent: CallEvent & { from: string; session: { sdp: string } },
+  instance: CallInstance,
+  capabilities: Awaited<ReturnType<typeof loadCallCapabilities>>,
+): Promise<void> {
+  const officialInstance = await loadOfficialCallInstance(instance.trackingId);
+  if (!officialInstance) return;
+  await recordMissedTeamCall({
+    instance: officialInstance,
+    metaCallId: callEvent.id,
+    sdpOffer: callEvent.session.sdp,
+    callerPhone: callEvent.from,
+    callerName: null,
+    capabilities,
+  }).catch((recordError: unknown) => console.warn("[ligacao] ligação perdida não gravada:", recordError instanceof Error ? recordError.message.slice(0, 200) : "erro"));
 }
 
 /** Ninguém da equipe atendeu e o funil passa para o Astro (spec 0202, RF-11): mesma oferta de áudio da Meta. */

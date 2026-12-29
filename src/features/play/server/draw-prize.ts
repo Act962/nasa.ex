@@ -56,6 +56,8 @@ export async function drawPrizeForRound(roundId: string, options: { onlyWinning?
   });
   // Reenvio da mesma jogada devolve o mesmo resultado (idempotente).
   if (round.status === "PLAYED" && round.prize) return { kind: "won", prize: round.prize, prizeCode: round.prizeCode };
+  // Jogada encerrada sem prêmio (esgotado, ranking, prêmio excluído depois): não há o que sortear.
+  if (round.status === "PLAYED") return { kind: "already_played" };
   if (!round.game.isActive) return { kind: "inactive" };
   const isOnline = round.channel === "ONLINE";
   const online = parsePlayGameSettings(round.game.settings).online;

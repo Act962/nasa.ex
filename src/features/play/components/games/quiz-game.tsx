@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { GameRendererProps, PlayResult, QuizFinishResult } from "../../lib/play-types";
+import { DrawRetry } from "./draw-retry";
 
 // Quiz (fase 3). Uma pergunta por vez com tempo; no fim, o servidor corrige (o gabarito não vem para o totem),
 // grava a pontuação para o ranking do telão e sorteia se a pessoa acertou o mínimo.
@@ -18,11 +19,13 @@ export function QuizGame({ settings, onPlay, onQuizFinish, onFinished, isDisable
   const [remainingMs, setRemainingMs] = useState(secondsPerQuestion * 1000);
   const [summary, setSummary] = useState<QuizFinishResult | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
   const questionStartedAtRef = useRef(0);
   const isLockedRef = useRef(false);
   const question = questions[questionIndex];
 
   const finish = (allAnswers: Answer[]) => {
+    setHasFailed(false);
     setIsSending(true);
     const request: Promise<QuizFinishResult | null> = onQuizFinish
       ? onQuizFinish(allAnswers)
@@ -31,7 +34,7 @@ export function QuizGame({ settings, onPlay, onQuizFinish, onFinished, isDisable
       .catch(() => null)
       .then((result) => {
         setIsSending(false);
-        if (!result) return;
+        if (!result) return setHasFailed(true);
         setSummary(result);
         // No modo ranking o resumo já é o resultado: não há prêmio para mostrar depois.
         window.setTimeout(() => onFinished(result), settings.quiz.prizeMode === "ranking" ? 6000 : 3200);
@@ -81,6 +84,8 @@ export function QuizGame({ settings, onPlay, onQuizFinish, onFinished, isDisable
       </div>
     );
   }
+  // As respostas ficam guardadas: tentar de novo reenvia as mesmas.
+  if (hasFailed) return <DrawRetry settings={settings} onRetry={() => finish(answers)} />;
   if (isSending || !question) return <p className="text-3xl font-bold">Conferindo suas respostas…</p>;
 
   const progress = remainingMs / (secondsPerQuestion * 1000);

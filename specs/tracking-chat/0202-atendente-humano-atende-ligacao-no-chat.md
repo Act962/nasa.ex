@@ -203,6 +203,11 @@ A gravação é **da própria Meta** (recurso "Call recording" da API de chamada
 
 ## 10. Changelog
 
+- 2026-12-29 — correções da revisão da PR 619: 
+  - RF-3: só toca para quem está com o Órbita aberto (canal `private-user-*` ocupado no Pusher). Com ninguém online, a ligação vai para o Astro ou é recusada e fica como **perdida** na conversa. Se o Pusher não responder, toca para todos. Limite que fica: se todos fecharem o navegador no meio do toque, ninguém encerra o toque; quem desliga é o cliente ou a Meta.
+  - Duas ligações ao mesmo tempo: a segunda espera na tela em vez de apagar a primeira, e cada uma tem o próprio fim de tempo. Microfone bloqueado não tira o toque da tela.
+  - RF-15: cliente que desligou, áudio que falhou e "espere um pouco" não marcam mais o número como impedido; o texto "service" ou "device" não é mais lido como erro de áudio ("ice").
+  - Com o Astro desligado no funil, pessoa da equipe que liga segue o caminho de qualquer cliente, em vez de ser atendida pelo Astro.
 - 2026-12-27 — **teste local do toque** (aviso de chamada simulado e assinado como a Meta, no número de teste): toque na tela, Recusar, "ninguém atendeu → perdida" e "passa para o Astro" funcionaram. Corrigido: o toque escuta no cliente Pusher inteiro, porque outro componente cancela e refaz a assinatura do canal do usuário e derrubava o evento; quem recusa também fecha a ligação no fim do tempo. **Ligação real não testada:** o app de teste "ORBITA TESTE DISPARO" não está publicado e a Meta não entrega avisos reais a app não publicado (nem mensagem, nem chamada). Esse app também tem o número da FCS Climatizadores. Áudio do navegador com a Meta segue sem prova.
 - 2026-12-27 — código das entregas 1 a 5 escrito (toque, atender no navegador, desligar, perdida, passar para o Astro, ativar ligações, avisos da Meta, gravação no Chat e no N-Box). `scripts/human-call-qa-check.ts` cobre CA-10, CA-12, CA-14 e os padrões de RF-1, RF-2 e RF-19. Sem ligação real testada.
 - 2026-12-27 — **aprovada** pelo Weydson, com o celular também tocando (navegador do celular com o Órbita aberto).

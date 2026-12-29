@@ -171,3 +171,4 @@ Qualquer empresa cria um controle de patrimônio com um toque, e o dono de qualq
 | --- | --- | --- |
 | 2026-12-26 | Weydson | Criada |
 | 2026-12-26 | Weydson | Aprovada e implementada. A regra vale também para os anexos do lead (aba Anexos) e a lista de formulários das ações do Workspace. "Quem vê as fichas" grava por rota própria (`form.updateResponsesVisibility`), fora do salvar do construtor. Casos em `scripts/form-responses-visibility-qa-check.ts`. |
+| 2026-12-29 | Revisão da PR 619 | O papel Moderador (spec 0201) entra em "Só administradores", como o dono e o admin. A lista de anexos do lead passa a exigir participação no funil: antes, qualquer pessoa logada lia os arquivos de lead de outra empresa pelo id. |

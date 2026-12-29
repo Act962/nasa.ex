@@ -6,6 +6,7 @@ import { useLiveJoin, useLivePlayer, useLivePlayerAction, useLiveRoom } from "..
 import { BINGO_COLUMNS, BINGO_FREE_CELL } from "../../lib/bingo-card";
 import { normalizeRoomCode } from "../../lib/live-room-code";
 import { newClientRoundId } from "../../lib/offline-queue";
+import { isAccessRevoked } from "../../lib/play-request-error";
 import { GameStage } from "../game-stage";
 import { QuickRegistration, type QuickRegistrationPayload } from "../totem/quick-registration";
 import { BingoBall, LiveRanking, useCountdown, useLiveChannel } from "./live-shared";
@@ -58,7 +59,7 @@ export function LivePlayerApp({ initialCode }: { initialCode: string }) {
     );
   }
 
-  if (room.error) {
+  if (room.error && !room.data) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-slate-950 p-6 text-center text-white">
         <p className="text-2xl font-bold">{room.error.message}</p>
@@ -115,7 +116,8 @@ function PlayerScreen({ credentials }: { credentials: PlayerCredentials }) {
   const { data, refetch, error } = useLivePlayer(credentials);
   useLiveChannel(credentials.sessionId, () => void refetch());
 
-  if (error) return <div className="flex min-h-dvh items-center justify-center bg-slate-950 p-6 text-center text-xl text-white">{error.message}</div>;
+  // Oscilação da internet não tira a cartela da tela: a próxima busca atualiza.
+  if (error && (!data || isAccessRevoked(error))) return <div className="flex min-h-dvh items-center justify-center bg-slate-950 p-6 text-center text-xl text-white">{error.message}</div>;
   if (!data) return <div className="flex min-h-dvh items-center justify-center bg-slate-950 text-xl text-white">Carregando…</div>;
   const { game, session, me, scoreboard } = data;
   const settings = game.settings;

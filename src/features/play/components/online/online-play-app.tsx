@@ -32,8 +32,8 @@ function readSavedRound(gameId: string, gameType: string | undefined): OnlineRou
   }
 }
 
-function isFailure(outcome: { kind: string }): outcome is Failure {
-  return outcome.kind === "error";
+function isFailure(outcome: object): outcome is Failure {
+  return "kind" in outcome && outcome.kind === "error";
 }
 
 export function OnlinePlayApp({ gameId }: { gameId: string }) {
@@ -95,6 +95,7 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
   const requestCode = async (current: OnlineRound) => {
     setCodeMessage(null);
     const outcome = await sendCode.mutateAsync({ gameId, ...current });
+    if (!isFailure(outcome) && outcome.isAlreadyVerified) return setScreen("game");
     setCodeMessage(isFailure(outcome) ? outcome.message : "Enviamos um código de 6 dígitos para o seu WhatsApp.");
   };
 
@@ -129,6 +130,11 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
     setScreen("game");
   };
 
+  const explainNoPrize = (kind: "sold_out" | "already_played" | "inactive") => {
+    if (kind === "already_played") return showNotice("Você já participou deste jogo.");
+    showNotice(kind === "sold_out" ? (game?.settings.texts.soldOut ?? "Prêmios esgotados") : "Este jogo não está disponível.");
+  };
+
   const handlePlay = async (): Promise<PlayResult | null> => {
     if (!round) return null;
     const outcome = await draw.mutateAsync({ gameId, ...round });
@@ -137,7 +143,7 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
       return null;
     }
     if (outcome.kind !== "won") {
-      showNotice(outcome.kind === "already_played" ? "Você já participou deste jogo." : outcome.kind === "sold_out" ? (game?.settings.texts.soldOut ?? "Prêmios esgotados") : "Este jogo não está disponível.");
+      explainNoPrize(outcome.kind);
       return null;
     }
     finishRound();
@@ -153,7 +159,10 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
       return null;
     }
     finishRound();
-    if (outcome.draw.kind !== "won") return null;
+    if (outcome.draw.kind !== "won") {
+      explainNoPrize(outcome.draw.kind);
+      return null;
+    }
     setPrizeCode(outcome.draw.prizeCode ?? null);
     return { prize: outcome.draw.prize, correct: outcome.correct, total: outcome.total, rankPosition: outcome.rankPosition };
   };

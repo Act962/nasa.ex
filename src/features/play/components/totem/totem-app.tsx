@@ -8,8 +8,9 @@ import { FormSubmitComponent } from "@/features/form/components/public/form-subm
 import type { FormBlockInstance } from "@/features/form/types";
 import { useTotemAnswerQuiz, useTotemDraw, useTotemGame, useTotemPhotoUpload, useTotemRegister, useTotemSavePuzzle } from "../../hooks/use-play-totem";
 import { PUZZLE_TOTEM_MAX_PIECES } from "../../lib/puzzle-cut";
-import { enqueueRegistration, newClientRoundId, pendingRegistrations, rememberDeviceToken, removeRegistration } from "../../lib/offline-queue";
+import { enqueueRegistration, newClientRoundId, pendingRegistrations, rememberDeviceToken, removeRegistration, setAsideRegistration } from "../../lib/offline-queue";
 import { PLAY_DEVICE_TOKEN_PARAM } from "../../lib/play-constants";
+import { isAccessRevoked, isRejectedRequest, isServerFailure } from "../../lib/play-request-error";
 import { mediaUrl } from "../../lib/media-url";
 import type { PlayResult, QuizFinishResult } from "../../lib/play-types";
 import { GameStage } from "../game-stage";
@@ -21,9 +22,10 @@ import { isLivePlayGame } from "../../lib/play-settings";
 
 // Tela do totem (spec 0204, RF-8 a RF-14): início → cadastro → jogo → resultado → início.
 
-type Screen = "start" | "form" | "quick" | "game" | "result" | "already_played" | "offline_saved";
+type Screen = "start" | "form" | "quick" | "game" | "result" | "already_played" | "offline_saved" | "rejected";
 
 const OFFLINE_FLUSH_MS = 30_000;
+const MAX_FLUSH_SERVER_FAILURES = 3;
 
 type TotemAppProps = {
   gameId: string;
@@ -46,6 +48,9 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
 
   const { data, error, refetch } = useTotemGame(gameId, deviceToken);
   const register = useTotemRegister();
+  const { mutateAsync: registerAsync } = register;
+  const isFlushingRef = useRef(false);
+  const [rejectedMessage, setRejectedMessage] = useState<string | null>(null);
   const draw = useTotemDraw();
   const photoUpload = useTotemPhotoUpload();
   const answerQuiz = useTotemAnswerQuiz();
@@ -87,16 +92,26 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
 
   // Sobe os cadastros guardados quando a internet volta (RF-14).
   const flushQueue = useCallback(async () => {
-    if (!deviceToken || !navigator.onLine) return;
+    if (!deviceToken || !navigator.onLine || isFlushingRef.current) return;
+    isFlushingRef.current = true;
+    let serverFailures = 0;
     for (const item of pendingRegistrations(gameId)) {
       try {
-        await register.mutateAsync({ gameId, deviceToken, clientRoundId: item.clientRoundId, response: item.responseJson, quick: item.quick ?? null, tracking: item.tracking as never });
+        await registerAsync({ gameId, deviceToken, clientRoundId: item.clientRoundId, response: item.responseJson, quick: item.quick ?? null, tracking: item.tracking as never });
         removeRegistration(item.clientRoundId);
-      } catch {
-        return;
+      } catch (registerError) {
+        // Um cadastro recusado não pode travar os que vêm depois; sem conexão ou sem acesso, para e tenta mais tarde.
+        if (isRejectedRequest(registerError)) {
+          console.error("[orbita-play] cadastro guardado foi recusado", registerError.message);
+          setAsideRegistration(item.clientRoundId);
+          continue;
+        }
+        serverFailures += 1;
+        if (!isServerFailure(registerError) || isAccessRevoked(registerError) || serverFailures >= MAX_FLUSH_SERVER_FAILURES) break;
       }
     }
-  }, [deviceToken, gameId, register]);
+    isFlushingRef.current = false;
+  }, [deviceToken, gameId, registerAsync]);
 
   useEffect(() => {
     const updateOnline = () => {
@@ -129,7 +144,12 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
         setScreen("game");
       } else if (outcome.kind === "already_played") setScreen("already_played");
       else void refetch();
-    } catch {
+    } catch (registerError) {
+      if (isRejectedRequest(registerError)) {
+        setRejectedMessage(registerError.message);
+        setScreen("rejected");
+        return;
+      }
       // Caiu no meio do envio: guarda e sobe depois, sem perder o lead.
       enqueueRegistration({ gameId, clientRoundId, responseJson, quick, tracking: tracking ?? null, queuedAt: Date.now() });
       setScreen("offline_saved");
@@ -141,13 +161,19 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
     await savePuzzle.mutateAsync({ gameId, deviceToken, roundId, progress });
   };
 
+  // Esgotou ou foi pausado no meio da jogada: a tela inicial mostra o motivo.
+  const showNoPrize = (kind: "sold_out" | "already_played" | "inactive") => {
+    void refetch();
+    if (kind === "already_played") setScreen("already_played");
+    else resetToStart();
+  };
+
   const handlePlay = async (): Promise<PlayResult | null> => {
     if (!roundId) return null;
     if (!navigator.onLine) return null;
     const outcome = await draw.mutateAsync({ gameId, deviceToken, roundId });
     if (outcome.kind === "won") return { prize: outcome.prize };
-    if (outcome.kind === "already_played") setScreen("already_played");
-    void refetch();
+    showNoPrize(outcome.kind);
     return null;
   };
 
@@ -155,8 +181,7 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
     if (!roundId || !navigator.onLine) return null;
     const outcome = await answerQuiz.mutateAsync({ gameId, deviceToken, roundId, answers });
     if (outcome.draw.kind !== "won") {
-      if (outcome.draw.kind === "already_played") setScreen("already_played");
-      void refetch();
+      showNoPrize(outcome.draw.kind);
       return null;
     }
     return { prize: outcome.draw.prize, correct: outcome.correct, total: outcome.total, rankPosition: outcome.rankPosition };
@@ -180,7 +205,8 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
   };
 
   if (!deviceToken) return <TotemMessage title="Aparelho não vinculado" subtitle="Abra o link do totem gerado no painel do Órbita Play." />;
-  if (error) return <TotemMessage title="Aparelho desconectado" subtitle={error.message || "Chame o responsável."} />;
+  // Queda de internet não derruba o totem: com o jogo já carregado, só o acesso cortado bloqueia.
+  if (error && (!data || isAccessRevoked(error))) return <TotemMessage title="Aparelho desconectado" subtitle={error.message || "Chame o responsável."} />;
   if (!game) return <TotemMessage title="Carregando…" />;
   // Bingo e Adedonha: o totem vira o telão da partida ao vivo (spec 0205).
   if (isLivePlayGame(game.type)) return <LiveTelao gameId={gameId} deviceToken={deviceToken} />;
@@ -278,6 +304,7 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
         ) : null}
 
         {screen === "already_played" ? <TotemNotice text={settings.texts.alreadyPlayed} onDone={resetToStart} /> : null}
+        {screen === "rejected" ? <TotemNotice text={rejectedMessage ?? "Confira os dados do cadastro."} onDone={resetToStart} /> : null}
         {screen === "offline_saved" ? <TotemNotice text="Cadastro guardado! Assim que a internet voltar, você pode jogar." onDone={resetToStart} /> : null}
       </div>
 

@@ -8,6 +8,8 @@ export type QuizScore = { correct: number; total: number; score: number; duratio
 
 const POINTS_PER_CORRECT = 1000;
 const MAX_SPEED_BONUS = 500;
+/** Ninguém lê e responde mais rápido que isso: tempo menor, informado pelo navegador, não rende bônus a mais. */
+const MIN_ANSWER_MS = 700;
 
 export function scoreQuiz(quiz: PlayQuizSettings, answers: QuizAnswer[]): QuizScore {
   const limitMs = quiz.secondsPerQuestion * 1000;
@@ -18,7 +20,7 @@ export function scoreQuiz(quiz: PlayQuizSettings, answers: QuizAnswer[]): QuizSc
   for (const question of quiz.questions) {
     const answer = answerByQuestion.get(question.id);
     // Tempo além do limite não conta: o totem pode ter ficado parado.
-    const elapsedMs = Math.min(Math.max(answer?.elapsedMs ?? limitMs, 0), limitMs);
+    const elapsedMs = Math.min(Math.max(answer?.elapsedMs ?? limitMs, MIN_ANSWER_MS), limitMs);
     durationMs += elapsedMs;
     if (answer?.optionIndex !== question.correctIndex) continue;
     correct += 1;

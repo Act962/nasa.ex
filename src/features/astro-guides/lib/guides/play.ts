@@ -29,6 +29,10 @@ export const PLAY_GUIDES: GuideDef[] = [
         missingMessage: "Cadastre primeiro um aparelho no modo \"Jogo do momento\".",
       },
     ],
+    finish: {
+      title: "Totem pronto! 🕹️",
+      message: "O aparelho guarda o vínculo: não precisa abrir o link de novo. Para trocar de jogo, volte em Aparelhos ou use a engrenagem no totem.",
+    },
   },
   {
     key: "play.online-link",
@@ -47,6 +51,10 @@ export const PLAY_GUIDES: GuideDef[] = [
         missingMessage: "Abra primeiro um jogo de prêmios em Meus jogos (Roleta, Raspadinha, Baú, Plinko, Memória, Quebra-cabeça, Caça-palavras ou Quiz).",
       },
     ],
+    finish: {
+      title: "Link no ar! 🔗",
+      message: "Divulgue o link ou o QR. Quem ganhar recebe um código para retirar o prêmio na loja.",
+    },
   },
   {
     key: "play.photo-totem",
@@ -72,6 +80,10 @@ export const PLAY_GUIDES: GuideDef[] = [
         advanceOn: "click",
       },
     ],
+    finish: {
+      title: "Sorria! 📸",
+      message: "Tire uma foto de teste no totem. Com o Instagram ligado, ela aparece na fila de aprovação do Planner.",
+    },
   },
   {
     key: "play.live-match",

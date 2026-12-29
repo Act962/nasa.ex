@@ -79,11 +79,11 @@ export function assertPhoneConfirmed(round: { phoneVerifiedAt: Date | null }, re
 }
 
 /** Envia o código de 6 dígitos pelo número oficial do funil, com modelo de Autenticação (Regras da Meta). */
-export async function sendOnlinePhoneCode(params: { gameId: string; roundId: string; accessToken: string }): Promise<{ expiresAt: Date }> {
+export async function sendOnlinePhoneCode(params: { gameId: string; roundId: string; accessToken: string }): Promise<{ expiresAt: Date; isAlreadyVerified: boolean }> {
   const { game, online } = await loadOpenOnlineGame(params.gameId);
   const round = await resolveOnlineRound(params.gameId, params.roundId, params.accessToken);
   if (!online.requirePhoneCode) throw new OnlinePlayError("code_unavailable");
-  if (round.phoneVerifiedAt) return { expiresAt: round.otpExpiresAt ?? new Date() };
+  if (round.phoneVerifiedAt) return { expiresAt: round.otpExpiresAt ?? new Date(), isAlreadyVerified: true };
   if (!online.codeTemplateName || !online.codeTemplateLanguage || !game.leadTrackingId) throw new OnlinePlayError("code_unavailable");
   if (round.otpSendCount >= ONLINE_CODE_MAX_SENDS) throw new OnlinePlayError("limit");
   if (round.otpSentAt && Date.now() - round.otpSentAt.getTime() < ONLINE_CODE_RESEND_MS) throw new OnlinePlayError("code_wait");
@@ -112,7 +112,7 @@ export async function sendOnlinePhoneCode(params: { gameId: string; roundId: str
     console.error("[orbita-play] código online não enviado", sent.reason);
     throw new OnlinePlayError("code_unavailable");
   }
-  return { expiresAt };
+  return { expiresAt, isAlreadyVerified: false };
 }
 
 /** Confere o código: 10 minutos, 5 tentativas (CA-4). */
@@ -123,12 +123,20 @@ export async function verifyOnlinePhoneCode(params: { gameId: string; roundId: s
   if (!round.otpHash || !round.otpExpiresAt) throw new OnlinePlayError("code_invalid");
   if (round.otpAttempts >= ONLINE_CODE_MAX_ATTEMPTS) throw new OnlinePlayError("code_locked");
   if (round.otpExpiresAt < new Date()) throw new OnlinePlayError("code_invalid");
+  // Reserva a tentativa antes de conferir: pedidos em paralelo não passam do limite.
+  const reserved = await prisma.playRound.updateMany({
+    where: { id: round.id, phoneVerifiedAt: null, otpHash: round.otpHash, otpAttempts: { lt: ONLINE_CODE_MAX_ATTEMPTS } },
+    data: { otpAttempts: { increment: 1 } },
+  });
+  if (reserved.count === 0) throw new OnlinePlayError("code_locked");
   const isRight = isSameHash(round.otpHash, hashOnlineCode(round.id, params.code.trim()));
-  if (!isRight) {
-    await prisma.playRound.update({ where: { id: round.id }, data: { otpAttempts: { increment: 1 } } });
-    throw new OnlinePlayError(round.otpAttempts + 1 >= ONLINE_CODE_MAX_ATTEMPTS ? "code_locked" : "code_invalid");
-  }
-  await prisma.playRound.update({ where: { id: round.id }, data: { phoneVerifiedAt: new Date(), otpHash: null } });
+  if (!isRight) throw new OnlinePlayError(round.otpAttempts + 1 >= ONLINE_CODE_MAX_ATTEMPTS ? "code_locked" : "code_invalid");
+  // O mesmo código e o mesmo navegador: se outro assumiu a jogada no meio, a confirmação não vale.
+  const verified = await prisma.playRound.updateMany({
+    where: { id: round.id, otpHash: round.otpHash, accessTokenHash: round.accessTokenHash },
+    data: { phoneVerifiedAt: new Date(), otpHash: null },
+  });
+  if (verified.count === 0) throw new OnlinePlayError("code_invalid");
 }
 
 function randomPrizeCode(): string {

@@ -22,7 +22,9 @@ export async function savePuzzleProgress(roundId: string, encoded: string) {
   if (!progress) throw new PuzzleProgressError("invalid");
   const round = await prisma.playRound.findUnique({ where: { id: roundId }, select: { status: true, puzzleSavedAt: true } });
   if (!round || round.status !== "REGISTERED") throw new PuzzleProgressError("closed");
-  if (round.puzzleSavedAt && Date.now() - round.puzzleSavedAt.getTime() < MIN_SAVE_INTERVAL_MS) throw new PuzzleProgressError("too_soon");
+  // O salvamento final sempre entra: é ele que libera o sorteio.
+  const isComplete = progress.pieces.every((piece) => piece.fixed);
+  if (!isComplete && round.puzzleSavedAt && Date.now() - round.puzzleSavedAt.getTime() < MIN_SAVE_INTERVAL_MS) throw new PuzzleProgressError("too_soon");
   await prisma.playRound.update({
     where: { id: roundId },
     data: { puzzleProgress: JSON.parse(encoded) as Prisma.InputJsonValue, puzzleSavedAt: new Date() },

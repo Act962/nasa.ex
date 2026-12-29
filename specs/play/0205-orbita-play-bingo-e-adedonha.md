@@ -188,3 +188,4 @@ O aviso ao ganhar usa o mesmo envio da 0204 (só com o aceite "aceito receber o 
   - **Adedonha encerrada antes da última rodada** (botão "Encerrar"): os primeiros do ranking levam o prêmio mesmo assim, se ao menos uma rodada foi confirmada.
   - **Teste na porta 3000 (28/12)**: CA-1, CA-2, CA-3, CA-4 (dois BINGO! válidos ao mesmo tempo: um vence, o outro recebe "partida pausada"), CA-6, CA-7, CA-8 e CA-10 conferidos com telão + celular + chamadas diretas.
   - **Conferência**: `scripts/play-live-qa-check.ts` cobre CA-2, CA-3, CA-5, CA-6 e CA-7 (funções puras). CA-1, CA-4 e CA-8 a CA-11 dependem do banco e do tempo real.
+- 2026-12-29 — correções da revisão da PR 619: marcar número, gritar BINGO!, salvar, anular e confirmar respostas travam a linha da rodada antes de ler (`lockPlayRound`), para dois pedidos ao mesmo tempo não apagarem um ao outro.

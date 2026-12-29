@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import { drawNextBingoNumber, hasBingo, isValidBingoCard } from "../lib/bingo-card";
 import { parsePlayGameSettings } from "../lib/play-settings";
 import { drawPrizeForRound, type DrawOutcome } from "./draw-prize";
-import { BINGO_CLAIM_COOLDOWN_MS, notifyLiveChanged, readLiveData, toLiveJson, type LiveSessionRow } from "./live-session";
+import { BINGO_CLAIM_COOLDOWN_MS, lockPlayRound, notifyLiveChanged, readLiveData, toLiveJson, type LiveSessionRow } from "./live-session";
 
 // Bingo ao vivo (spec 0205, RF-6 e RF-7): sorteio sem repetir, cartela conferida no servidor, um vencedor por vez.
 
@@ -26,16 +26,19 @@ export async function drawBingoNumber(sessionId: string): Promise<BingoDrawOutco
 
 /** Marcação manual: só a casa da própria cartela. A conferência ainda exige que o número tenha saído. */
 export async function toggleBingoMark(roundId: string, number: number): Promise<{ marked: number[] }> {
-  const round = await prisma.playRound.findUniqueOrThrow({ where: { id: roundId }, select: { liveData: true } });
-  const data = readLiveData(round.liveData);
-  const isOnCard = isValidBingoCard(data.card) && data.card.some((row) => row.includes(number));
-  if (!isOnCard || number <= 0) return { marked: data.marked ?? [] };
-  const current = new Set(data.marked ?? []);
-  if (current.has(number)) current.delete(number);
-  else current.add(number);
-  const marked = [...current];
-  await prisma.playRound.update({ where: { id: roundId }, data: { liveData: toLiveJson({ ...data, marked }) } });
-  return { marked };
+  return prisma.$transaction(async (tx) => {
+    await lockPlayRound(tx, roundId);
+    const round = await tx.playRound.findUniqueOrThrow({ where: { id: roundId }, select: { liveData: true } });
+    const data = readLiveData(round.liveData);
+    const isOnCard = isValidBingoCard(data.card) && data.card.some((row) => row.includes(number));
+    if (!isOnCard || number <= 0) return { marked: data.marked ?? [] };
+    const current = new Set(data.marked ?? []);
+    if (current.has(number)) current.delete(number);
+    else current.add(number);
+    const marked = [...current];
+    await tx.playRound.update({ where: { id: roundId }, data: { liveData: toLiveJson({ ...data, marked }) } });
+    return { marked };
+  });
 }
 
 export type BingoClaimOutcome =
@@ -60,6 +63,7 @@ export async function claimBingo(session: LiveSessionRow, roundId: string): Prom
   const decision = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM play_live_sessions WHERE id = ${session.id} FOR UPDATE`;
       const locked = await tx.playLiveSession.findUniqueOrThrow({ where: { id: session.id }, select: { status: true, drawnNumbers: true } });
+      await lockPlayRound(tx, roundId);
       const round = await tx.playRound.findUniqueOrThrow({ where: { id: roundId }, select: { liveData: true } });
       const data = readLiveData(round.liveData);
       if (data.wonAt) return new ClaimDecision({ kind: "already_won" });

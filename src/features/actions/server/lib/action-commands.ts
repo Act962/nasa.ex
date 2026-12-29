@@ -1,7 +1,7 @@
 import "server-only";
 import { ORPCError } from "@orpc/server";
 import { Prisma } from "@/generated/prisma/client";
-import { createNextRecurringAction } from "./create-next-recurring-action";
+import { createNextRecurringActionSafely } from "./create-next-recurring-action";
 import type { ActionRecurrenceValue } from "../../lib/action-recurrence";
 import prisma from "@/lib/prisma";
 import { awardPoints } from "@/app/router/space-point/utils";
@@ -297,9 +297,7 @@ export async function updateWorkspaceAction({ org, actor, via, input }: { org: A
 
   if (!previous.isDone && data.isDone === true) {
     await awardPoints(previous.createdBy, organizationId, "complete_card", "Card concluído ✅");
-    await createNextRecurringAction(actionId).catch((recurrenceError: unknown) =>
-      console.error("[acao-repete] próxima ação não criada", recurrenceError),
-    );
+    await createNextRecurringActionSafely(actionId);
   }
 
   const changedFields: string[] = [];
@@ -422,10 +420,6 @@ export async function setWorkspaceActionDone({ organizationId, actor, via, actio
       actor,
       via,
     });
-    // Ação que se repete: a próxima nasce na hora (spec 0203). Falha aqui não desfaz a conclusão.
-    await createNextRecurringAction(action.id).catch((recurrenceError: unknown) =>
-      console.error("[acao-repete] próxima ação não criada", recurrenceError),
-    );
   }
 
   if (previous.isDone && !isDone) {

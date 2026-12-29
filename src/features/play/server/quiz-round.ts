@@ -21,12 +21,14 @@ export async function finishQuizRound(roundId: string, answers: QuizAnswer[]): P
   });
   const quiz = parsePlayGameSettings(round.game.settings).quiz;
   // Reenvio da mesma jogada não recalcula: vale a primeira correção (idempotente).
-  const isAlreadyScored = round.score !== null && round.quizCorrect !== null;
-  const result = isAlreadyScored ? { correct: round.quizCorrect ?? 0, total: quiz.questions.length, score: round.score ?? 0 } : scoreQuiz(quiz, answers);
-  if (!isAlreadyScored) {
+  let stored = { score: round.score, quizCorrect: round.quizCorrect };
+  if (stored.score === null || stored.quizCorrect === null) {
     const scored = scoreQuiz(quiz, answers);
     await prisma.playRound.updateMany({ where: { id: round.id, score: null }, data: { score: scored.score, quizCorrect: scored.correct, durationMs: scored.durationMs } });
+    // Dois envios ao mesmo tempo: os dois respondem com a correção que ficou gravada.
+    stored = await prisma.playRound.findUniqueOrThrow({ where: { id: round.id }, select: { score: true, quizCorrect: true } });
   }
+  const result = { correct: stored.quizCorrect ?? 0, total: quiz.questions.length, score: stored.score ?? 0 };
 
   let draw: DrawOutcome;
   if (quiz.prizeMode === "correct_wins" && result.correct >= quiz.minCorrect) {

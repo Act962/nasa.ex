@@ -466,6 +466,12 @@ Credenciais por-tracking vivem no banco (`WhatsAppInstance.meta*`, cifradas). En
 
 ## 10. Changelog
 
+### 2026-12-29 — Correções nas ligações da equipe e no seletor de modelos
+
+- Ligação da equipe (spec 0202): toca só para quem está com o Órbita aberto; sem ninguém, vai para o Astro ou fica perdida na conversa. Impedimento só marca o número quando o problema é do número ou da conta.
+- `list-whatsapp-templates.ts` devolve `hasButtons` e `hasCodeButton`; `OfficialTemplatePicker` ganhou `sends` (`text`, `image_header`, `code_button`) para cada tela mostrar os modelos que sabe enviar. `sendable` não mudou.
+- Status: 🚧 sem ligação nem envio real testado.
+
 ### 2026-12-27 — Ligação atendida pela equipe no Chat (spec 0202)
 
 - Arquivos: `src/http/whats-oficial/calls.ts` (gravação no `accept`, `getOfficialCallingStatus`, `enableOfficialCalling`), `src/http/whats-oficial/meta-error.ts` (leitura comum da recusa da Meta, usada também nos modelos das Campanhas), `src/features/tracking-chat/server/human-call/`, `src/features/tracking-chat/lib/human-call/` (eventos, áudio do navegador, catálogo de impedimentos), `src/app/router/chat-call/`, `src/inngest/functions/store-call-recording.ts`, `src/features/tracking-chat/components/human-call/human-call-ringer.tsx`.

@@ -133,3 +133,4 @@ Filtros, figurinhas, GIF/boomerang, impressão da foto, galeria pública do even
 
 - 2026-12-28 — criada a pedido do Weydson (fase 5 da 0204). Decidido: foto vai para a fila de aprovação do Planner, nunca publica sozinha.
 - 2026-12-28 — Formato da foto: vertical passa a ser tamanho de stories (1080×1920, 9:16) e horizontal 1920×1080 (16:9), escolhido na aba Foto. Molduras de exemplo do Órbita Play em `public/play/frames/` (vertical e horizontal), montadas com o logo oficial.
+- 2026-12-29 — correções da revisão da PR 619: o seletor de modelo mostra os modelos com imagem no cabeçalho, que é o que este envio usa.

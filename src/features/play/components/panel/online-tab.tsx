@@ -128,6 +128,7 @@ export function OnlineTab({
                 suggestedOrder={CODE_ORDER}
                 categories={CODE_CATEGORIES}
                 title="Modelo de autenticação"
+                sends="code_button"
                 description="O código entra no texto e no botão de copiar do modelo."
                 noneLabel="Sem modelo"
                 emptyText="Nenhum modelo de Autenticação aprovado neste número. Crie um em Campanhas."

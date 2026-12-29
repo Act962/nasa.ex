@@ -8,6 +8,8 @@ export type QueuedRegistration = {
   quick?: { name: string; phone: string; email: string | null; acceptsPrivacy: boolean; acceptsContact: boolean; acceptsImage?: boolean } | null;
   tracking: unknown;
   queuedAt: number;
+  /** O servidor recusou os dados: fica guardado para consulta, sem reenviar. */
+  rejectedAt?: number;
 };
 
 const STORAGE_KEY = "orbita-play:offline-registrations";
@@ -32,7 +34,11 @@ export function enqueueRegistration(registration: QueuedRegistration) {
 }
 
 export function pendingRegistrations(gameId: string): QueuedRegistration[] {
-  return readQueue().filter((item) => item.gameId === gameId);
+  return readQueue().filter((item) => item.gameId === gameId && !item.rejectedAt);
+}
+
+export function setAsideRegistration(clientRoundId: string) {
+  writeQueue(readQueue().map((item) => (item.clientRoundId === clientRoundId ? { ...item, rejectedAt: Date.now() } : item)));
 }
 
 export function removeRegistration(clientRoundId: string) {

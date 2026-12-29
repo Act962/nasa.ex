@@ -1,12 +1,31 @@
 import "server-only";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
-import { dateBRT } from "@/lib/reminder-recurrence";
-import { computeNextDueDate, shiftByDelta, type ActionRecurrenceValue } from "../../lib/action-recurrence";
+import { computeNextDueDate, resolveMonthlyAnchorDay, shiftByDelta, type ActionRecurrenceValue } from "../../lib/action-recurrence";
 
 // Ao concluir uma ação que se repete, cria a próxima da série (spec 0203, RF-3 a RF-7, D-3).
 
-export async function createNextRecurringAction(actionId: string): Promise<string | null> {
+/** Meses anteriores olhados para achar o dia da série: basta passar pelos meses curtos seguidos. */
+const ANCHOR_LOOKBACK = 12;
+
+/** Depois de concluir: falha aqui não desfaz a conclusão. */
+export async function createNextRecurringActionSafely(actionId: string): Promise<void> {
+  await createNextRecurringAction(actionId).catch((recurrenceError: unknown) =>
+    console.error("[acao-repete] próxima ação não criada", recurrenceError),
+  );
+}
+
+async function findMonthlyAnchorDay(seriesId: string, dueDate: Date): Promise<number> {
+  const previousActions = await prisma.action.findMany({
+    where: { recurrenceSeriesId: seriesId, dueDate: { lt: dueDate } },
+    orderBy: { dueDate: "desc" },
+    take: ANCHOR_LOOKBACK,
+    select: { dueDate: true },
+  });
+  return resolveMonthlyAnchorDay(dueDate, previousActions.flatMap((previous) => (previous.dueDate ? [previous.dueDate] : [])));
+}
+
+async function createNextRecurringAction(actionId: string): Promise<string | null> {
   const done = await prisma.action.findUnique({
     where: { id: actionId },
     select: {
@@ -38,9 +57,7 @@ export async function createNextRecurringAction(actionId: string): Promise<strin
   if (!done?.recurrence || !done.dueDate || done.recurrenceNextActionId) return null;
 
   const seriesId = done.recurrenceSeriesId ?? done.id;
-  const seriesFirst =
-    seriesId === done.id ? done : await prisma.action.findUnique({ where: { id: seriesId }, select: { dueDate: true } });
-  const anchorDay = seriesFirst?.dueDate ? Number(dateBRT(seriesFirst.dueDate).slice(8, 10)) : undefined;
+  const anchorDay = done.recurrence === "MONTHLY" ? await findMonthlyAnchorDay(seriesId, done.dueDate) : undefined;
   const nextDueDate = computeNextDueDate({
     recurrence: done.recurrence as ActionRecurrenceValue,
     dueDate: done.dueDate,

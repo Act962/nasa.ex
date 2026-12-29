@@ -129,3 +129,8 @@ Sem tabela nova. Migration só aditiva:
 - 2026-12-28 — criada a pedido do Weydson.
 - 2026-12-28 — implementação: o link é `/jogo/<id>` (e não `/jogar/<id>`, que já é a entrada na sala do Bingo/Adedonha pelo código). Jogadas por telefone usam a regra que o jogo já tem (`playLimit`), sem configuração nova. Colunas a mais na jogada: `otp_send_count` e `otp_sent_at` (até 3 envios por jogada, 30 s entre eles); o mesmo telefone cadastrando de novo na mesma hora reaproveita a jogada pendente, para não multiplicar códigos. O link exige cadastro (rápido ou formulário). `{{codigo}}` entra nas variáveis do aviso ao ganhar. Migration aplicada no banco de desenvolvimento.
 - 2026-12-28 — teste na porta 3000: CA-1 a CA-8 e CA-10 conferidos pelas rotas (jogo "Roleta online de teste"); CA-4 com o código gravado direto no banco, sem WhatsApp real. RS-7 (link encerrado bloqueia cadastro pendente) conferido. Na tela: cadastro, roleta e resultado com código do prêmio no formato de celular; aba Online; "Duplicar" cria a cópia com estoque cheio (CA-9). Não testado: envio real do código pelo WhatsApp e o Quiz online.
+- 2026-12-29 — correções da revisão da PR 619: 
+  - Rodada aberta por outra pessoa com o mesmo telefone volta a exigir o código do WhatsApp; o limite de envios só zera depois de 1 hora.
+  - Cada tentativa de código é contada antes da conferência, para pedidos simultâneos não passarem do limite.
+  - Telefone já confirmado vai direto para o jogo, sem pedir código novo.
+  - O seletor de modelo mostra os modelos de Autenticação com botão de copiar código, que é o que este envio usa.

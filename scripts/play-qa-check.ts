@@ -1,6 +1,7 @@
 // Conferência da spec 0204 (Órbita Play, fase 1): sorteio por peso, estoque, contraste e estoque editado.
 import { eligiblePrizes, pickPrize } from "../src/features/play/lib/pick-prize";
-import { contrastRatio, parsePlayGameSettings, settingsFromBrandKit } from "../src/features/play/lib/play-settings";
+import { scoreQuiz } from "../src/features/play/lib/quiz-scoring";
+import { contrastRatio, isDirectDrawGame, parsePlayGameSettings, settingsFromBrandKit } from "../src/features/play/lib/play-settings";
 
 let failures = 0;
 function check(label: string, isOk: boolean, detail = "") {
@@ -32,6 +33,13 @@ const fromKit = settingsFromBrandKit({ palette: ["#ff0000", "#00ff00", "#0000ff"
 check("CA-9 kit da marca aplica cor e logo", fromKit.colors?.primary === "#ff0000" && fromKit.logoUrl === "https://exemplo.com/logo.png");
 check("contraste branco no preto é alto", contrastRatio("#ffffff", "#000000") > 20);
 check("contraste cinza no cinza é baixo", contrastRatio("#777777", "#888888") < 3);
+
+check("RS-1 Quiz, Foto e partida ao vivo não sorteiam direto", (["QUIZ", "PHOTO", "BINGO", "WORD_GAME"] as const).every((type) => !isDirectDrawGame(type)));
+check("RS-1 Roleta e Quebra-cabeça sorteiam direto", isDirectDrawGame("ROULETTE") && isDirectDrawGame("PUZZLE"));
+const quiz = { ...parsePlayGameSettings(null).quiz, secondsPerQuestion: 20, questions: [{ id: "q1", text: "2 + 2?", options: ["3", "4"], correctIndex: 1 }] };
+const instantScore = scoreQuiz(quiz, [{ questionId: "q1", optionIndex: 1, elapsedMs: 0 }]).score;
+const fastHumanScore = scoreQuiz(quiz, [{ questionId: "q1", optionIndex: 1, elapsedMs: 700 }]).score;
+check("Quiz: tempo zero informado pelo navegador não rende mais que o possível", instantScore === fastHumanScore && instantScore < 1500);
 
 console.log(failures === 0 ? "\nTudo certo" : `\n${failures} falharam`);
 process.exit(failures === 0 ? 0 : 1);

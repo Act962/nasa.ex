@@ -65,6 +65,14 @@ export async function assertMcpAppPermission(caller: ExternalAiCaller, organizat
   if (await isRestricted(organizationId, caller.userId, appKey, store)) throw new Error(permissionDeniedMessage(store.kind));
 }
 
+/** Listas de várias empresas: deixa de fora as que a pessoa não pode ver, em vez de recusar a lista toda. */
+export async function filterMcpAllowedOrganizationIds(caller: ExternalAiCaller, organizationIds: string[], appKey: string): Promise<string[]> {
+  const store = toolContext.getStore();
+  if (!store) return organizationIds;
+  const restricted = await Promise.all(organizationIds.map((organizationId) => isRestricted(organizationId, caller.userId, appKey, store)));
+  return organizationIds.filter((_organizationId, index) => !restricted[index]);
+}
+
 /** Tracking e Workspace: confere o recurso da ferramenta pela matriz inteira, igual à tela (Etapa 2). */
 async function isRestricted(organizationId: string, userId: string, appKey: string, tool: { kind: McpToolKind; toolName: string }): Promise<boolean> {
   const toolRequirement = { ...TRACKING_MCP_TOOL_PERMISSIONS, ...WORKSPACE_MCP_TOOL_PERMISSIONS }[tool.toolName];

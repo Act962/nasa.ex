@@ -5,7 +5,7 @@ import { EyeIcon, EyeOffIcon, Maximize2Icon, RotateCwIcon } from "lucide-react";
 import { mediaUrl } from "../../lib/media-url";
 import { firePlayConfetti } from "../../lib/play-confetti";
 import { puzzlePieceCount } from "../../lib/play-settings";
-import type { GameRendererProps, PlayResult } from "../../lib/play-types";
+import type { GameRendererProps } from "../../lib/play-types";
 import {
   decodePuzzleProgress,
   encodePuzzleProgress,
@@ -16,6 +16,8 @@ import {
   type PuzzlePieceState,
 } from "../../lib/puzzle-cut";
 import { fixedCount, rotateGroup, snapGroups, type PuzzleBoard } from "../../lib/puzzle-engine";
+import { DrawRetry } from "./draw-retry";
+import { usePrizeDraw } from "./use-prize-draw";
 import { usePuzzleTable } from "./use-puzzle-table";
 
 // Quebra-cabeça de verdade (spec 0209): a foto vira peças com encaixe numa mesa livre.
@@ -105,56 +107,55 @@ function PuzzleTable({ settings, onPlay, onFinished, isDisabled, puzzleProgress,
     if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current);
     hintTimerRef.current = window.setTimeout(() => setHint(null), 2200);
   }, []);
-  const [isDrawing, setIsDrawing] = useState(false);
   const [placed, setPlaced] = useState(() => (initial.pieces ? fixedCount(initial.pieces) : 0));
-  const hasDrawnRef = useRef(false);
+  const hasExitedRef = useRef(false);
   const elapsedRef = useRef(initial.elapsedMs);
   const saveTimerRef = useRef<number | null>(null);
   const isDirtyRef = useRef(false);
   const piecesForSaveRef = useRef<PuzzlePieceState[]>([]);
 
+  // Quem usa o jogo recria estas funções a cada render: a referência evita desmontar e salvar em laço.
+  const callbacksRef = useRef({ onPuzzleSave, onExit });
+  useEffect(() => {
+    callbacksRef.current = { onPuzzleSave, onExit };
+  });
+
   const flushSave = useCallback(async () => {
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = null;
-    if (!isDirtyRef.current || !onPuzzleSave || piecesForSaveRef.current.length === 0) return;
+    const savePuzzle = callbacksRef.current.onPuzzleSave;
+    if (!isDirtyRef.current || !savePuzzle || piecesForSaveRef.current.length === 0) return;
     isDirtyRef.current = false;
     const encoded = encodePuzzleProgress({ v: 1, seed, cols: board.cols, rows: board.rows, cellHeight: board.cellHeight, pieces: piecesForSaveRef.current, elapsedMs: Math.round(elapsedRef.current) });
-    await onPuzzleSave(encoded).catch(() => {
+    await savePuzzle(encoded).catch(() => {
       isDirtyRef.current = true;
     });
-  }, [board, onPuzzleSave, seed]);
+  }, [board, seed]);
 
   // Terminou: grava o estado final (o servidor confere) e só então pede o sorteio.
-  const finishPuzzle = useCallback(() => {
-    if (hasDrawnRef.current) return;
-    hasDrawnRef.current = true;
-    setIsDrawing(true);
-    firePlayConfetti();
-    isDirtyRef.current = true;
-    void flushSave()
-      .then(() => onPlay())
-      .catch(() => null)
-      .then((played: PlayResult | null) => {
-        setIsDrawing(false);
-        if (played) window.setTimeout(() => onFinished(played), 1500);
-      });
-  }, [flushSave, onPlay, onFinished]);
-
-  const handleChange = useCallback(
-    (pieces: PuzzlePieceState[]) => {
-      piecesForSaveRef.current = pieces;
+  const { isDrawing, hasFailed, drawPrize } = usePrizeDraw({
+    requestPrize: async () => {
       isDirtyRef.current = true;
-      const fixedPieces = fixedCount(pieces);
-      setPlaced(fixedPieces);
-      if (fixedPieces === pieces.length) {
-        finishPuzzle();
-        return;
-      }
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = window.setTimeout(() => void flushSave(), SAVE_DELAY_MS);
+      await flushSave();
+      return onPlay();
     },
-    [finishPuzzle, flushSave],
-  );
+    onFinished,
+    revealDelayMs: 1500,
+  });
+
+  const handleChange = (pieces: PuzzlePieceState[]) => {
+    piecesForSaveRef.current = pieces;
+    isDirtyRef.current = true;
+    const fixedPieces = fixedCount(pieces);
+    setPlaced(fixedPieces);
+    if (fixedPieces === pieces.length) {
+      firePlayConfetti();
+      drawPrize();
+      return;
+    }
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => void flushSave(), SAVE_DELAY_MS);
+  };
 
   const table = usePuzzleTable({
     board,
@@ -181,10 +182,12 @@ function PuzzleTable({ settings, onPlay, onFinished, isDisabled, puzzleProgress,
       if (document.visibilityState === "visible") elapsedRef.current += now - last;
       last = now;
       const limitMinutes = settings.puzzleTimeLimitMinutes;
-      if (limitMinutes && onExit && elapsedRef.current > limitMinutes * 60_000 && !hasDrawnRef.current) {
-        hasDrawnRef.current = true;
+      const exitGame = callbacksRef.current.onExit;
+      const isComplete = piecesForSaveRef.current.length > 0 && fixedCount(piecesForSaveRef.current) === piecesForSaveRef.current.length;
+      if (limitMinutes && exitGame && elapsedRef.current > limitMinutes * 60_000 && !hasExitedRef.current && !isComplete) {
+        hasExitedRef.current = true;
         isDirtyRef.current = true;
-        void flushSave().then(onExit);
+        void flushSave().then(exitGame);
       }
     }, 1000);
     const handleHide = () => {
@@ -198,7 +201,15 @@ function PuzzleTable({ settings, onPlay, onFinished, isDisabled, puzzleProgress,
       window.removeEventListener("pagehide", handleHide);
       void flushSave();
     };
-  }, [flushSave, onExit, settings.puzzleTimeLimitMinutes, table.piecesRef]);
+  }, [flushSave, settings.puzzleTimeLimitMinutes, table.piecesRef]);
+
+  // Montagem salva já completa (fechou antes do sorteio): pede o prêmio ao abrir.
+  useEffect(() => {
+    if (!initial.pieces || fixedCount(initial.pieces) !== initial.pieces.length) return;
+    const timer = window.setTimeout(drawPrize, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao abrir a mesa
+  }, []);
 
   const toolbarButton = "flex items-center gap-2 rounded-full bg-black/40 px-4 py-2 text-base font-semibold text-white backdrop-blur disabled:opacity-40";
 
@@ -234,6 +245,7 @@ function PuzzleTable({ settings, onPlay, onFinished, isDisabled, puzzleProgress,
       <p className="text-lg font-semibold" style={{ color: settings.colors.text }}>
         {isDrawing ? "Sorteando seu prêmio…" : placed >= total ? "Muito bem!" : "Arraste as peças até a área de montagem"}
       </p>
+      {hasFailed ? <DrawRetry settings={settings} onRetry={drawPrize} /> : null}
     </div>
   );
 }
