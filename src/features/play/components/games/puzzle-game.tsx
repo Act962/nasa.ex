@@ -79,18 +79,18 @@ export function PuzzleGame(props: GameRendererProps) {
 
 type PuzzleTableProps = GameRendererProps & { image: LoadedImage; pieceCount: number };
 
-function PuzzleTable({ settings, onPlay, onFinished, isDisabled, puzzleProgress, onPuzzleSave, onExit, image, pieceCount }: PuzzleTableProps) {
+function PuzzleTable({ settings, onPlay, onFinished, isDisabled, savedProgress, onSaveProgress, onExit, image, pieceCount }: PuzzleTableProps) {
   const [freshSeed] = useState(() => Math.floor(Math.random() * 2 ** 31));
   const initial = useMemo(() => {
     const grid = puzzleGridFor(pieceCount, image.width / image.height);
     const cellHeight = image.height / grid.rows / (image.width / grid.cols);
     const board: PuzzleBoard = { ...grid, cellHeight };
-    const saved = decodePuzzleProgress(puzzleProgress);
+    const saved = decodePuzzleProgress(savedProgress);
     if (saved && saved.cols === grid.cols && saved.rows === grid.rows) {
       return { board, seed: saved.seed, pieces: saved.pieces, elapsedMs: saved.elapsedMs, isResumed: true };
     }
     return { board, seed: freshSeed, pieces: null, elapsedMs: 0, isResumed: false };
-  }, [image, pieceCount, puzzleProgress, freshSeed]);
+  }, [image, pieceCount, savedProgress, freshSeed]);
 
   const { board, seed } = initial;
   const total = board.cols * board.rows;
@@ -115,15 +115,15 @@ function PuzzleTable({ settings, onPlay, onFinished, isDisabled, puzzleProgress,
   const piecesForSaveRef = useRef<PuzzlePieceState[]>([]);
 
   // Quem usa o jogo recria estas funções a cada render: a referência evita desmontar e salvar em laço.
-  const callbacksRef = useRef({ onPuzzleSave, onExit });
+  const callbacksRef = useRef({ onSaveProgress, onExit });
   useEffect(() => {
-    callbacksRef.current = { onPuzzleSave, onExit };
+    callbacksRef.current = { onSaveProgress, onExit };
   });
 
   const flushSave = useCallback(async () => {
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = null;
-    const savePuzzle = callbacksRef.current.onPuzzleSave;
+    const savePuzzle = callbacksRef.current.onSaveProgress;
     if (!isDirtyRef.current || !savePuzzle || piecesForSaveRef.current.length === 0) return;
     isDirtyRef.current = false;
     const encoded = encodePuzzleProgress({ v: 1, seed, cols: board.cols, rows: board.rows, cellHeight: board.cellHeight, pieces: piecesForSaveRef.current, elapsedMs: Math.round(elapsedRef.current) });

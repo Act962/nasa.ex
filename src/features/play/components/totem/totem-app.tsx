@@ -142,6 +142,12 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
       const outcome = await register.mutateAsync({ gameId, deviceToken, clientRoundId, response: responseJson, quick, tracking: tracking as never });
       if (outcome.kind === "registered") {
         setRoundId(outcome.roundId);
+        // Já sorteado há pouco com esse telefone (spec 0210): mostra o mesmo resultado, sem novo sorteio.
+        if (outcome.drawn) {
+          setResult({ prize: outcome.drawn.prize });
+          setScreen("result");
+          return;
+        }
         setPuzzleProgress(outcome.puzzleProgress ?? null);
         setScreen("game");
       } else if (outcome.kind === "already_played") setScreen("already_played");
@@ -160,7 +166,9 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
 
   const handlePuzzleSave = async (progress: string) => {
     if (!roundId || !navigator.onLine) return;
-    await savePuzzle.mutateAsync({ gameId, deviceToken, roundId, progress });
+    const saved = await savePuzzle.mutateAsync({ gameId, deviceToken, roundId, progress });
+    // Salvou há pouco: devolve erro para o jogo tentar de novo em seguida, sem perder a última ação.
+    if (saved.kind === "skipped" && saved.reason === "too_soon") throw new Error("too_soon");
   };
 
   // Esgotou ou foi pausado no meio da jogada: a tela inicial mostra o motivo.
@@ -277,8 +285,8 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
             onQuizFinish={handleQuizFinish}
             onPhotoUpload={handlePhotoUpload}
             onPhotoDone={resetToStart}
-            puzzleProgress={puzzleProgress}
-            onPuzzleSave={handlePuzzleSave}
+            savedProgress={puzzleProgress}
+            onSaveProgress={handlePuzzleSave}
             maxPuzzlePieces={PUZZLE_TOTEM_MAX_PIECES}
             onExit={resetToStart}
             onFinished={(played) => {

@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameRendererProps, PlayResult, QuizFinishResult } from "../../lib/play-types";
 import { DrawRetry } from "./draw-retry";
+import { decodeQuizProgress } from "../../lib/game-progress";
+import { useProgressAutosave } from "./use-progress-autosave";
 
 // Quiz (fase 3). Uma pergunta por vez com tempo; no fim, o servidor corrige (o gabarito não vem para o totem),
 // grava a pontuação para o ranking do telão e sorteia se a pessoa acertou o mínimo.
@@ -11,10 +13,22 @@ type Answer = { questionId: string; optionIndex: number | null; elapsedMs: numbe
 const OPTION_LETTERS = ["A", "B", "C", "D"];
 const NEXT_QUESTION_DELAY_MS = 450;
 
-export function QuizGame({ settings, onPlay, onQuizFinish, onFinished, isDisabled }: GameRendererProps) {
+export function QuizGame({ settings, onPlay, onQuizFinish, onFinished, isDisabled, savedProgress, onSaveProgress }: GameRendererProps) {
   const { questions, secondsPerQuestion } = settings.quiz;
-  const [questionIndex, setQuestionIndex] = useState(0);
-  const [answers, setAnswers] = useState<Answer[]>([]);
+  // Voltou depois de sair (spec 0210): segue da próxima pergunta; a que estava na tela conta como não respondida (RF-3).
+  const [resumedAnswers] = useState<Answer[] | null>(() => {
+    const saved = decodeQuizProgress(savedProgress);
+    if (!saved) return null;
+    const isSameQuiz = saved.answers.every((saved, index) => questions[index]?.id === saved.questionId);
+    if (!isSameQuiz) return null;
+    const answered = [...saved.answers];
+    const openQuestion = saved.openIndex !== null && saved.openIndex === answered.length ? questions[saved.openIndex] : undefined;
+    if (openQuestion) answered.push({ questionId: openQuestion.id, optionIndex: null, elapsedMs: secondsPerQuestion * 1000 });
+    return answered;
+  });
+  const [questionIndex, setQuestionIndex] = useState(() => resumedAnswers?.length ?? 0);
+  const [answers, setAnswers] = useState<Answer[]>(() => resumedAnswers ?? []);
+  const { schedule } = useProgressAutosave(onSaveProgress);
   const [pickedOption, setPickedOption] = useState<number | null>(null);
   const [remainingMs, setRemainingMs] = useState(secondsPerQuestion * 1000);
   const [summary, setSummary] = useState<QuizFinishResult | null>(null);
@@ -47,6 +61,7 @@ export function QuizGame({ settings, onPlay, onQuizFinish, onFinished, isDisable
     setPickedOption(optionIndex);
     const nextAnswers = [...answers, { questionId: question.id, optionIndex, elapsedMs: Math.round(now - questionStartedAtRef.current) }];
     setAnswers(nextAnswers);
+    schedule({ v: 1, kind: "QUIZ", answers: nextAnswers, openIndex: null });
     window.setTimeout(() => {
       if (questionIndex + 1 >= questions.length) return finish(nextAnswers);
       setPickedOption(null);
@@ -57,6 +72,7 @@ export function QuizGame({ settings, onPlay, onQuizFinish, onFinished, isDisable
   // Cronômetro de cada pergunta: acabou o tempo, conta como sem resposta.
   useEffect(() => {
     if (!question) return;
+    schedule({ v: 1, kind: "QUIZ", answers, openIndex: questionIndex });
     questionStartedAtRef.current = performance.now();
     isLockedRef.current = false;
     const limitMs = secondsPerQuestion * 1000;
@@ -71,6 +87,14 @@ export function QuizGame({ settings, onPlay, onQuizFinish, onFinished, isDisable
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reinicia só ao trocar de pergunta
   }, [questionIndex]);
+
+  // Respondeu tudo antes de fechar: manda as respostas ao abrir.
+  useEffect(() => {
+    if (!resumedAnswers || resumedAnswers.length < questions.length) return;
+    const timer = window.setTimeout(() => finish(resumedAnswers), 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao abrir
+  }, []);
 
   if (summary) {
     return (

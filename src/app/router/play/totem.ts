@@ -7,7 +7,7 @@ import { isDirectDrawGame, isLivePlayGame, parsePlayGameSettings, toDeviceSafeSe
 import { PlayDeviceError, checkDevicePin, resolvePlayDevice } from "@/features/play/server/play-device";
 import { registerPlayer } from "@/features/play/server/register-player";
 import { drawPrizeForRound } from "@/features/play/server/draw-prize";
-import { assertPuzzleCompleted, PUZZLE_PROGRESS_MAX_CHARS, PuzzleProgressError, savePuzzleProgress } from "@/features/play/server/puzzle-progress";
+import { assertPuzzleCompleted, PUZZLE_PROGRESS_MAX_CHARS, PuzzleProgressError, saveRoundProgress } from "@/features/play/server/puzzle-progress";
 import { finishQuizRound, getQuizRanking } from "@/features/play/server/quiz-round";
 import { decodePhotoDataUrl, savePlayPhoto } from "@/features/play/server/play-photo";
 import { LIVE_ADMIN_UNLOCK_MS, signAdminUnlock, verifyAdminUnlock } from "@/features/play/server/play-secrets";
@@ -143,7 +143,7 @@ export const saveTotemPuzzle = base
     const round = await prisma.playRound.findFirst({ where: { id: input.roundId, gameId: input.gameId, deviceId: device.id }, select: { id: true } });
     if (!round) throw errors.NOT_FOUND({ message: "Jogada não encontrada" });
     try {
-      return { kind: "saved" as const, ...(await savePuzzleProgress(round.id, input.progress)) };
+      return { kind: "saved" as const, ...(await saveRoundProgress(round.id, input.progress)) };
     } catch (puzzleError) {
       if (puzzleError instanceof PuzzleProgressError) return { kind: "skipped" as const, reason: puzzleError.reason };
       throw puzzleError;

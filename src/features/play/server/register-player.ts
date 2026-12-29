@@ -3,6 +3,7 @@ import { call } from "@orpc/server";
 import type { z } from "zod";
 import type { trackingParamsSchema } from "@/lib/tracking/tracking-params";
 import prisma from "@/lib/prisma";
+import { RESUMABLE_GAME_TYPES } from "../lib/game-progress";
 import { normalizePhone } from "@/utils/format-phone";
 import { submitResponse } from "@/app/router/form/public/submut-response";
 import { phoneHashFor } from "./play-secrets";
@@ -15,7 +16,15 @@ import { findOrCreatePlayLead, type QuickPlayer } from "./play-quick-lead";
 type TrackingParams = z.infer<typeof trackingParamsSchema>;
 
 export type RegisterOutcome =
-  | { kind: "registered"; roundId: string; playerName: string | null; puzzleProgress?: unknown }
+  | {
+      kind: "registered";
+      roundId: string;
+      playerName: string | null;
+      puzzleProgress?: unknown;
+      /** Jogada já sorteada desse telefone (spec 0210): o totem mostra o resultado; o online o busca depois do código. */
+      drawn?: { prize: DrawnPrize; prizeCode: string | null };
+      hasResult?: boolean;
+    }
   | { kind: "already_played" }
   | { kind: "form_unavailable" };
 
@@ -56,6 +65,11 @@ async function takeOverOnlineRound(roundId: string, online: { accessTokenHash: s
 /** `acceptsImage`: uso de imagem, só no Foto Totem (spec 0206). */
 export type QuickRegistration = QuickPlayer & { acceptsPrivacy: boolean; acceptsContact: boolean; acceptsImage?: boolean };
 
+type DrawnPrize = { id: string; name: string; imageUrl: string | null; color: string | null; isLosing: boolean };
+
+/** No totem, rever o prêmio vale só logo depois do sorteio: o código funciona como vale (spec 0210, seção 3.2). */
+const TOTEM_RESULT_REPLAY_MS = 30 * 60 * 1000;
+
 export async function registerPlayer(params: {
   headers: Headers;
   game: {
@@ -91,16 +105,44 @@ export async function registerPlayer(params: {
   const isQuick = params.game.registrationMode === "QUICK";
   const phoneDigits = isQuick ? normalizePhone(params.quick?.phone ?? "") : readPhoneDigits(params.responseJson);
   const phoneHash = phoneHashFor(params.game.id, phoneDigits);
-  if (await hasReachedPlayLimit(params.game, phoneHash)) return { kind: "already_played" };
-
-  // Quebra-cabeça (spec 0209): o mesmo telefone, no mesmo canal e em qualquer dia, continua a montagem salva.
-  // No link online, só com o código do WhatsApp: sem ele, quem soubesse o telefone pegaria a montagem de outra pessoa.
+  // No link online, só com o código do WhatsApp: sem ele, quem soubesse o telefone pegaria a jogada de outra pessoa.
   const canResumeByPhone = !params.online || params.online.requirePhoneCode === true;
-  if (params.game.type === "PUZZLE" && phoneHash && canResumeByPhone) {
+  const channel = params.online ? ("ONLINE" as const) : ("TOTEM" as const);
+
+  if (await hasReachedPlayLimit(params.game, phoneHash)) {
+    // Já jogou e não pode jogar de novo: mostra o mesmo resultado em vez de "Você já participou" (spec 0210, RF-4).
+    const drawn =
+      phoneHash && canResumeByPhone
+        ? await prisma.playRound.findFirst({
+            where: {
+              gameId: params.game.id,
+              channel,
+              phoneHash,
+              status: "PLAYED",
+              prizeId: { not: null },
+              ...(params.online ? {} : { playedAt: { gte: new Date(Date.now() - TOTEM_RESULT_REPLAY_MS) } }),
+            },
+            orderBy: { playedAt: "desc" },
+            select: { id: true, prizeCode: true, prize: { select: { id: true, name: true, imageUrl: true, color: true, isLosing: true } }, lead: { select: { name: true } } },
+          })
+        : null;
+    if (!drawn?.prize) return { kind: "already_played" };
+    if (params.online) await takeOverOnlineRound(drawn.id, params.online);
+    return {
+      kind: "registered",
+      roundId: drawn.id,
+      playerName: params.online ? typedName : (drawn.lead?.name ?? null),
+      hasResult: true,
+      drawn: params.online ? undefined : { prize: drawn.prize, prizeCode: drawn.prizeCode },
+    };
+  }
+
+  // Jogos com andamento (specs 0209 e 0210): o mesmo telefone, no mesmo canal e em qualquer dia, continua o que salvou.
+  if (params.game.type && RESUMABLE_GAME_TYPES.has(params.game.type) && phoneHash && canResumeByPhone) {
     const unfinished = await prisma.playRound.findFirst({
       where: {
         gameId: params.game.id,
-        channel: params.online ? "ONLINE" : "TOTEM",
+        channel,
         phoneHash,
         status: "REGISTERED",
         puzzleSavedAt: { not: null },

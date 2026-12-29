@@ -3,8 +3,9 @@ import prisma from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { parsePlayGameSettings, puzzlePieceCount } from "../lib/play-settings";
 import { decodePuzzleProgress, puzzleMinimumMs, PUZZLE_TOTEM_MAX_PIECES } from "../lib/puzzle-cut";
+import { isValidGameProgress, RESUMABLE_GAME_TYPES } from "../lib/game-progress";
 
-// Progresso do quebra-cabeça (spec 0209): salvar, retomar e conferir o fim antes do sorteio.
+// Andamento salvo (specs 0209 e 0210): salvar e retomar qualquer jogo com andamento; conferir o fim do quebra-cabeça antes do sorteio.
 
 export const PUZZLE_PROGRESS_MAX_CHARS = 200_000;
 const MIN_SAVE_INTERVAL_MS = 2000;
@@ -15,15 +16,15 @@ export class PuzzleProgressError extends Error {
   }
 }
 
-/** Grava o estado; recusa salvamento grande, malformado ou rápido demais. Jogada já jogada não muda mais. */
-export async function savePuzzleProgress(roundId: string, encoded: string) {
+/** Grava o andamento no formato do tipo da jogada; recusa grande, malformado ou rápido demais. Jogada já jogada não muda mais. */
+export async function saveRoundProgress(roundId: string, encoded: string) {
   if (encoded.length > PUZZLE_PROGRESS_MAX_CHARS) throw new PuzzleProgressError("too_large");
-  const progress = decodePuzzleProgress(encoded);
-  if (!progress) throw new PuzzleProgressError("invalid");
-  const round = await prisma.playRound.findUnique({ where: { id: roundId }, select: { status: true, puzzleSavedAt: true } });
-  if (!round || round.status !== "REGISTERED") throw new PuzzleProgressError("closed");
-  // O salvamento final sempre entra: é ele que libera o sorteio.
-  const isComplete = progress.pieces.every((piece) => piece.fixed);
+  const round = await prisma.playRound.findUnique({ where: { id: roundId }, select: { status: true, puzzleSavedAt: true, game: { select: { type: true } } } });
+  if (!round || round.status !== "REGISTERED" || !RESUMABLE_GAME_TYPES.has(round.game.type)) throw new PuzzleProgressError("closed");
+  if (!isValidGameProgress(round.game.type, encoded)) throw new PuzzleProgressError("invalid");
+  // O salvamento final do quebra-cabeça sempre entra: é ele que libera o sorteio.
+  const puzzle = round.game.type === "PUZZLE" ? decodePuzzleProgress(encoded) : null;
+  const isComplete = puzzle ? puzzle.pieces.every((piece) => piece.fixed) : false;
   if (!isComplete && round.puzzleSavedAt && Date.now() - round.puzzleSavedAt.getTime() < MIN_SAVE_INTERVAL_MS) throw new PuzzleProgressError("too_soon");
   await prisma.playRound.update({
     where: { id: roundId },

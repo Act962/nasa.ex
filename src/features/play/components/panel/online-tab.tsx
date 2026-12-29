@@ -95,13 +95,13 @@ export function OnlineTab({
               />
             </div>
             <div className="space-y-1">
-              <Label>Jogadas por conexão, por hora</Label>
+              <Label>Cadastros por conexão, por hora</Label>
               <Input type="number" min={1} value={draft.ipHourlyLimit} onChange={(event) => update({ ipHourlyLimit: Math.max(1, Number(event.target.value) || 1) })} />
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
             Jogadas por telefone seguem a regra de &quot;Cadastro e regras&quot; (1 por jogo ou 1 por dia). Batido o limite de prêmios do dia, só sai &quot;Não foi dessa vez&quot; até o dia seguinte.
-            Muita gente no mesmo Wi-Fi conta como uma conexão: aumente o número em loja ou evento.
+            Cada cadastro é uma jogada inteira: mexer no jogo e voltar para continuar não contam. Muita gente no mesmo Wi-Fi conta como uma conexão: aumente o número em loja ou evento.
           </p>
         </div>
 

@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckIcon } from "lucide-react";
 import type { GameRendererProps } from "../../lib/play-types";
+import { decodeWordSearchProgress } from "../../lib/game-progress";
 import { buildWordSearchGrid, cellsBetween, matchWord, type GridCell } from "../../lib/word-search-grid";
 import { DrawRetry } from "./draw-retry";
 import { usePrizeDraw } from "./use-prize-draw";
+import { useProgressAutosave } from "./use-progress-autosave";
 
 // Caça-palavras (spec 0204). Arraste o dedo sobre a palavra (ou toque na primeira e na última letra).
 // Achadas todas, o servidor sorteia o prêmio; achar rápido não muda a chance.
@@ -16,14 +18,25 @@ function cellKey(cell: GridCell): string {
   return `${cell.row}-${cell.column}`;
 }
 
-export function WordSearchGame({ settings, onPlay, onFinished, isDisabled }: GameRendererProps) {
-  const [grid] = useState(() => buildWordSearchGrid(settings.wordSearchWords));
-  const [foundWords, setFoundWords] = useState<string[]>([]);
+export function WordSearchGame({ settings, onPlay, onFinished, isDisabled, savedProgress, onSaveProgress }: GameRendererProps) {
+  // Voltou depois de sair (spec 0210): mesma grade e palavras já achadas.
+  const [resumed] = useState(() => decodeWordSearchProgress(savedProgress));
+  const [grid] = useState(() => resumed?.grid ?? buildWordSearchGrid(settings.wordSearchWords));
+  const [foundWords, setFoundWords] = useState<string[]>(() => resumed?.found.filter((word) => resumed.grid.words.some((placed) => placed.word === word)) ?? []);
+  const { schedule } = useProgressAutosave(onSaveProgress);
   const [dragStart, setDragStart] = useState<GridCell | null>(null);
   const [dragEnd, setDragEnd] = useState<GridCell | null>(null);
   const [tapStart, setTapStart] = useState<GridCell | null>(null);
   const { isDrawing, hasFailed, drawPrize } = usePrizeDraw({ requestPrize: onPlay, onFinished, revealDelayMs: 1200 });
   const isComplete = grid.words.length > 0 && foundWords.length === grid.words.length;
+
+  // Achou todas antes de fechar: pede o prêmio ao abrir.
+  useEffect(() => {
+    if (!resumed || !isComplete) return;
+    const timer = window.setTimeout(drawPrize, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao abrir
+  }, []);
 
   const foundColorByCell = new Map<string, string>();
   grid.words.forEach((placed) => {
@@ -38,6 +51,7 @@ export function WordSearchGame({ settings, onPlay, onFinished, isDisabled }: Gam
     if (!word) return false;
     const next = [...foundWords, word];
     setFoundWords(next);
+    schedule({ v: 1, kind: "WORD_SEARCH", grid, found: next });
     if (next.length === grid.words.length) drawPrize();
     return true;
   };
