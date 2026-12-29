@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { inngest } from "@/inngest/client";
 import prisma from "@/lib/prisma";
@@ -15,6 +16,11 @@ import {
 
 const RECORDINGS_FOLDER_KEY = "whatsapp-call-recordings";
 
+/** Uma ligação, um arquivo: a nova tentativa reaproveita o que a anterior já guardou, em vez de duplicar. */
+function recordingIdFor(metaCallId: string): string {
+  return `ligacao-${createHash("sha256").update(metaCallId).digest("hex").slice(0, 32)}`;
+}
+
 export const storeCallRecording = inngest.createFunction(
   { id: "chat-store-call-recording", retries: 4, concurrency: { limit: 5 }, idempotency: "event.data.metaCallId" },
   { event: "calls/recording.available" },
@@ -28,6 +34,7 @@ export const storeCallRecording = inngest.createFunction(
 
     return step.run("baixar-e-guardar", async () => {
       const messageId = callMessageIdFor(metaCallId);
+      const recordingId = recordingIdFor(metaCallId);
       const message = await prisma.message.findUnique({
         where: { messageId },
         select: {
@@ -43,11 +50,17 @@ export const storeCallRecording = inngest.createFunction(
       const instance = await loadOfficialCallInstance(trackingId);
       if (!instance) return { stored: false, reason: "instance_not_found" };
 
+      const humanCall = readHumanCallState(metadata);
+      const ownerId =
+        humanCall?.answeredByUserId ??
+        (await prisma.member.findFirst({ where: { organizationId: instance.organizationId, role: "owner" }, select: { userId: true } }))?.userId;
+      if (!ownerId) return { stored: false, reason: "no_owner" };
+
       const audio = await downloadInboundMedia(instance.accessToken, mediaId);
       const leadName = message.conversation.lead?.name ?? "Cliente";
       const startedAt = message.createdAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).replace(/[/:]/g, "-");
       const fileName = `Ligação – ${leadName} – ${startedAt}.ogg`;
-      const fileKey = buildNboxObjectKey(instance.organizationId, fileName, "stored");
+      const fileKey = buildNboxObjectKey(instance.organizationId, fileName, "stored", recordingId);
       await S3.send(
         new PutObjectCommand({
           Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES!,
@@ -56,12 +69,6 @@ export const storeCallRecording = inngest.createFunction(
           ContentType: audio.mimetype || mimeType,
         }),
       );
-
-      const humanCall = readHumanCallState(metadata);
-      const ownerId =
-        humanCall?.answeredByUserId ??
-        (await prisma.member.findFirst({ where: { organizationId: instance.organizationId, role: "owner" }, select: { userId: true } }))?.userId;
-      if (!ownerId) return { stored: false, reason: "no_owner" };
 
       const folder = await prisma.nBoxFolder.upsert({
         where: { organizationId_systemKey: { organizationId: instance.organizationId, systemKey: RECORDINGS_FOLDER_KEY } },
@@ -75,8 +82,10 @@ export const storeCallRecording = inngest.createFunction(
         update: {},
         select: { id: true },
       });
-      const item = await prisma.nBoxItem.create({
-        data: {
+      const item = await prisma.nBoxItem.upsert({
+        where: { id: recordingId },
+        create: {
+          id: recordingId,
           organizationId: instance.organizationId,
           folderId: folder.id,
           type: "FILE",
@@ -87,6 +96,7 @@ export const storeCallRecording = inngest.createFunction(
           tags: ["ligacao", ...(message.conversation.lead ? [`lead:${message.conversation.lead.id}`] : [])],
           createdById: ownerId,
         },
+        update: {},
         select: { id: true },
       });
       await mergeCallMessage(messageId, { recording: { nboxItemId: item.id, mimeType: audio.mimetype || mimeType } });

@@ -203,6 +203,7 @@ A gravação é **da própria Meta** (recurso "Call recording" da API de chamada
 
 ## 10. Changelog
 
+- 2026-12-29 — RF-21 e RF-23: cada ligação tem um arquivo só. O endereço no armazenamento e o item do N-Box saem do id da ligação, então uma nova tentativa do Inngest reaproveita o que já foi guardado em vez de duplicar. Gravar segue opcional por funil e desligado por padrão (RF-19).
 - 2026-12-29 — segunda revisão (PR 620):
   - **Fim do toque pelo servidor** (`chat-end-unanswered-call`): cai o limite anotado abaixo, em que todos fechavam o navegador e ninguém encerrava o toque.
   - Aviso `connect` repetido pela Meta não faz uma ligação já atendida ou encerrada voltar a tocar.

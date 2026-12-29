@@ -42,9 +42,10 @@ export function isNboxObjectKeyOf(organizationId: string, key: string, kind?: Nb
   return key.startsWith(nboxKeyPrefix(organizationId, "stored")) || key.startsWith(nboxKeyPrefix(organizationId, "transfer"));
 }
 
-export function buildNboxObjectKey(organizationId: string, fileName: string, kind: NboxObjectKind): string {
+/** Com `objectId`, o mesmo arquivo cai sempre no mesmo endereço: enviar de novo substitui em vez de duplicar. */
+export function buildNboxObjectKey(organizationId: string, fileName: string, kind: NboxObjectKind, objectId: string = uuidv4()): string {
   const extension = fileName.includes(".") ? fileName.split(".").pop()!.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12) : "";
-  return `${nboxKeyPrefix(organizationId, kind)}${uuidv4()}${extension ? `.${extension}` : ""}`;
+  return `${nboxKeyPrefix(organizationId, kind)}${objectId}${extension ? `.${extension}` : ""}`;
 }
 
 export function createSingleUploadUrl(key: string, contentType: string): Promise<string> {
