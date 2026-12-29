@@ -1,5 +1,4 @@
 import "server-only";
-import { startOfTodayBrt } from "./draw-prize";
 import { call } from "@orpc/server";
 import type { z } from "zod";
 import type { trackingParamsSchema } from "@/lib/tracking/tracking-params";
@@ -71,7 +70,7 @@ export async function registerPlayer(params: {
   };
   /** Totem: aparelho vinculado. Link aberto (spec 0207): sem aparelho, com segredo da jogada e hash do IP. */
   deviceId: string | null;
-  online?: { accessTokenHash: string; ipHash: string };
+  online?: { accessTokenHash: string; ipHash: string; requirePhoneCode?: boolean };
   clientRoundId: string;
   responseJson: string | null;
   quick?: QuickRegistration | null;
@@ -94,8 +93,10 @@ export async function registerPlayer(params: {
   const phoneHash = phoneHashFor(params.game.id, phoneDigits);
   if (await hasReachedPlayLimit(params.game, phoneHash)) return { kind: "already_played" };
 
-  // Quebra-cabeça (spec 0209): o mesmo telefone, no mesmo dia e no mesmo canal, continua a montagem salva.
-  if (params.game.type === "PUZZLE" && phoneHash) {
+  // Quebra-cabeça (spec 0209): o mesmo telefone, no mesmo canal e em qualquer dia, continua a montagem salva.
+  // No link online, só com o código do WhatsApp: sem ele, quem soubesse o telefone pegaria a montagem de outra pessoa.
+  const canResumeByPhone = !params.online || params.online.requirePhoneCode === true;
+  if (params.game.type === "PUZZLE" && phoneHash && canResumeByPhone) {
     const unfinished = await prisma.playRound.findFirst({
       where: {
         gameId: params.game.id,
@@ -103,7 +104,6 @@ export async function registerPlayer(params: {
         phoneHash,
         status: "REGISTERED",
         puzzleSavedAt: { not: null },
-        createdAt: { gte: startOfTodayBrt() },
       },
       orderBy: { puzzleSavedAt: "desc" },
       select: { id: true, puzzleProgress: true, lead: { select: { name: true } } },

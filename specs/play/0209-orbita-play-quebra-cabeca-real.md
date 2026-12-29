@@ -67,7 +67,7 @@ Regras de proteção:
 - **Quando salva:** 3 segundos depois que o jogador para de mexer, e sempre que ele sai da tela ou fecha o app. Mexidas seguidas viram um salvamento só.
 - **Como retomar:**
   - **online:** o mesmo navegador retoma sozinho; em outro aparelho, o mesmo telefone com o código de confirmação (spec 0207) retoma;
-  - **totem:** quem se cadastrar de novo com o mesmo telefone vê "Continuar de onde parou?". A jogada pendente vale até o fim do dia; depois disso, começa uma nova.
+  - **totem:** quem se cadastrar de novo com o mesmo telefone continua a montagem, em qualquer dia.
 - **Tempo máximo opcional no totem**, para a fila andar. Ao acabar o tempo, o progresso fica salvo e a tela volta ao início.
 
 ### 3.6 Desempenho
@@ -137,3 +137,4 @@ Não se aplica: o quebra-cabeça não envia mensagem. O código de confirmação
 - 2026-12-28 — criada a pedido do Weydson. Ajustes dele antes da escrita: o arrasto não pode mexer nas peças já colocadas no lugar certo, e o zoom de pinça não pode atrapalhar.
 - 2026-12-28 — implementação, com três diferenças em relação ao texto acima: (1) a foto é reduzida no navegador (até 2048 px no totem e 4096 px no online), não no servidor, porque assim não precisa de rota nem de armazenamento novo; (2) no totem, o mesmo telefone no mesmo dia retoma direto, com o aviso "Continuando de onde você parou", sem a pergunta "Continuar?"; (3) no link online, a jogada do quebra-cabeça fica guardada no navegador (`localStorage`) para sobreviver ao fechamento da aba; os outros jogos continuam só na aba. Conferência do corte: `scripts/play-puzzle-qa-check.ts` (CA-1).
 - 2026-12-29 — correções da revisão da PR 619: o último encaixe é sempre salvo (o limite de gravações por segundo não vale para ele), e quem reabre o jogo com o quadro completo recebe o prêmio pendente.
+- 2026-12-29 — retomada sem limite de dia: o mesmo telefone continua a montagem salva em qualquer dia, no mesmo canal (totem ou link online). No link online, em outro celular, só com a confirmação por WhatsApp ligada (o código é pedido de novo antes de continuar); sem ela, a montagem continua só no mesmo navegador. Peças e prêmio continuam conferidos no servidor.

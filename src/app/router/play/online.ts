@@ -119,7 +119,7 @@ export const startOnlineRound = base
         headers: context.headers,
         game,
         deviceId: null,
-        online: { accessTokenHash: sha256(accessToken), ipHash },
+        online: { accessTokenHash: sha256(accessToken), ipHash, requirePhoneCode: online.requirePhoneCode },
         clientRoundId: input.clientRoundId,
         responseJson: input.response,
         quick: input.quick ?? null,
