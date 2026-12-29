@@ -28,6 +28,8 @@ interface ProductListProps {
   onEdit: (product: Product) => void;
   onDelete: (id: string) => void;
   onAdd: () => void;
+  /** Lista de arquivados (spec 0212): vazia não oferece criar produto. */
+  isArchivedView?: boolean;
 }
 
 export function ProductList({
@@ -36,6 +38,7 @@ export function ProductList({
   onEdit,
   onDelete,
   onAdd,
+  isArchivedView = false,
 }: ProductListProps) {
   if (isLoading) {
     return (
@@ -56,10 +59,12 @@ export function ProductList({
     return (
       <div className="flex flex-col items-center py-16 gap-3 text-center">
         <Package className="size-10 text-muted-foreground" />
-        <p className="text-sm text-muted-foreground">Nenhum produto cadastrado.</p>
-        <Button variant="outline" className="rounded-full" onClick={onAdd}>
-          <Plus className="size-4 mr-1.5" /> Adicionar produto
-        </Button>
+        <p className="text-sm text-muted-foreground">{isArchivedView ? "Nenhum produto arquivado." : "Nenhum produto cadastrado."}</p>
+        {isArchivedView ? null : (
+          <Button variant="outline" className="rounded-full" onClick={onAdd}>
+            <Plus className="size-4 mr-1.5" /> Adicionar produto
+          </Button>
+        )}
       </div>
     );
   }

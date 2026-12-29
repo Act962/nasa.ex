@@ -444,6 +444,18 @@ export const AI_RESOURCES: AiResource[] = [
     settingsPlace: "none",
   },
   {
+    id: "play.word_check",
+    app: "Órbita Play",
+    label: "Conferir respostas da Adedonha",
+    description: "O Astro diz se cada resposta existe, é da categoria e começa com a letra.",
+    kind: "text",
+    keyRule: "platform-then-company",
+    model: { kind: "fixed", provider: "anthropic", modelId: "claude-haiku-4-5" },
+    usageFeatures: ["play.word_check"],
+    usageActions: ["play_word_check"],
+    settingsPlace: "none",
+  },
+  {
     id: "brand.extract",
     app: "Marca",
     label: "Extrair a marca e gerar o guia",

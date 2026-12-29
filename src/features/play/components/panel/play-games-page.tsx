@@ -12,6 +12,7 @@ import { GUIDE_RESULT_KINDS } from "@/features/astro-guides/lib/result-kinds";
 import { useCreatePlayGame, usePlayGameOptions, usePlayGames } from "../../hooks/use-play";
 import { PLAY_GAME_HINTS } from "../../lib/play-covers";
 import { PLAY_GAME_TYPES, PLAY_GAME_TYPE_LABEL, type PlayGameTypeValue } from "../../lib/play-settings";
+import { OpenGamePopover } from "./open-game-popover";
 import { PlayGameCover } from "./play-game-cover";
 
 // Órbita Play: galeria para adicionar jogos e "Meus jogos" (spec 0204, RF-1 e RF-2).
@@ -131,20 +132,25 @@ export function PlayGamesPage() {
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {games.map((game) => (
-            <Link key={game.id} href={`/play/${game.id}`} className="group flex overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:shadow-md">
-              <PlayGameCover type={game.type} label={PLAY_GAME_TYPE_LABEL[game.type]} className="w-32 shrink-0" />
-              <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 p-4">
-                <div className="min-w-0">
-                  <p className="truncate font-semibold">{game.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {PLAY_GAME_TYPE_LABEL[game.type]} · {game.playedCount} {game.playedCount === 1 ? "jogada" : "jogadas"}
-                  </p>
+            <div key={game.id} className="group relative flex overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:shadow-md">
+              <Link href={`/play/${game.id}`} className="flex min-w-0 flex-1">
+                <PlayGameCover type={game.type} label={PLAY_GAME_TYPE_LABEL[game.type]} className="w-32 shrink-0" />
+                <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 p-4 pr-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{game.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {PLAY_GAME_TYPE_LABEL[game.type]} · {game.playedCount} {game.playedCount === 1 ? "jogada" : "jogadas"}
+                    </p>
+                  </div>
+                  <Badge variant={game.isActive ? "default" : "secondary"} className="w-fit">
+                    {game.isActive ? "Ativo" : "Pausado"}
+                  </Badge>
                 </div>
-                <Badge variant={game.isActive ? "default" : "secondary"} className="w-fit">
-                  {game.isActive ? "Ativo" : "Pausado"}
-                </Badge>
+              </Link>
+              <div className="flex items-center pr-4">
+                <OpenGamePopover gameId={game.id} gameType={game.type} online={game.settings.online} hasRegistration={game.registrationMode === "QUICK" || game.registrationMode === "FORM"} />
               </div>
-            </Link>
+            </div>
           ))}
         </div>
       </section>

@@ -94,6 +94,7 @@ export const searchEntities = base
         const rows = await prisma.forgeProduct.findMany({
           where: {
             organizationId: orgId,
+            archivedAt: null,
             ...(where ? { name: where } : {}),
           },
           select: { id: true, name: true, value: true },

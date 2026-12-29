@@ -8,7 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { OfficialTemplatePicker } from "@/features/tracking-chat/components/official-template-picker";
-import { PLAY_PHOTO_VARIABLES, type PlayPhotoSettings } from "../../lib/play-settings";
+import { PLAY_PHOTO_MAX_FRAMES, PLAY_PHOTO_VARIABLES, type PlayPhotoSettings } from "../../lib/play-settings";
+import { PhotoFramesField } from "./photo-frames-field";
 import { MediaField } from "./media-field";
 
 // Aba "Foto" do Foto Totem (spec 0206, RF-2): moldura, câmera, Instagram (fila do Planner) e WhatsApp.
@@ -30,7 +31,10 @@ export function PhotoTab({
   isSaving: boolean;
   onSave: (photo: PlayPhotoSettings) => void;
 }) {
-  const [draft, setDraft] = useState(photo);
+  // Jogo antigo com uma moldura só: aparece como a primeira da lista (spec 0213, RF-3).
+  const [draft, setDraft] = useState<PlayPhotoSettings>(() =>
+    photo.frames.length === 0 && photo.frameUrl ? { ...photo, frames: [{ id: "legacy", name: "Moldura", url: photo.frameUrl, orientation: photo.frameOrientation }] } : photo,
+  );
   const isDirty = JSON.stringify(draft) !== JSON.stringify(photo);
   const update = (patch: Partial<PlayPhotoSettings>) => setDraft((current) => ({ ...current, ...patch }));
 
@@ -38,9 +42,9 @@ export function PhotoTab({
     <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
       <div className="space-y-4">
         <div className={cardClass}>
-          <p className="text-base font-semibold">Moldura</p>
-          <p className="text-xs text-muted-foreground">PNG com o meio transparente, no mesmo formato da foto (vertical 1080×1920 ou horizontal 1920×1080). O logo do Visual entra por cima.</p>
-          <MediaField label="Moldura (PNG)" value={draft.frameUrl} onChange={(frameUrl) => update({ frameUrl })} />
+          <p className="text-base font-semibold">Molduras</p>
+          <p className="text-xs text-muted-foreground">Até {PLAY_PHOTO_MAX_FRAMES}, PNG com o meio transparente (em pé 1080×1920, deitada 1920×1080). Com mais de uma, o visitante escolhe no totem. O logo do Visual entra por cima.</p>
+          <PhotoFramesField frames={draft.frames} orientation={draft.frameOrientation} onChange={(frames) => update({ frames, frameUrl: frames[0]?.url || null })} />
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>Formato da foto</Label>
@@ -72,9 +76,61 @@ export function PhotoTab({
 
         <div className={cardClass}>
           <p className="text-base font-semibold">Câmera</p>
+          <div className="space-y-1">
+            <Label>Quem tira a foto</Label>
+            <Select value={draft.cameraSource} onValueChange={(value) => update({ cameraSource: value as PlayPhotoSettings["cameraSource"] })}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="DEVICE">Câmera do aparelho (embutida ou webcam)</SelectItem>
+                <SelectItem value="VISITOR_PHONE">Celular do visitante (QR no totem)</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {draft.cameraSource === "DEVICE"
+                ? "A webcam do totem é escolhida nos ajustes do próprio totem (engrenagem com senha)."
+                : "O totem mostra um QR que muda a cada 2 minutos. O visitante tira a foto no próprio celular e ela aparece no telão."}
+            </p>
+          </div>
+          {draft.cameraSource === "VISITOR_PHONE" ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label>Foto pronta aparece em</Label>
+                <Select value={draft.showResultOn} onValueChange={(value) => update({ showResultOn: value as PlayPhotoSettings["showResultOn"] })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="BOTH">Celular e telão</SelectItem>
+                    <SelectItem value="PHONE">Só no celular</SelectItem>
+                    <SelectItem value="SCREEN">Só no telão</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>Baixar a foto</Label>
+                <Select value={draft.downloadOn} onValueChange={(value) => update({ downloadOn: value as PlayPhotoSettings["downloadOn"] })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="PHONE">Botão no celular</SelectItem>
+                    <SelectItem value="SCREEN">QR no telão</SelectItem>
+                    <SelectItem value="BOTH">Os dois</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>Segundos da foto no telão</Label>
+                <Input type="number" min={5} max={60} value={draft.screenSeconds} onChange={(event) => update({ screenSeconds: Math.min(60, Math.max(5, Number(event.target.value) || 15)) })} />
+              </div>
+              <p className="self-end text-xs text-muted-foreground">A moldura sai sempre na foto. Enquanto a pessoa enquadra, ela aparece no celular.</p>
+            </div>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label>Qual câmera</Label>
+              <Label>{draft.cameraSource === "DEVICE" ? "Qual câmera" : "Câmera do celular"}</Label>
               <Select value={draft.facingMode} onValueChange={(value) => update({ facingMode: value as PlayPhotoSettings["facingMode"] })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -99,6 +155,71 @@ export function PhotoTab({
             <Input value={draft.imageConsentText} maxLength={200} onChange={(event) => update({ imageConsentText: event.target.value })} />
             <p className="text-xs text-muted-foreground">Aparece no cadastro rápido. Sem esse aceite a foto não vai para o Instagram.</p>
           </div>
+        </div>
+
+        <div className={cardClass}>
+          <label className="flex items-center gap-3">
+            <Switch checked={draft.allowEdit} onCheckedChange={(allowEdit) => update({ allowEdit })} />
+            <span className="text-base font-semibold">Deixar enfeitar a foto</span>
+          </label>
+          <p className="text-xs text-muted-foreground">Antes de salvar, o visitante põe emojis, desenha com o dedo e escreve. A moldura fica sempre por cima.</p>
+          {draft.allowEdit ? (
+            <div className="space-y-1">
+              <Label>Tempo máximo para enfeitar (segundos)</Label>
+              <Input type="number" min={30} max={300} value={draft.editSeconds} onChange={(event) => update({ editSeconds: Math.min(300, Math.max(30, Number(event.target.value) || 90)) })} />
+            </div>
+          ) : null}
+        </div>
+
+        <div className={cardClass}>
+          <label className="flex items-center gap-3">
+            <Switch checked={draft.slideshow.isEnabled} onCheckedChange={(isEnabled) => update({ slideshow: { ...draft.slideshow, isEnabled } })} />
+            <span className="text-base font-semibold">Slide das fotos com o totem parado</span>
+          </label>
+          <p className="text-xs text-muted-foreground">Quando ninguém está usando, o totem mostra as fotos de quem aceitou aparecer na tela. Nunca mostra nome nem telefone.</p>
+          {draft.slideshow.isEnabled ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <Label>Segundos por foto</Label>
+                  <Input type="number" min={3} max={15} value={draft.slideshow.seconds} onChange={(event) => update({ slideshow: { ...draft.slideshow, seconds: Math.min(15, Math.max(3, Number(event.target.value) || 5)) } })} />
+                </div>
+                <div className="space-y-1">
+                  <Label>Fotos de até</Label>
+                  <Select value={String(draft.slideshow.periodHours)} onValueChange={(value) => update({ slideshow: { ...draft.slideshow, periodHours: Number(value) as 6 | 24 | 72 } })}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="6">6 horas atrás</SelectItem>
+                      <SelectItem value="24">24 horas atrás</SelectItem>
+                      <SelectItem value="72">3 dias atrás</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label>Moderação</Label>
+                  <Select value={draft.slideshow.moderation} onValueChange={(value) => update({ slideshow: { ...draft.slideshow, moderation: value as "DIRECT" | "APPROVE" } })}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="DIRECT">Entra direto</SelectItem>
+                      <SelectItem value="APPROVE">Aprovar antes</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {draft.slideshow.moderation === "DIRECT" ? "A foto entra no slide assim que é salva. Para tirar uma, use a aba Jogadas ou a engrenagem do totem." : "A foto só entra no slide depois que alguém aprova, na aba Jogadas ou na engrenagem do totem."}
+              </p>
+              <div className="space-y-1">
+                <Label>Texto do aceite do slide</Label>
+                <Input value={draft.screenConsentText} maxLength={200} onChange={(event) => update({ screenConsentText: event.target.value })} />
+                <p className="text-xs text-muted-foreground">Aceite separado do Instagram, desmarcado por padrão. Só entra no slide quem marcar.</p>
+              </div>
+            </>
+          ) : null}
         </div>
       </div>
 

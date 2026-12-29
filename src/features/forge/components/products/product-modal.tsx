@@ -186,7 +186,7 @@ export function ProductModal({ open, onClose, product, canSeeCost = false }: Pro
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[95dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {product ? "Editar Produto" : "Novo Produto"}
@@ -338,7 +338,7 @@ export function ProductModal({ open, onClose, product, canSeeCost = false }: Pro
           <div className="space-y-1.5">
             <Label>Descrição</Label>
             <Textarea
-              className="min-h-[100px] max-h-48 overflow-y-scroll"
+              className="min-h-[100px] max-h-48 overflow-y-auto rounded-[12px]"
               {...form.register("description")}
               placeholder="Descreva o produto ou serviço..."
             />

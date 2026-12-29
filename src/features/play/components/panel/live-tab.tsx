@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PLAY_WORD_GAME_DEFAULT_CATEGORIES, type PlayBingoSettings, type PlayWordGameSettings } from "../../lib/play-settings";
+import { PLAY_WORD_GAME_DEFAULT_CATEGORIES, WORD_GAME_LEAVE_TOLERANCE_SECONDS, type PlayBingoSettings, type PlayWordGameSettings } from "../../lib/play-settings";
 
 // Regras da partida ao vivo (spec 0205, RF-2): Bingo (marcação e regra) e Adedonha (categorias, tempo, rodadas, letras).
 
@@ -149,6 +149,21 @@ export function WordGameTab({ wordGame, isSaving, onSave }: { wordGame: PlayWord
               <p className="text-xs text-muted-foreground">Quem entra no meio começa com 0 ponto.</p>
             </div>
             <Switch checked={draft.allowLateJoin} onCheckedChange={(checked) => setDraft({ ...draft, allowLateJoin: checked })} />
+          </div>
+          <div className="space-y-1">
+            <Label>Quando o jogador sai da tela na rodada</Label>
+            <Select value={draft.leavePolicy} onValueChange={(value) => setDraft({ ...draft, leavePolicy: value as PlayWordGameSettings["leavePolicy"] })}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="warn">Só avisar no telão (o responsável decide)</SelectItem>
+                <SelectItem value="zero">Zerar a rodada dele</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Sair do jogo para pesquisar no Google ou numa IA aparece na conferência. Saídas de até {WORD_GAME_LEAVE_TOLERANCE_SECONDS} segundos (uma notificação, por exemplo) não contam. Quem pesquisa em outro aparelho não é percebido.
+            </p>
           </div>
         </div>
         <Button disabled={!isDirty || !isValid || isSaving} onClick={() => onSave(draft)}>

@@ -6,7 +6,7 @@ import { decodePuzzleProgress } from "./puzzle-cut";
 export type QuizSavedAnswer = { questionId: string; optionIndex: number | null; elapsedMs: number };
 
 export type MemoryProgress = { v: 1; kind: "MEMORY"; deck: number[]; matched: number[]; moves: number; elapsedSeconds: number };
-export type WordSearchProgress = { v: 1; kind: "WORD_SEARCH"; grid: WordSearchGrid; found: string[] };
+export type WordSearchProgress = { v: 1; kind: "WORD_SEARCH"; grid: WordSearchGrid; found: string[]; elapsedSeconds?: number };
 /** `openIndex`: pergunta que estava na tela; ao voltar, conta como não respondida (RF-3). */
 export type QuizProgress = { v: 1; kind: "QUIZ"; answers: QuizSavedAnswer[]; openIndex: number | null };
 
@@ -45,7 +45,7 @@ export function decodeWordSearchProgress(raw: unknown): WordSearchProgress | nul
     Array.isArray(grid.words) &&
     grid.words.length <= 20;
   if (!isGridValid || !Array.isArray(parsed.found) || !parsed.found.every((word) => typeof word === "string")) return null;
-  return { v: 1, kind: "WORD_SEARCH", grid, found: parsed.found as string[] };
+  return { v: 1, kind: "WORD_SEARCH", grid, found: parsed.found as string[], elapsedSeconds: Math.max(0, Number(parsed.elapsedSeconds) || 0) };
 }
 
 export function decodeQuizProgress(raw: unknown): QuizProgress | null {

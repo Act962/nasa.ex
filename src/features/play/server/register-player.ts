@@ -63,7 +63,7 @@ async function takeOverOnlineRound(roundId: string, online: { accessTokenHash: s
 }
 
 /** `acceptsImage`: uso de imagem, só no Foto Totem (spec 0206). */
-export type QuickRegistration = QuickPlayer & { acceptsPrivacy: boolean; acceptsContact: boolean; acceptsImage?: boolean };
+export type QuickRegistration = QuickPlayer & { acceptsPrivacy: boolean; acceptsContact: boolean; acceptsImage?: boolean; acceptsScreen?: boolean };
 
 type DrawnPrize = { id: string; name: string; imageUrl: string | null; color: string | null; isLosing: boolean };
 
@@ -173,7 +173,7 @@ export async function registerPlayer(params: {
 
   let leadId: string | null = null;
   let playerName: string | null = null;
-  let consent = { privacyAcceptedAt: null as Date | null, contactConsent: false, imageConsent: false };
+  let consent = { privacyAcceptedAt: null as Date | null, contactConsent: false, imageConsent: false, screenConsent: false };
   if (isQuick) {
     const quick = params.quick;
     if (!quick || !quick.acceptsPrivacy || !params.game.leadTrackingId) return { kind: "form_unavailable" };
@@ -186,7 +186,7 @@ export async function registerPlayer(params: {
     if (!lead) return { kind: "form_unavailable" };
     leadId = lead.leadId;
     playerName = quick.name;
-    consent = { privacyAcceptedAt: new Date(), contactConsent: quick.acceptsContact, imageConsent: quick.acceptsImage ?? false };
+    consent = { privacyAcceptedAt: new Date(), contactConsent: quick.acceptsContact, imageConsent: quick.acceptsImage ?? false, screenConsent: quick.acceptsScreen ?? false };
   } else if (params.game.registrationMode === "FORM" && params.game.formId) {
     if (!params.responseJson) return { kind: "form_unavailable" };
     const form = await prisma.form.findFirst({ where: { id: params.game.formId, published: true }, select: { id: true } });

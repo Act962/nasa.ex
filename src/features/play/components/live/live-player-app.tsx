@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useLiveJoin, useLivePlayer, useLivePlayerAction, useLiveRoom } from "../../hooks/use-play-totem";
+import { useLiveJoin, useLiveOverallRanking, useLivePlayer, useLivePlayerAction, useLiveRoom } from "../../hooks/use-play-totem";
 import { BINGO_COLUMNS, BINGO_FREE_CELL } from "../../lib/bingo-card";
 import { normalizeRoomCode } from "../../lib/live-room-code";
+import { WORD_GAME_LEAVE_TOLERANCE_SECONDS } from "../../lib/play-settings";
 import { newClientRoundId } from "../../lib/offline-queue";
 import { isAccessRevoked } from "../../lib/play-request-error";
 import { GameStage } from "../game-stage";
@@ -99,7 +100,7 @@ export function LivePlayerApp({ initialCode }: { initialCode: string }) {
     );
 
   return (
-    <GameStage settings={game.settings} className="min-h-dvh w-full">
+    <GameStage settings={game.settings} className="min-h-dvh w-full" isPageScroll>
       <div className="flex w-full flex-1 flex-col items-center justify-center gap-6 px-4 py-8 text-center">
         <h1 className="text-3xl font-extrabold">{game.settings.texts.title}</h1>
         {room.data.canJoin ? (
@@ -123,8 +124,8 @@ function PlayerScreen({ credentials }: { credentials: PlayerCredentials }) {
   const settings = game.settings;
 
   return (
-    <GameStage settings={settings} className="min-h-dvh w-full select-none">
-      <div className="flex w-full flex-1 flex-col items-center gap-4 px-3 py-5 text-center">
+    <GameStage settings={settings} className="min-h-dvh w-full select-none" isPageScroll>
+      <div className="flex w-full flex-1 flex-col items-center gap-4 px-3 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-5 text-center">
         <p className="text-lg font-semibold opacity-90">Olá, {me.name.split(" ")[0]}!</p>
         {session.status === "LOBBY" ? (
           <div className="mt-10 space-y-3">
@@ -138,7 +139,7 @@ function PlayerScreen({ credentials }: { credentials: PlayerCredentials }) {
         ) : null}
         {session.status !== "LOBBY" && game.type === "WORD_GAME" ? (
           // Rodada nova monta os campos do zero; ao reabrir o celular no meio da rodada, voltam as respostas salvas.
-          <WordPlayer key={session.roundNumber} credentials={credentials} session={session} me={me} categories={settings.wordGame.categories} rounds={settings.wordGame.rounds} ranking={scoreboard.ranking} color={settings.colors.button} />
+          <WordPlayer key={session.roundNumber} credentials={credentials} session={session} me={me} categories={settings.wordGame.categories} rounds={settings.wordGame.rounds} ranking={scoreboard.ranking} answeredPercent={scoreboard.answeredPercent} leavePolicy={settings.wordGame.leavePolicy} color={settings.colors.button} />
         ) : null}
         {session.status === "FINISHED" ? (
           <div className="mt-4 space-y-2 rounded-3xl bg-white/95 p-5 text-slate-900">
@@ -146,6 +147,7 @@ function PlayerScreen({ credentials }: { credentials: PlayerCredentials }) {
             {me.prizeName ? <p className="text-xl">🎉 Você ganhou: <strong>{me.prizeName}</strong></p> : me.hasWon ? <p className="text-xl">🎉 Você venceu!</p> : <p className="text-lg">Obrigado por jogar!</p>}
           </div>
         ) : null}
+        {game.type === "WORD_GAME" && session.wordPhase !== "playing" ? <OverallRanking sessionId={session.id} /> : null}
       </div>
     </GameStage>
   );
@@ -256,6 +258,8 @@ function WordPlayer({
   categories,
   rounds,
   ranking,
+  answeredPercent,
+  leavePolicy,
   color,
 }: {
   credentials: PlayerCredentials;
@@ -264,6 +268,8 @@ function WordPlayer({
   categories: string[];
   rounds: number;
   ranking: { position: number; name: string; score: number }[];
+  answeredPercent: number | null;
+  leavePolicy: "warn" | "zero";
   color: string;
 }) {
   const action = useLivePlayerAction();
@@ -281,6 +287,26 @@ function WordPlayer({
     if (wasPlayingRef.current && !isPlaying) mutate({ ...credentials, action: { type: "answers", answers: answersRef.current, stop: false } });
     wasPlayingRef.current = isPlaying;
   }, [mutate, credentials, isPlaying]);
+
+  // Saiu da tela na rodada (outro app, outra aba): ao voltar, avisa o jogador e conta para a conferência no telão.
+  useEffect(() => {
+    if (!isPlaying) return;
+    let hiddenAt: number | null = document.visibilityState === "hidden" ? Date.now() : null;
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt === null) return;
+      const seconds = (Date.now() - hiddenAt) / 1000;
+      hiddenAt = null;
+      if (seconds < WORD_GAME_LEAVE_TOLERANCE_SECONDS) return;
+      mutate({ ...credentials, action: { type: "leave", seconds } });
+      toast.warning(leavePolicy === "zero" ? "Você saiu do jogo durante a rodada: seus pontos desta rodada vão zerar." : "Você saiu do jogo durante a rodada. Isso aparece no telão para o responsável.", { duration: 6000 });
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [isPlaying, mutate, credentials, leavePolicy]);
 
   const updateAnswer = (index: number, value: string) => {
     const next = answersRef.current.map((answer, position) => (position === index ? value : answer));
@@ -316,6 +342,15 @@ function WordPlayer({
             </span>
             <span className="text-4xl font-extrabold tabular-nums">{secondsLeft}s</span>
           </div>
+          <p className="text-xs opacity-80">Não saia desta tela durante a rodada: sair para pesquisar aparece no telão.</p>
+          {answeredPercent !== null ? (
+            <div className="w-full space-y-1">
+              <p className="text-sm font-semibold opacity-90">{answeredPercent}% das respostas de todos já preenchidas</p>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-white/25">
+                <div className="h-full rounded-full transition-all" style={{ width: `${answeredPercent}%`, backgroundColor: color }} />
+              </div>
+            </div>
+          ) : null}
           <div className="w-full space-y-2 rounded-3xl bg-white p-4 text-left text-slate-900 shadow-2xl">
             {categories.map((category, index) => (
               <label key={category} className="block space-y-1">
@@ -361,6 +396,17 @@ function WordPlayer({
           <LiveRanking ranking={ranking} title="Ranking" />
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Ranking geral do jogo: soma de todas as partidas, pelo telefone de cada jogador. */
+function OverallRanking({ sessionId }: { sessionId: string }) {
+  const { data } = useLiveOverallRanking(sessionId);
+  if (!data || data.ranking.length === 0) return null;
+  return (
+    <div className="w-full max-w-md">
+      <LiveRanking ranking={data.ranking} title="Ranking geral do jogo" />
     </div>
   );
 }

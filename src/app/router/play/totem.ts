@@ -10,6 +10,7 @@ import { drawPrizeForRound } from "@/features/play/server/draw-prize";
 import { assertPuzzleCompleted, PUZZLE_PROGRESS_MAX_CHARS, PuzzleProgressError, saveRoundProgress } from "@/features/play/server/puzzle-progress";
 import { finishQuizRound, getQuizRanking } from "@/features/play/server/quiz-round";
 import { decodePhotoDataUrl, savePlayPhoto } from "@/features/play/server/play-photo";
+import { listModerationPhotos, listSlideshowPhotos, setScreenStatus } from "@/features/play/server/photo-slideshow";
 import { LIVE_ADMIN_UNLOCK_MS, signAdminUnlock, verifyAdminUnlock } from "@/features/play/server/play-secrets";
 import { nextStockLeft } from "./prizes-devices";
 
@@ -94,6 +95,7 @@ export const registerTotemPlayer = base
           acceptsPrivacy: z.boolean(),
           acceptsContact: z.boolean(),
           acceptsImage: z.boolean().optional(),
+          acceptsScreen: z.boolean().optional(),
         })
         .nullable()
         .optional(),
@@ -254,4 +256,33 @@ export const uploadTotemPhoto = base
     const photo = decodePhotoDataUrl(input.photo);
     if (!photo) throw errors.BAD_REQUEST({ message: "Foto inválida ou maior que 4 MB." });
     return savePlayPhoto(round, photo);
+  });
+
+/** Slide com o totem parado (spec 0213): só aparelho vinculado; sem nome nem telefone. */
+export const getTotemSlideshow = base
+  .route({ method: "GET", path: "/play/totem/:gameId/slideshow", summary: "Photo Totem idle slideshow", tags: ["Play"] })
+  .input(z.object(deviceInput))
+  .handler(async ({ input, errors }) => {
+    await deviceOrThrow(input.gameId, input.deviceToken, errors);
+    return { photos: await listSlideshowPhotos(input.gameId) };
+  });
+
+/** Fotos para o responsável moderar pela engrenagem (com a senha). */
+export const getTotemScreenPhotos = base
+  .route({ method: "GET", path: "/play/totem/:gameId/screen-photos", summary: "Photos to moderate on the totem", tags: ["Play"] })
+  .input(z.object({ ...deviceInput, unlockToken: z.string() }))
+  .handler(async ({ input, errors }) => {
+    const device = await deviceOrThrow(input.gameId, input.deviceToken, errors);
+    if (!verifyAdminUnlock(input.unlockToken, input.gameId, device.id)) throw errors.UNAUTHORIZED({ message: "Senha expirada. Digite de novo." });
+    return { photos: await listModerationPhotos(input.gameId) };
+  });
+
+export const setTotemScreenStatus = base
+  .route({ method: "POST", path: "/play/totem/:gameId/screen-status", summary: "Hide or approve a slideshow photo", tags: ["Play"] })
+  .input(z.object({ ...deviceInput, unlockToken: z.string(), roundId: z.string(), status: z.enum(["APPROVED", "HIDDEN"]) }))
+  .handler(async ({ input, errors }) => {
+    const device = await deviceOrThrow(input.gameId, input.deviceToken, errors);
+    if (!verifyAdminUnlock(input.unlockToken, input.gameId, device.id)) throw errors.UNAUTHORIZED({ message: "Senha expirada. Digite de novo." });
+    if (!(await setScreenStatus(input.gameId, input.roundId, input.status))) throw errors.NOT_FOUND({ message: "Foto não encontrada" });
+    return { ok: true };
   });

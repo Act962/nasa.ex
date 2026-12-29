@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { SlideshowModeration } from "./slideshow-moderation";
 import { LockIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { CameraPicker } from "./camera-picker";
 import { useTotemAdminData, useTotemQuickEdit, useTotemUnlock } from "../../hooks/use-play-totem";
 
 // Engrenagem do totem com senha do admin (spec 0204, RF-10, RS-3).
@@ -16,7 +18,22 @@ type AdminData = {
   prizes: { id: string; name: string; stockTotal: number | null; stockLeft: number | null; isLosing: boolean; isActive: boolean }[];
 };
 
-export function TotemAdminPanel({ gameId, deviceToken, onClose, onSaved }: { gameId: string; deviceToken: string; onClose: () => void; onSaved: () => void }) {
+export function TotemAdminPanel({
+  gameId,
+  deviceToken,
+  isPhotoGame = false,
+  onHideScreenPhoto,
+  onClose,
+  onSaved,
+}: {
+  gameId: string;
+  deviceToken: string;
+  isPhotoGame?: boolean;
+  /** Celular do visitante (spec 0211, RF-8): tira do telão a foto que está aparecendo. */
+  onHideScreenPhoto?: () => void;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const unlock = useTotemUnlock();
   const loadAdmin = useTotemAdminData();
   const quickEdit = useTotemQuickEdit();
@@ -108,6 +125,21 @@ export function TotemAdminPanel({ gameId, deviceToken, onClose, onSaved }: { gam
               <p className="text-xs text-slate-500">Botão de começar</p>
               <Input value={draft.texts.startButton} onChange={(event) => setDraft({ ...draft, texts: { ...draft.texts, startButton: event.target.value } })} />
             </div>
+            {onHideScreenPhoto ? (
+              <Button
+                variant="destructive"
+                className="h-12 w-full"
+                onClick={() => {
+                  onHideScreenPhoto();
+                  toast.success("Foto tirada do telão");
+                  onClose();
+                }}
+              >
+                Esconder a foto do telão
+              </Button>
+            ) : null}
+            {isPhotoGame && !onHideScreenPhoto ? <CameraPicker /> : null}
+            {isPhotoGame && !onHideScreenPhoto && unlockToken ? <SlideshowModeration gameId={gameId} deviceToken={deviceToken} unlockToken={unlockToken} /> : null}
             <div className="space-y-2">
               <p className="text-sm font-semibold">Prêmios e estoque</p>
               {draft.prizes.map((prize, index) => (

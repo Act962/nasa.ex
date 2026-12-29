@@ -1,24 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { useForgeProducts, useDeleteForgeProduct } from "../../hooks/use-forge";
+import { useForgeProducts } from "../../hooks/use-forge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { FileSpreadsheet, Plus, Search } from "lucide-react";
-import { toast } from "sonner";
+import { Archive, FileSpreadsheet, Plus, Search } from "lucide-react";
 import { ProductModal, type Product } from "./product-modal";
 import { ProductList } from "./product-list";
 import { ImportCatalogDialog } from "./import-catalog-dialog";
+import { ProductRemoveDialog } from "./product-remove-dialog";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 
 export function ProductsTab() {
@@ -27,22 +17,11 @@ export function ProductsTab() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isShowingArchived, setIsShowingArchived] = useState(false);
 
-  const { data, isLoading } = useForgeProducts(search || undefined);
-  const deleteProduct = useDeleteForgeProduct();
+  const { data, isLoading } = useForgeProducts(search || undefined, isShowingArchived);
   const canSeeCost = data?.canSeeCost ?? false;
-
-  const handleDelete = async () => {
-    if (!deleteId) return;
-    try {
-      await deleteProduct.mutateAsync({ id: deleteId });
-      toast.success("Produto removido");
-    } catch {
-      toast.error("Erro ao remover produto");
-    } finally {
-      setDeleteId(null);
-    }
-  };
+  const removingProduct = data?.products.find((product) => product.id === deleteId) ?? null;
 
   const handleEdit = (product: Product) => {
     setEditing(product);
@@ -70,6 +49,9 @@ export function ProductsTab() {
             <FileSpreadsheet className="size-4" /> Importar planilha
           </Button>
         )}
+        <Button variant={isShowingArchived ? "default" : "outline"} className="h-11 w-full gap-1.5 rounded-full" onClick={() => setIsShowingArchived((value) => !value)}>
+          <Archive className="size-4" /> {isShowingArchived ? "Ver produtos ativos" : "Ver arquivados"}
+        </Button>
         <div className="sticky top-0 z-10 -mx-1 bg-background/95 px-1 py-1 backdrop-blur">
           <div className="relative">
             <Search className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -94,6 +76,9 @@ export function ProductsTab() {
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
+        <Button variant={isShowingArchived ? "default" : "outline"} size="sm" className="gap-1.5" onClick={() => setIsShowingArchived((value) => !value)}>
+          <Archive className="size-4" /> {isShowingArchived ? "Ver ativos" : "Arquivados"}
+        </Button>
         {canSeeCost && (
           <Button
             variant="outline"
@@ -116,12 +101,14 @@ export function ProductsTab() {
         </Button>
       </div>
 
+      {isShowingArchived ? <p className="text-sm text-muted-foreground">Produtos arquivados não aparecem nas propostas novas. Use a lixeira para restaurar ou remover.</p> : null}
       <ProductList
         isLoading={isLoading}
         products={data?.products ?? []}
         onEdit={handleEdit}
         onDelete={setDeleteId}
         onAdd={handleAdd}
+        isArchivedView={isShowingArchived}
       />
 
       <ProductModal
@@ -136,28 +123,7 @@ export function ProductsTab() {
 
       <ImportCatalogDialog open={isImportOpen} onOpenChange={setIsImportOpen} />
 
-      <AlertDialog
-        open={!!deleteId}
-        onOpenChange={(isOpen) => !isOpen && setDeleteId(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remover produto?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta ação não pode ser desfeita.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Remover
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ProductRemoveDialog product={removingProduct} onClose={() => setDeleteId(null)} />
     </div>
   );
 }

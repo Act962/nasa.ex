@@ -1,6 +1,9 @@
 import z from "zod";
+import { setScreenStatus } from "@/features/play/server/photo-slideshow";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
+import { hasAppPermission } from "@/features/permissions/server/app-permission";
+import { PLAY_APP_KEY } from "@/features/play/lib/play-constants";
 import { playProcedure } from "./procedure";
 import { PLAY_DEFAULT_TITLE, PLAY_GAME_TYPES, PLAY_LIMITS, PLAY_REGISTRATION_MODES, parsePlayGameSettings, playExtraSettingsSchema, playGameSettingsSchema, settingsFromBrandKit } from "@/features/play/lib/play-settings";
 import { hashPin, isValidPin } from "@/features/play/server/play-secrets";
@@ -23,7 +26,7 @@ export const listGames = playProcedure("canView")
       where: { organizationId: context.org.id },
       orderBy: { createdAt: "desc" },
       take: 200,
-      select: { id: true, name: true, type: true, isActive: true, settings: true, createdAt: true, _count: { select: { rounds: { where: { status: "PLAYED" } } } } },
+      select: { id: true, name: true, type: true, isActive: true, registrationMode: true, settings: true, createdAt: true, _count: { select: { rounds: { where: { status: "PLAYED" } } } } },
     });
     return {
       games: games.map((game) => ({
@@ -31,6 +34,7 @@ export const listGames = playProcedure("canView")
         name: game.name,
         type: game.type,
         isActive: game.isActive,
+        registrationMode: game.registrationMode,
         createdAt: game.createdAt,
         playedCount: game._count.rounds,
         settings: parsePlayGameSettings(game.settings),
@@ -58,6 +62,7 @@ export const getGame = playProcedure("canView")
         idleSeconds: true,
         isActive: true,
         adminPinHash: true,
+        createdById: true,
         form: { select: { id: true, name: true, published: true } },
         prizes: { orderBy: { order: "asc" }, select: { id: true, name: true, imageUrl: true, color: true, weight: true, stockTotal: true, stockLeft: true, isLosing: true, isActive: true, order: true } },
         deviceLinks: {
@@ -71,11 +76,13 @@ export const getGame = playProcedure("canView")
       prisma.playRound.count({ where: { gameId: game.id, status: "PLAYED", playedAt: { gte: startOfTodayBrt() } } }),
       prisma.playRound.count({ where: { gameId: game.id, status: "PLAYED" } }),
     ]);
-    const { adminPinHash, deviceLinks, ...rest } = game;
+    const { adminPinHash, deviceLinks, createdById, ...rest } = game;
+    // Lixeira só aparece para quem pode de fato excluir: permissão de excluir no app e ser quem criou.
+    const canDelete = (await hasAppPermission(context.org.id, context.user.id, PLAY_APP_KEY, "canDelete")) && (await canDeletePlayGame(createdById, context.user.id, context.org.id));
     // Aparelhos em que este jogo está liberado (spec 0208, RF-5).
     const devices = deviceLinks.map(({ device: { _count, ...device } }) => ({ ...device, gamesCount: _count.games, isCurrentGame: device.gameId === game.id }));
     return {
-      game: { ...rest, devices, settings: parsePlayGameSettings(game.settings), hasAdminPin: Boolean(adminPinHash) },
+      game: { ...rest, devices, settings: parsePlayGameSettings(game.settings), hasAdminPin: Boolean(adminPinHash), canDelete },
       stats: { playedToday, playedTotal },
     };
   });
@@ -236,13 +243,30 @@ export const setAdminPin = playProcedure("canEdit")
 
 export const deleteGame = playProcedure("canDelete")
   .route({ method: "DELETE", path: "/play/games/:gameId", summary: "Delete an Órbita Play game", tags: ["Play"] })
-  .input(z.object({ gameId: z.string() }))
+  .input(z.object({ gameId: z.string(), confirmName: z.string().max(120) }))
   .handler(async ({ input, context, errors }) => {
-    const game = await findGameInOrg(input.gameId, context.org.id);
+    const game = await prisma.playGame.findFirst({ where: { id: input.gameId, organizationId: context.org.id }, select: { id: true, name: true, createdById: true } });
     if (!game) throw errors.NOT_FOUND({ message: "Jogo não encontrado" });
+    if (!(await canDeletePlayGame(game.createdById, context.user.id, context.org.id))) {
+      throw errors.FORBIDDEN({ message: "Só quem criou o jogo pode excluí-lo." });
+    }
+    if (normalizeGameName(input.confirmName) !== normalizeGameName(game.name)) {
+      throw errors.BAD_REQUEST({ message: "Digite o nome do jogo exatamente como está para confirmar." });
+    }
     await prisma.playGame.delete({ where: { id: game.id } });
     return { ok: true };
   });
+
+function normalizeGameName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+}
+
+/** Exclusão só por quem criou. Jogo antigo, sem criador gravado: o dono da empresa. */
+async function canDeletePlayGame(createdById: string | null, userId: string, organizationId: string): Promise<boolean> {
+  if (createdById) return createdById === userId;
+  const member = await prisma.member.findFirst({ where: { organizationId, userId }, select: { role: true } });
+  return member?.role === "owner";
+}
 
 export const listRounds = playProcedure("canView")
   .route({ method: "GET", path: "/play/games/:gameId/rounds", summary: "List plays of a game", tags: ["Play"] })
@@ -269,6 +293,9 @@ export const listRounds = playProcedure("canView")
         prize: { select: { name: true, isLosing: true } },
         lead: { select: { id: true, name: true, trackingId: true } },
         device: { select: { name: true } },
+        photoKey: true,
+        screenConsent: true,
+        screenStatus: true,
       },
     });
     const hasMore = rounds.length > PAGE_SIZE;
@@ -322,4 +349,15 @@ export const duplicateGame = playProcedure("canCreate")
       select: { id: true },
     });
     return { gameId: copy.id };
+  });
+
+/** Tirar do slide ou aprovar pela aba Jogadas (spec 0213, RF-8). */
+export const setRoundScreenStatus = playProcedure("canEdit")
+  .route({ method: "POST", path: "/play/games/:gameId/rounds/:roundId/screen-status", summary: "Hide or approve a slideshow photo", tags: ["Play"] })
+  .input(z.object({ gameId: z.string(), roundId: z.string(), status: z.enum(["APPROVED", "HIDDEN"]) }))
+  .handler(async ({ input, context, errors }) => {
+    const game = await findGameInOrg(input.gameId, context.org.id);
+    if (!game) throw errors.NOT_FOUND({ message: "Jogo não encontrado" });
+    if (!(await setScreenStatus(game.id, input.roundId, input.status))) throw errors.NOT_FOUND({ message: "Foto não encontrada" });
+    return { ok: true };
   });

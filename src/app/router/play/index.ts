@@ -1,9 +1,10 @@
-import { createGame, deleteGame, duplicateGame, getGame, listGameOptions, listGames, listRounds, setAdminPin, updateGame } from "./games";
+import { createGame, deleteGame, duplicateGame, getGame, listGameOptions, listGames, listRounds, setAdminPin, setRoundScreenStatus, updateGame } from "./games";
 import { createDevice, deletePrize, reorderPrizes, revokeDevice, rotateDeviceLink, savePrize } from "./prizes-devices";
 import { createOrgDevice, getDeviceHome, listDevices, setDevicePin, switchDeviceGame, unlockDevice, updateDevice } from "./devices";
-import { getLivePlayer, getLiveRoom, getLiveTelao, joinLiveRoom, runLiveCommand, runLivePlayerAction } from "./live";
+import { checkWordAnswers, getLiveOverallRanking, getLivePlayer, getLiveRoom, getLiveTelao, joinLiveRoom, runLiveCommand, runLivePlayerAction } from "./live";
 import { answerOnlineQuiz, drawOnlinePrize, getOnlineGame, getOnlinePuzzle, saveOnlinePuzzle, sendOnlineCode, startOnlineRound, verifyOnlineCode } from "./online";
-import { uploadTotemPhoto, answerTotemQuiz, drawTotemPrize, getTotemQuizRanking, getTotemAdminData, getTotemGame, registerTotemPlayer, saveTotemPuzzle, saveTotemQuickEdit, unlockTotemAdmin } from "./totem";
+import { getVisitorPhotoGame, getVisitorScreen, startVisitorPhoto, uploadVisitorPhoto } from "./visitor-photo";
+import { uploadTotemPhoto, getTotemSlideshow, getTotemScreenPhotos, setTotemScreenStatus, answerTotemQuiz, drawTotemPrize, getTotemQuizRanking, getTotemAdminData, getTotemGame, registerTotemPlayer, saveTotemPuzzle, saveTotemQuickEdit, unlockTotemAdmin } from "./totem";
 
 // Órbita Play (spec 0204).
 export const playRouter = {
@@ -16,6 +17,7 @@ export const playRouter = {
   setAdminPin,
   deleteGame,
   listRounds,
+  setRoundScreenStatus,
   savePrize,
   deletePrize,
   reorderPrizes,
@@ -41,7 +43,16 @@ export const playRouter = {
     answerQuiz: answerTotemQuiz,
     ranking: getTotemQuizRanking,
     photo: uploadTotemPhoto,
+    slideshow: getTotemSlideshow,
+    screenPhotos: getTotemScreenPhotos,
+    setScreenStatus: setTotemScreenStatus,
     savePuzzle: saveTotemPuzzle,
+    visitorScreen: getVisitorScreen,
+  },
+  visitorPhoto: {
+    getGame: getVisitorPhotoGame,
+    start: startVisitorPhoto,
+    upload: uploadVisitorPhoto,
   },
   online: {
     getGame: getOnlineGame,
@@ -60,5 +71,7 @@ export const playRouter = {
     join: joinLiveRoom,
     player: getLivePlayer,
     playerAction: runLivePlayerAction,
+    overallRanking: getLiveOverallRanking,
+    checkAnswers: checkWordAnswers,
   },
 };
