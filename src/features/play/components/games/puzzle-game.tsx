@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EyeIcon, EyeOffIcon, Maximize2Icon, RotateCwIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, Maximize2Icon, RotateCcwIcon, RotateCwIcon } from "lucide-react";
 import { mediaUrl } from "../../lib/media-url";
 import { firePlayConfetti } from "../../lib/play-confetti";
 import { puzzlePieceCount } from "../../lib/play-settings";
@@ -235,6 +235,27 @@ function PuzzleTable({ settings, onPlay, onFinished, isDisabled, savedProgress, 
       </div>
       <div ref={containerRef} className="relative min-h-0 w-full flex-1 touch-none select-none">
         <canvas ref={canvasRef} className="absolute inset-0 size-full" />
+        {table.rotateHandles ? (
+          <>
+            {(["left", "right"] as const).map((direction) => {
+              const handles = table.rotateHandles as NonNullable<typeof table.rotateHandles>;
+              const offset = handles.halfSize + 28;
+              return (
+                <button
+                  key={direction}
+                  type="button"
+                  aria-label={direction === "left" ? "Girar para a esquerda" : "Girar para a direita"}
+                  className="absolute flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-red-600 text-white shadow-lg ring-2 ring-white/80 active:scale-95"
+                  style={{ left: handles.x + (direction === "left" ? -offset : offset), top: handles.y }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => table.rotateHeldPiece(direction)}
+                >
+                  {direction === "left" ? <RotateCcwIcon className="size-5" /> : <RotateCwIcon className="size-5" />}
+                </button>
+              );
+            })}
+          </>
+        ) : null}
         {hint ? (
           <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-lg">{hint}</span>
         ) : null}
@@ -243,7 +264,7 @@ function PuzzleTable({ settings, onPlay, onFinished, isDisabled, savedProgress, 
         ) : null}
       </div>
       <p className="text-lg font-semibold" style={{ color: settings.colors.text }}>
-        {isDrawing ? "Sorteando seu prêmio…" : placed >= total ? "Muito bem!" : "Arraste as peças até a área de montagem"}
+        {isDrawing ? "Sorteando seu prêmio…" : placed >= total ? "Muito bem!" : settings.puzzleRotation ? "Arraste as peças até a área de montagem · segure uma peça para girar" : "Arraste as peças até a área de montagem"}
       </p>
       {hasFailed ? <DrawRetry settings={settings} onRetry={drawPrize} /> : null}
     </div>
