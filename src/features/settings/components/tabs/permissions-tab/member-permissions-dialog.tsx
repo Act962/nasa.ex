@@ -56,8 +56,10 @@ export function MemberPermissionsDialog({ open, onOpenChange, member, rolePermis
   const [expandedApps, setExpandedApps] = useState<Set<string>>(new Set());
   const effectiveFor = (appKey: string): AppPermissions => overrides[appKey] ?? rolePermissions[appKey] ?? NO_ACCESS;
   // Recurso herda (spec 0201, RF-10): pessoa no recurso → pessoa no app → papel no recurso (já herda do app).
-  const resourceEffectiveFor = (appKey: string, resourceKey: string): AppPermissions =>
-    overrides[resourceKey] ?? overrides[appKey] ?? rolePermissions[resourceKey] ?? effectiveFor(appKey);
+  const resourceEffectiveFor = (appKey: string, resourceKey: string): AppPermissions => {
+    if (overrides[appKey] && !overrides[appKey].canView) return NO_ACCESS;
+    return overrides[resourceKey] ?? overrides[appKey] ?? rolePermissions[resourceKey] ?? effectiveFor(appKey);
+  };
   const keysOfApp = (appKey: string) => [appKey, ...(RESOURCES_BY_APP[appKey] ?? []).map((resource) => resource.key)];
 
   const toggleResource = (appKey: string, resourceKey: string, action: PermissionAction, isEnabled: boolean) =>
@@ -99,7 +101,25 @@ export function MemberPermissionsDialog({ open, onOpenChange, member, rolePermis
     [normalizedSearch],
   );
 
+  /** App com recursos: só o "Ver" muda. Cada recurso guarda o que vale hoje, para voltar igual quando o app voltar. */
+  const toggleAppView = (appKey: string, isEnabled: boolean) => {
+    const resourceKeys = (RESOURCES_BY_APP[appKey] ?? []).map((resource) => resource.key);
+    const next = { ...overrides };
+    if (!isEnabled) {
+      for (const resourceKey of resourceKeys) next[resourceKey] = resourceEffectiveFor(appKey, resourceKey);
+      next[appKey] = { ...effectiveFor(appKey), canView: false };
+    } else {
+      // App desligado antes de os recursos guardarem o que valiam: volta a seguir o papel.
+      const hasSavedResources = resourceKeys.some((resourceKey) => overrides[resourceKey]);
+      const base = hasSavedResources ? effectiveFor(appKey) : (rolePermissions[appKey] ?? NO_ACCESS);
+      if (!hasSavedResources && base.canView) delete next[appKey];
+      else next[appKey] = { ...base, canView: true };
+    }
+    setOverrides(next);
+  };
+
   const toggle = (appKey: string, action: PermissionAction, isEnabled: boolean) => {
+    if (action === "canView" && RESOURCES_BY_APP[appKey]) return toggleAppView(appKey, isEnabled);
     const next = { ...effectiveFor(appKey), [action]: isEnabled };
     // Sem "Ver" o resto não faz sentido; ligar qualquer ação liga o "Ver".
     if (action === "canView" && !isEnabled) Object.assign(next, { canCreate: false, canEdit: false, canDelete: false, canApprove: false, canPay: false });
@@ -236,6 +256,7 @@ export function MemberPermissionsDialog({ open, onOpenChange, member, rolePermis
                                   <label key={action} className="flex items-center gap-1.5 text-xs">
                                     <Switch
                                       checked={resourcePermissions[action]}
+                                      disabled={!permissions.canView}
                                       onCheckedChange={(isEnabled) => toggleResource(app.key, resource.key, action, isEnabled)}
                                       aria-label={`${ACTION_LABELS[action]} ${resource.label}`}
                                     />

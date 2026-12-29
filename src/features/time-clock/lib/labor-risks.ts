@@ -7,7 +7,7 @@ import { addDaysToDateKey, weekdayOfDateKey } from "./zoned-time";
 
 export const VACATION_DAYS_PER_PERIOD = 30;
 export const VACATION_DUE_SOON_DAYS = 60;
-/** Dias antes do mês que o cálculo de folgas precisa olhar (sequência de 7 dias e 3 domingos seguidos). */
+/** Dias antes do mês que o cálculo de folgas precisa olhar (sequência de 7 dias e domingos seguidos). */
 export const RISK_LOOKBACK_DAYS = 21;
 
 const MAX_OVERTIME_PER_DAY_MINUTES = 2 * 60;
@@ -112,7 +112,7 @@ export const REST_RISK_CODES: RestRiskCode[] = [
 
 export const LABOR_RISK_TEXT: Record<LaborRiskCode, string> = {
   SEVEN_DAYS_IN_A_ROW: "7 dias seguidos com batida, sem folga de 24 h (CLT art. 67)",
-  SUNDAY_ROTATION: "Domingo trabalhado pela 4ª semana seguida (Lei 10.101/2000, art. 6º)",
+  SUNDAY_ROTATION: "Domingo trabalhado pela 3ª semana seguida (Lei 10.101/2000, art. 6º)",
   HOLIDAY_WORKED: "Feriado trabalhado: precisa de folga compensatória ou pagamento em dobro (Lei 605/49, art. 9º)",
   WORKED_ON_DAY_OFF: "Trabalhou no dia de folga da escala",
   WORKED_ON_VACATION: "Bateu ponto durante as férias",

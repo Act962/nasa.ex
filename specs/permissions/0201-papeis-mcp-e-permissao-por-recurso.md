@@ -160,3 +160,6 @@ Decisão do Weydson. Risco aceito: essas pessoas passam a ter controle total den
 
 - 2026-12-28 — ao juntar com a main, a spec 0195 (permissão "Etiquetas", PR #618) já cobria tags. O recurso `tracking:tags` desta spec foi retirado: criar, editar e apagar tags seguem só a chave "Etiquetas", na tela, nas rotas e no MCP.
 - 2026-12-29 — correções da revisão da PR 619: nas listas do MCP que juntam várias empresas (workspaces, busca de cards, jornadas), a empresa em que a pessoa não pode ver o Workspace é pulada, em vez de recusar a lista inteira. Pedido de uma empresa ou workspace específico continua recusado.
+- 2026-12-29 — segunda revisão (PR 620):
+  - Desligar e religar o "Ver" de um app com recursos (Chat, Formulários) não tira mais direitos: os recursos guardam o que valiam. Pessoa sem o "Ver" continua sem nenhum recurso do app.
+  - Ganho e perdido, histórico e tags pelo Chat passam a exigir "Leads › Editar"; criar e editar ação pelo lead seguem "Workspace › Ações".

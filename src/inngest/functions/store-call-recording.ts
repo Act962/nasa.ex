@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { S3 } from "@/lib/s3-client";
 import { downloadInboundMedia } from "@/http/whats-oficial/get-media";
 import { buildNboxObjectKey } from "@/features/nbox/server/storage-objects";
+import { callMessageIdFor, mergeCallMessage } from "@/features/tracking-chat/server/human-call/call-message";
 import {
   loadOfficialCallInstance,
   readHumanCallState,
@@ -26,7 +27,7 @@ export const storeCallRecording = inngest.createFunction(
     };
 
     return step.run("baixar-e-guardar", async () => {
-      const messageId = `wa-call-${metaCallId}`;
+      const messageId = callMessageIdFor(metaCallId);
       const message = await prisma.message.findUnique({
         where: { messageId },
         select: {
@@ -88,10 +89,7 @@ export const storeCallRecording = inngest.createFunction(
         },
         select: { id: true },
       });
-      await prisma.message.update({
-        where: { messageId },
-        data: { metadata: { ...metadata, recording: { nboxItemId: item.id, mimeType: audio.mimetype || mimeType } } as object },
-      });
+      await mergeCallMessage(messageId, { recording: { nboxItemId: item.id, mimeType: audio.mimetype || mimeType } });
       return { stored: true, nboxItemId: item.id };
     });
   },

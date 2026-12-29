@@ -2,8 +2,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { classifyMcpTool } from "../src/features/external-ai/lib/mcp-tool-kind";
-import { ALL_RESOURCES, getDefaultAppPermissions, isFullAccessRole, resolveAppPermissions, resolvePermissionsWithResources } from "../src/features/permissions/lib/app-permission-catalog";
-import { ACTION_ROUTER_PERMISSIONS, CHAT_FORMS_MCP_TOOL_PERMISSIONS, FORM_ROUTER_PERMISSIONS, MESSAGE_ROUTER_PERMISSIONS, TRACKING_MCP_TOOL_PERMISSIONS, WORKSPACE_MCP_TOOL_PERMISSIONS, WORKSPACE_ROUTER_PERMISSIONS } from "../src/features/permissions/lib/tracking-resource-permissions";
+import { ALL_RESOURCES, getDefaultAppPermissions, isFullAccessRole, resolveAppPermissions, resolvePermissionsWithResources, resourcesToKeepOnViewChange } from "../src/features/permissions/lib/app-permission-catalog";
+import { ACTION_ROUTER_PERMISSIONS, CHAT_FORMS_MCP_TOOL_PERMISSIONS, FORM_ROUTER_PERMISSIONS, LEADS_ROUTER_PERMISSIONS, MESSAGE_ROUTER_PERMISSIONS, TRACKING_MCP_TOOL_PERMISSIONS, WORKSPACE_MCP_TOOL_PERMISSIONS, WORKSPACE_ROUTER_PERMISSIONS } from "../src/features/permissions/lib/tracking-resource-permissions";
 
 let failures = 0;
 function check(name: string, condition: boolean) {
@@ -42,6 +42,16 @@ check("CA-12 sem 'Publicar', Single ainda edita formulário", resolvePermissions
 const allRequirements = [...Object.values(CHAT_FORMS_MCP_TOOL_PERMISSIONS), ...Object.values(FORM_ROUTER_PERMISSIONS), ...Object.values(MESSAGE_ROUTER_PERMISSIONS)];
 check("CA-11 todo recurso exigido existe no catálogo", allRequirements.every(([key]) => ALL_RESOURCES.some((resource) => resource.key === key) || key === "tracking:leads"));
 check("CA-11 a ação exigida é uma das ações do recurso", allRequirements.every(([key, action]) => ALL_RESOURCES.find((resource) => resource.key === key)?.actions.includes(action) ?? true));
+
+// RF-10: desligar e religar o "Ver" do app não tira direitos dos recursos.
+const chatOff = { ...getDefaultAppPermissions("member", "chat"), canView: false };
+const keptRows = Object.fromEntries(resourcesToKeepOnViewChange("member", "chat", chatOff, {}).map(({ key, permissions }) => [key, permissions]));
+const rowsAfterReturn = { ...keptRows, chat: { ...chatOff, canView: true } };
+check("RF-10 papel: 'Ver' do Chat desligado e religado mantém apagar mensagem", resolvePermissionsWithResources("member", "chat:apagar-mensagem", { member: {}, role: rowsAfterReturn }).canDelete);
+check("RF-10 papel: recurso restrito continua restrito", !("chat:exportar" in Object.fromEntries(resourcesToKeepOnViewChange("member", "chat", chatOff, { "chat:exportar": restricted }).map(({ key }) => [key, true]))));
+check("RF-10 pessoa sem 'Ver' não usa recurso guardado", !resolvePermissionsWithResources("member", "chat:responder", { member: { chat: chatOff, "chat:responder": all }, role: {} }).canCreate);
+check("RF-10 pessoa com 'Ver' de volta usa o recurso guardado", resolvePermissionsWithResources("member", "chat:responder", { member: { chat: { ...chatOff, canView: true }, "chat:responder": all }, role: {} }).canCreate);
+check("CA-11 ganho e perdido exigem editar lead", LEADS_ROUTER_PERMISSIONS.updateAction?.join() === "tracking:leads,canEdit");
 
 // Workspace.
 check("CA-13 Single faz tudo no Workspace por padrão (a tela não conferia)", getDefaultAppPermissions("member", "workspace").canDelete);

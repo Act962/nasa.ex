@@ -2,6 +2,7 @@ import { serve } from "inngest/next";
 import { inngest } from "@/inngest/client";
 import { executeWorkflow } from "@/inngest/functions";
 import { storeCallRecording } from "@/inngest/functions/store-call-recording";
+import { endUnansweredCall } from "@/inngest/functions/end-unanswered-call";
 import {
   pollingTicker5m,
   pollingTicker15m,
@@ -265,5 +266,6 @@ export const { GET, POST, PUT } = serve({
     syncPriceSuggestionsCron,
     // ── CHAT (gravação de ligação do WhatsApp oficial, spec 0202) ──
     storeCallRecording,
+    endUnansweredCall,
   ],
 });

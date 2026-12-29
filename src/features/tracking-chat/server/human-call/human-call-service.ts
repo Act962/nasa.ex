@@ -1,6 +1,8 @@
 import "server-only";
 import prisma from "@/lib/prisma";
 import { pusherServer } from "@/lib/pusher";
+import { inngest } from "@/inngest/client";
+import { Prisma } from "@/generated/prisma/client";
 import { sendOfficialCallAction, type OfficialCallRecording } from "@/http/whats-oficial/calls";
 import { decryptStoredMetaCredentialsPartial } from "@/features/tracking-chat/lib/providers/meta-credentials";
 import { parseAiCapabilities, type AiCapabilities } from "@/features/tracking-chat-ai/lib/capabilities";
@@ -17,6 +19,7 @@ import {
   type HumanCallTakenPayload,
 } from "../../lib/human-call/human-call-events";
 import { describeMetaCallError, formatMetaCallIssue, type MetaCallIssue } from "../../lib/human-call/meta-call-errors";
+import { callMessageIdFor, mergeCallMessage, type CallMessageBody } from "./call-message";
 
 // Ligação do WhatsApp oficial atendida pela equipe no Órbita (spec 0202). O estado mora na própria mensagem da ligação.
 
@@ -129,14 +132,13 @@ async function publishToUsers(userIds: string[], event: string, payload: unknown
   );
 }
 
-async function writeCallState(messageId: string, state: HumanCallState, body: { status: string; durationSec: number | null }) {
-  await prisma.message.update({
-    where: { messageId },
-    data: {
-      body: JSON.stringify({ type: "voice", status: body.status, durationSec: body.durationSec }),
-      metadata: { humanCall: state } as object,
-    },
-  });
+/** Com `expectedStatus`, a gravação é a disputa: só um caminho tira a ligação daquele estado. */
+function writeCallState(messageId: string, state: HumanCallState, options: { body?: CallMessageBody; expectedStatus?: HumanCallStatus } = {}) {
+  return mergeCallMessage(messageId, { humanCall: state }, options);
+}
+
+async function isCallAlreadySaved(metaCallId: string): Promise<boolean> {
+  return (await prisma.message.count({ where: { messageId: callMessageIdFor(metaCallId) } })) > 0;
 }
 
 interface IncomingTeamCall {
@@ -148,7 +150,7 @@ interface IncomingTeamCall {
   capabilities: AiCapabilities;
 }
 
-/** Grava a ligação na conversa do lead (cria o lead se for número novo). */
+/** Grava a ligação na conversa do lead (cria o lead se for número novo). A Meta repete avisos: a segunda gravação não acontece. */
 async function saveIncomingCall(params: IncomingTeamCall, status: "ringing" | "missed", ringedUserIds: string[]) {
   const { instance, capabilities } = params;
   const lead = await findOrCreateCallerLead({
@@ -156,9 +158,9 @@ async function saveIncomingCall(params: IncomingTeamCall, status: "ringing" | "m
     callerPhone: params.callerPhone,
     callerName: params.callerName,
   });
-  if (!lead) return null;
+  if (!lead) return "no_lead" as const;
   const conversationId = await ensureLeadConversation(instance.trackingId, { id: lead.id, phone: lead.phone });
-  const messageId = `wa-call-${params.metaCallId}`;
+  const messageId = callMessageIdFor(params.metaCallId);
   const now = Date.now();
   const ringUntil = status === "ringing" ? now + capabilities.voiceCallRingSeconds * 1000 : now;
   const state: HumanCallState = {
@@ -177,20 +179,23 @@ async function saveIncomingCall(params: IncomingTeamCall, status: "ringing" | "m
     handedToAstro: false,
   };
   const body = JSON.stringify({ type: "voice", status: status === "missed" ? "missed" : "started", durationSec: null });
-  await prisma.message.upsert({
-    where: { messageId },
-    create: {
-      conversationId,
-      messageId,
-      body,
-      mediaType: "voice_call",
-      fromMe: false,
-      status: "SEEN",
-      senderName: params.callerName,
-      metadata: { humanCall: state } as object,
-    },
-    update: { body, metadata: { humanCall: state } as object },
-  });
+  try {
+    await prisma.message.create({
+      data: {
+        conversationId,
+        messageId,
+        body,
+        mediaType: "voice_call",
+        fromMe: false,
+        status: "SEEN",
+        senderName: params.callerName,
+        metadata: { humanCall: state } as object,
+      },
+    });
+  } catch (createError) {
+    if (createError instanceof Prisma.PrismaClientKnownRequestError && createError.code === "P2002") return "already_saved" as const;
+    throw createError;
+  }
   return { messageId, conversationId, leadId: lead.id, ringUntil };
 }
 
@@ -199,14 +204,20 @@ export async function recordMissedTeamCall(params: IncomingTeamCall): Promise<vo
   await saveIncomingCall(params, "missed", []);
 }
 
-/** Toca a ligação para quem pode atender (RF-3, RF-4). Devolve `false` quando ninguém pode atender agora. */
-export async function ringTeamForCall(params: IncomingTeamCall): Promise<{ isRinging: boolean; messageId: string | null }> {
+/** Toca a ligação para quem pode atender (RF-3, RF-4). Aviso repetido da Meta devolve "already_handled" e não mexe na ligação. */
+export async function ringTeamForCall(params: IncomingTeamCall): Promise<"ringing" | "nobody" | "already_handled"> {
+  if (await isCallAlreadySaved(params.metaCallId)) return "already_handled";
   const { instance, capabilities } = params;
   const userIds = await filterUsersOnline(await listUsersWhoCanAnswer(instance.trackingId, instance.organizationId));
-  if (userIds.length === 0) return { isRinging: false, messageId: null };
+  if (userIds.length === 0) return "nobody";
   const saved = await saveIncomingCall(params, "ringing", userIds);
-  if (!saved) return { isRinging: false, messageId: null };
+  if (saved === "already_saved") return "already_handled";
+  if (saved === "no_lead") return "nobody";
   const { messageId, conversationId, leadId, ringUntil } = saved;
+  // Fim do toque garantido pelo servidor, mesmo que todos fechem o Órbita. Sem o Inngest, resta o relógio do navegador.
+  await inngest
+    .send({ name: "calls/team.ringing", data: { messageId, organizationId: instance.organizationId, ringUntil } })
+    .catch((sendError: unknown) => console.warn("[ligacao] fim do toque não agendado:", sendError instanceof Error ? sendError.message.slice(0, 120) : "erro"));
   const [leadRecord, tracking] = await Promise.all([
     prisma.lead.findUnique({ where: { id: leadId }, select: { name: true } }),
     prisma.tracking.findUnique({ where: { id: instance.trackingId }, select: { name: true } }),
@@ -224,7 +235,7 @@ export async function ringTeamForCall(params: IncomingTeamCall): Promise<{ isRin
     maxMinutes: capabilities.voiceCallMaxMinutes,
   };
   await publishToUsers(userIds, HUMAN_CALL_EVENTS.ringing, payload);
-  return { isRinging: true, messageId };
+  return "ringing";
 }
 
 async function loadCallMessage(messageId: string, organizationId: string) {
@@ -266,11 +277,8 @@ export async function answerHumanCall(params: {
     answeredByName: params.userName,
     answeredAt: Date.now(),
   };
-  const claimed = await prisma.message.updateMany({
-    where: { messageId: params.messageId, metadata: { path: ["humanCall", "status"], equals: "ringing" } },
-    data: { metadata: { humanCall: answered } as object },
-  });
-  if (claimed.count === 0) {
+  const isClaimed = await writeCallState(params.messageId, answered, { expectedStatus: "ringing" });
+  if (!isClaimed) {
     const current = await loadCallMessage(params.messageId, params.organizationId);
     const byName = current?.state.answeredByName;
     throw new HumanCallError("already_taken", byName ? `${byName} já atendeu esta ligação.` : "Esta ligação não está mais tocando.");
@@ -293,13 +301,15 @@ export async function answerHumanCall(params: {
     });
   } catch (acceptError) {
     const issue = describeMetaCallError(acceptError);
-    await writeCallState(params.messageId, { ...answered, status: "failed", endedAt: Date.now() }, { status: "missed", durationSec: null });
+    await writeCallState(params.messageId, { ...answered, status: "failed", endedAt: Date.now() }, { body: { status: "missed", durationSec: null } });
     await recordCallingBlocked(instance, issue);
     await publishToUsers(loaded.state.ringedUserIds, HUMAN_CALL_EVENTS.ended, { messageId: params.messageId, status: "failed" } satisfies HumanCallEndedPayload);
     throw new HumanCallError("meta_refused", formatMetaCallIssue(issue), issue);
   }
   await clearCallingBlocked(instance.instanceId);
-  await writeCallState(params.messageId, answered, { status: "started", durationSec: null });
+  // O cliente pode ter desligado enquanto a Meta conectava: o fim já gravado não volta a "em ligação".
+  const isStillAnswered = await writeCallState(params.messageId, answered, { body: { status: "started", durationSec: null }, expectedStatus: "answered" });
+  if (!isStillAnswered) throw new HumanCallError("not_ringing", "O cliente desligou antes de a ligação conectar.");
   const taken: HumanCallTakenPayload = { messageId: params.messageId, answeredByUserId: params.userId, answeredByName: params.userName };
   await publishToUsers(loaded.state.ringedUserIds, HUMAN_CALL_EVENTS.taken, taken);
   return { maxMinutes: loaded.state.maxMinutes };
@@ -310,10 +320,7 @@ export async function declineHumanCall(params: { organizationId: string; message
   const loaded = await loadCallMessage(params.messageId, params.organizationId);
   if (!loaded || loaded.state.status !== "ringing") return { isEveryoneDeclined: false };
   const declinedUserIds = Array.from(new Set([...loaded.state.declinedUserIds, params.userId]));
-  await prisma.message.updateMany({
-    where: { messageId: params.messageId, metadata: { path: ["humanCall", "status"], equals: "ringing" } },
-    data: { metadata: { humanCall: { ...loaded.state, declinedUserIds } } as object },
-  });
+  await writeCallState(params.messageId, { ...loaded.state, declinedUserIds }, { expectedStatus: "ringing" });
   return { isEveryoneDeclined: loaded.state.ringedUserIds.every((userId) => declinedUserIds.includes(userId)) };
 }
 
@@ -335,12 +342,12 @@ export async function hangUpHumanCall(params: { organizationId: string; messageI
 async function finishCall(messageId: string, state: HumanCallState, status: HumanCallStatus) {
   const endedAt = Date.now();
   const durationSec = state.answeredAt ? Math.max(0, Math.round((endedAt - state.answeredAt) / 1000)) : null;
-  await writeCallState(messageId, { ...state, status, endedAt }, { status: status === "completed" ? "completed" : "missed", durationSec });
+  await writeCallState(messageId, { ...state, status, endedAt }, { body: { status: status === "completed" ? "completed" : "missed", durationSec } });
   await publishToUsers(state.ringedUserIds, HUMAN_CALL_EVENTS.ended, { messageId, status } satisfies HumanCallEndedPayload);
 }
 
 /**
- * Ninguém atendeu no tempo do funil (RF-10/11). Chamado pelo navegador que tocava quando o tempo acaba.
+ * Ninguém atendeu no tempo do funil (RF-10/11). Chamado pelo navegador que tocava e, por garantia, pelo Inngest.
  * Devolve se a ligação deve ir para o Astro; quem chama faz a passagem, para não criar dependência circular.
  */
 export async function giveUpHumanCall(params: { organizationId: string; messageId: string; isForced?: boolean }) {
@@ -348,15 +355,15 @@ export async function giveUpHumanCall(params: { organizationId: string; messageI
   if (!loaded || loaded.state.status !== "ringing") return { handOffToAstro: null };
   if (!params.isForced && Date.now() < loaded.state.ringUntil) return { handOffToAstro: null };
   const capabilities = await loadCallCapabilities(loaded.trackingId);
-  const missed: HumanCallState = { ...loaded.state, status: "missed", endedAt: Date.now() };
-  const isClaimed = await prisma.message.updateMany({
-    where: { messageId: params.messageId, metadata: { path: ["humanCall", "status"], equals: "ringing" } },
-    data: { metadata: { humanCall: missed } as object },
-  });
-  if (isClaimed.count === 0) return { handOffToAstro: null };
+  const shouldHandOff = capabilities.voiceCallAnsweredBy === "team_then_astro" && capabilities.voiceCall && isCallEnabledForTracking(loaded.trackingId);
+  const isClaimed = await writeCallState(
+    params.messageId,
+    { ...loaded.state, status: "missed", endedAt: Date.now(), handedToAstro: shouldHandOff },
+    { body: { status: shouldHandOff ? "started" : "missed", durationSec: null }, expectedStatus: "ringing" },
+  );
+  if (!isClaimed) return { handOffToAstro: null };
   await publishToUsers(loaded.state.ringedUserIds, HUMAN_CALL_EVENTS.ended, { messageId: params.messageId, status: "missed" } satisfies HumanCallEndedPayload);
-  if (capabilities.voiceCallAnsweredBy === "team_then_astro" && capabilities.voiceCall && isCallEnabledForTracking(loaded.trackingId)) {
-    await writeCallState(params.messageId, { ...missed, handedToAstro: true }, { status: "started", durationSec: null });
+  if (shouldHandOff) {
     return {
       handOffToAstro: {
         trackingId: loaded.trackingId,
@@ -370,13 +377,17 @@ export async function giveUpHumanCall(params: { organizationId: string; messageI
   if (instance) {
     await sendOfficialCallAction(instance.accessToken, instance.phoneNumberId, { callId: loaded.state.metaCallId, action: "reject" }).catch(() => undefined);
   }
-  await writeCallState(params.messageId, missed, { status: "missed", durationSec: null });
   return { handOffToAstro: null };
+}
+
+/** O Astro recebeu a ligação mas não atendeu (limite, sem crédito, falha): na conversa ela é perdida, não "em andamento". */
+export async function markHandedCallAsMissed(metaCallId: string): Promise<void> {
+  await mergeCallMessage(callMessageIdFor(metaCallId), {}, { body: { status: "missed", durationSec: null } });
 }
 
 /** A Meta avisou que a ligação acabou (cliente desligou). Devolve `true` quando a ligação era da equipe. */
 export async function endHumanCallFromMeta(metaCallId: string): Promise<boolean> {
-  const messageId = `wa-call-${metaCallId}`;
+  const messageId = callMessageIdFor(metaCallId);
   const message = await prisma.message.findUnique({ where: { messageId }, select: { metadata: true } });
   const state = message ? readHumanCallState(message.metadata) : null;
   if (!state || state.handedToAstro) return false;

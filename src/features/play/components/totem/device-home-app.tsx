@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeftIcon, LayoutGridIcon, LockIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,6 @@ import { TotemApp, TotemMessage } from "./totem-app";
 // Tela do aparelho com vários jogos (spec 0208): jogo do momento ou menu de jogos.
 
 const DEVICE_STORAGE_KEY = "aparelho";
-const MENU_IDLE_MS = 90_000;
 
 type DeviceGame = { id: string; name: string; type: string };
 
@@ -120,7 +119,6 @@ export function DeviceHomeApp() {
   const { data, error, refetch } = useDeviceHome(deviceToken);
   const [menuGameId, setMenuGameId] = useState<string | null>(null);
   const [isSwitchOpen, setIsSwitchOpen] = useState(false);
-  const menuIdleRef = useRef<number | null>(null);
 
   useEffect(() => {
     // O APK reabre sempre na tela do aparelho.
@@ -129,21 +127,6 @@ export function DeviceHomeApp() {
   }, []);
 
   const backToMenu = useCallback(() => setMenuGameId(null), []);
-
-  // Modo menu: parado no jogo escolhido, volta sozinho ao menu (RF-3).
-  useEffect(() => {
-    if (!menuGameId) return;
-    const restart = () => {
-      if (menuIdleRef.current) window.clearTimeout(menuIdleRef.current);
-      menuIdleRef.current = window.setTimeout(backToMenu, MENU_IDLE_MS);
-    };
-    restart();
-    window.addEventListener("pointerdown", restart);
-    return () => {
-      if (menuIdleRef.current) window.clearTimeout(menuIdleRef.current);
-      window.removeEventListener("pointerdown", restart);
-    };
-  }, [menuGameId, backToMenu]);
 
   if (!deviceToken) return <TotemMessage title="Aparelho não vinculado" subtitle="Abra o link do aparelho gerado no painel (Órbita Play → Aparelhos)." />;
   if (error && (!data || isAccessRevoked(error))) return <TotemMessage title="Aparelho desconectado" subtitle={error.message || "Chame o responsável."} />;

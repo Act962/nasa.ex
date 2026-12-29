@@ -4,7 +4,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
-import { isFullAccessRole } from "@/features/permissions/lib/app-permission-catalog";
+import { RESOURCES_BY_APP, isFullAccessRole, resourcesToKeepOnViewChange } from "@/features/permissions/lib/app-permission-catalog";
 
 export const updatePermission = base
   .use(requiredAuthMiddleware)
@@ -40,7 +40,19 @@ export const updatePermission = base
     const canApprove = input.canApprove ?? false;
     const canPay     = input.canPay     ?? false;
 
-    await prisma.orgPermission.upsert({
+    const appKeys = [input.appKey, ...(RESOURCES_BY_APP[input.appKey] ?? []).map((resource) => resource.key)];
+    const savedRows = await prisma.orgPermission.findMany({
+      where: { organizationId: orgId, role: input.role, appKey: { in: appKeys } },
+      select: { appKey: true, canView: true, canCreate: true, canEdit: true, canDelete: true, canApprove: true, canPay: true },
+    });
+    const keptResources = resourcesToKeepOnViewChange(
+      input.role,
+      input.appKey,
+      { canView: input.canView, canCreate: input.canCreate, canEdit: input.canEdit, canDelete: input.canDelete, canApprove, canPay },
+      Object.fromEntries(savedRows.map(({ appKey, ...permissions }) => [appKey, permissions])),
+    );
+
+    const saveApp = prisma.orgPermission.upsert({
       where: { organizationId_role_appKey: { organizationId: orgId, role: input.role, appKey: input.appKey } },
       create: {
         organizationId: orgId,
@@ -62,6 +74,11 @@ export const updatePermission = base
         canPay,
       },
     });
+    const keepResources = prisma.orgPermission.createMany({
+      data: keptResources.map(({ key, permissions }) => ({ organizationId: orgId, role: input.role, appKey: key, ...permissions })),
+      skipDuplicates: true,
+    });
+    await prisma.$transaction([saveApp, keepResources]);
 
     // Log activity
     await prisma.orgActivityLog.create({

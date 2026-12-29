@@ -26,6 +26,12 @@ export function QuizTab({ quiz, isSaving, onSave }: { quiz: PlayQuizSettings; is
       questions: [...current.questions, { id: `q${Date.now().toString(36)}`, text: "", options: ["", ""], correctIndex: 0 }],
     }));
 
+  const removeQuestion = (index: number) =>
+    setDraft((current) => {
+      const questions = current.questions.filter((_, position) => position !== index);
+      return { ...current, questions, minCorrect: Math.min(current.minCorrect, questions.length) };
+    });
+
   return (
     <div className="grid max-w-5xl gap-8 lg:grid-cols-[1fr_280px]">
       <div className="space-y-4">
@@ -39,7 +45,7 @@ export function QuizTab({ quiz, isSaving, onSave }: { quiz: PlayQuizSettings; is
                 size="icon"
                 aria-label="Excluir pergunta"
                 disabled={draft.questions.length <= 1}
-                onClick={() => setDraft((current) => ({ ...current, questions: current.questions.filter((_, position) => position !== index) }))}
+                onClick={() => removeQuestion(index)}
               >
                 <Trash2Icon className="size-4" />
               </Button>

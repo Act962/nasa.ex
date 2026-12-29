@@ -1,6 +1,6 @@
 // Conferência da spec 0204 (Órbita Play, fase 1): sorteio por peso, estoque, contraste e estoque editado.
 import { eligiblePrizes, pickPrize } from "../src/features/play/lib/pick-prize";
-import { scoreQuiz } from "../src/features/play/lib/quiz-scoring";
+import { requiredCorrectAnswers, scoreQuiz } from "../src/features/play/lib/quiz-scoring";
 import { contrastRatio, isDirectDrawGame, parsePlayGameSettings, settingsFromBrandKit } from "../src/features/play/lib/play-settings";
 
 let failures = 0;
@@ -37,6 +37,7 @@ check("contraste cinza no cinza é baixo", contrastRatio("#777777", "#888888") <
 check("RS-1 Quiz, Foto e partida ao vivo não sorteiam direto", (["QUIZ", "PHOTO", "BINGO", "WORD_GAME"] as const).every((type) => !isDirectDrawGame(type)));
 check("RS-1 Roleta e Quebra-cabeça sorteiam direto", isDirectDrawGame("ROULETTE") && isDirectDrawGame("PUZZLE"));
 const quiz = { ...parsePlayGameSettings(null).quiz, secondsPerQuestion: 20, questions: [{ id: "q1", text: "2 + 2?", options: ["3", "4"], correctIndex: 1 }] };
+check("0204 mínimo de acertos nunca passa do número de perguntas", requiredCorrectAnswers({ ...quiz, minCorrect: 2 }) === 1 && requiredCorrectAnswers({ ...quiz, minCorrect: 0 }) === 0);
 const instantScore = scoreQuiz(quiz, [{ questionId: "q1", optionIndex: 1, elapsedMs: 0 }]).score;
 const fastHumanScore = scoreQuiz(quiz, [{ questionId: "q1", optionIndex: 1, elapsedMs: 700 }]).score;
 check("Quiz: tempo zero informado pelo navegador não rende mais que o possível", instantScore === fastHumanScore && instantScore < 1500);

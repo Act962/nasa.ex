@@ -2,8 +2,8 @@ import z from "zod";
 import prisma from "@/lib/prisma";
 import { base } from "@/app/middlewares/base";
 import { playProcedure } from "./procedure";
-import { PlayDeviceError, listDeviceGames, resolvePlayDeviceByToken } from "@/features/play/server/play-device";
-import { hashPin, newDeviceToken, PIN_LOCK_MS, PIN_MAX_FAILURES, sha256, signAdminUnlock, verifyAdminUnlock, verifyPin } from "@/features/play/server/play-secrets";
+import { PlayDeviceError, checkDevicePin, listDeviceGames, resolvePlayDeviceByToken } from "@/features/play/server/play-device";
+import { hashPin, newDeviceToken, sha256, signAdminUnlock, verifyAdminUnlock } from "@/features/play/server/play-secrets";
 
 // Aparelho da empresa com vários jogos (spec 0208).
 
@@ -141,15 +141,9 @@ export const unlockDevice = base
   .input(z.object({ ...deviceTokenInput, pin: z.string().max(12) }))
   .handler(async ({ input, errors }) => {
     const device = await deviceByTokenOrThrow(input.deviceToken, errors);
-    if (device.pinLockedUntil && device.pinLockedUntil > new Date()) return { kind: "locked" as const, lockedUntil: device.pinLockedUntil };
     if (!device.adminPinHash) return { kind: "no_pin" as const };
-    if (!verifyPin(input.pin, device.adminPinHash)) {
-      const failures = device.pinFailures + 1;
-      const lockedUntil = failures >= PIN_MAX_FAILURES ? new Date(Date.now() + PIN_LOCK_MS) : null;
-      await prisma.playDevice.update({ where: { id: device.id }, data: { pinFailures: lockedUntil ? 0 : failures, pinLockedUntil: lockedUntil } });
-      return lockedUntil ? { kind: "locked" as const, lockedUntil } : { kind: "wrong" as const, attemptsLeft: PIN_MAX_FAILURES - failures };
-    }
-    await prisma.playDevice.update({ where: { id: device.id }, data: { pinFailures: 0, pinLockedUntil: null } });
+    const pinCheck = await checkDevicePin(device.id, input.pin, device.adminPinHash);
+    if (pinCheck.kind !== "ok") return pinCheck;
     return { kind: "unlocked" as const, unlockToken: signAdminUnlock(DEVICE_UNLOCK_SCOPE, device.id) };
   });
 

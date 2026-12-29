@@ -367,6 +367,7 @@ export function appKeyOf(key: string): string {
 /**
  * Ordem de resolução (RF-10): Master/Moderador sempre → exceção da pessoa no recurso → da pessoa no app →
  * do papel no recurso → do papel no app → padrão do papel para o app.
+ * Pessoa sem o "Ver" do app não tem nenhum recurso dele; as escolhas por recurso ficam guardadas para quando ele voltar.
  */
 export function resolvePermissionsWithResources(
   role: string,
@@ -376,10 +377,35 @@ export function resolvePermissionsWithResources(
   if (isFullAccessRole(role)) return { ...DEFAULT_PERMISSIONS.owner };
   const appKey = appKeyOf(key);
   const isResource = key !== appKey;
+  if (isResource && sources.member[appKey] && !sources.member[appKey].canView) return { ...NO_PERMISSIONS };
   const configured =
     (isResource ? sources.member[key] : undefined) ??
     sources.member[appKey] ??
     (isResource ? sources.role[key] : undefined) ??
     sources.role[appKey];
   return configured ? { ...configured } : getDefaultResourcePermissions(role, key);
+}
+
+/**
+ * Ligar ou desligar só o "Ver" de um app não pode mudar os recursos que herdam dele: devolve os que precisam
+ * ganhar linha própria com o que valem hoje. Vazio quando a mudança não é só no "Ver".
+ */
+export function resourcesToKeepOnViewChange(
+  role: string,
+  appKey: string,
+  nextAppPermissions: AppPermissions,
+  roleRows: Record<string, AppPermissions>,
+): { key: string; permissions: AppPermissions }[] {
+  const resources = RESOURCES_BY_APP[appKey] ?? [];
+  const currentAppPermissions = resolvePermissionsWithResources(role, appKey, { member: {}, role: roleRows });
+  const actions = Object.keys(nextAppPermissions) as PermissionAction[];
+  const isOnlyViewChange = actions.every((action) => action === "canView" || nextAppPermissions[action] === currentAppPermissions[action]);
+  if (resources.length === 0 || !isOnlyViewChange) return [];
+  const nextRows = { ...roleRows, [appKey]: nextAppPermissions };
+  return resources
+    .map((resource) => ({ key: resource.key, permissions: resolvePermissionsWithResources(role, resource.key, { member: {}, role: roleRows }) }))
+    .filter(({ key, permissions }) => {
+      const nextPermissions = resolvePermissionsWithResources(role, key, { member: {}, role: nextRows });
+      return actions.some((action) => permissions[action] !== nextPermissions[action]);
+    });
 }

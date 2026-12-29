@@ -44,6 +44,21 @@ export function CallAnsweringSettings({
   const status = statusQuery.data;
   if (status && !status.isOfficial) return null;
 
+  if (status?.isOfficial && status.isCoexistence) {
+    return (
+      <div className="flex items-start gap-3 rounded-lg border p-4">
+        <PhoneCallIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm font-medium">Ligações do WhatsApp</p>
+          <p className="text-xs text-muted-foreground">
+            Este número também está no aplicativo WhatsApp Business do celular (Coexistência). Nesse caso a Meta não entrega as ligações ao Órbita: elas tocam só
+            no celular. Para atender por aqui, use um número só da API oficial.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const isCallingOn = status?.isOfficial && status.callingStatus === "ENABLED";
   const blockedText = status?.isOfficial && status.callingBlockedCode ? BLOCKED_LABEL[status.callingBlockedCode] ?? "A Meta recusou a última ação de ligação." : null;
 

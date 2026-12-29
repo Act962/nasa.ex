@@ -210,11 +210,11 @@ check(
   check("CA-7 sem folga", codesOn(fullWeek, "2027-01-04"), ["NO_WEEKLY_REST"]);
 }
 
-// CA-8 — 4 domingos seguidos de trabalho: aviso no 4º.
+// CA-8 — 3 domingos seguidos de trabalho: aviso no 3º (folga num domingo a cada 3 semanas).
 {
-  const sundays = ["2027-01-03", "2027-01-10", "2027-01-17", "2027-01-24"].map((dateKey) => work(dateKey, "08:00", "12:00", 0));
-  check("CA-8 3º domingo sem aviso", codesOn(sundays, "2027-01-17"), []);
-  check("CA-8 4º domingo", codesOn(sundays, "2027-01-24"), ["SUNDAY_ROTATION"]);
+  const sundays = ["2027-01-03", "2027-01-10", "2027-01-17"].map((dateKey) => work(dateKey, "08:00", "12:00", 0));
+  check("CA-8 2º domingo sem aviso", codesOn(sundays, "2027-01-10"), []);
+  check("CA-8 3º domingo", codesOn(sundays, "2027-01-17"), ["SUNDAY_ROTATION"]);
 }
 
 // CB-11 — 4 h sem intervalo não pede intervalo.
@@ -346,9 +346,9 @@ check(
   check("CA-9 semana sem folga", sevenDays.map((risk) => risk.dateKey), ["2026-12-13"]);
 }
 
-// CA-10 — 4 domingos seguidos.
+// CA-10 — 3 domingos seguidos.
 {
-  const sundays = ["2026-11-15", "2026-11-22", "2026-11-29", "2026-12-06"];
+  const sundays = ["2026-11-22", "2026-11-29", "2026-12-06"];
   const risks = risksFor(sundays.flatMap((dateKey) => punchesAt(dateKey, ["08:00", "10:00"])), "2026-12-01", "2026-12-31");
   check("CA-10 domingo sem folga", riskCodesOn(risks, "2026-12-06"), ["SUNDAY_ROTATION"]);
 }

@@ -54,7 +54,7 @@ Um quadro **"Riscos trabalhistas"** no Relatório do Ponto, com os números da e
 | RF-4 | **Marcar férias**: na aba Escala, o gestor escolhe o colaborador, o primeiro dia e a quantidade de dias corridos; o sistema grava esses dias como Férias (substitui o que estava neles) e mostra o saldo que sobra. |
 | RF-5 | **Cálculo de férias** (a partir da data de admissão): a cada 12 meses completos nasce um período de 30 dias; ele precisa ser dado nos 12 meses seguintes (período concessivo). Os dias marcados como Férias abatem do período mais antigo em aberto. Situações: **vencidas** (o concessivo acabou e sobrou saldo), **vencem em até 60 dias**, **em dia** e **sem data de admissão**. |
 | RF-6 | **Jornada extrapolada** (pelas batidas do mês do Relatório): dia com mais de 2 h além da jornada esperada; dia com mais de 10 h trabalhadas; semana com mais de 44 h trabalhadas; intervalo menor que 1 h em dia com mais de 6 h trabalhadas (15 min entre 4 e 6 h); menos de 11 h entre a última saída de um dia e a primeira entrada do seguinte. |
-| RF-7 | **Folgas não dadas** (pelas batidas do mês, olhando também os 21 dias antes do mês para a sequência e os domingos seguidos): 7 dias seguidos com batida; domingo trabalhado pela 4ª semana seguida (mesmo limite da 0196); feriado nacional trabalhado; dia de Folga ou Férias da escala com batida. |
+| RF-7 | **Folgas não dadas** (pelas batidas do mês, olhando também os 21 dias antes do mês para a sequência e os domingos seguidos): 7 dias seguidos com batida; domingo trabalhado pela 3ª semana seguida (mesmo limite da 0196); feriado nacional trabalhado; dia de Folga ou Férias da escala com batida. |
 | RF-8 | **Quadro no topo do Relatório**: três blocos (Férias, Folgas, Jornada), cada um com o número de pessoas afetadas e o total de ocorrências. Tocar num bloco abre a lista por pessoa, com foto, nome, cargo e os dias (ou o período de férias e o prazo). Tocar numa pessoa abre as marcações daquele mês. Respeita o filtro de mês do Relatório; férias são sempre "hoje". |
 | RF-9 | **Ficha do colaborador** (0196, RF-12) mostra também o saldo de férias e o próximo prazo. |
 | RF-10 | Nota fixa no quadro: "Alerta para conferência, não parecer jurídico. Convenção coletiva, banco de horas e escala 12x36 podem mudar estes limites." |
@@ -81,7 +81,7 @@ Um quadro **"Riscos trabalhistas"** no Relatório do Ponto, com os números da e
 - [ ] **CA-7** — Dado um dia com batidas 08:00–12:30 e 13:00–17:30 (9 h trabalhadas, intervalo de 30 min), então entra em "intervalo curto".
 - [ ] **CA-8** — Dado uma saída às 23:00 e a entrada do dia seguinte às 08:00, então entra em "menos de 11 h de descanso".
 - [ ] **CA-9** — Dado batidas em 7 dias seguidos, então a pessoa entra em "semana sem folga" uma vez por sequência, no 7º dia.
-- [ ] **CA-10** — Dado batidas em 4 domingos seguidos, então o 4º domingo entra em "domingo sem folga".
+- [ ] **CA-10** — Dado batidas em 3 domingos seguidos, então o 3º domingo entra em "domingo sem folga".
 - [ ] **CA-11** — Dado batidas em 25/12, então o dia entra em "feriado trabalhado".
 - [ ] **CA-12** — Dado um dia de Folga ou Férias na escala com batida, então o dia entra em "trabalhou na folga" ou "trabalhou nas férias".
 - [ ] **CA-13** — Dado "Marcar férias" com início em 05/01/2027 e 20 dias, então os dias de 05/01 a 24/01 viram Férias na escala, o saldo cai 20 dias e os avisos de escala da 0196 tratam esses dias como descanso.
@@ -120,7 +120,7 @@ Nada de "ocorrência" gravada: o quadro é sempre o retrato das batidas e da esc
 
 ### D-4 — Limites fixos da CLT, iguais aos da 0196
 
-Os números (2 h extras, 10 h, 44 h, 1 h e 15 min, 11 h, 7 dias, 3 domingos) ficam em `LAW_LIMITS` (`lib/schedule.ts`), o mesmo lugar dos avisos da escala. Não vira configuração por empresa nesta etapa (P-3).
+Os números (2 h extras, 10 h, 44 h, 1 h e 15 min, 11 h, 7 dias, 2 domingos) ficam em `LAW_LIMITS` (`lib/schedule.ts`), o mesmo lugar dos avisos da escala. Não vira configuração por empresa nesta etapa (P-3).
 
 ### D-5 — Férias olham "hoje"; jornada e folgas olham o mês do Relatório
 
@@ -179,3 +179,4 @@ Férias vencidas é uma situação atual, não do mês. Jornada e folgas são do
 | --- | --- | --- |
 | 2026-12-26 | Weydson (com Claude) | Criação: quadro de riscos trabalhistas (férias, folgas e jornada pelas batidas), data de admissão, "férias em dia até" e férias na escala. |
 | 2026-12-26 | Weydson (com Claude) | Aprovada e implementada. Olhar 21 dias antes do mês (não 6), para os 3 domingos seguidos caberem; CB-4 avisa antes e conta os dias trocados depois de gravar. Trabalhar em folga ou férias com mais de 2 h também entra em "mais de 2 h extras" (a jornada do dia é 0). |
+| 2026-12-29 | Revisão da PR 620 | O aviso de domingo saía uma semana atrasado (no 4º). A lei pede folga num domingo a cada 3 semanas, então o 3º seguido já avisa. |

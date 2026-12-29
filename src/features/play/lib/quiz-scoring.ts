@@ -29,6 +29,11 @@ export function scoreQuiz(quiz: PlayQuizSettings, answers: QuizAnswer[]): QuizSc
   return { correct, total: quiz.questions.length, score, durationMs };
 }
 
+/** Mínimo de acertos para o prêmio, nunca acima do número de perguntas (jogos salvos antes de apagar perguntas). */
+export function requiredCorrectAnswers(quiz: PlayQuizSettings): number {
+  return Math.min(quiz.minCorrect, quiz.questions.length);
+}
+
 /** Nome curto para o telão, sem expor o sobrenome inteiro (LGPD): "Maria Souza" vira "Maria S." */
 export function rankingDisplayName(fullName: string | null | undefined): string {
   const parts = (fullName ?? "").trim().split(/\s+/).filter(Boolean);

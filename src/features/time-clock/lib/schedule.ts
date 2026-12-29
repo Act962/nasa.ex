@@ -27,7 +27,8 @@ export const LAW_LIMITS = {
   shortShiftBreakMinutes: 15,
   restBetweenDaysMinutes: 11 * 60,
   weeklyRestMinutes: 24 * 60,
-  maxSundaysWorkedInARow: 3,
+  /** Folga num domingo a cada 3 semanas: dois seguidos de trabalho são o máximo, o 3º já descumpre. */
+  maxSundaysWorkedInARow: 2,
 } as const;
 
 export type LawWarningCode =

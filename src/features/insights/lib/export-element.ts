@@ -4,13 +4,20 @@ const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
 const PAGE_MARGIN_MM = 10;
 const CUT_BACKOFF_PX = 2;
+const EXPORT_SCALE = 2;
+/** Maior lado de imagem que Chrome, Safari e Firefox desenham; acima disso o arquivo sai em branco. */
+const MAX_CANVAS_SIDE_PX = 16_000;
+
 // html2canvas-pro: o html2canvas comum não entende as cores oklch/lab do tema e falha.
-async function renderCanvas(element: HTMLElement) {
+async function renderCanvas(
+  element: HTMLElement,
+  options: { scale: number; y?: number; height?: number },
+) {
   const { default: html2canvas } = await import("html2canvas-pro");
   return html2canvas(element, {
     backgroundColor: "#ffffff",
-    scale: 2,
     useCORS: true,
+    ...options,
   });
 }
 
@@ -35,7 +42,12 @@ export async function exportElementAsPng(
   element: HTMLElement,
   fileName: string,
 ) {
-  const canvas = await renderCanvas(element);
+  // Relatório muito comprido sai inteiro, com menos definição.
+  const scale = Math.min(
+    EXPORT_SCALE,
+    MAX_CANVAS_SIDE_PX / element.scrollHeight,
+  );
+  const canvas = await renderCanvas(element, { scale });
   downloadUrl(canvas.toDataURL("image/png"), `${fileName}.png`);
 }
 
@@ -92,11 +104,7 @@ export async function exportElementAsA4Pdf(
     .sort((first, second) => first - second);
   const totalHeightCss = element.scrollHeight;
 
-  const [canvas, { default: JsPdf }] = await Promise.all([
-    renderCanvas(element),
-    import("jspdf"),
-  ]);
-  const canvasPxPerCss = canvas.width / element.offsetWidth;
+  const { default: JsPdf } = await import("jspdf");
   const pdf = new JsPdf({ orientation: "portrait", unit: "mm", format: "a4" });
 
   let startCss = 0;
@@ -111,37 +119,22 @@ export async function exportElementAsA4Pdf(
       (limitCss >= totalHeightCss
         ? totalHeightCss
         : findSafeCut(blocks, startCss, limitCss));
-    const sourceY = Math.round(startCss * canvasPxPerCss);
-    const sliceHeightPx = Math.min(
-      Math.round((endCss - startCss) * canvasPxPerCss),
-      canvas.height - sourceY,
-    );
-    if (sliceHeightPx <= 0) break;
-
-    const slice = document.createElement("canvas");
-    slice.width = canvas.width;
-    slice.height = sliceHeightPx;
-    slice
-      .getContext("2d")
-      ?.drawImage(
-        canvas,
-        0,
-        sourceY,
-        canvas.width,
-        sliceHeightPx,
-        0,
-        0,
-        canvas.width,
-        sliceHeightPx,
-      );
+    // Uma imagem por folha: o documento inteiro numa só passava do limite do navegador em pastas longas.
+    const pageCanvas = await renderCanvas(element, {
+      scale: EXPORT_SCALE,
+      y: startCss,
+      height: endCss - startCss,
+    });
     if (pageIndex > 0) pdf.addPage();
     pdf.addImage(
-      slice.toDataURL("image/png"),
+      pageCanvas.toDataURL("image/png"),
       "PNG",
       PAGE_MARGIN_MM,
       PAGE_MARGIN_MM,
       contentWidthMm,
-      sliceHeightPx / canvasPxPerCss / cssPxPerMm,
+      (endCss - startCss) / cssPxPerMm,
+      undefined,
+      "FAST",
     );
     startCss = endCss;
     pageIndex++;

@@ -17,8 +17,10 @@ import { inngest } from "@/inngest/client";
 import { isHumanCallsEnabled } from "@/features/tracking-chat/lib/human-call/human-call-events";
 import {
   endHumanCallFromMeta,
+  giveUpHumanCall,
   loadCallCapabilities,
   loadOfficialCallInstance,
+  markHandedCallAsMissed,
   recordMissedTeamCall,
   ringTeamForCall,
 } from "@/features/tracking-chat/server/human-call/human-call-service";
@@ -94,6 +96,7 @@ async function handleIncomingCall(callEvent: CallEvent, instance: CallInstance):
     if (isTeamRoute && capabilities) {
       const teamOutcome = await ringTeam(clientCall, instance, capabilities);
       if (teamOutcome === "ringing") return "ringing_team";
+      if (teamOutcome === "already_handled") return "ignored:repeated_connect";
       if (capabilities.voiceCallAnsweredBy === "team" || !isAstroEnabled) {
         await recordTeamMiss(clientCall, instance, capabilities);
         return rejectSilently("no_team_available");
@@ -117,10 +120,10 @@ async function ringTeam(
   callEvent: CallEvent & { from: string; session: { sdp: string } },
   instance: CallInstance,
   capabilities: Awaited<ReturnType<typeof loadCallCapabilities>>,
-): Promise<"ringing" | "nobody"> {
+): Promise<Awaited<ReturnType<typeof ringTeamForCall>>> {
   const officialInstance = await loadOfficialCallInstance(instance.trackingId);
   if (!officialInstance) return "nobody";
-  const ring = await ringTeamForCall({
+  return ringTeamForCall({
     instance: officialInstance,
     metaCallId: callEvent.id,
     sdpOffer: callEvent.session.sdp,
@@ -128,7 +131,6 @@ async function ringTeam(
     callerName: null,
     capabilities,
   });
-  return ring.isRinging ? "ringing" : "nobody";
 }
 
 async function recordTeamMiss(
@@ -149,8 +151,8 @@ async function recordTeamMiss(
 }
 
 /** Ninguém da equipe atendeu e o funil passa para o Astro (spec 0202, RF-11): mesma oferta de áudio da Meta. */
-export async function handOffRingingCallToAstro(params: { trackingId: string; metaCallId: string; sdpOffer: string; callerPhone: string }) {
-  const officialInstance = await loadOfficialCallInstance(params.trackingId);
+async function handOffRingingCallToAstro(params: { trackingId: string; metaCallId: string; sdpOffer: string; callerPhone: string }): Promise<string> {
+  const officialInstance = await loadOfficialCallInstance(params.trackingId).catch(() => null);
   if (!officialInstance) return "no_instance";
   const instance: CallInstance = {
     accessToken: officialInstance.accessToken,
@@ -162,11 +164,25 @@ export async function handOffRingingCallToAstro(params: { trackingId: string; me
     await sendOfficialCallAction(instance.accessToken, instance.phoneNumberId, { callId: params.metaCallId, action: "reject" }).catch(() => undefined);
     return `rejected:${reason}`;
   };
-  return handleClientCall(
+  const outcome = await handleClientCall(
     { id: params.metaCallId, from: params.callerPhone, event: "connect", direction: "USER_INITIATED", session: { sdp_type: "offer", sdp: params.sdpOffer } },
     instance,
     rejectSilently,
-  );
+  ).catch((handOffError: unknown) => {
+    console.warn("[ligacao] o Astro não assumiu a ligação:", handOffError instanceof Error ? handOffError.message.slice(0, 200) : "erro");
+    return rejectSilently("hand_off_failed");
+  });
+  return outcome;
+}
+
+/** Fim do toque sem ninguém atender: fica perdida ou vai para o Astro. Só o primeiro que chamar age (navegador ou Inngest). */
+export async function finishUnansweredTeamCall(params: { organizationId: string; messageId: string; isForced?: boolean }): Promise<{ handedToAstro: boolean }> {
+  const { handOffToAstro } = await giveUpHumanCall(params);
+  if (!handOffToAstro) return { handedToAstro: false };
+  const outcome = await handOffRingingCallToAstro(handOffToAstro);
+  if (outcome === "answered_client") return { handedToAstro: true };
+  await markHandedCallAsMissed(handOffToAstro.metaCallId);
+  return { handedToAstro: false };
 }
 
 /** Quem ligou não é da equipe: é cliente. Atende com o agente do atendimento, se o tracking tiver a opção ligada. */

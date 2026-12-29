@@ -1,7 +1,7 @@
 import "server-only";
 import prisma from "@/lib/prisma";
 import { parsePlayGameSettings } from "../lib/play-settings";
-import { rankingDisplayName, scoreQuiz, type QuizAnswer } from "../lib/quiz-scoring";
+import { rankingDisplayName, requiredCorrectAnswers, scoreQuiz, type QuizAnswer } from "../lib/quiz-scoring";
 import { drawPrizeForRound, type DrawOutcome } from "./draw-prize";
 
 // Fim do Quiz: corrige no servidor, grava a pontuação e, se acertou o mínimo, sorteia com estoque.
@@ -31,7 +31,7 @@ export async function finishQuizRound(roundId: string, answers: QuizAnswer[]): P
   const result = { correct: stored.quizCorrect ?? 0, total: quiz.questions.length, score: stored.score ?? 0 };
 
   let draw: DrawOutcome;
-  if (quiz.prizeMode === "correct_wins" && result.correct >= quiz.minCorrect) {
+  if (quiz.prizeMode === "correct_wins" && result.correct >= requiredCorrectAnswers(quiz)) {
     draw = await drawPrizeForRound(round.id, { onlyWinning: true });
   } else if (quiz.prizeMode === "ranking") {
     // Ranking premia: nada sai do estoque agora; os primeiros recebem no fim do evento.

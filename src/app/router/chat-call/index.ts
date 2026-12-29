@@ -7,13 +7,12 @@ import { createDownloadUrl } from "@/features/nbox/server/storage-objects";
 import { isFullAccessRole } from "@/features/permissions/lib/app-permission-catalog";
 import { PERMISSION_DENIED_MESSAGE } from "@/features/permissions/lib/permission-denied";
 import { describeMetaCallError, formatMetaCallIssue } from "@/features/tracking-chat/lib/human-call/meta-call-errors";
-import { handOffRingingCallToAstro } from "@/features/astro-bot/lib/voice-call/call-webhook";
+import { finishUnansweredTeamCall } from "@/features/astro-bot/lib/voice-call/call-webhook";
 import {
   HumanCallError,
   answerHumanCall,
   clearCallingBlocked,
   declineHumanCall,
-  giveUpHumanCall,
   hangUpHumanCall,
   loadOfficialCallInstance,
   readHumanCallState,
@@ -23,6 +22,9 @@ import {
 // Ligação do WhatsApp oficial atendida pela equipe no Chat (spec 0202).
 
 const RECORDING_URL_TTL_SECONDS = 15 * 60;
+/** A Meta não entrega ligação pela API em número de Coexistência: ela toca só no app do celular. */
+const COEXISTENCE_CALLS_MESSAGE =
+  "Este número também está no aplicativo WhatsApp Business do celular (Coexistência). A Meta não entrega ligações pela API nesse caso: elas tocam só no celular.";
 const messageInput = z.object({ messageId: z.string().min(1).max(200) });
 
 /** Empresa da ligação, conferindo que a pessoa é membro dela (a ligação pode ser de um funil fora da empresa ativa). */
@@ -77,10 +79,7 @@ const decline = base
     const organizationId = await resolveCallOrganization(input.messageId, context.user.id);
     if (!organizationId) throw errors.NOT_FOUND({ message: "Ligação não encontrada." });
     const { isEveryoneDeclined } = await declineHumanCall({ organizationId, messageId: input.messageId, userId: context.user.id });
-    if (isEveryoneDeclined) {
-      const outcome = await giveUpHumanCall({ organizationId, messageId: input.messageId, isForced: true });
-      if (outcome.handOffToAstro) await handOffRingingCallToAstro(outcome.handOffToAstro);
-    }
+    if (isEveryoneDeclined) await finishUnansweredTeamCall({ organizationId, messageId: input.messageId, isForced: true });
     return { ok: true };
   });
 
@@ -90,9 +89,8 @@ const giveUp = base
   .handler(async ({ input, context, errors }) => {
     const organizationId = await resolveCallOrganization(input.messageId, context.user.id);
     if (!organizationId) throw errors.NOT_FOUND({ message: "Ligação não encontrada." });
-    const outcome = await giveUpHumanCall({ organizationId, messageId: input.messageId });
-    if (outcome.handOffToAstro) await handOffRingingCallToAstro(outcome.handOffToAstro);
-    return { ok: true, handedToAstro: outcome.handOffToAstro !== null };
+    const { handedToAstro } = await finishUnansweredTeamCall({ organizationId, messageId: input.messageId });
+    return { ok: true, handedToAstro };
   });
 
 const hangUp = base
@@ -149,10 +147,11 @@ const callingStatus = base
     if (!organizationId) throw errors.FORBIDDEN({ message: PERMISSION_DENIED_MESSAGE });
     const instance = await prisma.whatsAppInstance.findUnique({
       where: { trackingId: input.trackingId },
-      select: { provider: true, callingStatus: true, callingCheckedAt: true, callingBlockedCode: true, callingBlockedAt: true },
+      select: { provider: true, callingStatus: true, callingCheckedAt: true, callingBlockedCode: true, callingBlockedAt: true, metaCoexistence: true },
     });
     if (!instance || instance.provider !== "META_CLOUD") return { isOfficial: false as const };
-    return { isOfficial: true as const, ...instance };
+    const { metaCoexistence, ...calling } = instance;
+    return { isOfficial: true as const, isCoexistence: metaCoexistence, ...calling };
   });
 
 /** Liga as ligações no número pelo app da Órbita (RF-13). Erro da Meta vira aviso com como resolver (RF-15). */
@@ -164,6 +163,8 @@ const enableCalling = base
     if (!organizationId) throw errors.FORBIDDEN({ message: PERMISSION_DENIED_MESSAGE });
     const instance = await loadOfficialCallInstance(input.trackingId);
     if (!instance) throw errors.BAD_REQUEST({ message: "Este funil não tem número da API oficial." });
+    const { metaCoexistence } = await prisma.whatsAppInstance.findUniqueOrThrow({ where: { id: instance.instanceId }, select: { metaCoexistence: true } });
+    if (metaCoexistence) throw errors.BAD_REQUEST({ message: COEXISTENCE_CALLS_MESSAGE });
     try {
       await enableOfficialCalling(instance.accessToken, instance.phoneNumberId);
       const status = await getOfficialCallingStatus(instance.accessToken, instance.phoneNumberId).catch(() => "ENABLED" as const);

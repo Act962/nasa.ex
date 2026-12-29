@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { trackLeadEvent } from "@/lib/lead-journey/track";
 import { requestLeadMetricsRecompute } from "@/features/leads/lib/metrics/request-recompute";
 import { ensureLeadConversation } from "@/features/tracking-executions/lib/send-template-to-lead";
+import { callMessageIdFor, mergeCallMessage } from "@/features/tracking-chat/server/human-call/call-message";
 import { waIdLookupVariants } from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
 
 /**
@@ -70,31 +71,30 @@ export async function saveCallInLeadChat(params: {
     const lead = await findOrCreateCallerLead(params);
     if (!lead) return;
     const conversationId = await ensureLeadConversation(params.trackingId, { id: lead.id, phone: lead.phone });
-    const messageId = `wa-call-${params.metaCallId}`;
-    const callBody = JSON.stringify({
-      type: "voice",
+    const messageId = callMessageIdFor(params.metaCallId);
+    const callBody = {
       status: params.isFinal ? "completed" : "started",
       durationSec: params.isFinal ? params.durationSeconds : null,
-    });
+    };
     const metadata = {
       callTranscript: params.transcript.map((line) => ({ speaker: line.speaker, text: line.text, at: line.at })),
       callInterrupted: params.isInterrupted,
     };
-    await prisma.message.upsert({
-      where: { messageId },
-      create: {
-        conversationId,
-        messageId,
-        body: callBody,
-        mediaType: "voice_call",
-        fromMe: false,
-        status: "SEEN",
-        senderName: params.callerName,
-        metadata,
-        createdAt: new Date(params.startedAt),
-      },
-      update: { body: callBody, metadata },
-    });
+    if (!(await mergeCallMessage(messageId, metadata, { body: callBody }))) {
+      await prisma.message.create({
+        data: {
+          conversationId,
+          messageId,
+          body: JSON.stringify({ type: "voice", ...callBody }),
+          mediaType: "voice_call",
+          fromMe: false,
+          status: "SEEN",
+          senderName: params.callerName,
+          metadata,
+          createdAt: new Date(params.startedAt),
+        },
+      });
+    }
     if (!params.isFinal) return;
 
     await prisma.lead.update({ where: { id: lead.id }, data: { lastInboundAt: new Date(params.startedAt) } });

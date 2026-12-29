@@ -4,13 +4,13 @@ import { Prisma } from "@/generated/prisma/client";
 import { base } from "@/app/middlewares/base";
 import { trackingParamsSchema } from "@/lib/tracking/tracking-params";
 import { isDirectDrawGame, isLivePlayGame, parsePlayGameSettings, toDeviceSafeSettings } from "@/features/play/lib/play-settings";
-import { PlayDeviceError, resolvePlayDevice } from "@/features/play/server/play-device";
+import { PlayDeviceError, checkDevicePin, resolvePlayDevice } from "@/features/play/server/play-device";
 import { registerPlayer } from "@/features/play/server/register-player";
 import { drawPrizeForRound } from "@/features/play/server/draw-prize";
 import { assertPuzzleCompleted, PUZZLE_PROGRESS_MAX_CHARS, PuzzleProgressError, savePuzzleProgress } from "@/features/play/server/puzzle-progress";
 import { finishQuizRound, getQuizRanking } from "@/features/play/server/quiz-round";
 import { decodePhotoDataUrl, savePlayPhoto } from "@/features/play/server/play-photo";
-import { LIVE_ADMIN_UNLOCK_MS, PIN_LOCK_MS, PIN_MAX_FAILURES, signAdminUnlock, verifyAdminUnlock, verifyPin } from "@/features/play/server/play-secrets";
+import { LIVE_ADMIN_UNLOCK_MS, signAdminUnlock, verifyAdminUnlock } from "@/features/play/server/play-secrets";
 import { nextStockLeft } from "./prizes-devices";
 
 // Rotas do totem (spec 0204, RF-8 a RF-14). Públicas, mas só para aparelho vinculado (RS-2).
@@ -155,18 +155,10 @@ export const unlockTotemAdmin = base
   .input(z.object({ ...deviceInput, pin: z.string().max(12) }))
   .handler(async ({ input, errors }) => {
     const device = await deviceOrThrow(input.gameId, input.deviceToken, errors);
-    if (device.pinLockedUntil && device.pinLockedUntil > new Date()) {
-      return { kind: "locked" as const, lockedUntil: device.pinLockedUntil };
-    }
     const game = await prisma.playGame.findUniqueOrThrow({ where: { id: input.gameId }, select: { adminPinHash: true, type: true } });
     if (!game.adminPinHash) return { kind: "no_pin" as const };
-    if (!verifyPin(input.pin, game.adminPinHash)) {
-      const failures = device.pinFailures + 1;
-      const lockedUntil = failures >= PIN_MAX_FAILURES ? new Date(Date.now() + PIN_LOCK_MS) : null;
-      await prisma.playDevice.update({ where: { id: device.id }, data: { pinFailures: lockedUntil ? 0 : failures, pinLockedUntil: lockedUntil } });
-      return lockedUntil ? { kind: "locked" as const, lockedUntil } : { kind: "wrong" as const, attemptsLeft: PIN_MAX_FAILURES - failures };
-    }
-    await prisma.playDevice.update({ where: { id: device.id }, data: { pinFailures: 0, pinLockedUntil: null } });
+    const pinCheck = await checkDevicePin(device.id, input.pin, game.adminPinHash);
+    if (pinCheck.kind !== "ok") return pinCheck;
     // Partida ao vivo: o admin conduz a noite toda sem digitar a senha de novo (spec 0205).
     const unlockTtlMs = isLivePlayGame(game.type) ? LIVE_ADMIN_UNLOCK_MS : undefined;
     return { kind: "unlocked" as const, unlockToken: signAdminUnlock(input.gameId, device.id, unlockTtlMs) };

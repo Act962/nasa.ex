@@ -165,7 +165,7 @@ A gravação é **da própria Meta** (recurso "Call recording" da API de chamada
 ## 6. Abordagem
 
 - **Estado da ligação:** na própria mensagem `voice_call` da conversa (`metadata.callStatus`, `answeredByUserId`, `answeredAt`, `endedAt`, `callId`). A reserva do RF-5 é um `updateMany` com a condição `callStatus = "ringing"`; contou 1, a pessoa ganhou. Não cria tabela: a ligação é uma mensagem da conversa e só é lida pelo id. (Campo `Json` filtrado só nessa condição, por id da mensagem; se virar consulta frequente, sobe para coluna.)
-- **Fim do toque sem cron:** o tempo do RF-2 é contado no navegador de quem recebeu o toque e conferido no servidor quando chega o `terminate` da Meta ou na tentativa de atender depois do prazo. O "passar para o Astro" acontece no servidor quando o prazo vence: o primeiro pedido que chega depois do prazo (navegador de qualquer participante avisando "desisti") dispara; se nenhum navegador estiver aberto, a ligação nem toca e vai direto para o Astro ou é recusada na hora. **Sem Inngest e sem cron** (S11).
+- **Fim do toque sem cron:** o navegador que tocava encerra quando o tempo do RF-2 acaba. Por garantia, cada ligação que toca dispara um evento Inngest (`calls/team.ringing`) que dorme até o fim do toque mais 2 s e faz o mesmo (`chat-end-unanswered-call`). O primeiro que chega leva; o outro não faz nada.
 - **Webhook:** `call-webhook.ts` passa a decidir pela opção do funil: Astro (fluxo de hoje), equipe (grava "tocando", avisa e responde à Meta só com `pre_accept` quando alguém atender) ou equipe com reserva.
 - **Navegador:** um componente global de chamada (montado uma vez no layout da plataforma) escuta o canal da pessoa no Pusher, toca, monta o `RTCPeerConnection` com a oferta da Meta e manda a resposta. O som usa um arquivo curto já existente ou novo em `public/`.
 - **Rotas oRPC (Chat):** `chatCall.answer` (reserva + resposta), `chatCall.decline` (tira o toque dessa pessoa), `chatCall.hangup` (encerra na Meta) e `chatCall.giveUp` (prazo vencido). Todas com o escopo da empresa e o recurso `chat:atender-ligacao`.
@@ -178,7 +178,7 @@ A gravação é **da própria Meta** (recurso "Call recording" da API de chamada
 ## 7. Custo e riscos
 
 - **Banco:** nenhuma tabela nova; alguns campos a mais no `metadata` da mensagem de ligação e quatro colunas na instância oficial (chamadas ligadas, data da última conferência, código e data do último impedimento). Uma migration pequena.
-- **Inngest:** uma função nova, só por evento (`calls/recording.available`), uma execução por ligação gravada. Sem cron. Depois do deploy, "Resync" do Inngest.
+- **Inngest:** duas funções, só por evento e sem cron: `calls/recording.available` (uma execução por ligação gravada) e `calls/team.ringing` (uma execução por ligação que toca para a equipe, 2 steps). Com 50 ligações por dia são 50 execuções; com 500, 500. Precisa ser assíncrona porque espera o tempo do toque, e o navegador pode ter fechado. Depois do deploy, "Resync" do Inngest.
 - **Variável nova:** `NEXT_PUBLIC_CHAT_HUMAN_CALLS` (secret `NEXT_PUBLIC_ENV` no build, regra 24b).
 - **Risco 1: áudio direto do navegador com a Meta não testado.** A teoria (navegador inicia, Meta responde) é a mesma que fez o retransmissor funcionar, mas é preciso uma prova antes do resto. A primeira entrega é só essa prova: atender pelo navegador numa ligação real.
 - **Risco 2: rede da empresa.** Firewall corporativo pode bloquear o áudio (UDP). Sem servidor TURN a ligação fica muda nessas redes. Fica anotado; um TURN pago entra só se aparecer o caso.
@@ -203,6 +203,13 @@ A gravação é **da própria Meta** (recurso "Call recording" da API de chamada
 
 ## 10. Changelog
 
+- 2026-12-29 — segunda revisão (PR 620):
+  - **Fim do toque pelo servidor** (`chat-end-unanswered-call`): cai o limite anotado abaixo, em que todos fechavam o navegador e ninguém encerrava o toque.
+  - Aviso `connect` repetido pela Meta não faz uma ligação já atendida ou encerrada voltar a tocar.
+  - Cliente que desliga enquanto a ligação conecta: ela fica encerrada, e quem atendeu recebe o aviso.
+  - Ligação passada para o Astro que ele não atende (limite, crédito, falha) fica como **perdida**, não "em andamento".
+  - Estado da equipe, transcrição do Astro e gravação mudam cada um só a própria parte da mensagem (`call-message.ts`): um não apaga o outro.
+  - **Coexistência:** a Meta não entrega ligação pela API em número que também está no WhatsApp Business do celular. A configuração do funil explica isso no lugar do botão, e "Ativar ligações" recusa.
 - 2026-12-29 — correções da revisão da PR 619: 
   - RF-3: só toca para quem está com o Órbita aberto (canal `private-user-*` ocupado no Pusher). Com ninguém online, a ligação vai para o Astro ou é recusada e fica como **perdida** na conversa. Se o Pusher não responder, toca para todos. Limite que fica: se todos fecharem o navegador no meio do toque, ninguém encerra o toque; quem desliga é o cliente ou a Meta.
   - Duas ligações ao mesmo tempo: a segunda espera na tela em vez de apagar a primeira, e cada uma tem o próprio fim de tempo. Microfone bloqueado não tira o toque da tela.

@@ -73,9 +73,11 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
     onReturnToStart?.();
   }, [onReturnToStart]);
 
-  // Parado por muito tempo: volta ao início (RF-8).
+  // Parado por muito tempo: volta ao início (RF-8) ou, no aparelho em modo menu, à lista de jogos (spec 0208, RF-3).
+  // Bingo e Adedonha ficam de fora: a partida ao vivo passa minutos sem ninguém tocar no telão.
+  const isMenuGame = Boolean(onReturnToStart);
   useEffect(() => {
-    if (!game || screen === "start" || isAdminOpen) return;
+    if (!game || isLivePlayGame(game.type) || (screen === "start" && !isMenuGame) || isAdminOpen) return;
     const restart = () => {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
       idleTimerRef.current = window.setTimeout(resetToStart, game.idleSeconds * 1000);
@@ -88,7 +90,7 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
       window.removeEventListener("pointerdown", restart);
       window.removeEventListener("keydown", restart);
     };
-  }, [game, screen, isAdminOpen, resetToStart]);
+  }, [game, screen, isMenuGame, isAdminOpen, resetToStart]);
 
   // Sobe os cadastros guardados quando a internet volta (RF-14).
   const flushQueue = useCallback(async () => {

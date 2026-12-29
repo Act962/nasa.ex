@@ -468,6 +468,9 @@ Credenciais por-tracking vivem no banco (`WhatsAppInstance.meta*`, cifradas). En
 
 ### 2026-12-29 — Correções nas ligações da equipe e no seletor de modelos
 
+- **Coexistência não recebe ligação pela API** ([Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users)): com `metaCoexistence`, `chatCall.callingStatus` devolve `isCoexistence`, a tela explica e `enableCalling` recusa.
+- `src/inngest/functions/end-unanswered-call.ts` (evento `calls/team.ringing`) garante o fim do toque. **"Resync" do Inngest depois do deploy.**
+- `server/human-call/call-message.ts` é o único jeito de mudar a mensagem da ligação: junta a chave no `metadata` direto no banco. `connect` repetido é ignorado.
 - Ligação da equipe (spec 0202): toca só para quem está com o Órbita aberto; sem ninguém, vai para o Astro ou fica perdida na conversa. Impedimento só marca o número quando o problema é do número ou da conta.
 - `list-whatsapp-templates.ts` devolve `hasButtons` e `hasCodeButton`; `OfficialTemplatePicker` ganhou `sends` (`text`, `image_header`, `code_button`) para cada tela mostrar os modelos que sabe enviar. `sendable` não mudou.
 - Status: 🚧 sem ligação nem envio real testado.

@@ -191,3 +191,6 @@ Uma empresa monta no Órbita um jogo de prêmios com estoque, abre no totem (nav
   - Queda de internet no meio do jogo oferece "Tentar de novo" para o prêmio; o telão só vira tela de erro sem nenhum dado ou com o acesso retirado.
   - Telefone colado com 55 na frente perde o 55.
   - **Dívida assumida (Quiz)**: o tempo de resposta ainda é informado pelo navegador. O servidor limita ao mínimo de 0,7 s por resposta, mas quem mexer no navegador ainda ganha os pontos de rapidez. O certo é o servidor marcar a hora em que cada pergunta apareceu.
+- 2026-12-29 — segunda revisão (PR 620):
+  - Senha do totem e do aparelho: a tentativa é contada antes de conferir, então pedidos em paralelo não passam de 5.
+  - Quiz: apagar perguntas baixa o mínimo de acertos, e o servidor nunca exige mais acertos do que perguntas.

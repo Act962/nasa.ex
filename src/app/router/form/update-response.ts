@@ -3,6 +3,7 @@ import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import { emitWebhookEvent } from "@/modules/webhooks";
 import z from "zod";
+import { canViewAllResponsesOfForm } from "@/features/form/server/responses-access";
 import { recordLeadEvent } from "@/features/leads/lib/history";
 import { trackLeadEvent } from "@/lib/lead-journey/track";
 import { deriveResponseLabel } from "@/features/form/lib/derive-response-label";
@@ -87,6 +88,10 @@ export const updateResponse = base
       });
 
       if (!existing) {
+        throw errors.NOT_FOUND({ message: "Resposta não encontrada" });
+      }
+      // Quem não pode ver a ficha não pode mudá-la pelo id (spec 0198): só o autor ou quem vê todas.
+      if (existing.createdById !== userId && !(await canViewAllResponsesOfForm(existing.formId, userId))) {
         throw errors.NOT_FOUND({ message: "Resposta não encontrada" });
       }
 
