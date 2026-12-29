@@ -4,6 +4,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { requireAppPermission } from "@/app/middlewares/app-permission";
 import prisma from "@/lib/prisma";
 import z from "zod";
+import { formResponsesWhere } from "@/features/form/server/responses-access";
 import { defaultBackgroundColor, defaultPrimaryColor } from "@/features/form/constants";
 import { flattenBlocks, parseResponse } from "@/features/form-records/lib/response-values";
 import {
@@ -29,13 +30,14 @@ export const getResponsesSummary = base
     });
     if (!form) throw errors.NOT_FOUND({ message: "Formulário não encontrado" });
 
+    const visibleWhere = await formResponsesWhere(input.formId, context.user.id);
     const summaries = createQuestionSummaries(flattenBlocks(form.jsonBlock));
     let totalResponses = 0;
     let cursorId: string | undefined;
     // Lotes por id: um formulário com milhares de respostas não vira um findMany gigante (RNF-2).
     for (;;) {
       const batch = await prisma.formResponses.findMany({
-        where: { formId: input.formId, completedAt: { not: null } },
+        where: { formId: input.formId, completedAt: { not: null }, ...visibleWhere },
         select: { id: true, jsonResponse: true },
         orderBy: { id: "asc" },
         take: RESPONSES_BATCH_SIZE,
@@ -60,7 +62,7 @@ export const getResponsesSummary = base
 export const updateResponsesDashboard = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
-  .use(requireAppPermission("formularios", "canEdit"))
+  .use(requireAppPermission("formularios:formularios", "canEdit"))
   .route({ method: "POST", path: "/forms/:formId/responses-dashboard", summary: "Save responses dashboard layout", tags: ["Forms"] })
   .input(
     z.object({

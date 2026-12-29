@@ -2,6 +2,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import z from "zod";
+import { formResponsesWhere } from "@/features/form/server/responses-access";
 
 export const getManyResponses = base
   .use(requiredAuthMiddleware)
@@ -21,6 +22,8 @@ export const getManyResponses = base
       throw errors.BAD_REQUEST({ message: "Organization not found" });
     }
 
+    const visibleWhere = await formResponsesWhere(input.id, context.user.id);
+
     const form = await prisma.form.findFirst({
       where: {
         id: input.id,
@@ -28,6 +31,7 @@ export const getManyResponses = base
       },
       include: {
         formSubmissions: {
+          where: visibleWhere,
           orderBy: {
             createdAt: "desc",
           },

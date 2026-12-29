@@ -9,6 +9,7 @@ import {
   type OrgAction,
 } from "../lib/catalog";
 import { loadMemberAppOverrides } from "./member-overrides";
+import { isFullAccessRole, resolvePermissionsWithResources } from "../lib/app-permission-catalog";
 
 /**
  * Resolve a matriz de permissões de um usuário numa organização.
@@ -26,6 +27,9 @@ export interface ResolvedOrgPermissions {
   role: string;
   /** Só os apps com override; o resto cai no padrão da role. */
   overrides: Record<AppKey, AppPermissions>;
+  /** Separados para a herança recurso → app (spec 0201, RF-10). */
+  roleOverrides: Record<AppKey, AppPermissions>;
+  memberOverrides: Record<AppKey, AppPermissions>;
   fallback: AppPermissions;
 }
 
@@ -68,10 +72,12 @@ export async function resolveOrgPermissions(
     };
   }
 
+  const roleOverrides = { ...overrides };
   // Exceção da pessoa vence a do papel (spec 0152, RF-3).
-  if (member.role !== "owner") Object.assign(overrides, await loadMemberAppOverrides(organizationId, userId));
+  const memberOverrides = isFullAccessRole(member.role) ? {} : await loadMemberAppOverrides(organizationId, userId);
+  Object.assign(overrides, memberOverrides);
 
-  return { role: member.role, overrides, fallback };
+  return { role: member.role, overrides, roleOverrides, memberOverrides, fallback };
 }
 
 export function permissionsForApp(
@@ -80,7 +86,7 @@ export function permissionsForApp(
 ): AppPermissions {
   // Mesma regra da tela e das procedures (`resolveAppPermissions`): o Master
   // vê tudo e os Apps que nasceram sem restrição começam liberados.
-  return resolveAppPermissions(resolved.role, appKey, resolved.overrides[appKey] ?? null);
+  return resolvePermissionsWithResources(resolved.role, appKey, { member: resolved.memberOverrides, role: resolved.roleOverrides });
 }
 
 export function isOrgActionAllowed(

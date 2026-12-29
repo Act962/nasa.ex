@@ -2,10 +2,11 @@ import "server-only";
 import prisma from "@/lib/prisma";
 import { awardPoints } from "@/app/router/space-point/utils";
 import { logActivity } from "@/features/admin/lib/activity-logger";
+import { createNextRecurringActionSafely } from "./create-next-recurring-action";
 import { hasActionCompletedWorkflow, sendWorkspaceWorkflowEvent } from "@/inngest/utils";
 
 // Concluir uma ação tem os mesmos efeitos na tela e no Astro (spec 0078, RF-10):
-// pontos, automação "ação concluída" e registro de atividade. Nada disso roda em transação.
+// próxima ação da série (spec 0203), pontos, automação "ação concluída" e registro de atividade. Nada disso roda em transação.
 
 export interface ActionCompletionActor {
   id: string;
@@ -29,6 +30,7 @@ export async function runActionCompletedEffects(params: {
   via?: string;
 }) {
   const { action, organizationId, actor, via } = params;
+  await createNextRecurringActionSafely(action.id);
   await awardPoints(action.createdBy, organizationId, "complete_card", "Card concluído ✅");
 
   try {

@@ -106,3 +106,15 @@ export function formatDurationMinutes(totalMinutes: number): string {
   const minutes = totalMinutes % 60;
   return `${hours}h${String(minutes).padStart(2, "0")}`;
 }
+
+/** "2026-12" + 1 → "2027-01". */
+export function shiftMonthKey(monthKey: string, delta: number): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 + delta, 1)).toISOString().slice(0, 7);
+}
+
+/** "2026-12" → "dezembro de 2026". */
+export function formatMonthLabel(monthKey: string): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("pt-BR", { timeZone: "UTC", month: "long", year: "numeric" });
+}

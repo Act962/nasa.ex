@@ -4,11 +4,13 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { requireAppPermission } from "@/app/middlewares/app-permission";
 import prisma from "@/lib/prisma";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 // Spec 0104, RF-10: quem já decidiu e quem falta, na aba Pedido do chat.
 export const listOrderApprovals = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("sales"))
   .use(requireAppPermission("lead-produtos", "canView"))
   .input(z.object({ orderId: z.string().min(1) }))
   .handler(async ({ input, context }) => {

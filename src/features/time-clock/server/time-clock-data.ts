@@ -169,3 +169,73 @@ export const PUNCH_VIEW_SELECT = {
   voidedAt: true,
   voidReason: true,
 } as const;
+
+/** `workDate` é `@db.Date`: o Prisma devolve meia-noite UTC daquele dia (spec 0196). */
+export function dateKeyToWorkDate(dateKey: string): Date {
+  return new Date(`${dateKey}T00:00:00.000Z`);
+}
+
+export function workDateToDateKey(workDate: Date): string {
+  return workDate.toISOString().slice(0, 10);
+}
+
+export function workDateToDateKeyOrNull(workDate: Date | null): string | null {
+  return workDate ? workDateToDateKey(workDate) : null;
+}
+
+export function todayDateKey(timeZone = DEFAULT_TIME_ZONE): string {
+  return toLocalParts(new Date(), timeZone).dateKey;
+}
+
+/** Dias de férias marcados na escala, por colaborador, desde sempre (spec 0197, RF-5). */
+export async function loadVacationDateKeysByMember(organizationId: string, memberId?: string) {
+  const rows = await prisma.timeClockShift.findMany({
+    where: { organizationId, kind: "VACATION", ...(memberId ? { memberId } : {}) },
+    select: { memberId: true, workDate: true },
+  });
+  const dateKeysByMember = new Map<string, string[]>();
+  for (const row of rows) {
+    const dateKeys = dateKeysByMember.get(row.memberId) ?? [];
+    dateKeys.push(workDateToDateKey(row.workDate));
+    dateKeysByMember.set(row.memberId, dateKeys);
+  }
+  return dateKeysByMember;
+}
+
+export const SHIFT_SELECT = {
+  memberId: true,
+  workDate: true,
+  kind: true,
+  startMinute: true,
+  endMinute: true,
+  breakMinutes: true,
+} as const;
+
+type ShiftRow = {
+  memberId: string;
+  workDate: Date;
+  kind: "WORK" | "OFF" | "VACATION";
+  startMinute: number | null;
+  endMinute: number | null;
+  breakMinutes: number;
+};
+
+export function toScheduleShift(row: ShiftRow) {
+  return {
+    dateKey: workDateToDateKey(row.workDate),
+    kind: row.kind,
+    startMinute: row.startMinute,
+    endMinute: row.endMinute,
+    breakMinutes: row.breakMinutes,
+  };
+}
+
+export function groupShiftsByMember(rows: ShiftRow[]) {
+  const shiftsByMember = new Map<string, ReturnType<typeof toScheduleShift>[]>();
+  for (const row of rows) {
+    const memberShifts = shiftsByMember.get(row.memberId) ?? [];
+    memberShifts.push(toScheduleShift(row));
+    shiftsByMember.set(row.memberId, memberShifts);
+  }
+  return shiftsByMember;
+}

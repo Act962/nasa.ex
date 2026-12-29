@@ -7,6 +7,8 @@ import type { AppChartConfig, CrossChartConfig } from "../lib/cross-chart-catalo
 interface DashboardState {
   trackingId?: string;
   organizationIds: string[];
+  /** A pessoa já escolheu empresas no filtro. Enquanto não escolher, o filtro segue a empresa ativa. */
+  hasChosenOrganizations: boolean;
   tagIds: string[];
   statusIds: string[];
   memberIds: string[];
@@ -33,6 +35,8 @@ interface DashboardActions {
   setMemberIds: (memberIds: string[]) => void;
   setWorkspaceIds: (workspaceIds: string[]) => void;
   toggleOrganizationId: (organizationId: string) => void;
+  /** Marca a empresa ativa quando a pessoa ainda não escolheu nenhuma. */
+  defaultOrganizationTo: (organizationId: string) => void;
   toggleTagId: (tagId: string) => void;
   toggleStatusId: (statusId: string) => void;
   toggleMemberId: (memberId: string) => void;
@@ -73,6 +77,7 @@ export const useInsightsStore = create<DashboardState & DashboardActions>()(
     (set) => ({
       trackingId: undefined,
       organizationIds: [],
+      hasChosenOrganizations: false,
       tagIds: [],
       statusIds: [],
       memberIds: [],
@@ -96,7 +101,14 @@ export const useInsightsStore = create<DashboardState & DashboardActions>()(
       setMemberIds: (memberIds) => set({ memberIds }),
       setWorkspaceIds: (workspaceIds) => set({ workspaceIds }),
       setOrganizationIds: (organizationIds) =>
-        set({ organizationIds, trackingId: undefined, statusIds: [] }),
+        set({ organizationIds, hasChosenOrganizations: true, trackingId: undefined, statusIds: [] }),
+
+      defaultOrganizationTo: (organizationId) =>
+        set((state) => {
+          if (state.hasChosenOrganizations) return state;
+          if (state.organizationIds.length === 1 && state.organizationIds[0] === organizationId) return state;
+          return { organizationIds: [organizationId], trackingId: undefined, statusIds: [] };
+        }),
 
       toggleMemberId: (memberId) =>
         set((state) => ({
@@ -121,7 +133,7 @@ export const useInsightsStore = create<DashboardState & DashboardActions>()(
 
       toggleOrganizationId: (organizationId) => {
         if (organizationId === "ALL") {
-          set({ organizationIds: [], trackingId: undefined, statusIds: [] });
+          set({ organizationIds: [], hasChosenOrganizations: true, trackingId: undefined, statusIds: [] });
           return;
         }
 
@@ -133,6 +145,7 @@ export const useInsightsStore = create<DashboardState & DashboardActions>()(
             : [...state.organizationIds, organizationId];
           return {
             organizationIds: newOrganizationIds,
+            hasChosenOrganizations: true,
             trackingId: undefined,
             statusIds: [],
           };
@@ -215,6 +228,7 @@ export const useInsightsStore = create<DashboardState & DashboardActions>()(
         settings: state.settings,
         trackingId: state.trackingId,
         organizationIds: state.organizationIds,
+        hasChosenOrganizations: state.hasChosenOrganizations,
         tagIds: state.tagIds,
         statusIds: state.statusIds,
         memberIds: state.memberIds,

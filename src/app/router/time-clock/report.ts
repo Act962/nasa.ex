@@ -2,8 +2,12 @@ import { getPositionLabel } from "@/features/company/constants";
 import { computePeriod, type ComputePunch } from "@/features/time-clock/lib/compute-period";
 import { DEFAULT_TIME_ZONE } from "@/features/time-clock/lib/constants";
 import { monthRange } from "@/features/time-clock/lib/zoned-time";
+import { shiftWorkMinutes } from "@/features/time-clock/lib/schedule";
 import {
+  dateKeyToWorkDate,
   FORMER_MEMBER_PROFILE,
+  groupShiftsByMember,
+  SHIFT_SELECT,
   toComputeProfile,
   toComputeRule,
   toLocationStatus,
@@ -14,7 +18,7 @@ import z from "zod";
 import { timeClockManagerProcedure } from "./procedure";
 
 // Relatório do mês (spec 0164, RF-12): calculado na hora, sem job (RNF-4).
-// Duas consultas para a empresa inteira, sem N+1 (RNF-5).
+// Três consultas para a empresa inteira, sem N+1 (RNF-5). Dia com escala usa a jornada dela (spec 0196, D-3).
 
 export const monthReport = timeClockManagerProcedure
   .route({ method: "GET", path: "/time-clock/report", summary: "Relatório do mês por colaborador" })
@@ -22,7 +26,7 @@ export const monthReport = timeClockManagerProcedure
   .handler(async ({ input, context }) => {
     const { fromDateKey, toDateKey } = monthRange(input.monthKey);
 
-    const [profiles, punches] = await Promise.all([
+    const [profiles, punches, shiftRows] = await Promise.all([
       prisma.timeClockProfile.findMany({
         where: { organizationId: context.organizationId },
         select: {
@@ -60,7 +64,15 @@ export const monthReport = timeClockManagerProcedure
           accuracyMeters: true,
         },
       }),
+      prisma.timeClockShift.findMany({
+        where: {
+          organizationId: context.organizationId,
+          workDate: { gte: dateKeyToWorkDate(fromDateKey), lte: dateKeyToWorkDate(toDateKey) },
+        },
+        select: SHIFT_SELECT,
+      }),
     ]);
+    const shiftsByMember = groupShiftsByMember(shiftRows);
 
     // Quem saiu da empresa fica sem `memberId`: agrupa pelo usuário e pelo nome gravado (CA-11).
     const punchesByKey = new Map<string, typeof punches>();
@@ -87,6 +99,9 @@ export const monthReport = timeClockManagerProcedure
           rules: profile.member.timeClockRules.map(toComputeRule),
           fromDateKey,
           toDateKey,
+          scheduledMinutesByDate: new Map(
+            (shiftsByMember.get(profile.memberId) ?? []).map((shift) => [shift.dateKey, shiftWorkMinutes(shift)]),
+          ),
         });
         return {
           key: profile.memberId,

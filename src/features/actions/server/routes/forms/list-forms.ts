@@ -10,6 +10,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import z from "zod";
 import { deriveResponseState } from "@/features/form/lib/form-response-state";
+import { visibleResponsesWhere } from "@/features/form/server/responses-access";
 
 export const listActionForms = base
   .use(requiredAuthMiddleware)
@@ -43,7 +44,7 @@ export const listActionForms = base
         select: { formId: true, order: true },
       }),
       prisma.formResponses.findMany({
-        where: { actionId: action.id },
+        where: { actionId: action.id, AND: [await visibleResponsesWhere(context.org.id, context.user.id)] },
         orderBy: { createdAt: "desc" },
         select: {
           id: true,

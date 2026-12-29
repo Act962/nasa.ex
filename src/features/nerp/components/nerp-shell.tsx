@@ -16,6 +16,8 @@ import {
   Trophy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { nerpFeatureForPath, nerpFeatureLabel } from "@/features/nerp/lib/features";
+import { useNerpConnection } from "@/features/nerp/hooks/use-nerp-connection";
 
 const NAV = [
   { href: "/nerp", label: "Visão geral", icon: PlugZap },
@@ -42,11 +44,21 @@ export function NerpShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const { enabledFeatures } = useNerpConnection();
+  // Telas de funcionalidade desligada somem do menu (spec 0199, RF-6).
+  const visibleNav = NAV.filter((item) => {
+    const feature = nerpFeatureForPath(item.href);
+    return !feature || enabledFeatures.includes(feature);
+  });
+  const blockedFeature = (() => {
+    const feature = nerpFeatureForPath(pathname);
+    return feature && !enabledFeatures.includes(feature) ? feature : null;
+  })();
 
   return (
     <div className="flex flex-col gap-4">
       <nav className="flex overflow-x-auto gap-1 border-b pb-2">
-        {NAV.map((item) => {
+        {visibleNav.map((item) => {
           const Icon = item.icon;
           const isActive =
             pathname === item.href ||
@@ -79,7 +91,16 @@ export function NerpShell({
         {actions && <div className="flex items-center gap-2">{actions}</div>}
       </header>
 
-      <div>{children}</div>
+      <div>
+        {blockedFeature ? (
+          <div className="rounded-xl border bg-muted/40 p-6 text-sm text-muted-foreground">
+            {nerpFeatureLabel(blockedFeature)} do NERP não está ligado para esta empresa. Um administrador liga em
+            NERP → Visão geral → Escolher funcionalidades.
+          </div>
+        ) : (
+          children
+        )}
+      </div>
     </div>
   );
 }

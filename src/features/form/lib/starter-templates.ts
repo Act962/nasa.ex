@@ -191,6 +191,33 @@ export const STARTER_FORM_TEMPLATES: StarterFormTemplate[] = [
       group(block("TextArea", { label: "Técnicos por etapa", placeHolder: "Desmontagem: …\nFunilaria: …\nPreparação: …\nPintura: …\nMontagem: …\nPolimento: …", rows: 6 })),
     ],
   },
+  // Patrimônio da empresa (spec 0198): um bem por ficha, com onde está e com quem está.
+  {
+    id: "starter-patrimonio",
+    name: "Controle de patrimônio",
+    description: "Bens da empresa: número, valor, onde está e com quem está",
+    emoji: "🏷️",
+    primaryColor: "#4338ca",
+    backgroundColor: defaultBackgroundColor,
+    buildBlocks: () => [
+      header("Controle de patrimônio", "Cadastre cada bem da empresa uma vez. Ao mudar de lugar ou de pessoa, edite a ficha."),
+      group(block("AutoNumber", { label: "Nº do patrimônio", digits: 5, fieldKey: "patrimonio", isSearchable: true, showInList: true })),
+      group(block("TextField", { label: "Item", required: true, placeHolder: "Ex.: Notebook, cadeira, furadeira", useAsResponseLabel: true, fieldKey: "item", isSearchable: true, showInList: true })),
+      group(block("Dropdown", { label: "Categoria", placeholder: "Selecione", options: choices(["Móveis", "Informática", "Máquinas e equipamentos", "Veículos", "Ferramentas", "Celulares", "Outros"]) })),
+      group(block("TextField", { label: "Marca", placeHolder: "Ex.: Dell", fieldKey: "marca", isSearchable: true })),
+      group(block("TextField", { label: "Modelo", fieldKey: "modelo" })),
+      group(block("TextField", { label: "Nº de série", fieldKey: "serie", isSearchable: true })),
+      group(block("NumberMeasure", { label: "Valor de compra", unitId: "brl", placeHolder: "0,00", fieldKey: "valor" })),
+      group(block("DatePicker", { label: "Data de compra", useAsReferenceDate: true, fieldKey: "compra" })),
+      group(block("TextField", { label: "Onde está", placeHolder: "Ex.: recepção, depósito, loja 2", fieldKey: "local", isSearchable: true, showInList: true })),
+      group(block("UserSelect", { label: "Com quem está", helperText: "Quem é responsável pelo bem agora.", fieldKey: "responsavel", isSearchable: true, showInList: true })),
+      group(block("Dropdown", { label: "Situação", placeholder: "Selecione", options: choices(["Em uso", "Guardado", "Em manutenção", "Emprestado", "Baixado"]) })),
+      group(block("DatePicker", { label: "Fim da garantia", useAsNextDate: true, fieldKey: "garantia" })),
+      group(block("ImageUpload", { label: "Fotos do bem", multiple: true })),
+      group(block("FileUpload", { label: "Nota fiscal", multiple: true })),
+      group(block("TextArea", { label: "Observações", rows: 3 })),
+    ],
+  },
   // Par genérico para prestador de serviço (spec 0081): o item do cliente é cadastrado uma vez e
   // cada atendimento puxa os dados dele e leva a próxima data. Os rótulos são trocados pelo ramo
   // (aparelho/manutenção, veículo/revisão, imóvel/aplicação).

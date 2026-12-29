@@ -130,6 +130,16 @@ const SOURCE_MAP: Record<
       </svg>
     ),
   },
+  PLAY: {
+    label: "Órbita Play",
+    color: "text-primary",
+    bg: "bg-primary/15",
+    icon: ({ className }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+        <rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/>
+      </svg>
+    ),
+  },
   NERP_CATALOG: {
     label: "Catálogo NERP",
     color: "text-success",

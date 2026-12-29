@@ -3,6 +3,35 @@ import { GUIDE_RESULT_KINDS } from "../result-kinds";
 
 export const INSIGHTS_GUIDES: GuideDef[] = [
   {
+    key: "insights.report-folders",
+    app: "insights",
+    title: "Organizar relatórios em pastas",
+    summary: "Crie uma pasta e veja a evolução dos relatórios salvos nela.",
+    topicPattern: /\b(pastas?|evolu\w*|organiz\w*|acompanh\w*)\b.*\b(relatorios?|reports?|insights?)\b/,
+    steps: [
+      {
+        anchor: "insightsNewReportFolder",
+        route: "/insights/relatorios",
+        title: "Clique em Nova pasta",
+        message: "A pasta é só sua. Dê um nome, como \"Vendas do funil principal\".",
+        position: "bottom",
+        advanceOn: "click",
+      },
+      {
+        anchor: "insightsReportFolderList",
+        title: "Suas pastas ficam aqui",
+        message:
+          "Ao salvar um relatório na Visão Geral, escolha a pasta. Com 2 ou mais, a pasta mostra o gráfico de evolução.",
+        position: "bottom",
+        advanceOn: "next",
+      },
+    ],
+    finish: {
+      title: "Pronto! 📁",
+      message: "Salve relatórios de tempos em tempos na mesma pasta para acompanhar a evolução.",
+    },
+  },
+  {
     key: "insights.save-report",
     app: "insights",
     title: "Salvar um relatório do Insights",
@@ -35,7 +64,7 @@ export const INSIGHTS_GUIDES: GuideDef[] = [
     ],
     finish: {
       title: "Relatório salvo! 📊",
-      message: "Todos os relatórios ficam em Insights → Relatórios.",
+      message: "Todos os relatórios ficam em Insights → Relatórios salvos.",
     },
   },
   {

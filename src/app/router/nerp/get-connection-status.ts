@@ -4,6 +4,7 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { IntegrationPlatform } from "@/generated/prisma/enums";
+import { readEnabledNerpFeatures } from "@/features/nerp/lib/features";
 
 export const getNerpConnectionStatus = base
   .use(requiredAuthMiddleware)
@@ -44,6 +45,7 @@ export const getNerpConnectionStatus = base
         typeof cfg.connectedAt === "string" ? cfg.connectedAt : null,
       consentByUserId:
         typeof cfg.consentByUserId === "string" ? cfg.consentByUserId : null,
+      enabledFeatures: readEnabledNerpFeatures(cfg.enabledFeatures),
       lastSyncAt: integration.lastSyncAt,
       lastErrorAt: integration.lastErrorAt,
       lastErrorMessage: integration.lastErrorMessage,

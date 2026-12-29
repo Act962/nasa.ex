@@ -48,8 +48,11 @@ import { useDashboardStore } from "../hooks/use-dashboard-store";
 import { useOrgLayout } from "@/features/insights/context/org-layout-provider";
 import type { InsightBlock } from "@/features/insights/lib/app-metrics";
 import { MODULE_DEFS } from "./app-selector";
+import type { ReactNode } from "react";
 
 interface SettingsPanelProps {
+  /** Botão que abre o painel; sem ele, o botão de engrenagem de sempre. */
+  trigger?: ReactNode;
   settings: DashboardSettings;
   onToggleSection: (
     section: keyof DashboardSettings["visibleSections"],
@@ -82,6 +85,7 @@ const chartTypeLabels: Record<ChartType, string> = {
 };
 
 export function SettingsPanel({
+  trigger,
   settings,
   onToggleSection,
   onChartTypeChange,
@@ -156,9 +160,11 @@ export function SettingsPanel({
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="outline" size="icon">
-          <Settings className="h-4 w-4" />
-        </Button>
+        {trigger ?? (
+          <Button variant="outline" size="icon">
+            <Settings className="h-4 w-4" />
+          </Button>
+        )}
       </SheetTrigger>
       <SheetContent className="overflow-hidden flex flex-col p-0">
         <SheetHeader className="px-6 pt-6">

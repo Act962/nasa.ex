@@ -7,6 +7,7 @@ import prisma from "@/lib/prisma";
 import { groupLinesForBilling, lastDayOfPeriod, parseSharedCostGroups } from "@/features/form-records/lib/compute-closing";
 import { findClosing, loadClosingComputation } from "@/features/form-records/server/closing-data";
 import { createPaymentEntryRecord } from "@/features/payment/server/entries/create-entry";
+import { canViewAllResponsesOfForm } from "@/features/form/server/responses-access";
 
 // Fechamento por cliente (spec 0075, RF-10). Fechar é só escrita de banco numa
 // transação; as contas a receber são criadas depois, uma a uma (regra 18).
@@ -52,7 +53,9 @@ function readShares(rawShares: unknown): z.infer<typeof shareSchema>[] {
   return parsed.success ? parsed.data : [];
 }
 
-async function assertFormInOrganization(formId: string, organizationId: string) {
+async function assertFormInOrganization(formId: string, organizationId: string, userId: string) {
+  // O fechamento soma todas as fichas: só quem vê todas abre (spec 0198, CB-9).
+  if (!(await canViewAllResponsesOfForm(formId, userId))) return null;
   return prisma.form.findFirst({ where: { id: formId, organizationId }, select: { id: true, name: true } });
 }
 
@@ -94,7 +97,7 @@ export const getFormClosing = base
   )
   .handler(async ({ input, context, errors }) => {
     const organizationId = context.org.id;
-    const form = await assertFormInOrganization(input.formId, organizationId);
+    const form = await assertFormInOrganization(input.formId, organizationId, context.user.id);
     if (!form) throw errors.NOT_FOUND({ message: "Formulário não encontrado" });
 
     const [closing, periodGroups] = await Promise.all([
@@ -164,7 +167,7 @@ export const saveClosingSharedCosts = base
   .output(z.object({ closingId: z.string() }))
   .handler(async ({ input, context, errors }) => {
     const organizationId = context.org.id;
-    const form = await assertFormInOrganization(input.formId, organizationId);
+    const form = await assertFormInOrganization(input.formId, organizationId, context.user.id);
     if (!form) throw errors.NOT_FOUND({ message: "Formulário não encontrado" });
 
     const existing = await findClosing({ organizationId, formId: input.formId, periodKey: input.periodKey });
@@ -191,7 +194,7 @@ export const closeFormPeriod = base
   .output(z.object({ closingId: z.string(), lineCount: z.number() }))
   .handler(async ({ input, context, errors }) => {
     const organizationId = context.org.id;
-    const form = await assertFormInOrganization(input.formId, organizationId);
+    const form = await assertFormInOrganization(input.formId, organizationId, context.user.id);
     if (!form) throw errors.NOT_FOUND({ message: "Formulário não encontrado" });
 
     const existing = await findClosing({ organizationId, formId: input.formId, periodKey: input.periodKey });
@@ -260,6 +263,7 @@ export const reopenFormPeriod = base
   .output(z.object({ closingId: z.string() }))
   .handler(async ({ input, context, errors }) => {
     const organizationId = context.org.id;
+    if (!(await assertFormInOrganization(input.formId, organizationId, context.user.id))) throw errors.NOT_FOUND({ message: "Formulário não encontrado" });
     const closing = await findClosing({ organizationId, formId: input.formId, periodKey: input.periodKey });
     if (!closing || closing.status !== "CLOSED") throw errors.BAD_REQUEST({ message: "Este período não está fechado." });
     if (closing.lines.some((line) => toRealEntryId(line.paymentEntryId) !== null)) {
@@ -289,7 +293,7 @@ export const generateClosingReceivables = base
   .handler(async ({ input, context, errors }) => {
     const organizationId = context.org.id;
     const [form, closing] = await Promise.all([
-      assertFormInOrganization(input.formId, organizationId),
+      assertFormInOrganization(input.formId, organizationId, context.user.id),
       findClosing({ organizationId, formId: input.formId, periodKey: input.periodKey }),
     ]);
     if (!form) throw errors.NOT_FOUND({ message: "Formulário não encontrado" });

@@ -25,6 +25,7 @@ import { listRecentResponses } from "./list-recent-responses";
 import { checkExistingLead } from "./check-existing-lead";
 import { generateFormWithAi } from "./generate-with-ai";
 import { getResponsesSummary, updateResponsesDashboard } from "./responses-dashboard";
+import { getResponsesVisibility, updateResponsesVisibility } from "./responses-visibility";
 
 export const formRouter = {
   get: fetchFormById,
@@ -35,6 +36,8 @@ export const formRouter = {
   listResponse: getManyResponses,
   responsesSummary: getResponsesSummary,
   updateResponsesDashboard,
+  responsesVisibility: getResponsesVisibility,
+  updateResponsesVisibility,
   listRecentResponses,
   getResponseById,
   updateResponse,

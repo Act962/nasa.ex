@@ -45,7 +45,7 @@ export function FullReportsPanel() {
         <div>
           <h3 className="text-base font-semibold">Acesso Restrito</h3>
           <p className="text-sm text-muted-foreground mt-1">
-            Apenas Master, Adm e Moderador podem visualizar os relatórios completos.
+            Apenas Master, Adm e Moderador podem ver o desempenho da equipe.
           </p>
         </div>
       </div>
@@ -57,7 +57,7 @@ export function FullReportsPanel() {
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h2 className="text-2xl font-bold flex items-center gap-2">
-            <BarChart3 className="size-6" /> Relatórios completos
+            <BarChart3 className="size-6" /> Desempenho da equipe
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
             Análise detalhada por Workspace, Tracking, Atendente e Membro.

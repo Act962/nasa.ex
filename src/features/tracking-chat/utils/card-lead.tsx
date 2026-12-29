@@ -30,4 +30,5 @@ export const LeadSourceColors: Record<
   [LeadSource.LINNKER]:     { color: "#0ea5e9", label: "Linnker" },
   [LeadSource.INSTAGRAM_COMMENT]: { color: "#E1306C", label: "Instagram post" },
   [LeadSource.ERP]: { color: "#0ea5e9", label: "Carteira do ERP" },
+  [LeadSource.PLAY]: { color: "#f59e0b", label: "Órbita Play" },
 };

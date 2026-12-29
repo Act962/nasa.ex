@@ -23,7 +23,7 @@ import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 
 // Após o consent no nerp o usuário volta pra `/apps`, onde fica o card do
 // NERP. Centraliza o fluxo pós-conexão em um só destino.
-const RETURN_URL = "/apps?from=nerp";
+const RETURN_URL = "/nerp";
 
 export function NerpConnectCard() {
   const conn = useNerpConnection();

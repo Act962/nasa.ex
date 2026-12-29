@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { cn } from "@/lib/utils";
 import { PhoneIncomingIcon, PhoneOutgoingIcon, VideoIcon } from "lucide-react";
 import { toast } from "sonner";
+import { useCallRecordingUrl } from "../hooks/use-human-call";
 
 /** Fala guardada em `Message.metadata.callTranscript` pelas chamadas atendidas pelo Astro (spec 0087). */
 interface CallTranscriptLine {
@@ -58,7 +59,7 @@ function CallTranscriptDialog({ lines, isInterrupted }: { lines: CallTranscriptL
             {isInterrupted && <p className="py-2 text-xs text-muted-foreground">A ligação foi interrompida.</p>}
           </div>
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">O áudio não é gravado. Fica só o texto.</p>
+            <p className="text-xs text-muted-foreground">Sem gravação ligada no funil, fica só o texto.</p>
             <Button
               type="button"
               size="sm"
@@ -136,11 +137,46 @@ function formatDuration(sec: number | null | undefined): string {
   return `${minutes}min ${remaining}s`;
 }
 
+/** Quem atendeu e a gravação, quando a ligação foi da equipe ou gravada (spec 0202, RF-9 e RF-22). */
+function readHumanCallExtras(metadata: unknown): { answeredByName: string | null; hasRecording: boolean } {
+  if (!metadata || typeof metadata !== "object") return { answeredByName: null, hasRecording: false };
+  const record = metadata as { humanCall?: { answeredByName?: unknown }; recording?: { nboxItemId?: unknown } };
+  return {
+    answeredByName: typeof record.humanCall?.answeredByName === "string" ? record.humanCall.answeredByName : null,
+    hasRecording: typeof record.recording?.nboxItemId === "string",
+  };
+}
+
+function CallRecordingPlayer({ messageId }: { messageId: string }) {
+  const [isRequested, setIsRequested] = useState(false);
+  const recording = useCallRecordingUrl(messageId, isRequested);
+  if (!isRequested) {
+    return (
+      <Button type="button" variant="link" size="sm" className="h-auto justify-start p-0 text-xs" onClick={() => setIsRequested(true)}>
+        Ouvir gravação
+      </Button>
+    );
+  }
+  if (recording.isLoading) return <span className="text-xs text-muted-foreground">Carregando gravação…</span>;
+  if (!recording.data?.url) return <span className="text-xs text-muted-foreground">Gravação indisponível.</span>;
+  return (
+    <div className="mt-1 flex flex-col gap-1">
+      <audio controls src={recording.data.url} className="h-8 w-56" preload="none" />
+      <a href={recording.data.url} download className="text-xs text-primary hover:underline">
+        Baixar gravação
+      </a>
+    </div>
+  );
+}
+
 export function CallMessageBox({
   payload,
   fromMe,
   metadata,
+  messageId,
 }: {
+  /** Id da mensagem: o tocador da gravação pede o link por ele. */
+  messageId?: string;
   payload: CallPayload;
   /** Dados extras da mensagem: a transcrição da ligação, quando o Astro atendeu. */
   metadata?: unknown;
@@ -148,6 +184,7 @@ export function CallMessageBox({
   fromMe: boolean;
 }) {
   const transcript = readCallTranscript(metadata);
+  const humanCallExtras = readHumanCallExtras(metadata);
   const isMissed = payload.status === "missed" || payload.status === "declined";
   const isVideo = payload.type === "video";
 
@@ -208,6 +245,10 @@ export function CallMessageBox({
             {subtitle}
           </span>
         )}
+        {humanCallExtras.answeredByName && (
+          <span className="mt-0.5 text-xs leading-tight text-muted-foreground">Atendida por {humanCallExtras.answeredByName}</span>
+        )}
+        {humanCallExtras.hasRecording && messageId && <CallRecordingPlayer messageId={messageId} />}
         {transcript.lines.length > 0 && <CallTranscriptDialog lines={transcript.lines} isInterrupted={transcript.isInterrupted} />}
       </div>
     </div>

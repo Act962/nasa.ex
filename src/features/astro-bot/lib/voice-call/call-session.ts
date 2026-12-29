@@ -11,6 +11,7 @@ import { ASTRO_VOICE_TOOL_NAME } from "@/features/astro/server/voice/build-voice
 import { buildKnowledgeBlock, loadKnowledgeDocuments } from "@/features/astro/server/knowledge/load-knowledge";
 import { buildMemoriesBlock, loadActiveMemories } from "@/features/astro/server/knowledge/load-memories";
 import { sendOfficialCallAction } from "@/http/whats-oficial/calls";
+import { loadCallCapabilities, recordingFor } from "@/features/tracking-chat/server/human-call/human-call-service";
 import { clearGuidedSlot } from "@/features/astro/actions/guided-slots";
 import { rememberOpenQuestion } from "../open-question";
 import { handleBotCommand } from "../router";
@@ -720,10 +721,13 @@ export async function answerCall(params: {
       action: "pre_accept",
       sdpAnswer: realtimeCall.sdpAnswer,
     });
+    // Mesma gravação da Meta da ligação atendida pela equipe (spec 0202, CA-17).
+    const recording = recordingFor(await loadCallCapabilities(instance.trackingId));
     await sendOfficialCallAction(instance.accessToken, instance.phoneNumberId, {
       callId: metaCallId,
       action: "accept",
       sdpAnswer: realtimeCall.sdpAnswer,
+      recording,
     });
   } catch (acceptError) {
     console.error("[astro-bot/chamada] Meta recusou a resposta:", acceptError instanceof Error ? acceptError.message.slice(0, 400) : "erro");

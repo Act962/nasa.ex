@@ -12,11 +12,13 @@ import {
 } from "@/features/erp-carteira/server/run-import";
 import { getNerpConfig } from "../_helpers";
 import { requireOrgAdmin } from "../_access";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 // Spec 0106 (RF-3): só admin importa a carteira; o destino (funil e etapa) fica salvo para a atualização diária.
 export const startErpCarteiraImport = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("customers"))
   .input(z.object({ trackingId: z.string().min(1), statusId: z.string().min(1) }))
   .handler(async ({ context, input }) => {
     const organizationId = context.org.id;

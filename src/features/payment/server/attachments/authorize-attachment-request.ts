@@ -1,4 +1,5 @@
 import "server-only";
+import { PERMISSION_DENIED_MESSAGE } from "@/features/permissions/lib/permission-denied";
 
 import { auth } from "@/lib/auth";
 import { ensureOrgOwnerPaymentAccess } from "@/features/payment/server/ensure-payment-access";
@@ -51,7 +52,7 @@ export async function authorizeAttachmentRequest(
   if (!access || !access.isAuthorized) {
     return {
       ok: false,
-      failure: { status: 403, message: "Sem acesso ao módulo financeiro" },
+      failure: { status: 403, message: PERMISSION_DENIED_MESSAGE },
     };
   }
 

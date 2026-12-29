@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BarChart3, Fingerprint, History, Lock, Users } from "lucide-react";
+import { BarChart3, CalendarDays, Fingerprint, History, Lock, Users } from "lucide-react";
 import { useRegisterOrbitDock } from "@/components/orbit-dock/orbit-dock-store";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -9,18 +9,23 @@ import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { useTimeClockMe } from "../hooks/use-time-clock";
 import { toLocalParts } from "../lib/zoned-time";
 import { MyPunches } from "./my-punches";
+import { MySchedule } from "./my-schedule";
 import { PunchPanel } from "./punch-panel";
 import { ReportPanel } from "./report-panel";
+import { SchedulePanel } from "./schedule-panel";
 import { TeamPanel } from "./team-panel";
 
-// App Ponto (spec 0164). Colaborador: Marcar e Minhas marcações. Gestor: também Equipe e Relatório.
+// App Ponto (specs 0164 e 0196). Colaborador: Marcar e Minhas marcações. Gestor: também Equipe, Escala e Relatório.
 
-type TabId = "punch" | "mine" | "team" | "report";
+type TabId = "punch" | "mine" | "team" | "schedule" | "report";
+
+const MANAGER_TABS: TabId[] = ["team", "schedule", "report"];
 
 const TAB_TITLES: Record<TabId, string> = {
   punch: "Marcar ponto",
   mine: "Minhas marcações",
   team: "Equipe",
+  schedule: "Escala de trabalho",
   report: "Relatório do mês",
 };
 
@@ -28,6 +33,7 @@ const TAB_SUBTITLES: Record<TabId, string> = {
   punch: "Um toque registra a entrada ou a saída, com a hora do sistema.",
   mine: "Suas marcações por dia.",
   team: "Quem participa, a diária, a jornada e as regras de hora extra de cada pessoa.",
+  schedule: "Turnos e folgas de cada pessoa no mês, com os avisos da CLT.",
   report: "Horas e valores do mês por colaborador, pelas regras de cada um.",
 };
 
@@ -63,8 +69,9 @@ export function TimeClockPage({ initialTab }: { initialTab?: string }) {
     return <p className="text-sm text-muted-foreground">Não foi possível abrir o Ponto. Confira com o Master se você tem acesso.</p>;
   }
 
-  const currentMonthKey = toLocalParts(new Date(me.serverNow), me.timeZone).dateKey.slice(0, 7);
-  const visibleTab: TabId = !me.canManage && (activeTab === "team" || activeTab === "report") ? "punch" : activeTab;
+  const todayKey = toLocalParts(new Date(me.serverNow), me.timeZone).dateKey;
+  const currentMonthKey = todayKey.slice(0, 7);
+  const visibleTab: TabId = !me.canManage && MANAGER_TABS.includes(activeTab) ? "punch" : activeTab;
 
   return (
     <div className="flex flex-col gap-4 md:gap-6">
@@ -95,6 +102,11 @@ export function TimeClockPage({ initialTab }: { initialTab?: string }) {
             {me.canManage && (
               <TabsTrigger value="team" className="gap-1.5" data-guide={GUIDE_ANCHORS.timeClockTeamTab.id}>
                 <Users className="size-4" /> Equipe
+              </TabsTrigger>
+            )}
+            {me.canManage && (
+              <TabsTrigger value="schedule" className="gap-1.5" data-guide={GUIDE_ANCHORS.timeClockScheduleTab.id}>
+                <CalendarDays className="size-4" /> Escala
               </TabsTrigger>
             )}
             {me.canManage && (
@@ -129,11 +141,19 @@ export function TimeClockPage({ initialTab }: { initialTab?: string }) {
           )}
         </TabsContent>
         <TabsContent value="mine" className="pt-4">
-          <MyPunches timeZone={me.timeZone} />
+          <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+            <MySchedule />
+            <MyPunches timeZone={me.timeZone} />
+          </div>
         </TabsContent>
         {me.canManage && (
           <TabsContent value="team" className="pt-4">
             <TeamPanel currentMonthKey={currentMonthKey} />
+          </TabsContent>
+        )}
+        {me.canManage && (
+          <TabsContent value="schedule" className="pt-4">
+            <SchedulePanel currentMonthKey={currentMonthKey} todayKey={todayKey} />
           </TabsContent>
         )}
         {me.canManage && (

@@ -3,6 +3,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
 import z from "zod";
+import { visibleResponsesWhere } from "@/features/form/server/responses-access";
 
 /**
  * Últimos formulários preenchidos na org ativa — usado no carrossel acima de
@@ -26,8 +27,11 @@ export const listRecentResponses = base
     const orgId = context.org.id;
     const q = input.query && input.query.length > 0 ? input.query : undefined;
 
+    const visibleWhere = await visibleResponsesWhere(orgId, context.user.id);
+
     const responses = await prisma.formResponses.findMany({
       where: {
+        AND: [visibleWhere],
         form: { organizationId: orgId },
         ...(q
           ? {

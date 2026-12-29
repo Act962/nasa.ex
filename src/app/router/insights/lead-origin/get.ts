@@ -108,6 +108,7 @@ export const getLeadOrigin = base
       FACEBOOK: "Facebook",
       LINNKER: "Linnker",
       NERP_CATALOG: "Catálogo online",
+      PLAY: "Órbita Play",
       ASTRO_CHAT: "Site",
       IN_CHAT: "Página de atendimento",
       TIKTOK: "TikTok",

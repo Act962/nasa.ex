@@ -51,6 +51,7 @@ model User {
   leadFiles                          LeadFile[]
   insightShares                      InsightShares[]
   savedInsightReports                SavedInsightReport[]
+  insightReportFolders               InsightReportFolder[]
   savedReportCompares                SavedReportCompare[]
   insightLayoutsUpdated              OrganizationInsightLayout[]  @relation("OrgInsightLayoutUpdater")
   agendaResponsibles                 AgendaResponsible[]
@@ -381,6 +382,7 @@ model Organization {
   userSessionRollups     UserSessionRollup[]
   publicPageViews        PublicPageView[]
   savedInsightReports    SavedInsightReport[]
+  insightReportFolders   InsightReportFolder[]
   savedReportCompares    SavedReportCompare[]
   insightLayout          OrganizationInsightLayout?
   workspaces             Workspace[]
@@ -566,9 +568,12 @@ model Organization {
   timeClockProfiles TimeClockProfile[]
   timeClockRules    TimeClockRule[]
   timeClockPunches  TimeClockPunch[]
+  timeClockShifts   TimeClockShift[]
 
   // ── App Webhooks (spec 0176) ──
   webhookEndpoints WebhookEndpoint[]
+  playGames        PlayGame[]
+  playDevices      PlayDevice[]
 
   @@unique([slug])
   @@map("organization")
@@ -588,6 +593,7 @@ model Member {
   timeClockProfile TimeClockProfile?
   timeClockRules   TimeClockRule[]
   timeClockPunches TimeClockPunch[]
+  timeClockShifts  TimeClockShift[]
 
   @@unique([userId, organizationId])
   @@index([organizationId])
@@ -691,6 +697,7 @@ model Tracking {
   workflowFolders           WorkflowFolder[]
   forms                     FormSettings[]
   whatsappInstance          WhatsAppInstance?
+  playGames                 PlayGame[]               @relation("PlayGameLeadTracking")
   whatsAppConnectProgress   WhatsAppConnectProgress?
   broadcasts                Broadcast[]
   conversations             Conversation[]
@@ -975,6 +982,7 @@ model Status {
   agendasOnCancelled   Agenda[]         @relation("AgendaCancelledStatus")
   agendasOnDone        Agenda[]         @relation("AgendaDoneStatus")
   forgeEventRules      ForgeEventRule[]
+  playGames            PlayGame[]       @relation("PlayGameLeadStatus")
 
   @@unique([trackingId, systemKey])
   @@index([trackingId, order])
@@ -1081,6 +1089,8 @@ enum LeadSource {
   // Spec 0106: cliente da carteira do ERP (Winthor) importado pelo NERP.
   ERP
   OTHER
+  // Cadastro rápido do Órbita Play no totem (spec 0204, RF-17).
+  PLAY
 }
 
 enum Temperature {
@@ -1312,6 +1322,7 @@ model Lead {
   trafegoPendingPurchases   TrafegoPendingPurchase[]
   astroChatVisitors         AstroChatVisitor[]
   seiProcessLinks           SeiProcessLink[]
+  playRounds     PlayRound[]
 
   @@unique([phone, trackingId])
   @@index([trackingId])
@@ -1451,6 +1462,15 @@ enum WorkspaceMemberRole {
   OWNER
   MEMBER
   VIEWER
+}
+
+/// Repetição da ação do Workspace (spec 0203).
+enum ActionRecurrence {
+  DAILY
+  WEEKDAYS
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
 }
 
 enum ActionPriority {
@@ -1622,6 +1642,12 @@ model Action {
   closedAt  DateTime? @map("closed_at")
   createdAt DateTime  @default(now()) @map("created_at")
 
+  /// Ação que se repete (spec 0203): regra, fim opcional, primeira ação da série e a próxima já criada.
+  recurrence             ActionRecurrence? @map("recurrence")
+  recurrenceEndsAt       DateTime?         @map("recurrence_ends_at")
+  recurrenceSeriesId     String?           @map("recurrence_series_id")
+  recurrenceNextActionId String?           @map("recurrence_next_action_id")
+
   user         User             @relation(fields: [createdBy], references: [id], onDelete: Cascade)
   lead         Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
   tracking     Tracking?        @relation(fields: [trackingId], references: [id], onDelete: SetNull)
@@ -1719,6 +1745,7 @@ model Action {
   @@index([country, state, city])
   @@index([eventCategory])
   @@index([organizationId, isPublic, publishedAt])
+  @@index([recurrenceSeriesId])
   @@map("actions")
 }
 
@@ -2446,6 +2473,7 @@ model Form {
   isPublicOnSpace Boolean @default(false) @map("is_public_on_space")
 
   journeyItems SubActions[] @relation("SubActionCompletedByForm")
+  playGames      PlayGame[]
 
   @@map("forms")
 }
@@ -2514,6 +2542,12 @@ model FormSettings {
   /// com ids de bloco. Igual para a equipe toda. NULL = ordem do formulário, nada oculto.
   responsesDashboard Json? @map("responses_dashboard")
 
+  /// Quem vê as fichas deste formulário (spec 0198). Quem criou, dono e administradores
+  /// sempre veem; quem não pode ver todas ainda vê as que ele mesmo criou.
+  responsesVisibility    FormResponsesVisibility @default(ORG_MEMBERS) @map("responses_visibility")
+  /// Ids de usuário que veem todas as fichas quando `responsesVisibility = SELECTED`.
+  responsesViewerUserIds String[]                @default([]) @map("responses_viewer_user_ids")
+
   tracking Tracking? @relation(fields: [trackingId], references: [id], onDelete: SetNull)
   status   Status?   @relation(fields: [statusId], references: [id], onDelete: SetNull)
   form     Form      @relation(fields: [formId], references: [id], onDelete: Cascade)
@@ -2523,6 +2557,12 @@ model FormSettings {
 
 /// Quem pode editar as respostas de um formulário. Ordenado do mais aberto ao
 /// mais restrito; todo nível é subconjunto do padrão (spec 0005, D-15).
+enum FormResponsesVisibility {
+  ORG_MEMBERS // todos da empresa (padrão = hoje)
+  ADMINS // só quem criou o formulário, dono e administradores
+  SELECTED // além desses, as pessoas escolhidas
+}
+
 enum FormResponseEditPolicy {
   TRACKING_PARTICIPANTS // participantes do tracking atual do lead (padrão = hoje)
   AUTHOR_ONLY // apenas quem preencheu (gestores sempre passam)
@@ -2978,6 +3018,12 @@ model WhatsAppInstance {
   metaAppSecret                  String?   @map("meta_app_secret")
   metaVerifyToken                String?   @map("meta_verify_token")
   metaBusinessAccountId          String?   @map("meta_business_account_id")
+  /// Ligações no número oficial (spec 0202, RF-13/14): estado na Meta e quando foi conferido.
+  callingStatus                  String?   @map("calling_status")
+  callingCheckedAt               DateTime? @map("calling_checked_at")
+  /// Último impedimento da Meta nas ligações (RF-16): some quando a ação seguinte dá certo.
+  callingBlockedCode             String?   @map("calling_blocked_code")
+  callingBlockedAt               DateTime? @map("calling_blocked_at")
   /// Portfólio (Business Manager) da Meta — links de cartão e fatura (spec 0040).
   metaBusinessId                 String?   @map("meta_business_id")
   /// ID do app Meta do próprio cliente (fluxo "cole suas chaves", spec 0040) — assina o webhook do app.
@@ -5674,6 +5720,7 @@ model BrandKit {
   organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   assets       BrandKitAsset[]
   channels     SocialChannel[]
+  playGames    PlayGame[]
 
   @@unique([organizationId, nameKey])
   @@map("brand_kits")
@@ -6335,12 +6382,32 @@ model SavedInsightReport {
   snapshot       Json         @default("{}")
   aiNarrative    String?      @map("ai_narrative")
   shareToken     String?      @unique @map("share_token")
+  // Pasta do autor (spec 0200). Apagar a pasta deixa o relatório sem pasta.
+  folderId       String?              @map("folder_id")
+  folder         InsightReportFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
   createdAt      DateTime     @default(now()) @map("created_at")
   updatedAt      DateTime     @updatedAt @map("updated_at")
 
   @@index([organizationId, createdAt])
   @@index([userId])
+  @@index([folderId])
   @@map("saved_insight_report")
+}
+
+/// Pasta pessoal de relatórios salvos do Insights (spec 0200). Só o dono vê.
+model InsightReportFolder {
+  id             String               @id @default(cuid())
+  organizationId String               @map("organization_id")
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String               @map("user_id")
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  reports        SavedInsightReport[]
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  @@index([organizationId, userId])
+  @@map("insight_report_folder")
 }
 
 model SavedReportCompare {
@@ -12706,23 +12773,32 @@ enum TimeClockPunchSource {
   MANUAL
 }
 
+enum TimeClockShiftKind {
+  WORK
+  OFF
+  VACATION
+}
+
 /// Quem participa do ponto, a diária e a jornada normal de cada dia (minutos).
 model TimeClockProfile {
-  id               String   @id @default(cuid())
-  organizationId   String   @map("organization_id")
-  memberId         String   @unique @map("member_id")
-  isActive         Boolean  @default(true) @map("is_active")
-  dailyRateCents   Int      @default(0) @map("daily_rate_cents")
-  mondayMinutes    Int      @default(480) @map("monday_minutes")
-  tuesdayMinutes   Int      @default(480) @map("tuesday_minutes")
-  wednesdayMinutes Int      @default(480) @map("wednesday_minutes")
-  thursdayMinutes  Int      @default(480) @map("thursday_minutes")
-  fridayMinutes    Int      @default(480) @map("friday_minutes")
-  saturdayMinutes  Int      @default(0) @map("saturday_minutes")
-  sundayMinutes    Int      @default(0) @map("sunday_minutes")
-  timezone         String   @default("America/Sao_Paulo")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id                      String    @id @default(cuid())
+  organizationId          String    @map("organization_id")
+  memberId                String    @unique @map("member_id")
+  isActive                Boolean   @default(true) @map("is_active")
+  dailyRateCents          Int       @default(0) @map("daily_rate_cents")
+  mondayMinutes           Int       @default(480) @map("monday_minutes")
+  tuesdayMinutes          Int       @default(480) @map("tuesday_minutes")
+  wednesdayMinutes        Int       @default(480) @map("wednesday_minutes")
+  thursdayMinutes         Int       @default(480) @map("thursday_minutes")
+  fridayMinutes           Int       @default(480) @map("friday_minutes")
+  saturdayMinutes         Int       @default(0) @map("saturday_minutes")
+  sundayMinutes           Int       @default(0) @map("sunday_minutes")
+  timezone                String    @default("America/Sao_Paulo")
+  /// Data de admissão e "férias em dia até": base do cálculo de férias (spec 0197).
+  admissionDate           DateTime? @map("admission_date") @db.Date
+  vacationsSettledThrough DateTime? @map("vacations_settled_through") @db.Date
+  createdAt               DateTime  @default(now()) @map("created_at")
+  updatedAt               DateTime  @updatedAt @map("updated_at")
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
@@ -12781,6 +12857,30 @@ model TimeClockPunch {
   @@index([organizationId, memberId, punchedAt])
   @@index([organizationId, punchedAt])
   @@map("time_clock_punches")
+}
+
+/// Dia da escala de um colaborador (spec 0196, D-1): trabalho com horário e intervalo, ou folga.
+/// Minutos do dia; saída menor que a entrada = turno que atravessa a meia-noite.
+model TimeClockShift {
+  id             String             @id @default(cuid())
+  organizationId String             @map("organization_id")
+  memberId       String             @map("member_id")
+  workDate       DateTime           @map("work_date") @db.Date
+  kind           TimeClockShiftKind
+  startMinute    Int?               @map("start_minute")
+  endMinute      Int?               @map("end_minute")
+  breakMinutes   Int                @default(0) @map("break_minutes")
+  createdById    String             @map("created_by_id")
+  updatedById    String             @map("updated_by_id")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, workDate])
+  @@index([organizationId, workDate])
+  @@map("time_clock_shifts")
 }
 
 // ================= ÓRBITA STATION 3D (specs 0117 e 0119) =================
@@ -12901,4 +13001,255 @@ model WebhookDelivery {
   @@index([organizationId, createdAt])
   @@index([createdAt])
   @@map("webhook_deliveries")
+}
+
+// ============================================================
+// ÓRBITA PLAY (spec 0204): jogos de prêmio no totem
+// ============================================================
+
+/// Tipo do jogo; Roleta, Raspadinha e Baú usam o mesmo motor de prêmios.
+enum PlayGameType {
+  ROULETTE
+  SCRATCH
+  CHEST
+  PLINKO
+  MEMORY
+  PUZZLE
+  WORD_SEARCH
+  QUIZ
+  BINGO
+  WORD_GAME
+  PHOTO
+}
+
+/// Partida ao vivo do Bingo e da Adedonha (spec 0205).
+enum PlayLiveStatus {
+  LOBBY
+  RUNNING
+  PAUSED
+  FINISHED
+}
+
+/// Quantas vezes a mesma pessoa (pelo telefone) pode jogar.
+enum PlayRegistrationMode {
+  NONE
+  QUICK
+  FORM
+}
+
+enum PlayLimit {
+  ONCE
+  DAILY
+  UNLIMITED
+}
+
+enum PlayRoundChannel {
+  TOTEM
+  ONLINE
+}
+
+enum PlayRoundStatus {
+  REGISTERED
+  PLAYED
+}
+
+model PlayGame {
+  id             String       @id @default(cuid())
+  organizationId String       @map("organization_id")
+  type           PlayGameType
+  name           String
+  formId         String?      @map("form_id")
+  brandKitId     String?      @map("brand_kit_id")
+  registrationMode PlayRegistrationMode @default(NONE) @map("registration_mode")
+  /// Cadastro rápido: funil e coluna do lead novo; o número do funil envia o aviso ao ganhar.
+  leadTrackingId String?      @map("lead_tracking_id")
+  leadStatusId   String?      @map("lead_status_id")
+  /// Visual e textos (fundo, cores de cada parte, fonte, logo): configuração livre, nunca filtrada nem somada.
+  settings       Json         @default("{}")
+  adminPinHash   String?      @map("admin_pin_hash")
+  playLimit      PlayLimit    @default(ONCE) @map("play_limit")
+  idleSeconds    Int          @default(60) @map("idle_seconds")
+  isActive       Boolean      @default(true) @map("is_active")
+  createdById    String?      @map("created_by_id")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  form         Form?        @relation(fields: [formId], references: [id], onDelete: SetNull)
+  brandKit     BrandKit?    @relation(fields: [brandKitId], references: [id], onDelete: SetNull)
+  leadTracking Tracking?    @relation("PlayGameLeadTracking", fields: [leadTrackingId], references: [id], onDelete: SetNull)
+  leadStatus   Status?      @relation("PlayGameLeadStatus", fields: [leadStatusId], references: [id], onDelete: SetNull)
+  prizes       PlayPrize[]
+  devices      PlayDevice[]
+  deviceLinks  PlayDeviceGame[]
+  rounds       PlayRound[]
+  liveSessions PlayLiveSession[]
+
+  @@index([organizationId, createdAt])
+  @@map("play_games")
+}
+
+/// Partida ao vivo do Bingo e da Adedonha (spec 0205). O código da sala é único só entre partidas abertas (índice parcial na migration).
+model PlayLiveSession {
+  id             String         @id @default(cuid())
+  gameId         String         @map("game_id")
+  organizationId String         @map("organization_id")
+  code           String
+  status         PlayLiveStatus @default(LOBBY)
+  /// Bingo: números sorteados, na ordem.
+  drawnNumbers   Int[]          @default([]) @map("drawn_numbers")
+  /// Adedonha: letra da rodada, letras já usadas, rodada atual e cronômetro.
+  currentLetter  String?        @map("current_letter")
+  usedLetters    String[]       @default([]) @map("used_letters")
+  roundNumber    Int            @default(0) @map("round_number")
+  roundStartedAt DateTime?      @map("round_started_at")
+  roundEndsAt    DateTime?      @map("round_ends_at")
+  roundClosedAt  DateTime?      @map("round_closed_at")
+  startedAt      DateTime?      @map("started_at")
+  finishedAt     DateTime?      @map("finished_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  game   PlayGame    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  rounds PlayRound[]
+
+  @@index([organizationId, gameId, createdAt])
+  @@index([code])
+  @@map("play_live_sessions")
+}
+
+model PlayPrize {
+  id         String   @id @default(cuid())
+  gameId     String   @map("game_id")
+  name       String
+  imageUrl   String?  @map("image_url")
+  color      String?
+  /// Chance relativa entre os prêmios do jogo.
+  weight     Int      @default(1)
+  /// Vazio = ilimitado.
+  stockTotal Int?     @map("stock_total")
+  stockLeft  Int?     @map("stock_left")
+  isLosing   Boolean  @default(false) @map("is_losing")
+  isActive   Boolean  @default(true) @map("is_active")
+  order      Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  game   PlayGame    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  rounds PlayRound[]
+
+  @@index([gameId, order])
+  @@map("play_prizes")
+}
+
+/// Aparelho (totem) vinculado a um jogo; só ele sorteia (spec 0204, RS-2).
+/// Modo do aparelho (spec 0208): um jogo por vez ou menu com os jogos liberados.
+enum PlayDeviceMode {
+  CURRENT_GAME
+  MENU
+}
+
+model PlayDevice {
+  id             String         @id @default(cuid())
+  organizationId String         @map("organization_id")
+  /// Jogo do momento (spec 0208); null no modo menu ou sem jogo escolhido.
+  gameId         String?        @map("game_id")
+  name           String
+  tokenHash      String         @unique @map("token_hash")
+  mode           PlayDeviceMode @default(CURRENT_GAME)
+  /// Senha do aparelho para trocar o jogo no totem (spec 0208, RS-3).
+  adminPinHash   String?        @map("admin_pin_hash")
+  revokedAt      DateTime?      @map("revoked_at")
+  lastSeenAt     DateTime?      @map("last_seen_at")
+  /// Tentativas erradas de senha neste aparelho (RS-3).
+  pinFailures    Int            @default(0) @map("pin_failures")
+  pinLockedUntil DateTime?      @map("pin_locked_until")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  game         PlayGame?        @relation(fields: [gameId], references: [id], onDelete: SetNull)
+  games        PlayDeviceGame[]
+  rounds       PlayRound[]
+
+  @@index([gameId])
+  @@index([organizationId])
+  @@map("play_devices")
+}
+
+/// Jogos liberados em cada aparelho (spec 0208).
+model PlayDeviceGame {
+  deviceId  String   @map("device_id")
+  gameId    String   @map("game_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  device PlayDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  game   PlayGame   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, gameId])
+  @@index([gameId])
+  @@map("play_device_games")
+}
+
+model PlayRound {
+  id             String          @id @default(cuid())
+  gameId         String          @map("game_id")
+  organizationId String          @map("organization_id")
+  deviceId       String?         @map("device_id")
+  prizeId        String?         @map("prize_id")
+  leadId         String?         @map("lead_id")
+  status         PlayRoundStatus @default(REGISTERED)
+  /// Gerado no aparelho: reenviar pela fila offline não cria outra jogada.
+  clientRoundId  String          @unique @map("client_round_id")
+  /// Hash do telefone do cadastro, para o limite de jogadas.
+  phoneHash      String?         @map("phone_hash")
+  /// Cadastro rápido: aceite da LGPD e da caixa "aceito receber o prêmio" (opt-in da Meta).
+  privacyAcceptedAt DateTime?    @map("privacy_accepted_at")
+  contactConsent Boolean         @default(false) @map("contact_consent")
+  whatsappSentAt DateTime?       @map("whatsapp_sent_at")
+  whatsappError  String?         @map("whatsapp_error")
+  emailSentAt    DateTime?       @map("email_sent_at")
+  emailError     String?         @map("email_error")
+  /// Quiz: acertos, pontos (acertos + rapidez) e tempo total, para o ranking do telão.
+  quizCorrect    Int?            @map("quiz_correct")
+  score          Int?
+  durationMs     Int?            @map("duration_ms")
+  /// Partida ao vivo (spec 0205): cada jogador da partida é uma jogada.
+  liveSessionId  String?         @map("live_session_id")
+  /// Cartela do Bingo e respostas da Adedonha: dado opaco, nunca filtrado nem ordenado.
+  liveData       Json?           @map("live_data")
+  /// Foto Totem (spec 0206): foto no R2 (play-photos/, apaga em 90 dias), post criado no Planner e aceite de uso de imagem.
+  photoKey       String?         @map("photo_key")
+  plannerPostId  String?         @map("planner_post_id")
+  imageConsent   Boolean         @default(false) @map("image_consent")
+  /// Modo online (spec 0207): canal, segredo da jogada no navegador, código de confirmação por WhatsApp,
+  /// hash do IP para o limite por conexão e código do prêmio para retirar na loja.
+  channel         PlayRoundChannel @default(TOTEM)
+  accessTokenHash String?          @map("access_token_hash")
+  otpHash         String?          @map("otp_hash")
+  otpExpiresAt    DateTime?        @map("otp_expires_at")
+  otpAttempts     Int              @default(0) @map("otp_attempts")
+  otpSendCount    Int              @default(0) @map("otp_send_count")
+  otpSentAt       DateTime?        @map("otp_sent_at")
+  phoneVerifiedAt DateTime?        @map("phone_verified_at")
+  ipHash          String?          @map("ip_hash")
+  prizeCode       String?          @map("prize_code")
+  /// Quebra-cabeça (spec 0209): estado salvo da montagem para continuar depois. Opaco: só lido e gravado inteiro.
+  puzzleProgress  Json?            @map("puzzle_progress")
+  puzzleSavedAt   DateTime?        @map("puzzle_saved_at")
+  playedAt       DateTime?       @map("played_at")
+  createdAt      DateTime        @default(now()) @map("created_at")
+
+  game   PlayGame    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  device PlayDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  prize  PlayPrize?  @relation(fields: [prizeId], references: [id], onDelete: SetNull)
+  lead   Lead?       @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  liveSession PlayLiveSession? @relation(fields: [liveSessionId], references: [id], onDelete: Cascade)
+
+  @@index([gameId, createdAt])
+  @@index([liveSessionId, score])
+  @@index([gameId, phoneHash])
+  @@index([gameId, score])
+  @@index([gameId, channel, createdAt])
+  @@index([gameId, ipHash, createdAt])
+  @@unique([gameId, prizeCode])
+  @@map("play_rounds")
 }

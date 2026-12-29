@@ -1,7 +1,7 @@
 "use client";
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart3, EllipsisIcon, EyeIcon, Globe, GlobeLock } from "lucide-react";
+import { BarChart3, EllipsisIcon, EyeIcon, Globe, GlobeLock, Lock } from "lucide-react";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { RESPONSES_DASHBOARD_SECTION_ID } from "./responses-dashboard/responses-dashboard";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -39,6 +39,8 @@ type PropsType = {
   createdAt: Date;
   published: boolean;
   isPublicOnSpace?: boolean;
+  /** Fichas visíveis só para parte da equipe (spec 0198, RF-9). */
+  isRestricted?: boolean;
   handlePublish: (checked: boolean, id: string) => void;
 };
 export const FormItem = (props: PropsType) => {
@@ -48,6 +50,7 @@ export const FormItem = (props: PropsType) => {
     name,
     published,
     isPublicOnSpace = false,
+    isRestricted = false,
     createdAt,
     responses = 0,
     handlePublish,
@@ -102,6 +105,12 @@ export const FormItem = (props: PropsType) => {
               <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-semibold text-success dark:text-success">
                 <Globe className="h-2.5 w-2.5" />
                 Spacehome
+              </span>
+            )}
+            {isRestricted && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-semibold text-warning">
+                <Lock className="h-2.5 w-2.5" />
+                Restrito
               </span>
             )}
           </ItemDescription>

@@ -1,17 +1,9 @@
+import { PERMISSION_DENIED_MESSAGE } from "@/features/permissions/lib/permission-denied";
 import { auth } from "@/lib/auth";
 import { base } from "./base";
 import { hasAppPermission } from "@/features/permissions/server/app-permission";
 import { resolveProcedureAction } from "@/features/permissions/lib/procedure-action";
 import type { PermissionAction } from "@/features/permissions/lib/app-permission-catalog";
-
-const ACTION_LABELS: Record<PermissionAction, string> = {
-  canView: "ver",
-  canCreate: "criar",
-  canEdit: "editar",
-  canDelete: "excluir",
-  canApprove: "aprovar",
-  canPay: "pagar",
-};
 
 type AppRouterGuardOptions = {
   // Trechos de path que não passam por esta chave (ex.: rotas públicas ou
@@ -36,7 +28,31 @@ export function appRouterPermission(appKey: string, options: AppRouterGuardOptio
     const isAllowed = await hasAppPermission(organizationId, sessionData.user.id, appKey, action);
     if (!isAllowed) {
       throw errors.FORBIDDEN({
-        message: `Seu papel não tem permissão para ${ACTION_LABELS[action]} neste app. Fale com o Master (Configurações → Permissões).`,
+        message: PERMISSION_DENIED_MESSAGE,
+      });
+    }
+    return next();
+  });
+}
+
+export type ResourcePermissionMap = Record<string, [resourceKey: string, action: PermissionAction]>;
+
+// Confere recursos de um app por procedure (spec 0201, Etapa 2): só as procedures listadas, pelo nome dentro
+// do router. As demais seguem como antes. Sem sessão ou org ativa, deixa a procedure decidir (rotas públicas).
+export function resourceRouterPermission(permissionByProcedure: ResourcePermissionMap) {
+  return base.middleware(async ({ context, next, path, errors }) => {
+    const procedureName = path.slice(1).join(".");
+    const requirement = permissionByProcedure[procedureName];
+    if (!requirement) return next();
+    const sessionData = await auth.api.getSession({ headers: context.headers });
+    const organizationId = sessionData?.session.activeOrganizationId;
+    if (!sessionData?.user || !organizationId) return next();
+
+    const [resourceKey, action] = requirement;
+    const isAllowed = await hasAppPermission(organizationId, sessionData.user.id, resourceKey, action);
+    if (!isAllowed) {
+      throw errors.FORBIDDEN({
+        message: PERMISSION_DENIED_MESSAGE,
       });
     }
     return next();

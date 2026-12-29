@@ -1,0 +1,30 @@
+import type { PlayGameSettings, PlayGameTypeValue } from "./play-settings";
+
+// Tipos compartilhados entre a prévia do painel e o totem (spec 0204).
+
+export type PlayPrizeView = { id: string; name: string; imageUrl: string | null; color: string | null; isLosing: boolean };
+
+export type PlayResult = { prize: PlayPrizeView };
+
+export type GameRendererProps = {
+  type: PlayGameTypeValue;
+  prizes: PlayPrizeView[];
+  settings: PlayGameSettings;
+  /** Pede o resultado ao servidor; a animação termina no prêmio que ele devolver (RF-9). */
+  onPlay: () => Promise<PlayResult | null>;
+  onFinished: (result: PlayResult) => void;
+  isDisabled?: boolean;
+  /** Quiz: manda as respostas para correção no servidor e devolve o resultado com acertos e posição. */
+  onQuizFinish?: (answers: { questionId: string; optionIndex: number | null; elapsedMs: number }[]) => Promise<QuizFinishResult | null>;
+  /** Foto Totem: envia a foto montada e devolve o link da página da foto (spec 0206). Ausente = prévia do painel. */
+  onPhotoUpload?: (jpegDataUrl: string) => Promise<string | null>;
+  onPhotoDone?: () => void;
+  /** Quebra-cabeça (spec 0209): progresso salvo para continuar, gravação dele e limite de peças do canal. */
+  puzzleProgress?: unknown;
+  onPuzzleSave?: (encodedProgress: string) => Promise<void>;
+  maxPuzzlePieces?: number;
+  /** Sai do jogo sem terminar (tempo máximo do totem). */
+  onExit?: () => void;
+};
+
+export type QuizFinishResult = PlayResult & { correct: number; total: number; rankPosition: number | null };

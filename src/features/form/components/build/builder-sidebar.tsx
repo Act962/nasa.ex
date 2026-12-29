@@ -32,6 +32,7 @@ import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Edit2 } from "lucide-react";
 import { useMutationUpdateForm } from "../../hooks/use-form";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 
 export function BuilderSidebar({
   rest,
@@ -201,7 +202,7 @@ export function BuilderSidebar({
         <Tabs defaultValue="blocks" className="w-full">
           <TabsList className="grid w-full grid-cols-2 mb-4">
             <TabsTrigger value="blocks">Blocos</TabsTrigger>
-            <TabsTrigger value="settings">Configurações</TabsTrigger>
+            <TabsTrigger value="settings" data-guide={GUIDE_ANCHORS.formBuilderSettingsTab.id}>Configurações</TabsTrigger>
           </TabsList>
 
           <TabsContent value="blocks" className="mt-0">

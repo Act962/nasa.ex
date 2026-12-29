@@ -9,6 +9,7 @@ import { awaitingReplyFilter } from "@/features/tracking-chat/server/awaiting-re
 import { updateLeadRecord, type LeadActor } from "@/features/leads/server/lead-commands";
 import { CHAT_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
+import { assertMcpToolResource, noteMcpOrganization } from "./mcp-guard";
 
 // Chat e atendimento pelo MCP (spec 0179): lê conversas e controla o atendimento da equipe. Nada aqui envia ao cliente.
 
@@ -32,7 +33,9 @@ const runChatTool = createScopedToolRunner({ scope: CHAT_SCOPE, appName: "ao Cha
 
 async function isChatActionAllowed(caller: ExternalAiCaller, organizationId: string, action: ChatAction): Promise<boolean> {
   if (caller.credential === "key" && !caller.organizationIds.includes(organizationId)) return false;
-  return isOrgActionAllowed(await resolveOrgPermissions(caller.userId, organizationId), APP_KEY, action);
+  noteMcpOrganization(organizationId);
+  const isResourceChecked = action !== "view" && (await assertMcpToolResource(organizationId));
+  return isOrgActionAllowed(await resolveOrgPermissions(caller.userId, organizationId), APP_KEY, isResourceChecked ? "view" : action);
 }
 
 /** Funis do chat da pessoa: empresa liberada, "Ver" no Chat e participação no funil (spec 0160, a mesma lista da tela). */

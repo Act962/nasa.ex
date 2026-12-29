@@ -4,10 +4,12 @@ import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { requireAppPermission } from "@/app/middlewares/app-permission";
 import { decideApprovalFromPanel, SalesApprovalError } from "@/features/nerp-catalog/lib/approvals/order-approvals";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 export const decideOrderApproval = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("sales"))
   .use(requireAppPermission("lead-produtos", "canView"))
   .input(
     z.object({

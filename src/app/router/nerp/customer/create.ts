@@ -5,10 +5,12 @@ import { createCustomer } from "@/http/nerp/customer";
 import { createCustomerInputSchema } from "@/http/nerp/customer/schemas";
 import { getNerpConfig } from "../_helpers";
 import { withNerpErrorTracking } from "../_errors";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 export const createNerpCustomer = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("customers"))
   .input(createCustomerInputSchema)
   .handler(async ({ input, context }) => {
     const { integrationId, config } = await getNerpConfig(context.org.id);

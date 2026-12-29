@@ -2,6 +2,7 @@
 
 import { orpc } from "@/lib/orpc";
 import { useOrgRole } from "./use-org-role";
+import { appKeyOf, isFullAccessRole } from "@/features/permissions/lib/app-permission-catalog";
 import { useQuery } from "@tanstack/react-query";
 import type { PermissionAction } from "@/features/permissions/lib/app-permission-catalog";
 import { isAppViewAllowed } from "@/features/permissions/lib/app-view-keys";
@@ -12,7 +13,9 @@ import { isAppViewAllowed } from "@/features/permissions/lib/app-view-keys";
 type AppKey = string;
 
 export function useCheckPermission() {
-  const { role, isMaster } = useOrgRole();
+  const { role, isMaster: isOwner } = useOrgRole();
+  // Master e Moderador podem tudo (spec 0201).
+  const isMaster = isOwner || isFullAccessRole(role);
 
   const { data } = useQuery({
     ...orpc.permissions.getPermissions.queryOptions(),
@@ -25,7 +28,9 @@ export function useCheckPermission() {
     if (!role || !data?.matrix) return false;
 
     // Exceção da própria pessoa vence a do papel (spec 0152).
-    const appPerms = data.myOverrides?.[appKey] ?? data.matrix[role]?.[appKey];
+    // Recurso (`tracking:tags`) herda do app: pessoa no recurso → pessoa no app → papel (já resolvido na matriz).
+    const ownerAppKey = appKeyOf(appKey);
+    const appPerms = data.myOverrides?.[appKey] ?? data.myOverrides?.[ownerAppKey] ?? data.matrix[role]?.[appKey] ?? data.matrix[role]?.[ownerAppKey];
     if (!appPerms) return false;
 
     return !!appPerms[action as keyof typeof appPerms];

@@ -4,11 +4,13 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { requireAppPermission } from "@/app/middlewares/app-permission";
 import prisma from "@/lib/prisma";
 import { resolveApprovalTemplates } from "@/features/nerp-catalog/lib/approvals/approval-rules";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 // Spec 0104, RF-8: quem aprova a venda do catálogo, por setor, e os nomes dos templates.
 export const listSalesApprovers = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("sales"))
   .use(requireAppPermission("catalogo-online", "canView"))
   .handler(async ({ context }) => {
     const [approvers, members, integration] = await Promise.all([

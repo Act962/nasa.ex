@@ -18,6 +18,10 @@ export interface Action {
   order: Decimal;
   dueDate: Date | null;
   startDate: Date | null;
+  /** Ação que se repete (spec 0203). Ausente em respostas antigas. */
+  recurrence?: "DAILY" | "WEEKDAYS" | "WEEKLY" | "BIWEEKLY" | "MONTHLY" | null;
+  recurrenceEndsAt?: Date | null;
+  recurrenceNextActionId?: string | null;
   createdBy: string;
   workspaceId: string;
   workspace?: {

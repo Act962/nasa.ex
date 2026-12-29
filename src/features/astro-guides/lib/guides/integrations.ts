@@ -5,6 +5,35 @@ import type { GuideDef } from "../types";
 
 export const INTEGRATIONS_GUIDES: GuideDef[] = [
   {
+    key: "nerp.choose-features",
+    app: "nerp",
+    title: "Escolher o que do NERP vai para a empresa",
+    summary: "Ligue só o que a empresa usa: estoque, vendas, clientes, catálogo, ranking.",
+    topicPattern: /\b(escolh\w*|lig\w*|deslig\w*|esconde\w*|tir\w*)\b.*\b(funcionalidades?|telas?|modulos?|estoque|menu)\b.*\b(n ?erp)\b/,
+    steps: [
+      {
+        anchor: "nerpFeaturesButton",
+        route: "/nerp",
+        title: "Clique em Escolher funcionalidades",
+        message: "Só administradores veem este botão, e ele aparece com o NERP conectado.",
+        position: "bottom",
+        advanceOn: "click",
+        missingMessage: "Conecte o NERP primeiro, ou peça a um administrador.",
+      },
+      {
+        anchor: "nerpFeaturesList",
+        title: "Marque o que a empresa usa",
+        message: "O que ficar desmarcado some do menu. Estoque, Vendas e Catálogo levam Produtos junto. Depois clique em Salvar.",
+        position: "left",
+        advanceOn: "next",
+      },
+    ],
+    finish: {
+      title: "Pronto! 🧩",
+      message: "O menu do NERP agora mostra só o que você ligou. Dá para mudar quando quiser.",
+    },
+  },
+  {
     key: "nerp.erp-carteira.import",
     app: "nerp",
     title: "Importar a carteira de clientes do Winthor",

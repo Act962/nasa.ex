@@ -33,6 +33,9 @@ import { useCheckPermission } from "@/hooks/use-check-permission";
 import { CatalogOnlineSettingsForm } from "./catalog-online-settings-form";
 import { SalesApproversCard } from "./sales-approvers-card";
 import { ErpCarteiraCard } from "@/features/erp-carteira/components/erp-carteira-card";
+import { useNerpConnection } from "@/features/nerp/hooks/use-nerp-connection";
+import { NerpFeaturesPicker } from "@/features/nerp/components/nerp-features-picker";
+import type { NerpFeatureKey } from "@/features/nerp/lib/features";
 
 const CONNECT_URL = `/api/integrations/nerp/start?returnUrl=${encodeURIComponent("/integrations/nerp")}`;
 
@@ -43,11 +46,14 @@ type NerpApp = {
   icon: LucideIcon;
   scope: string;
   href: string;
+  /** Funcionalidade do NERP que libera o card (spec 0199, RF-6). */
+  feature: NerpFeatureKey;
 };
 
 const NERP_APPS: NerpApp[] = [
   {
     key: "catalogo-online",
+    feature: "catalog",
     name: "Catálogo online",
     description: "Pedidos do catálogo viram leads; o Astro negocia, cobra via PIX e manda para a entrega.",
     icon: ShoppingCart,
@@ -56,6 +62,7 @@ const NERP_APPS: NerpApp[] = [
   },
   {
     key: "erp",
+    feature: "sales",
     name: "ERP · Vendas",
     description: "Vendas, pedidos e dashboard do NERP dentro do Órbita.",
     icon: Receipt,
@@ -64,6 +71,7 @@ const NERP_APPS: NerpApp[] = [
   },
   {
     key: "estoque",
+    feature: "products",
     name: "Produtos e estoque",
     description: "Catálogo de produtos, categorias e saldo de estoque.",
     icon: Boxes,
@@ -72,6 +80,7 @@ const NERP_APPS: NerpApp[] = [
   },
   {
     key: "clientes",
+    feature: "customers",
     name: "Clientes",
     description: "Base de clientes do NERP sincronizada com os leads.",
     icon: Users,
@@ -80,6 +89,7 @@ const NERP_APPS: NerpApp[] = [
   },
   {
     key: "financeiro",
+    feature: "dashboard",
     name: "Financeiro",
     description: "Pagamentos confirmados no Órbita entram como venda confirmada no NERP.",
     icon: Wallet,
@@ -88,6 +98,7 @@ const NERP_APPS: NerpApp[] = [
   },
   {
     key: "catalogo-promocional",
+    feature: "catalog",
     name: "Catálogo promocional",
     description: "Configurações e vitrine do catálogo da loja.",
     icon: Megaphone,
@@ -107,6 +118,7 @@ const FLOW_STEPS = [
 
 export function NerpIntegrationHub() {
   const searchParams = useSearchParams();
+  const { enabledFeatures } = useNerpConnection();
   const integration = useNerpCatalogIntegration();
   const disconnect = useDisconnectNerp();
   const { checkPermission, isLoading: isLoadingPermissions } = useCheckPermission();
@@ -206,9 +218,12 @@ export function NerpIntegrationHub() {
       </Card>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Aplicações do NERP</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Aplicações do NERP</h2>
+          <NerpFeaturesPicker />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {NERP_APPS.map((app) => {
+          {NERP_APPS.filter((app) => enabledFeatures.includes(app.feature)).map((app) => {
             const isGranted = !!data?.connection.scopes.includes(app.scope);
             return (
               <Link key={app.key} href={app.href} className="group">
@@ -230,6 +245,7 @@ export function NerpIntegrationHub() {
         </div>
       </section>
 
+      {enabledFeatures.includes("catalog") && (
       <Card id="catalogo-online">
         <CardHeader>
           <CardTitle>Catálogo online → Astro → Logística</CardTitle>
@@ -266,9 +282,10 @@ export function NerpIntegrationHub() {
           </p>
         </CardContent>
       </Card>
+      )}
 
-      {isConnected && <SalesApproversCard canEdit={canConfigureCatalog} />}
-      {isConnected && <ErpCarteiraCard />}
+      {isConnected && enabledFeatures.includes("sales") && <SalesApproversCard canEdit={canConfigureCatalog} />}
+      {isConnected && enabledFeatures.includes("customers") && <ErpCarteiraCard />}
     </div>
   );
 }

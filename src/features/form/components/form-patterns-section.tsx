@@ -21,6 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 
 interface FormTemplate {
   id: string;
@@ -207,7 +208,7 @@ export function FormPatternsSection() {
           <h3 className="text-xl font-semibold tracking-tight">Modelos prontos</h3>
           <p className="text-sm text-muted-foreground">Comece com um formulário pronto e ajuste do seu jeito.</p>
         </div>
-        <div className="grid w-full min-w-0 grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <div data-guide={GUIDE_ANCHORS.formStarterTemplates.id} className="grid w-full min-w-0 grid-cols-2 gap-2.5 lg:grid-cols-4">
           {STARTER_FORM_TEMPLATES.map((starterTemplate) => (
             <button
               key={starterTemplate.id}

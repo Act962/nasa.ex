@@ -6,10 +6,12 @@ import { deleteProductInputSchema } from "@/http/nerp/products/schemas";
 import { getNerpConfig } from "../_helpers";
 import { withNerpErrorTracking } from "../_errors";
 import { requireOrgAdmin } from "../_access";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 export const deleteNerpProduct = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("products"))
   .input(deleteProductInputSchema)
   .handler(async ({ input, context }) => {
     await requireOrgAdmin(context.org.id, context.user.id);

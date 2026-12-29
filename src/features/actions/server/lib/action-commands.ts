@@ -1,6 +1,8 @@
 import "server-only";
 import { ORPCError } from "@orpc/server";
 import { Prisma } from "@/generated/prisma/client";
+import { createNextRecurringActionSafely } from "./create-next-recurring-action";
+import type { ActionRecurrenceValue } from "../../lib/action-recurrence";
 import prisma from "@/lib/prisma";
 import { awardPoints } from "@/app/router/space-point/utils";
 import { logActivity } from "@/features/admin/lib/activity-logger";
@@ -77,6 +79,9 @@ export interface CreateWorkspaceActionInput {
   priority: ActionPriority;
   dueDate?: Date;
   startDate?: Date;
+  /** Ação que se repete (spec 0203). Exige `dueDate`. */
+  recurrence?: ActionRecurrenceValue | null;
+  recurrenceEndsAt?: Date | null;
   workspaceId: string;
   columnId: string;
   /** Cliente do card, só em quadro de acompanhamento: o card nasce com o checklist da jornada (spec 0193, RF-24). */
@@ -93,7 +98,15 @@ export interface CreateWorkspaceActionInput {
   registrationUrl?: string | null;
 }
 
+/** Repetir exige data de entrega (spec 0203, RF-2 e CA-8). */
+function assertRecurrenceHasDueDate(recurrence: ActionRecurrenceValue | null | undefined, dueDate: Date | null | undefined) {
+  if (recurrence && !dueDate) {
+    throw new ORPCError("BAD_REQUEST", { message: "Defina a data de entrega para repetir a ação." });
+  }
+}
+
 export async function createWorkspaceAction({ organizationId, actor, via, input }: ActorContext & { input: CreateWorkspaceActionInput }) {
+  assertRecurrenceHasDueDate(input.recurrence, input.dueDate);
   // Sem validar destino, um id de workspace/coluna de outra org injeta o card no board alheio.
   const column = await findColumnInOrg(input.columnId, organizationId);
   if (!column || column.workspaceId !== input.workspaceId) {
@@ -128,6 +141,8 @@ export async function createWorkspaceAction({ organizationId, actor, via, input 
         priority: input.priority,
         dueDate: input.dueDate,
         startDate: input.startDate,
+        recurrence: input.recurrence ?? null,
+        recurrenceEndsAt: input.recurrence ? input.recurrenceEndsAt ?? null : null,
         workspaceId: input.workspaceId,
         // Obrigatório para aparecer no calendário do workspace (`getWorkspaceCalendar` filtra por ele).
         organizationId,
@@ -207,6 +222,9 @@ export interface UpdateWorkspaceActionInput {
   startDate?: Date | null;
   endDate?: Date | null;
   isDone?: boolean;
+  /** Ação que se repete (spec 0203). `null` para de repetir (RF-8). */
+  recurrence?: ActionRecurrenceValue | null;
+  recurrenceEndsAt?: Date | null;
   orgProjectId?: string | null;
   isPublic?: boolean;
   eventCategory?: EventCategory | null;
@@ -231,6 +249,11 @@ export async function updateWorkspaceAction({ org, actor, via, input }: { org: A
 
   const access = await resolveActionAccess(actionId, { userId: actor.id, org }, { action: previous });
   if (!access?.canEdit) throw new ORPCError("FORBIDDEN", { message: "Você não tem permissão para editar esta ação" });
+
+  const effectiveRecurrence = data.recurrence !== undefined ? data.recurrence : previous.recurrence;
+  const effectiveDueDate = data.dueDate !== undefined ? data.dueDate : previous.dueDate;
+  assertRecurrenceHasDueDate(effectiveRecurrence, effectiveDueDate);
+  if (data.recurrence === null) data.recurrenceEndsAt = null;
 
   // Coluna destino da mesma org, senão dá para empurrar a ação para o board de outro tenant.
   if (data.columnId) {
@@ -274,6 +297,7 @@ export async function updateWorkspaceAction({ org, actor, via, input }: { org: A
 
   if (!previous.isDone && data.isDone === true) {
     await awardPoints(previous.createdBy, organizationId, "complete_card", "Card concluído ✅");
+    await createNextRecurringActionSafely(actionId);
   }
 
   const changedFields: string[] = [];

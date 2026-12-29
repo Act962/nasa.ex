@@ -1,3 +1,4 @@
+import { ACTION_RECURRENCES } from "@/features/actions/lib/action-recurrence";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
@@ -18,6 +19,8 @@ export const updateAction = base
       startDate: z.date().nullable().optional(),
       endDate: z.date().nullable().optional(),
       isDone: z.boolean().optional(),
+      recurrence: z.enum(ACTION_RECURRENCES).nullable().optional(),
+      recurrenceEndsAt: z.date().nullable().optional(),
       orgProjectId: z.string().nullable().optional(),
       isPublic: z.boolean().optional(),
       eventCategory: z.enum(EVENT_CATEGORY_VALUES).nullable().optional(),

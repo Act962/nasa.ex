@@ -5,6 +5,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { normalizeSearchText } from "@/features/form-records/lib/record-fields";
 import { LOOKUP_SOURCES } from "@/features/form-records/lib/orbit-lookup-value";
+import { formRecordsWhere } from "@/features/form/server/responses-access";
 
 // Busca do campo "Busca no Órbita" (spec 0075, RF-7). Só para membro logado
 // da organização: formulário público nunca chega aqui com sessão.
@@ -93,6 +94,7 @@ export const searchLookup = base
       where: {
         organizationId,
         formId: input.sourceFormId,
+        ...(await formRecordsWhere(input.sourceFormId, context.user.id)),
         ...(input.recordId ? { id: input.recordId } : {}),
         ...(query ? { searchText: { contains: normalizeSearchText(query) } } : {}),
       },

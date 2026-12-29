@@ -38,6 +38,8 @@ interface MemberListProps {
   members: Member[];
   currentUserId?: string;
   isMaster: boolean;
+  /** Master ou Moderador (spec 0201). */
+  canEditPermissions?: boolean;
   canManage: boolean;
   onUpdateRole: (memberId: string, role: string) => void;
   onRemoveMember: (memberId: string) => void;
@@ -49,6 +51,7 @@ export function MemberList({
   members,
   currentUserId,
   isMaster,
+  canEditPermissions = false,
   canManage,
   onUpdateRole,
   onRemoveMember,
@@ -120,7 +123,7 @@ export function MemberList({
                   </SelectContent>
                 </Select>
 
-                {isMaster && member.role !== "owner" && onEditPermissions ? (
+                {canEditPermissions && member.role !== "owner" && member.role !== "moderador" && onEditPermissions ? (
                   <Button
                     variant="ghost"
                     size="icon"

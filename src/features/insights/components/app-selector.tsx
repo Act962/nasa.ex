@@ -31,6 +31,7 @@ import { appSectionElementId } from "./apps-sections";
 import type { AppModule } from "@/features/insights/types";
 import { ALL_MODULES } from "@/features/insights/types";
 import { useDashboardStore } from "../hooks/use-dashboard-store";
+import { SIDEBAR_NAV_ITEMS } from "@/features/apps/lib/sidebar-items";
 
 export type { AppModule };
 export { ALL_MODULES };
@@ -45,7 +46,7 @@ interface ModuleDef {
   border: string;
 }
 
-export const MODULE_DEFS: ModuleDef[] = [
+const MODULE_DEFS_RAW: ModuleDef[] = [
   {
     id: "tracking",
     label: "Tracking",
@@ -186,6 +187,32 @@ export const MODULE_DEFS: ModuleDef[] = [
   { id: "nerp", label: "NERP", icon: Store, color: "text-info", bg: "bg-info/10", activeBg: "bg-info", border: "border-info" },
   { id: "star-friends", label: "Star Friends", icon: Gift, color: "text-info", bg: "bg-info/10", activeBg: "bg-info", border: "border-info" },
 ];
+
+// App do Insights → item do menu lateral. O ícone vem do menu, para os dois serem sempre iguais.
+const MODULE_SIDEBAR_KEY: Partial<Record<AppModule, string>> = {
+  tracking: "tracking",
+  chat: "nasachat",
+  forge: "forge",
+  spacetime: "spacetime",
+  "nasa-planner": "nasa-planner",
+  integrations: "integrations",
+  workspace: "workspaces",
+  forms: "cosmic",
+  nbox: "nbox",
+  payment: "payment",
+  linnker: "linnker",
+  "space-station": "space-station",
+  "nasa-route": "nasa-route",
+  campanhas: "campanhas",
+  trafego: "trafego",
+  "star-friends": "star-friends",
+};
+
+export const MODULE_DEFS: ModuleDef[] = MODULE_DEFS_RAW.map((moduleDef) => {
+  const sidebarKey = MODULE_SIDEBAR_KEY[moduleDef.id];
+  const sidebarItem = sidebarKey ? SIDEBAR_NAV_ITEMS.find((item) => item.key === sidebarKey) : undefined;
+  return sidebarItem ? { ...moduleDef, icon: sidebarItem.icon } : moduleDef;
+});
 
 interface AppSelectorProps {
   selected: AppModule[];

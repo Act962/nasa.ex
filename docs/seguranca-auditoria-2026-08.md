@@ -418,6 +418,15 @@ implementação correspondente.
 | **Impacto** | **Alteração entre empresas.** Qualquer usuário logado listava, criava, editava, ligava ou apagava o menu salvo de qualquer funil pelo id; esse menu é o texto enviado aos clientes da empresa no WhatsApp |
 | **Correção** | `canAccessTrackingMenus` / `canAccessMenu` (`src/app/router/ia/button-preset-access.ts`): só membro da empresa dona do funil. Quem não é membro recebe a mesma resposta de id inexistente; a listagem devolve vazio |
 
+### A9 — MCP alterava dados contra as permissões no Tracking, Workspace e Jornada; relatório salvo lido sem login
+
+| | |
+| --- | --- |
+| **Status** | ✅ corrigido em `feature/W-ponto-escala-de-trabalho-20261226` (spec 0201, Etapa 1), PR a abrir |
+| **Arquivos** | `src/features/external-ai/server/mcp/mcp-guard.ts`, `tracking-mcp-tools.ts`, `workspace-mcp-tools.ts`, `src/app/router/insights/saved-reports/get-saved-report.ts` |
+| **Impacto** | **Permissão contornada pela IA.** Pelo MCP, quem participava do funil ou do workspace criava, mudava e excluía mesmo com a ação desligada pelo Master. Separado: `getSavedReport` devolvia qualquer relatório do Insights pelo id, sem login nem empresa |
+| **Correção** | Porteiro único do MCP: confere a exceção configurada no Tracking/Workspace/Jornada, aplica "Pelo MCP: só consultar" e registra toda alteração nas Atividades. `getSavedReport` exige login e filtra pela empresa ativa. Tracking, Chat, Formulários e Workspace: a tela também passou a conferir, por recurso (Etapa 2) |
+
 ## 🟡 Médios
 
 | # | Item | Arquivo | Ação |
@@ -463,3 +472,4 @@ Registrados para não serem re-auditados sem motivo:
 | 2026-10-01 | A7 adicionado e corrigido (Insights lia dados de qualquer empresa pelo ID), achado ao auditar os filtros do Insights. |
 | 2026-10-11 | A8 adicionado e corrigido (menus de botões do atendimento sem conferência de empresa), achado ao implementar a trava do modelo de atendimento (spec 0097). |
 | 2026-12-07 | S5: lote das rotas de coluna do workspace (`router/column/`), achado no CRUD do Workspace pelo MCP (spec 0169). |
+| 2026-12-27 | A9 adicionado e corrigido (MCP contra as permissões no Tracking/Workspace/Jornada e `getSavedReport` sem login), achado na spec 0201. |

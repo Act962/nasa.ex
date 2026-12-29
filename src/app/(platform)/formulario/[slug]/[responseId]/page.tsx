@@ -267,6 +267,16 @@ export default function Page() {
         </div>
       </header>
 
+      {/* Quem cadastrou e quando (spec 0198, RF-10). */}
+      {response && (
+        <div className="border-b">
+          <div className="max-w-[920px] mx-auto px-4 py-1.5 text-xs text-muted-foreground">
+            Cadastrado {createdBy?.name ? `por ${createdBy.name} ` : ""}em{" "}
+            {new Date(response.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" })}
+          </div>
+        </div>
+      )}
+
       {/* Sem permissão de edição: o conteúdo continua inteiramente visível,
           só os campos ficam desabilitados (spec 0005, RF-10). */}
       {!canEdit && !isLoading && (

@@ -27,6 +27,7 @@ export const NOTIF_TYPES = {
   PAYMENT_APPROVAL_PENDING:  "PAYMENT_APPROVAL_PENDING",
   PAYMENT_APPROVAL_APPROVED: "PAYMENT_APPROVAL_APPROVED",
   PAYMENT_APPROVAL_REJECTED: "PAYMENT_APPROVAL_REJECTED",
+  WHATSAPP_CALL_BLOCKED:     "WHATSAPP_CALL_BLOCKED",
   PAYMENT_RECEIVED:          "PAYMENT_RECEIVED",
   PAYMENT_OVERDUE_ALERT:     "PAYMENT_OVERDUE_ALERT",
   PAYMENT_DUNNING_SENT:      "PAYMENT_DUNNING_SENT",
@@ -74,6 +75,7 @@ export const NOTIF_META: Record<NotifType, { label: string; appKey: string; desc
   // ── NASA Payment Fase 2 ─────────────────────────────────────────────────
   PAYMENT_APPROVAL_PENDING:  { label: "Aprovação de pagamento pendente",  appKey: "financeiro", description: "Há um pagamento aguardando sua aprovação" },
   PAYMENT_APPROVAL_APPROVED: { label: "Pagamento aprovado",                appKey: "financeiro", description: "Seu pedido de pagamento foi aprovado" },
+  WHATSAPP_CALL_BLOCKED:     { label: "Ligação bloqueada pela Meta",       appKey: "chat",       description: "A Meta impediu uma ligação do WhatsApp oficial" },
   PAYMENT_APPROVAL_REJECTED: { label: "Pagamento rejeitado",               appKey: "financeiro", description: "Seu pedido de pagamento foi rejeitado" },
   PAYMENT_RECEIVED:          { label: "Recebimento confirmado",            appKey: "financeiro", description: "Uma conta a receber foi paga pelo cliente" },
   PAYMENT_OVERDUE_ALERT:     { label: "Pagamento em atraso",               appKey: "financeiro", description: "Uma conta venceu e segue pendente" },

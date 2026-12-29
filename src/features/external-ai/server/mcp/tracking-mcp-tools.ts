@@ -38,6 +38,7 @@ import { ORG_MANAGER_ROLES } from "@/features/trackings/server/tracking-org-scop
 import { isAttendanceStateEnabled } from "@/features/org-defaults/lib/attendance/flag";
 import { TRACKING_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
+import { assertMcpAppPermission } from "./mcp-guard";
 
 // Tracking pelo MCP (specs 0145 e 0166): a IA da pessoa lê e mexe nos funis em que ela participa, com os efeitos da tela.
 
@@ -80,6 +81,7 @@ async function loadOrganizationRole(caller: ExternalAiCaller, organizationId: st
     where: { userId_organizationId: { userId: caller.userId, organizationId } },
     select: { role: true },
   });
+  if (member) await assertMcpAppPermission(caller, organizationId, "tracking");
   return member?.role ?? null;
 }
 
@@ -96,6 +98,7 @@ async function loadTracking(caller: ExternalAiCaller, trackingId: string, option
     select: { id: true, name: true, organizationId: true, participants: { where: { userId: caller.userId }, select: { role: true } } },
   });
   if (!tracking) throw new Error(NOT_FOUND_TRACKING);
+  await assertMcpAppPermission(caller, tracking.organizationId, "tracking");
   const role = tracking.participants[0]?.role;
   if (access === "edit" && role === "VIEWER") {
     throw new Error(`Você só pode ver o funil "${tracking.name}", não mudar leads nele.`);

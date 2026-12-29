@@ -4,6 +4,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
+import { RESOURCES_BY_APP, isFullAccessRole, resourcesToKeepOnViewChange } from "@/features/permissions/lib/app-permission-catalog";
 
 export const updatePermission = base
   .use(requiredAuthMiddleware)
@@ -24,23 +25,34 @@ export const updatePermission = base
   .handler(async ({ input, context }) => {
     const orgId = context.org.id;
 
-    // Only owner (master) can change permissions
+    // Só Master ou Moderador alteram permissões (spec 0201, RF-1)
     const currentMember = await prisma.member.findFirst({
       where: { organizationId: orgId, userId: context.user.id },
     });
-    if (!currentMember || currentMember.role !== "owner") {
-      throw new ORPCError("FORBIDDEN", { message: "Apenas o Master pode alterar permissões" });
+    if (!currentMember || !isFullAccessRole(currentMember.role)) {
+      throw new ORPCError("FORBIDDEN", { message: "Apenas o Master ou um Moderador pode alterar permissões" });
     }
 
-    // Cannot change owner permissions
-    if (input.role === "owner") {
-      throw new ORPCError("BAD_REQUEST", { message: "Permissões do Master não podem ser alteradas" });
+    if (isFullAccessRole(input.role)) {
+      throw new ORPCError("BAD_REQUEST", { message: "Master e Moderador sempre têm acesso a tudo" });
     }
 
     const canApprove = input.canApprove ?? false;
     const canPay     = input.canPay     ?? false;
 
-    await prisma.orgPermission.upsert({
+    const appKeys = [input.appKey, ...(RESOURCES_BY_APP[input.appKey] ?? []).map((resource) => resource.key)];
+    const savedRows = await prisma.orgPermission.findMany({
+      where: { organizationId: orgId, role: input.role, appKey: { in: appKeys } },
+      select: { appKey: true, canView: true, canCreate: true, canEdit: true, canDelete: true, canApprove: true, canPay: true },
+    });
+    const keptResources = resourcesToKeepOnViewChange(
+      input.role,
+      input.appKey,
+      { canView: input.canView, canCreate: input.canCreate, canEdit: input.canEdit, canDelete: input.canDelete, canApprove, canPay },
+      Object.fromEntries(savedRows.map(({ appKey, ...permissions }) => [appKey, permissions])),
+    );
+
+    const saveApp = prisma.orgPermission.upsert({
       where: { organizationId_role_appKey: { organizationId: orgId, role: input.role, appKey: input.appKey } },
       create: {
         organizationId: orgId,
@@ -62,6 +74,11 @@ export const updatePermission = base
         canPay,
       },
     });
+    const keepResources = prisma.orgPermission.createMany({
+      data: keptResources.map(({ key, permissions }) => ({ organizationId: orgId, role: input.role, appKey: key, ...permissions })),
+      skipDuplicates: true,
+    });
+    await prisma.$transaction([saveApp, keepResources]);
 
     // Log activity
     await prisma.orgActivityLog.create({

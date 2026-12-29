@@ -1,0 +1,142 @@
+"use client";
+
+import { useState } from "react";
+import { CheckIcon } from "lucide-react";
+import type { GameRendererProps } from "../../lib/play-types";
+import { buildWordSearchGrid, cellsBetween, matchWord, type GridCell } from "../../lib/word-search-grid";
+import { DrawRetry } from "./draw-retry";
+import { usePrizeDraw } from "./use-prize-draw";
+
+// Caça-palavras (spec 0204). Arraste o dedo sobre a palavra (ou toque na primeira e na última letra).
+// Achadas todas, o servidor sorteia o prêmio; achar rápido não muda a chance.
+
+const FOUND_COLORS = ["#f59e0b", "#10b981", "#3b82f6", "#ec4899", "#8b5cf6", "#ef4444", "#14b8a6", "#eab308"];
+
+function cellKey(cell: GridCell): string {
+  return `${cell.row}-${cell.column}`;
+}
+
+export function WordSearchGame({ settings, onPlay, onFinished, isDisabled }: GameRendererProps) {
+  const [grid] = useState(() => buildWordSearchGrid(settings.wordSearchWords));
+  const [foundWords, setFoundWords] = useState<string[]>([]);
+  const [dragStart, setDragStart] = useState<GridCell | null>(null);
+  const [dragEnd, setDragEnd] = useState<GridCell | null>(null);
+  const [tapStart, setTapStart] = useState<GridCell | null>(null);
+  const { isDrawing, hasFailed, drawPrize } = usePrizeDraw({ requestPrize: onPlay, onFinished, revealDelayMs: 1200 });
+  const isComplete = grid.words.length > 0 && foundWords.length === grid.words.length;
+
+  const foundColorByCell = new Map<string, string>();
+  grid.words.forEach((placed) => {
+    const index = foundWords.indexOf(placed.word);
+    if (index >= 0) placed.cells.forEach((cell) => foundColorByCell.set(cellKey(cell), FOUND_COLORS[index % FOUND_COLORS.length]));
+  });
+  const selectionStart = dragStart ?? tapStart;
+  const selectedKeys = new Set(selectionStart && dragEnd ? cellsBetween(selectionStart, dragEnd).map(cellKey) : selectionStart ? [cellKey(selectionStart)] : []);
+
+  const trySelection = (start: GridCell, end: GridCell) => {
+    const word = matchWord(grid, cellsBetween(start, end), foundWords);
+    if (!word) return false;
+    const next = [...foundWords, word];
+    setFoundWords(next);
+    if (next.length === grid.words.length) drawPrize();
+    return true;
+  };
+
+  const cellFromPoint = (clientX: number, clientY: number): GridCell | null => {
+    const element = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+    const value = element?.closest<HTMLElement>("[data-cell]")?.dataset.cell;
+    if (!value) return null;
+    const [row, column] = value.split("-").map(Number);
+    return { row, column };
+  };
+
+  const handlePointerDown = (event: React.PointerEvent) => {
+    if (isDisabled || isComplete) return;
+    const cell = cellFromPoint(event.clientX, event.clientY);
+    if (!cell) return;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    setDragStart(cell);
+    setDragEnd(cell);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent) => {
+    if (!dragStart) return;
+    const cell = cellFromPoint(event.clientX, event.clientY);
+    if (cell && (cell.row !== dragEnd?.row || cell.column !== dragEnd?.column)) setDragEnd(cell);
+  };
+
+  const handlePointerUp = () => {
+    if (!dragStart || !dragEnd) return;
+    const isTap = dragStart.row === dragEnd.row && dragStart.column === dragEnd.column;
+    if (!isTap) {
+      trySelection(dragStart, dragEnd);
+      setTapStart(null);
+    } else if (tapStart && cellKey(tapStart) !== cellKey(dragStart)) {
+      trySelection(tapStart, dragStart);
+      setTapStart(null);
+    } else {
+      setTapStart(tapStart ? null : dragStart);
+    }
+    setDragStart(null);
+    setDragEnd(null);
+  };
+
+  return (
+    <div className="flex flex-col items-center gap-4 [@container_(orientation:landscape)]:flex-row [@container_(orientation:landscape)]:items-start [@container_(orientation:landscape)]:gap-8">
+      <div
+        className="grid aspect-square w-[min(90cqw,calc(100cqh-230px),600px)] touch-none select-none gap-1 rounded-2xl bg-white p-2 shadow-2xl"
+        style={{ gridTemplateColumns: `repeat(${grid.size}, minmax(0, 1fr))` }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={() => {
+          setDragStart(null);
+          setDragEnd(null);
+        }}
+      >
+        {grid.letters.flatMap((line, row) =>
+          line.map((letter, column) => {
+            const key = cellKey({ row, column });
+            const foundColor = foundColorByCell.get(key);
+            const isSelected = selectedKeys.has(key);
+            return (
+              <div
+                key={key}
+                data-cell={key}
+                className="flex items-center justify-center rounded-md text-[clamp(14px,2.6cqmin,28px)] font-extrabold text-slate-800 transition-colors"
+                style={{ backgroundColor: isSelected ? settings.colors.button : foundColor ? `${foundColor}80` : "#f1f5f9", color: isSelected ? settings.colors.buttonText : undefined }}
+              >
+                {letter}
+              </div>
+            );
+          }),
+        )}
+      </div>
+      <div className="flex flex-col items-center gap-3 [@container_(orientation:landscape)]:w-52 [@container_(orientation:landscape)]:items-start">
+        <p className="text-lg font-semibold" style={{ color: settings.colors.text }}>
+          Ache as palavras ({foundWords.length}/{grid.words.length})
+        </p>
+        <ul className="flex max-w-[90cqw] flex-wrap justify-center gap-2 [@container_(orientation:landscape)]:flex-col [@container_(orientation:landscape)]:justify-start">
+          {grid.words.map((placed) => {
+            const index = foundWords.indexOf(placed.word);
+            const isFound = index >= 0;
+            return (
+              <li
+                key={placed.word}
+                className="flex items-center gap-2 rounded-full px-4 py-1.5 text-lg font-bold"
+                style={{ backgroundColor: isFound ? FOUND_COLORS[index % FOUND_COLORS.length] : "rgba(255,255,255,0.15)", color: isFound ? "#fff" : settings.colors.text }}
+              >
+                {isFound ? <CheckIcon className="size-4" /> : null}
+                <span className={isFound ? "line-through" : undefined}>{placed.word}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="text-lg font-semibold" style={{ color: settings.colors.text }}>
+          {isDrawing ? "Sorteando seu prêmio…" : isComplete ? "Muito bem!" : tapStart ? "Agora toque na última letra" : "Arraste o dedo sobre a palavra"}
+        </p>
+        {hasFailed ? <DrawRetry settings={settings} onRetry={drawPrize} /> : null}
+      </div>
+    </div>
+  );
+}

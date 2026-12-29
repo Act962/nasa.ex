@@ -3,6 +3,7 @@ import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 const periodTypeSchema = z.enum([
   "DAILY",
@@ -26,6 +27,7 @@ const listSalesGoalRankingInputSchema = z.object({
 export const listSalesGoalRanking = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("ranking"))
   .input(listSalesGoalRankingInputSchema)
   .handler(async ({ input, context }) => {
     const period = await prisma.salesGoalPeriod.findFirst({

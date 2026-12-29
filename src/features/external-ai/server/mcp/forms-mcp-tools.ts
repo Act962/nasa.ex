@@ -20,8 +20,10 @@ import { buildPublicFormUrl } from "@/features/form/lib/public-form-url";
 import { createFormRecord, setFormPublished, type FormActor } from "@/features/form/server/form-commands";
 import { flattenBlocks, parseResponse, type RecordBlock } from "@/features/form-records/lib/response-values";
 import { isOrgActionAllowed, resolveOrgPermissions } from "@/features/permissions/server/resolve-org-permissions";
+import { assertMcpToolResource } from "./mcp-guard";
 import { FORMS_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
+import { visibleResponsesWhere } from "@/features/form/server/responses-access";
 
 // Formulário pelo MCP (spec 0154): ler respostas legíveis e montar formulários com os mesmos blocos do editor.
 
@@ -47,7 +49,8 @@ async function listCallerOrganizationIds(caller: ExternalAiCaller): Promise<stri
 
 async function isFormsActionAllowed(caller: ExternalAiCaller, organizationId: string, action: FormAction): Promise<boolean> {
   if (caller.credential === "key" && !caller.organizationIds.includes(organizationId)) return false;
-  return isOrgActionAllowed(await resolveOrgPermissions(caller.userId, organizationId), APP_KEY, action);
+  const isResourceChecked = action !== "view" && (await assertMcpToolResource(organizationId));
+  return isOrgActionAllowed(await resolveOrgPermissions(caller.userId, organizationId), APP_KEY, isResourceChecked ? "view" : action);
 }
 
 /** O app aparece para quem pode ver Formulários em alguma empresa. Para no primeiro "sim". */
@@ -85,10 +88,17 @@ async function loadActor(caller: ExternalAiCaller): Promise<FormActor> {
  * O dono da empresa vê todas.
  */
 async function responseVisibilityFilter(caller: ExternalAiCaller, organizationId: string): Promise<Prisma.FormResponsesWhereInput> {
+  // Quem vê as fichas do formulário (spec 0198) vale também para a IA.
+  const formVisibility = await visibleResponsesWhere(organizationId, caller.userId);
   const member = await prisma.member.findFirst({ where: { userId: caller.userId, organizationId }, select: { role: true } });
-  if (member?.role === "owner") return {};
+  if (member?.role === "owner") return formVisibility;
   const participations = await prisma.trackingParticipant.findMany({ where: { userId: caller.userId, tracking: { organizationId } }, select: { trackingId: true } });
-  return { OR: [{ leadId: null }, { lead: { trackingId: { in: participations.map((participation) => participation.trackingId) } } }] };
+  return {
+    AND: [
+      formVisibility,
+      { OR: [{ leadId: null }, { lead: { trackingId: { in: participations.map((participation) => participation.trackingId) } } }] },
+    ],
+  };
 }
 
 /** CPF com só os dois últimos dígitos à vista. */

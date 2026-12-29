@@ -22,6 +22,7 @@ import { createNboxTransfer } from "@/features/nbox/server/transfers";
 import { startNboxUpload } from "@/features/nbox/server/uploads";
 import { NBOX_SCOPE, type ExternalAiCaller } from "../access-tokens";
 import { createScopedToolRunner } from "./tool-runner";
+import { noteMcpOrganization } from "./mcp-guard";
 
 // Nbox pelo MCP (spec 0148, RF-13 e RF-14): as mesmas funções da tela, com as regras de pasta restrita e de espaço.
 
@@ -46,6 +47,7 @@ async function listCallerOrganizationIds(caller: ExternalAiCaller): Promise<stri
 
 async function isNboxActionAllowed(caller: ExternalAiCaller, organizationId: string, action: NboxAction): Promise<boolean> {
   if (caller.credential === "key" && !caller.organizationIds.includes(organizationId)) return false;
+  noteMcpOrganization(organizationId);
   return isOrgActionAllowed(await resolveOrgPermissions(caller.userId, organizationId), APP_KEY, action);
 }
 

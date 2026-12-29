@@ -1,3 +1,4 @@
+import { PERMISSION_DENIED_MESSAGE } from "@/features/permissions/lib/permission-denied";
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { getUserAppPermissions } from "@/features/permissions/server/app-permission";
@@ -20,7 +21,7 @@ export const timeClockProcedure = base.use(requiredAuthMiddleware).use(async ({ 
   const permissions = await getUserAppPermissions(organizationId, context.user.id, TIME_CLOCK_APP_KEY);
   if (!permissions?.canView) {
     throw errors.FORBIDDEN({
-      message: "Seu papel não tem permissão para usar o Ponto. Fale com o Master (Configurações → Permissões).",
+      message: PERMISSION_DENIED_MESSAGE,
     });
   }
 

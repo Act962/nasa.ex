@@ -6,10 +6,12 @@ import { updateCatalogSettingsInputSchema } from "@/http/nerp/catalog-settings/s
 import { getNerpConfig } from "../_helpers";
 import { withNerpErrorTracking } from "../_errors";
 import { requireOrgAdmin } from "../_access";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 export const updateNerpCatalogSettings = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("catalog"))
   .input(updateCatalogSettingsInputSchema)
   .handler(async ({ input, context }) => {
     await requireOrgAdmin(context.org.id, context.user.id);

@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 
 /**
  * Anexos de um lead organizados em pastas. Faz UNION de:
@@ -88,7 +89,10 @@ export async function resolveLeadAttachments(
   leadId: string,
   limit = 200,
   // Link do cliente: arquivo de item interno (ou já apagado) do acompanhamento fica de fora (spec 0193, RF-9).
-  { isPublic = false }: { isPublic?: boolean } = {},
+  {
+    isPublic = false,
+    formResponsesWhere = {},
+  }: { isPublic?: boolean; /** Quem vê as fichas (spec 0198). */ formResponsesWhere?: Prisma.FormResponsesWhereInput } = {},
 ): Promise<AttachmentItem[]> {
   const [leadFiles, messages, formResponses] = await Promise.all([
     prisma.leadFile.findMany({
@@ -124,7 +128,7 @@ export async function resolveLeadAttachments(
       },
     }),
     prisma.formResponses.findMany({
-      where: { leadId },
+      where: { leadId, AND: [formResponsesWhere] },
       orderBy: { createdAt: "desc" },
       take: 50,
       select: {

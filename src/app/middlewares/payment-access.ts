@@ -1,3 +1,4 @@
+import { PERMISSION_DENIED_MESSAGE } from "@/features/permissions/lib/permission-denied";
 import { base } from "./base";
 import {
   type PaymentResource,
@@ -46,7 +47,7 @@ export function requirePaymentAccess(
 
     if (!access || !access.isAuthorized) {
       throw errors.FORBIDDEN({
-        message: "Sem acesso ao módulo financeiro",
+        message: PERMISSION_DENIED_MESSAGE,
       });
     }
 
@@ -58,7 +59,7 @@ export function requirePaymentAccess(
 
     if (!allowed) {
       throw errors.FORBIDDEN({
-        message: `Sua role (${access.role}) não permite ${action} em ${resource}`,
+        message: PERMISSION_DENIED_MESSAGE,
       });
     }
 

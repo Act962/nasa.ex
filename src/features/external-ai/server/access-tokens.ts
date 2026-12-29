@@ -1,4 +1,5 @@
 import "server-only";
+import { noteMcpOrganization } from "./mcp/mcp-guard";
 import { createHash, randomBytes } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import prisma from "@/lib/prisma";
@@ -127,6 +128,7 @@ const PLANNER_ACTION_LABEL: Record<PlannerAction, string> = { view: "ver", creat
 
 /** Empresa liberada na chave + permissão atual do dono no Planner dela (RNF-2). */
 export async function assertCallerOrganization(caller: ExternalAiCaller, organizationId: string, action: PlannerAction) {
+  noteMcpOrganization(organizationId);
   if (!caller.organizationIds.includes(organizationId)) {
     throw new Error("Empresa não liberada para esta conexão. Use list_clients para ver as empresas permitidas.");
   }

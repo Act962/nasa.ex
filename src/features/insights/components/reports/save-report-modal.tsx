@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useReportFolders } from "../../hooks/use-insights-report-folders";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { orpc } from "@/lib/orpc";
@@ -41,6 +43,8 @@ interface SaveReportModalProps {
   aiNarrative?: string;
 }
 
+const NO_FOLDER = "none";
+
 export function SaveReportModal({
   open,
   onOpenChange,
@@ -53,6 +57,8 @@ export function SaveReportModal({
   const [name, setName] = useState(defaultName);
   const [description, setDescription] = useState("");
   const [makePublic, setMakePublic] = useState(true);
+  const [folderId, setFolderId] = useState<string>(NO_FOLDER);
+  const { data: foldersData } = useReportFolders();
   const [savedToken, setSavedToken] = useState<string | null>(null);
   const queryClient = useQueryClient();
   // Captura as preferências de visibilidade de KPIs por seção (section-prefs)
@@ -74,12 +80,15 @@ export function SaveReportModal({
       snapshot: any;
       aiNarrative?: string;
       generateShareToken: boolean;
+      folderId: string | null;
     }) => orpc.insights.saveReport.call(vars),
     onSuccess: (data) => {
       toast.success("Relatório salvo!");
       emitTourResult({ kind: GUIDE_RESULT_KINDS.reportSaved });
       setSavedToken(data.report.shareToken ?? null);
       queryClient.invalidateQueries({ queryKey: ["insights", "listSavedReports"] });
+      queryClient.invalidateQueries({ queryKey: ["insights", "reportFolders"] });
+      queryClient.invalidateQueries({ queryKey: ["insights", "reportFolderEvolution"] });
     },
     onError: (err) => {
       toast.error(`Erro ao salvar: ${(err as Error).message}`);
@@ -139,6 +148,7 @@ export function SaveReportModal({
       snapshot: enrichedSnapshot,
       aiNarrative,
       generateShareToken: makePublic,
+      folderId: folderId === NO_FOLDER ? null : folderId,
     });
   };
 
@@ -147,6 +157,7 @@ export function SaveReportModal({
     setName(defaultName);
     setDescription("");
     setMakePublic(true);
+    setFolderId(NO_FOLDER);
     onOpenChange(false);
   };
 
@@ -188,6 +199,25 @@ export function SaveReportModal({
                 rows={3}
                 maxLength={500}
               />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="report-folder">Pasta</Label>
+              <Select value={folderId} onValueChange={setFolderId}>
+                <SelectTrigger id="report-folder" className="w-full" data-guide={GUIDE_ANCHORS.insightsReportFolderField.id}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_FOLDER}>Sem pasta</SelectItem>
+                  {(foldersData?.folders ?? []).map((folder) => (
+                    <SelectItem key={folder.id} value={folder.id}>
+                      {folder.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Na pasta, os relatórios salvos viram um gráfico de evolução. Crie pastas em Relatórios salvos.
+              </p>
             </div>
             <div className="flex items-center justify-between rounded-lg border px-3 py-2">
               <div className="space-y-0.5">

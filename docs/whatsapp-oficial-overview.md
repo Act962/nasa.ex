@@ -466,6 +466,23 @@ Credenciais por-tracking vivem no banco (`WhatsAppInstance.meta*`, cifradas). En
 
 ## 10. Changelog
 
+### 2026-12-29 — Correções nas ligações da equipe e no seletor de modelos
+
+- **Coexistência não recebe ligação pela API** ([Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users)): com `metaCoexistence`, `chatCall.callingStatus` devolve `isCoexistence`, a tela explica e `enableCalling` recusa.
+- `src/inngest/functions/end-unanswered-call.ts` (evento `calls/team.ringing`) garante o fim do toque. **"Resync" do Inngest depois do deploy.**
+- `server/human-call/call-message.ts` é o único jeito de mudar a mensagem da ligação: junta a chave no `metadata` direto no banco. `connect` repetido é ignorado.
+- Ligação da equipe (spec 0202): toca só para quem está com o Órbita aberto; sem ninguém, vai para o Astro ou fica perdida na conversa. Impedimento só marca o número quando o problema é do número ou da conta.
+- `list-whatsapp-templates.ts` devolve `hasButtons` e `hasCodeButton`; `OfficialTemplatePicker` ganhou `sends` (`text`, `image_header`, `code_button`) para cada tela mostrar os modelos que sabe enviar. `sendable` não mudou.
+- Status: 🚧 sem ligação nem envio real testado.
+
+### 2026-12-27 — Ligação atendida pela equipe no Chat (spec 0202)
+
+- Arquivos: `src/http/whats-oficial/calls.ts` (gravação no `accept`, `getOfficialCallingStatus`, `enableOfficialCalling`), `src/http/whats-oficial/meta-error.ts` (leitura comum da recusa da Meta, usada também nos modelos das Campanhas), `src/features/tracking-chat/server/human-call/`, `src/features/tracking-chat/lib/human-call/` (eventos, áudio do navegador, catálogo de impedimentos), `src/app/router/chat-call/`, `src/inngest/functions/store-call-recording.ts`, `src/features/tracking-chat/components/human-call/human-call-ringer.tsx`.
+- Webhook `calls`: com o flag `NEXT_PUBLIC_CHAT_HUMAN_CALLS` e o funil em "Equipe", o `connect` toca para os participantes (Pusher `private-user-*`) em vez de ir para o Astro; `terminate` fecha a ligação da equipe; `call_recording` dispara `calls/recording.available`.
+- Áudio direto navegador ↔ Meta (a Meta é ICE-lite); o servidor só repassa a resposta SDP no `pre_accept`/`accept`.
+- Colunas novas em `whatsapp_instances`: `calling_status`, `calling_checked_at`, `calling_blocked_code`, `calling_blocked_at` (migration `20261227180000_whatsapp_calling_status`).
+- Status: 🚧 codado, sem ligação real testada.
+
 | Data | Mudança |
 | --- | --- |
 | 2026-12-23 | **Editar e excluir modelos.** Novos `edit-message-template.ts` (`POST /{template_id}`, substitui todos os componentes) e `delete-message-template.ts` (`DELETE /{waba_id}/message_templates` com `hsm_id` + `name`, só aquele idioma). `getMessageTemplates` aceita `name` e lê `rejected_reason` e `parameter_format`. Spec 0192. |

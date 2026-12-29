@@ -479,6 +479,26 @@ export const GUIDE_ANCHORS = {
     id: "form.create-button",
     description: "Botão \"Criar formulário\" em /form",
   },
+  formResponsesVisibility: {
+    id: "form.settings.responses-visibility",
+    description: "Opção \"Quem vê as fichas\" nas configurações do formulário (spec 0198)",
+  },
+  nerpFeaturesButton: {
+    id: "nerp.features-button",
+    description: "Botão \"Escolher funcionalidades\" do NERP (spec 0199)",
+  },
+  nerpFeaturesList: {
+    id: "nerp.features-list",
+    description: "Lista de funcionalidades do NERP na janela de escolha",
+  },
+  formBuilderSettingsTab: {
+    id: "form.builder.settings-tab",
+    description: "Aba Configurações no editor de formulário",
+  },
+  formStarterTemplates: {
+    id: "form.starter-templates",
+    description: "Lista de modelos prontos de formulário",
+  },
   formCreateTitle: {
     id: "form.create.title",
     description: "Campo de título no modal de novo formulário",
@@ -566,6 +586,42 @@ export const GUIDE_ANCHORS = {
   actionCreateSubmit: {
     id: "action.create.submit",
     description: "Botão \"Criar ação\"",
+  },
+  playNewGame: {
+    id: "play.new-game",
+    description: "Botão \"Novo jogo\" do Órbita Play",
+  },
+  playPrizesTab: {
+    id: "play.prizes-tab",
+    description: "Aba \"Prêmios\" do jogo no Órbita Play",
+  },
+  playTotemTab: {
+    id: "play.totem-tab",
+    description: "Aba \"Totem\" do jogo: senha do admin e aparelhos vinculados",
+  },
+  playLiveTab: {
+    id: "play.live-tab",
+    description: "Aba Partida do Bingo e da Adedonha: regras da partida ao vivo",
+  },
+  playPhotoTab: {
+    id: "play.photo-tab",
+    description: "Aba Foto do Foto Totem no Órbita Play: moldura, câmera, Instagram e WhatsApp",
+  },
+  playOnlineTab: {
+    id: "play.online-tab",
+    description: "Aba Online do jogo no Órbita Play: link aberto, QR, limites e código pelo WhatsApp",
+  },
+  playDevicesNew: {
+    id: "play.devices-new",
+    description: "Botão Novo aparelho na tela Aparelhos do Órbita Play (totem com vários jogos).",
+  },
+  playDevicesCurrentGame: {
+    id: "play.devices-current-game",
+    description: "Seletor do jogo do momento de um aparelho, na tela Aparelhos do Órbita Play.",
+  },
+  actionRecurrence: {
+    id: "action.recurrence",
+    description: "Campo \"Repetir\" da ação (todo dia, dias úteis, semana, 15 dias, mês)",
   },
   actionAudioRecord: {
     id: "action.audio.record",
@@ -1087,6 +1143,26 @@ export const GUIDE_ANCHORS = {
     id: "insights.report.save",
     description: "Botão \"Salvar\" do relatório",
   },
+  insightsReportFolderField: {
+    id: "insights.report.folder",
+    description: "Escolha da pasta ao salvar o relatório",
+  },
+  insightsNewReportFolder: {
+    id: "insights.reports.new-folder",
+    description: "Botão \"Nova pasta\" em Relatórios salvos",
+  },
+  insightsReportFolderList: {
+    id: "insights.reports.folders",
+    description: "Lista de pastas em Relatórios salvos",
+  },
+  insightsFolderMetric: {
+    id: "insights.reports.folder-metric",
+    description: "Escolha do número no gráfico de evolução da pasta",
+  },
+  insightsReportsViewMode: {
+    id: "insights.reports.view-mode",
+    description: "Troca entre blocos e lista nos relatórios salvos",
+  },
   insightsAddInsightButton: {
     id: "insights.add-insight",
     description: "Botão \"Adicionar Insight\" de uma seção",
@@ -1186,6 +1262,30 @@ export const GUIDE_ANCHORS = {
   timeClockReportExport: {
     id: "ponto.report-export",
     description: "Botões \"Planilha\" e \"PDF\" do relatório do mês do Ponto",
+  },
+  timeClockScheduleTab: {
+    id: "ponto.schedule-tab",
+    description: "Aba \"Escala\" do app Ponto: calendário de turnos e folgas do mês (só para quem gerencia)",
+  },
+  timeClockGenerateSchedule: {
+    id: "ponto.generate-schedule",
+    description: "Botão \"Gerar mês 5x2\" da aba Escala do Ponto",
+  },
+  timeClockMemberHistory: {
+    id: "ponto.member-history",
+    description: "Botão da ficha do colaborador (últimos meses de jornada, folgas e extras) no cartão da aba Equipe do Ponto",
+  },
+  timeClockAdmissionDate: {
+    id: "ponto.admission-date",
+    description: "Campos \"Data de admissão\" e \"Férias em dia até\" na configuração do colaborador do Ponto",
+  },
+  timeClockMarkVacation: {
+    id: "ponto.mark-vacation",
+    description: "Botão \"Marcar férias\" da aba Escala do Ponto",
+  },
+  timeClockLaborRisks: {
+    id: "ponto.labor-risks",
+    description: "Quadro \"Riscos trabalhistas\" no topo do Relatório do Ponto: férias vencidas, folgas não dadas e jornada extrapolada",
   },
   webhooksAddEndpoint: {
     id: "webhooks.add-endpoint",

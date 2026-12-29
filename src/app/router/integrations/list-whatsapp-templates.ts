@@ -34,6 +34,9 @@ export interface WhatsAppTemplateSummary {
    * Só o envio dos fluxos manda os botões de resposta rápida; as outras telas continuam usando `sendable`.
    */
   flowSendable: boolean;
+  hasButtons: boolean;
+  /** Modelo de Autenticação com o botão de copiar o código: o envio precisa mandar o código também no botão. */
+  hasCodeButton: boolean;
   /** Botões de resposta rápida, na posição em que estão no template. */
   quickReplies: TemplateQuickReply[];
 }
@@ -46,6 +49,10 @@ export interface TemplateQuickReply {
 function isStaticButton(button: { type: string; url?: string }): boolean {
   if (button.type === "QUICK_REPLY" || button.type === "PHONE_NUMBER") return true;
   return button.type === "URL" && !!button.url && !button.url.includes("{{");
+}
+
+function isCodeButton(button: { type: string; url?: string }): boolean {
+  return button.type === "OTP" || (button.type === "URL" && !!button.url && button.url.includes("{{"));
 }
 
 function countPlaceholders(text: string | undefined): number {
@@ -87,6 +94,8 @@ export function summarizeTemplate(template: MessageTemplate): WhatsAppTemplateSu
     headerVariableCount,
     sendable,
     flowSendable,
+    hasButtons,
+    hasCodeButton: template.category === "AUTHENTICATION" && buttons.length === 1 && isCodeButton(buttons[0]),
     quickReplies,
   };
 }

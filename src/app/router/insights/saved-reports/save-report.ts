@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { randomUUID } from "crypto";
 import { z } from "zod";
+import { findOwnFolder } from "./report-folders";
 
 export const saveReport = base
   .use(requiredAuthMiddleware)
@@ -19,11 +20,16 @@ export const saveReport = base
       snapshot: z.any(),
       aiNarrative: z.string().optional(),
       generateShareToken: z.boolean().default(true),
+      folderId: z.string().nullish(),
     }),
   )
   .handler(async ({ input, context }) => {
     const shareToken = input.generateShareToken
       ? randomUUID().replace(/-/g, "")
+      : null;
+
+    const folder = input.folderId
+      ? await findOwnFolder(input.folderId, context.org.id, context.user.id)
       : null;
 
     const report = await prisma.savedInsightReport.create({
@@ -37,6 +43,7 @@ export const saveReport = base
         snapshot: (input.snapshot ?? {}) as Prisma.InputJsonValue,
         aiNarrative: input.aiNarrative ?? null,
         shareToken,
+        folderId: folder?.id ?? null,
       },
     });
 

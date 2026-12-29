@@ -9,6 +9,7 @@ import {
   resolveEditPolicy,
   EDIT_BLOCKED_MESSAGE,
 } from "@/features/form/lib/can-edit-response";
+import { formResponsesWhere } from "@/features/form/server/responses-access";
 
 /**
  * Lista todas as respostas de um lead pra UM formulário específico.
@@ -79,7 +80,7 @@ export const listResponsesOfForm = base
       }
 
       const responses = await prisma.formResponses.findMany({
-        where: { leadId: input.leadId, formId: input.formId },
+        where: { leadId: input.leadId, formId: input.formId, ...(await formResponsesWhere(input.formId, userId)) },
         orderBy: { createdAt: "desc" },
         select: {
           id: true,

@@ -1,6 +1,7 @@
 import { requiredAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/prisma";
+import { canViewAllResponsesOfForm } from "@/features/form/server/responses-access";
 import z from "zod";
 import { deriveResponseLabel } from "@/features/form/lib/derive-response-label";
 import {
@@ -59,6 +60,10 @@ export const updateResponseLabel = base
         },
       });
       if (!existing) {
+        throw errors.NOT_FOUND({ message: "Resposta não encontrada" });
+      }
+      // Quem não pode ver a ficha não pode mudá-la pelo id (spec 0198): só o autor ou quem vê todas.
+      if (existing.createdById !== userId && !(await canViewAllResponsesOfForm(existing.formId, userId))) {
         throw errors.NOT_FOUND({ message: "Resposta não encontrada" });
       }
 

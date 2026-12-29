@@ -14,6 +14,7 @@ export const APP_VIEW_KEYS = {
   contatos: ["contatos"],
   nbox: ["nbox"],
   ponto: ["ponto"],
+  play: ["play"],
   "nasa-planner": ["nasa-planner"],
   forge: ["forge", "forge-contracts"],
   "star-friends": ["star-friends"],

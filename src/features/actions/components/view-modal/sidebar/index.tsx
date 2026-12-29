@@ -3,6 +3,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusField } from "./status-field";
 import { PriorityField } from "./priority-field";
 import { DateFields } from "./date-fields";
+import { SidebarField } from "./sidebar-field";
+import { RecurrenceField } from "../../recurrence-field";
 import { ParticipantsField } from "./participant-field";
 import { InfoFields } from "./info-fields";
 import { TagsField } from "./tags-field";
@@ -112,6 +114,20 @@ export function ActionSidebar({
           onDueDateChange={(date) => onUpdateAction({ dueDate: date })}
           onStartDateChange={(date) => onUpdateAction({ startDate: date })}
         />
+
+        <SidebarField label="Repetir">
+          <RecurrenceField
+            compact
+            recurrence={action?.recurrence ?? null}
+            endsAt={action?.recurrenceEndsAt ?? null}
+            hasDueDate={Boolean(action?.dueDate)}
+            disabled={isUpdating}
+            onChange={(value) => onUpdateAction(value)}
+          />
+          {action?.isDone && action.recurrenceNextActionId && (
+            <p className="mt-1 text-xs text-muted-foreground">A próxima desta série já foi criada.</p>
+          )}
+        </SidebarField>
 
         <Separator />
 

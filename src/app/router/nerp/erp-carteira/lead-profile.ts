@@ -6,11 +6,13 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/prisma";
 import { hasAppPermission } from "@/features/permissions/server/app-permission";
 import { isOrgAdmin } from "../_access";
+import { requireNerpFeature } from "@/app/middlewares/nerp-feature";
 
 // Spec 0106 (RF-8): o bloco "Carteira ERP" da ficha. A dívida só sai para admin ou quem vê o financeiro (CA-6).
 export const getLeadErpProfile = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
+  .use(requireNerpFeature("customers"))
   .input(z.object({ leadId: z.string().min(1) }))
   .handler(async ({ context, input }) => {
     const organizationId = context.org.id;

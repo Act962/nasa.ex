@@ -15,6 +15,8 @@ export const getLogs = base
     endDate:   z.string().optional(),
     limit:     z.number().default(100),
     offset:    z.number().default(0),
+    // Só o que foi feito por IA conectada pelo MCP (spec 0201, RF-8).
+    onlyMcp:   z.boolean().optional(),
   }))
   .handler(async ({ input, context }) => {
     const orgId = context.org.id;
@@ -37,6 +39,7 @@ export const getLogs = base
     };
     if (userIdFilter) where.userId = { in: userIdFilter };
     if (input.appSlug) where.appSlug = input.appSlug;
+    if (input.onlyMcp) where.OR = [{ subAppSlug: "mcp" }, { actionLabel: { contains: "(via " } }];
     if (input.startDate || input.endDate) {
       where.createdAt = {};
       if (input.startDate) where.createdAt.gte = new Date(input.startDate);
@@ -54,7 +57,7 @@ export const getLogs = base
     ]);
 
     // Also get org permission logs (legacy) if no specific user/app filter that excludes them
-    const orgLogs = !input.appSlug || input.appSlug === "permissions"
+    const orgLogs = !input.onlyMcp && (!input.appSlug || input.appSlug === "permissions")
       ? await prisma.orgActivityLog.findMany({
           where: {
             organizationId: orgId,
