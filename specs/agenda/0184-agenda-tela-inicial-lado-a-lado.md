@@ -94,6 +94,7 @@ do dia a dia (confirmar, concluir, marcar falta) a um clique.
 | CB-7 | Dois cliques em "Confirmar" ao mesmo tempo | Só o primeiro grava; o segundo recebe "acabou de ser alterado". |
 | CB-8 | Muitas agendas marcadas (8+) | Colunas com largura mínima; a grade rola para o lado com os horários fixos à esquerda. |
 | CB-9 | Agendamento de projeto (`orgProject`) sem lead | Mostra o título e o projeto no lugar do lead. |
+| CB-10 | Agendamento passa para outra agenda no mesmo horário | Não é remarcação: o cliente não recebe aviso, o webhook não sai e o lead não muda de coluna. Os lembretes que faltam seguem a agenda nova; quem já confirmou não recebe outro pedido. |
 
 ## 6. Decisões de design
 
@@ -159,3 +160,4 @@ uma informação que estava no mês e não foi para o Dia — o Mês continua di
 | Data | Autor | Mudança |
 | --- | --- | --- |
 | 2026-12-18 | João Gabriel | Criada a partir do mock aprovado |
+| 2026-12-30 | Claude (revisão do PR #621) | CB-10; volta o botão "Mensagens"; a lateral começa aberta (os guias do Astro apontam para ela); "Agenda" no painel do lead volta a abrir os compromissos dele, com atalho para a Agenda completa. Conferência: `scripts/agenda-change-professional-check.ts`. |

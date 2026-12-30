@@ -15,7 +15,7 @@ export interface ClientMessageSendEventData {
   continuation?: number;
 }
 
-type PlannedChange = "scheduled" | "rescheduled" | "cancelled" | "deleted" | "done";
+type PlannedChange = "scheduled" | "rescheduled" | "agenda_changed" | "cancelled" | "deleted" | "done";
 
 const HOUR_MS = 60 * 60_000;
 /** CB-1: marcado depois do momento da mensagem, ainda sai se faltar mais que isto para o horário. */
@@ -42,6 +42,8 @@ export function moveOutOfQuietHours(sendAt: Date, timeZone = DEFAULT_AGENDA_TIME
   const dayShift = local.hour < QUIET_END_HOUR ? -1 : 0;
   return localTimeToDate({ ...local, day: local.day + dayShift, hour: QUIET_FALLBACK_HOUR, minute: 0, second: 0 }, getTimeZoneOffsetMs(sendAt, timeZone));
 }
+
+const ALREADY_CONFIRMED_REASON = "Agendamento já confirmado";
 
 type PlannedRow = { kind: AgendaClientMessageKind; scheduledFor: Date; skipReason: string | null };
 
@@ -80,13 +82,14 @@ export async function skipPendingConfirmation(tx: Prisma.TransactionClient, appo
       kind: "CONFIRMATION",
       OR: [{ status: { in: ["SCHEDULED", "FAILED"] } }, { status: "SENDING", updatedAt: { lt: new Date(Date.now() - OVERDUE_AFTER_MS) } }],
     },
-    data: { status: "SKIPPED", reason: "Agendamento já confirmado" },
+    data: { status: "SKIPPED", reason: ALREADY_CONFIRMED_REASON },
   });
 }
 
 export async function planAppointmentMessages(params: { appointmentId: string; change: PlannedChange }): Promise<void> {
   if (params.change === "deleted" || params.change === "done") return;
   if (params.change === "rescheduled") await skipPendingMessages(params.appointmentId, "Agendamento remarcado");
+  if (params.change === "agenda_changed") await skipPendingMessages(params.appointmentId, "Passou para outra agenda");
   if (params.change === "cancelled") await skipPendingMessages(params.appointmentId, "Agendamento cancelado");
 
   const appointment = await prisma.appointment.findUnique({
@@ -108,7 +111,7 @@ export async function planAppointmentMessages(params: { appointmentId: string; c
   if (enabledMessages.length === 0) return;
 
   const now = new Date();
-  const planned: PlannedRow[] = [];
+  let planned: PlannedRow[] = [];
   const immediateKind = IMMEDIATE_KIND_BY_CHANGE[params.change];
   const isImmediateMessageSent = Boolean(immediateKind && enabledMessages.some((message) => message.kind === immediateKind));
   if (immediateKind && isImmediateMessageSent) {
@@ -121,6 +124,16 @@ export async function planAppointmentMessages(params: { appointmentId: string; c
         planBeforeStart({ kind: message.kind, minutesBefore: message.minutesBefore, startsAt: appointment.startsAt, now, isImmediateMessageSent }),
       );
     }
+  }
+  if (params.change === "agenda_changed") {
+    // O horário é o mesmo: lembrete que já saiu não sai de novo, e quem confirmou não recebe outro pedido.
+    const lastConfirmation = await prisma.appointmentMessage.findFirst({
+      where: { appointmentId: appointment.id, kind: "CONFIRMATION" },
+      orderBy: { createdAt: "desc" },
+      select: { reason: true },
+    });
+    const isConfirmed = lastConfirmation?.reason === ALREADY_CONFIRMED_REASON;
+    planned = planned.filter((row) => row.scheduledFor.getTime() > now.getTime() && !(isConfirmed && row.kind === "CONFIRMATION"));
   }
   if (planned.length === 0) return;
 

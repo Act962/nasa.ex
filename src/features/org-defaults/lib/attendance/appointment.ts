@@ -29,7 +29,8 @@ export const MAX_APPOINTMENT_CHECK_ASKS = 3;
 const ACTIVE_APPOINTMENT_STATUSES: AppointmentStatus[] = ["PENDING", "CONFIRMED"];
 const MINUTE_MS = 60_000;
 
-export type AppointmentChange = "scheduled" | "rescheduled" | "cancelled" | "deleted" | "done";
+/** `agenda_changed`: passou para outra agenda no mesmo horário. Para o cliente nada mudou: só os lembretes são refeitos. */
+export type AppointmentChange = "scheduled" | "rescheduled" | "agenda_changed" | "cancelled" | "deleted" | "done";
 
 // Excluído não sai: o registro some antes do corpo ser montado (spec 0176, etapa 2).
 const WEBHOOK_EVENT_BY_CHANGE: Partial<Record<AppointmentChange, WebhookEventType>> = {
@@ -202,6 +203,7 @@ export async function recordAppointmentChange(params: {
     await planAppointmentMessages({ appointmentId: appointment.id, change: params.change }).catch((error: unknown) =>
       console.warn("[agenda.client-messages] não programou as mensagens", error),
     );
+    if (params.change === "agenda_changed") return;
     await applyAgendaRules({ appointmentId: appointment.id, change: params.change, actorId, previousStartsAt: params.previousStartsAt });
   }
   if (params.change === "cancelled" || params.change === "deleted") {

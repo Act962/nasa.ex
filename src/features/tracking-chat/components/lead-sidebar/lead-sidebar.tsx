@@ -212,15 +212,6 @@ export function LeadSidebar({
     if (requestedItem && !otherOrganization) setOpenItem(requestedItem.id);
   }, [requestedScreen, otherOrganization]);
 
-  // A Agenda do lead abre a Agenda nova (no Chat, em janela de 95% por cima da conversa).
-  const openSidebarItem = (itemId: LeadSidebarItemId) => {
-    if (itemId === "agenda") {
-      if (onEmbeddedClose) onEmbeddedClose();
-      else router.push("/agendas");
-    }
-    else setOpenItem(itemId);
-  };
-
   const closeItem = () => {
     setOpenItem(null);
     if (!requestedScreen) return;
@@ -290,7 +281,7 @@ export function LeadSidebar({
                     key={item.id}
                     item={item}
                     count={countOf(item.id)}
-                    onOpen={() => openSidebarItem(item.id)}
+                    onOpen={() => setOpenItem(item.id)}
                   />
                 ))}
               </div>
@@ -382,7 +373,7 @@ export function LeadSidebar({
                   key={item.id}
                   item={item}
                   count={countOf(item.id)}
-                  onOpen={() => openSidebarItem(item.id)}
+                  onOpen={() => setOpenItem(item.id)}
                 />
               ))
             )}

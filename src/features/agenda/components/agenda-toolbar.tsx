@@ -7,6 +7,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import { ArrowLeft, ChevronLeft, ChevronRight, ListFilter, ListRestartIcon, Plus, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { AgendaMessagesButton } from "./appointment-messages";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -203,6 +204,8 @@ export function AgendaToolbar({
           </div>
         </PopoverContent>
       </Popover>
+
+      <AgendaMessagesButton />
 
       <Button variant="outline" className="h-9 gap-1.5 rounded-full max-sm:size-8 max-sm:p-0" onClick={onOpenReschedule} aria-label="A reagendar">
         <ListRestartIcon className="size-4" />

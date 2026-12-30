@@ -328,7 +328,10 @@ export async function rescheduleAgendaAppointment({
     },
   });
 
-  await recordAppointmentChange({ appointmentId, change: "rescheduled", actorId: actor.id, previousStartsAt: appointment.startsAt }).catch(
+  // Só trocou de profissional, no mesmo horário: não é remarcação (sem aviso ao cliente, webhook nem troca de coluna).
+  const isSameTime = appointment.startsAt.getTime() === newStart.getTime() && appointment.endsAt.getTime() === newEnd.getTime();
+  const change = isAgendaChanged && isSameTime ? "agenda_changed" : "rescheduled";
+  await recordAppointmentChange({ appointmentId, change, actorId: actor.id, previousStartsAt: appointment.startsAt }).catch(
     (error: unknown) => console.warn("[agenda.reschedule] atendimento do agendamento falhou", error),
   );
 

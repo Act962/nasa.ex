@@ -27,7 +27,8 @@ interface AgendaLayoutStore {
 export const useAgendaLayoutStore = create<AgendaLayoutStore>()(
   persist(
     (set) => ({
-      isSidebarOpen: false,
+      // Aberta na primeira vez: é nela que ficam criar agenda e copiar o link (e os guias do Astro).
+      isSidebarOpen: true,
       displayMode: "grid",
       setDisplayMode: (displayMode) => set({ displayMode }),
       listColumnOrder: null,
