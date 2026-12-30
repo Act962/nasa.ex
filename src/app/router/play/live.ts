@@ -19,7 +19,8 @@ import {
   type LiveSessionRow,
 } from "@/features/play/server/live-session";
 import { claimBingo, drawBingoNumber, toggleBingoMark } from "@/features/play/server/live-bingo";
-import { awardWordGameWinners, closeWordRound, confirmWordRound, drawRoundLetter, saveWordAnswers, setAnswerAnnulled, wordRoundReview } from "@/features/play/server/live-word-game";
+import { awardWordGameWinners, closeWordRound, confirmWordRound, drawRoundLetter, overallWordRanking, recordWordLeave, saveWordAnswers, setAnswerAnnulled, wordRoundReview } from "@/features/play/server/live-word-game";
+import { checkWordAnswersWithAstro } from "@/features/play/server/word-astro-check";
 
 // Partida ao vivo do Bingo e da Adedonha (spec 0205). Telão: aparelho vinculado + senha. Celular: token do jogador.
 
@@ -40,6 +41,10 @@ function publicSettingsOf(raw: unknown) {
   const settings = parsePlayGameSettings(raw);
   const blank = parsePlayGameSettings({});
   return { ...settings, notices: blank.notices, quiz: blank.quiz };
+}
+
+function wordCategoriesCountOf(game: { type: string; settings: unknown }): number {
+  return game.type === "WORD_GAME" ? parsePlayGameSettings(game.settings).wordGame.categories.length : 0;
 }
 
 async function liveGameOf(gameId: string) {
@@ -63,7 +68,7 @@ export const getLiveTelao = base
     return {
       game: { id: game.id, name: game.name, type: game.type, isActive: game.isActive, hasAdminPin: Boolean(game.adminPinHash), settings: publicSettingsOf(game.settings) },
       session: shown ? publicLiveState(shown) : null,
-      scoreboard: shown ? await liveScoreboard(shown) : null,
+      scoreboard: shown ? await liveScoreboard(shown, wordCategoriesCountOf(game)) : null,
       review: isAdmin && shown && isReviewReady ? await wordRoundReview(shown) : null,
       isReviewReady,
       isAdmin,
@@ -191,7 +196,7 @@ export const getLivePlayer = base
     const game = await liveGameOf(session.gameId);
     const round = await prisma.playRound.findUniqueOrThrow({ where: { id: input.roundId }, select: { liveData: true, score: true, durationMs: true, prize: { select: { name: true, isLosing: true } } } });
     const data = readLiveData(round.liveData);
-    const scoreboard = await liveScoreboard(session);
+    const scoreboard = await liveScoreboard(session, wordCategoriesCountOf(game));
     const roundKey = String(session.roundNumber);
     const lastConfirmed = data.wordRounds?.[String(session.currentLetter ? session.roundNumber - 1 : session.roundNumber)];
     const myScore = round.score ?? 0;
@@ -204,7 +209,7 @@ export const getLivePlayer = base
     return {
       game: { name: game.name, type: game.type, settings: publicSettingsOf(game.settings) },
       session: publicLiveState(session),
-      scoreboard: { playerCount: scoreboard.playerCount, ranking: scoreboard.ranking, winners: scoreboard.winners },
+      scoreboard: { playerCount: scoreboard.playerCount, ranking: scoreboard.ranking, winners: scoreboard.winners, answeredPercent: scoreboard.answeredPercent },
       me: {
         name: data.name,
         card: data.card ?? null,
@@ -223,6 +228,7 @@ const playerActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("mark"), number: z.number().int().min(1).max(75) }),
   z.object({ type: z.literal("bingo") }),
   z.object({ type: z.literal("answers"), answers: z.array(z.string().max(60)).max(8), stop: z.boolean() }),
+  z.object({ type: z.literal("leave"), seconds: z.number().min(0).max(3600) }),
 ]);
 
 export const runLivePlayerAction = base
@@ -233,5 +239,34 @@ export const runLivePlayerAction = base
     const { action } = input;
     if (action.type === "mark") return { kind: "marked" as const, ...(await toggleBingoMark(input.roundId, action.number)) };
     if (action.type === "bingo") return claimBingo(session, input.roundId);
+    if (action.type === "leave") return { kind: (await recordWordLeave(session, input.roundId, action.seconds)) ? ("recorded" as const) : ("ignored" as const) };
     return saveWordAnswers(session, input.roundId, action.answers, action.stop);
+  });
+
+/** Ranking geral do jogo, somando todas as partidas (só Adedonha). Nome abreviado, sem telefone. */
+export const getLiveOverallRanking = base
+  .route({ method: "POST", path: "/play/live/overall-ranking", summary: "Overall ranking of a live game", tags: ["Play"] })
+  .input(z.object({ sessionId: z.string().max(40) }))
+  .handler(async ({ input, errors }) => {
+    const session = await prisma.playLiveSession.findUnique({ where: { id: input.sessionId }, select: { gameId: true, game: { select: { type: true } } } });
+    if (!session) throw errors.NOT_FOUND({ message: "Partida não encontrada." });
+    if (session.game.type !== "WORD_GAME") return { ranking: [] };
+    return { ranking: await overallWordRanking(session.gameId) };
+  });
+
+/** "Conferir com o Astro" na revisão (só o responsável, com a senha): opina sobre as respostas de uma categoria. */
+export const checkWordAnswers = base
+  .route({ method: "POST", path: "/play/live/:gameId/check-answers", summary: "Check word game answers with Astro", tags: ["Play"] })
+  .input(z.object({ ...deviceInput, unlockToken: z.string().max(300), categoryIndex: z.number().int().min(0).max(7) }))
+  .handler(async ({ input, errors }) => {
+    const device = await deviceOrThrow(input.gameId, input.deviceToken, errors);
+    if (!verifyAdminUnlock(input.unlockToken, input.gameId, device.id)) throw errors.UNAUTHORIZED({ message: "Senha expirada. Digite de novo." });
+    const game = await liveGameOf(input.gameId);
+    if (game.type !== "WORD_GAME") return { kind: "not_reviewing" as const };
+    const session = await openSessionOfGame(input.gameId);
+    if (!session || wordPhaseOf(session) !== "reviewing" || !session.currentLetter) return { kind: "not_reviewing" as const };
+    const review = await wordRoundReview(session);
+    const category = review.categories[input.categoryIndex];
+    if (!category) return { kind: "not_reviewing" as const };
+    return checkWordAnswersWithAstro({ organizationId: game.organizationId, letter: session.currentLetter, category: category.category, answers: category.answers.map((answer) => answer.answer) });
   });

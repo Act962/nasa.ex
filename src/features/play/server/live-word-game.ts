@@ -1,7 +1,8 @@
 import "server-only";
 import prisma from "@/lib/prisma";
-import { parsePlayGameSettings } from "../lib/play-settings";
+import { parsePlayGameSettings, WORD_GAME_LEAVE_TOLERANCE_SECONDS } from "../lib/play-settings";
 import { drawWordGameLetter, scoreWordGameRound } from "../lib/word-game-scoring";
+import { rankingDisplayName } from "../lib/quiz-scoring";
 import { drawPrizeForRound } from "./draw-prize";
 import { lockPlayRound, notifyLiveChanged, readLiveData, toLiveJson, WORD_ANSWER_GRACE_MS, wordPhaseOf, type LiveSessionRow } from "./live-session";
 
@@ -68,7 +69,7 @@ export async function saveWordAnswers(session: LiveSessionRow, roundId: string, 
     const data = readLiveData(round.liveData);
     const previous = data.wordRounds?.[roundKey];
     if (previous?.points) return false;
-    const entry = { answers: cleanAnswers, annulled: previous?.annulled ?? [], savedAt: Date.now() };
+    const entry = { answers: cleanAnswers, annulled: previous?.annulled ?? [], savedAt: Date.now(), ...(previous?.leaves ? { leaves: previous.leaves } : {}) };
     await tx.playRound.update({ where: { id: roundId }, data: { liveData: toLiveJson({ ...data, wordRounds: { ...(data.wordRounds ?? {}), [roundKey]: entry } }) } });
     return true;
   });
@@ -77,6 +78,27 @@ export async function saveWordAnswers(session: LiveSessionRow, roundId: string, 
   if (cleanAnswers.some((answer) => !answer)) return { kind: "incomplete" };
   await closeWordRound(session.id);
   return { kind: "stopped" };
+}
+
+/**
+ * O celular avisa que o jogador saiu da tela durante a rodada (trocou de app ou de aba). Guarda quantas vezes e
+ * por quanto tempo; quem decide o que fazer é a regra do jogo (só avisar ou zerar) e o responsável na conferência.
+ */
+export async function recordWordLeave(session: LiveSessionRow, roundId: string, seconds: number): Promise<boolean> {
+  if (!canStillAnswer(session) || seconds < WORD_GAME_LEAVE_TOLERANCE_SECONDS) return false;
+  const settings = await wordSettingsOf(session.gameId);
+  const countedSeconds = Math.min(Math.round(seconds), settings.roundSeconds);
+  const roundKey = String(session.roundNumber);
+  return prisma.$transaction(async (tx) => {
+    await lockPlayRound(tx, roundId);
+    const round = await tx.playRound.findUniqueOrThrow({ where: { id: roundId }, select: { liveData: true } });
+    const data = readLiveData(round.liveData);
+    const entry = data.wordRounds?.[roundKey] ?? { answers: [], annulled: [], savedAt: 0 };
+    if (entry.points) return false;
+    const leaves = { count: (entry.leaves?.count ?? 0) + 1, seconds: Math.min((entry.leaves?.seconds ?? 0) + countedSeconds, settings.roundSeconds) };
+    await tx.playRound.update({ where: { id: roundId }, data: { liveData: toLiveJson({ ...data, wordRounds: { ...(data.wordRounds ?? {}), [roundKey]: { ...entry, leaves } } }) } });
+    return true;
+  });
 }
 
 /** Juiz humano (RF-9): o admin anula ou devolve uma resposta antes de confirmar a rodada. */
@@ -115,7 +137,7 @@ export async function wordRoundReview(session: LiveSessionRow) {
       answers: players.map((player) => {
         const data = readLiveData(player.liveData);
         const entry = data.wordRounds?.[roundKey];
-        return { playerRoundId: player.id, name: data.name, answer: entry?.answers[categoryIndex] ?? "", isAnnulled: entry?.annulled.includes(categoryIndex) ?? false };
+        return { playerRoundId: player.id, name: data.name, answer: entry?.answers[categoryIndex] ?? "", isAnnulled: entry?.annulled.includes(categoryIndex) ?? false, leaves: entry?.leaves ?? null };
       }),
     })),
   };
@@ -143,7 +165,9 @@ export async function confirmWordRound(session: LiveSessionRow): Promise<Confirm
       settings.categories.length,
       players.map((player) => {
         const entry = readLiveData(player.liveData).wordRounds?.[roundKey];
-        return { playerId: player.id, answers: entry?.answers ?? [], annulled: entry?.annulled ?? [] };
+        // Regra "zerar a rodada": quem saiu da tela tem todas as respostas da rodada anuladas.
+        const isZeroed = settings.leavePolicy === "zero" && (entry?.leaves?.count ?? 0) > 0;
+        return { playerId: player.id, answers: entry?.answers ?? [], annulled: isZeroed ? settings.categories.map((_category, index) => index) : (entry?.annulled ?? []) };
       }),
     );
     const startedAt = locked.roundStartedAt?.getTime() ?? Date.now();
@@ -197,4 +221,60 @@ export async function awardWordGameWinners(sessionId: string, winnersCount: numb
     const draw = await drawPrizeForRound(winner.id, { onlyWinning: true, ignorePlayLimit: true });
     if (draw.kind !== "won") await prisma.playRound.updateMany({ where: { id: winner.id, status: "REGISTERED" }, data: { status: "PLAYED", playedAt: new Date() } });
   }
+}
+
+const OVERALL_RANKING_SIZE = 10;
+const NO_PHONE_ROUNDS_LIMIT = 2000;
+
+/** Sem telefone não há como saber quem é quem: junta pelo nome completo digitado (sem acento e caixa). */
+function sumByName(rounds: { name: string; score: number }[]) {
+  const totals = new Map<string, { name: string; score: number; matches: number }>();
+  for (const round of rounds) {
+    const key = round.name.trim().replace(/\s+/g, " ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+    if (!key) continue;
+    const current = totals.get(key) ?? { name: round.name, score: 0, matches: 0 };
+    totals.set(key, { ...current, score: current.score + round.score, matches: current.matches + 1 });
+  }
+  return [...totals.values()];
+}
+
+/**
+ * Ranking geral do jogo (todas as partidas da empresa): soma os pontos de cada pessoa pelo telefone
+ * (o mesmo telefone em partidas diferentes é a mesma pessoa). Sem telefone, junta pelo nome completo.
+ * Nome abreviado e nunca telefone (LGPD), como no ranking da partida.
+ */
+export async function overallWordRanking(gameId: string) {
+  const [byPhone, withoutPhone] = await Promise.all([
+    prisma.playRound.groupBy({
+      by: ["phoneHash"],
+      where: { gameId, liveSessionId: { not: null }, phoneHash: { not: null }, score: { gt: 0 } },
+      _sum: { score: true },
+      _count: { _all: true },
+      orderBy: { _sum: { score: "desc" } },
+      take: OVERALL_RANKING_SIZE,
+    }),
+    prisma.playRound.findMany({
+      where: { gameId, liveSessionId: { not: null }, phoneHash: null, score: { gt: 0 } },
+      orderBy: { createdAt: "desc" },
+      take: NO_PHONE_ROUNDS_LIMIT,
+      select: { score: true, liveData: true },
+    }),
+  ]);
+  const phoneHashes = byPhone.map((group) => group.phoneHash).filter((hash): hash is string => Boolean(hash));
+  const latestNames = phoneHashes.length
+    ? await prisma.playRound.findMany({
+        where: { gameId, phoneHash: { in: phoneHashes } },
+        orderBy: { createdAt: "desc" },
+        distinct: ["phoneHash"],
+        select: { phoneHash: true, liveData: true },
+      })
+    : [];
+  const nameByPhone = new Map(latestNames.map((round) => [round.phoneHash, readLiveData(round.liveData).name]));
+  const entries = [
+    ...byPhone.map((group) => ({ name: nameByPhone.get(group.phoneHash) ?? "", score: group._sum.score ?? 0, matches: group._count._all })),
+    ...sumByName(withoutPhone.map((round) => ({ name: readLiveData(round.liveData).name, score: round.score ?? 0 }))),
+  ]
+    .sort((left, right) => right.score - left.score)
+    .slice(0, OVERALL_RANKING_SIZE);
+  return entries.map((entry, index) => ({ position: index + 1, name: rankingDisplayName(entry.name), score: entry.score, matches: entry.matches }));
 }

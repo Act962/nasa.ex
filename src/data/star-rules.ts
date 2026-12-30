@@ -418,6 +418,13 @@ export const DEFAULT_STAR_RULES: StarRuleDefinition[] = [
     category: "ai",
   },
   {
+    action: "play_word_check",
+    label: "Órbita Play: conferir respostas da Adedonha com o Astro",
+    stars: 1,
+    cooldownHours: null,
+    category: "ai",
+  },
+  {
     action: "brand_extract",
     label: "Extração de Brand Kit (Claude Vision)",
     stars: 5,

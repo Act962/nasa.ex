@@ -74,12 +74,15 @@ export function GamePreviewPanel({
     return { prize: prizes[Math.floor(Math.random() * prizes.length)] };
   };
 
+  // Caça-palavras: a grade é montada uma vez; trocar o nível ou as palavras monta de novo, sem "Reiniciar a prévia".
+  const rendererKey = type === "WORD_SEARCH" ? `${previewKey}-${settings.wordSearchLevel}-${settings.wordSearchWords.join("|")}` : String(previewKey);
+
   const screen = (
     <GameStage settings={settings} className="size-full">
       <div className="flex w-full flex-1 flex-col items-center justify-center gap-6 px-6 pb-8 text-center">
         <p className="text-3xl font-extrabold">{settings.texts.title}</p>
         <GameRenderer
-          key={previewKey}
+          key={rendererKey}
           type={type}
           prizes={prizes}
           settings={settings}
@@ -92,9 +95,9 @@ export function GamePreviewPanel({
   );
 
   return (
-    <div className="space-y-3 rounded-3xl border bg-card p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1 rounded-full bg-muted p-1">
+    <div className="@container/preview space-y-3 rounded-3xl border bg-card p-3 shadow-sm @sm/preview:p-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted p-1">
           <Button
             type="button"
             size="sm"
@@ -102,7 +105,7 @@ export function GamePreviewPanel({
             className="rounded-full"
             onClick={() => setOrientation("portrait")}
           >
-            <SmartphoneIcon className="size-4" /> Em pé
+            <SmartphoneIcon className="size-4" /> <span className="hidden @[22rem]/preview:inline">Em pé</span>
           </Button>
           <Button
             type="button"
@@ -111,7 +114,7 @@ export function GamePreviewPanel({
             className="rounded-full"
             onClick={() => setOrientation("landscape")}
           >
-            <MonitorIcon className="size-4" /> Deitado
+            <MonitorIcon className="size-4" /> <span className="hidden @[22rem]/preview:inline">Deitado</span>
           </Button>
           <Button
             type="button"
@@ -126,12 +129,13 @@ export function GamePreviewPanel({
         </div>
         <div className="flex items-center gap-2">
           {isDirty ? (
-            <span className="text-xs text-muted-foreground">
+            <span className="hidden text-xs text-muted-foreground @md/preview:inline">
               Alterações não salvas
             </span>
           ) : null}
-          <Button onClick={onSave} disabled={!isDirty || isSaving}>
+          <Button onClick={onSave} disabled={!isDirty || isSaving} className="relative shrink-0">
             Salvar visual
+            {isDirty ? <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-amber-400 @md/preview:hidden" aria-label="Alterações não salvas" /> : null}
           </Button>
         </div>
       </div>

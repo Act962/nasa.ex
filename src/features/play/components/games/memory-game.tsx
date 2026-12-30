@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { decodeMemoryProgress } from "../../lib/game-progress";
 import { Gem, Gift, Heart, Rocket, Star, Trophy, type LucideIcon } from "lucide-react";
 import { mediaUrl } from "../../lib/media-url";
 import type { GameRendererProps } from "../../lib/play-types";
 import { DrawRetry } from "./draw-retry";
 import { usePrizeDraw } from "./use-prize-draw";
+import { useProgressAutosave } from "./use-progress-autosave";
 
 // Jogo da memória (spec 0204). A pessoa acha os 6 pares; ao terminar, o servidor sorteia o prêmio (RF-9).
 // A habilidade não muda a chance: achar os pares é o que libera o sorteio.
@@ -40,22 +42,37 @@ const MEMORY_STYLES = `
 @keyframes play-memory-match { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 `;
 
-export function MemoryGame({ settings, onPlay, onFinished, isDisabled }: GameRendererProps) {
-  const [deck] = useState<Card[]>(shuffledDeck);
+export function MemoryGame({ settings, onPlay, onFinished, isDisabled, savedProgress, onSaveProgress }: GameRendererProps) {
+  // Voltou depois de sair (spec 0210): mesmas cartas no mesmo lugar e pares já achados.
+  const [resumed] = useState(() => {
+    const saved = decodeMemoryProgress(savedProgress);
+    return saved && saved.deck.length === CARD_SYMBOLS.length * 2 && saved.deck.every((symbol) => symbol < CARD_SYMBOLS.length) ? saved : null;
+  });
+  const [deck] = useState<Card[]>(() => (resumed ? resumed.deck.map((symbolIndex, id) => ({ id, symbolIndex })) : shuffledDeck()));
   const [flippedIds, setFlippedIds] = useState<number[]>([]);
-  const [matchedSymbols, setMatchedSymbols] = useState<number[]>([]);
-  const [moves, setMoves] = useState(0);
+  const [matchedSymbols, setMatchedSymbols] = useState<number[]>(() => resumed?.matched ?? []);
+  const [moves, setMoves] = useState(() => resumed?.moves ?? 0);
   const { isDrawing, hasFailed, drawPrize } = usePrizeDraw({ requestPrize: onPlay, onFinished, revealDelayMs: 900 });
   const [startedAt, setStartedAt] = useState<number | null>(null);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(() => resumed?.elapsedSeconds ?? 0);
+  const { schedule } = useProgressAutosave(onSaveProgress);
   const logo = mediaUrl(settings.logoUrl);
   const isComplete = matchedSymbols.length === CARD_SYMBOLS.length;
 
   useEffect(() => {
     if (!startedAt || isComplete) return;
-    const timer = window.setInterval(() => setElapsedSeconds(Math.floor((performance.now() - startedAt) / 1000)), 500);
+    const resumedSeconds = resumed?.elapsedSeconds ?? 0;
+    const timer = window.setInterval(() => setElapsedSeconds(resumedSeconds + Math.floor((performance.now() - startedAt) / 1000)), 500);
     return () => window.clearInterval(timer);
-  }, [startedAt, isComplete]);
+  }, [startedAt, isComplete, resumed]);
+
+  // Pares todos achados antes de fechar: pede o prêmio ao abrir.
+  useEffect(() => {
+    if (!resumed || resumed.matched.length !== CARD_SYMBOLS.length) return;
+    const timer = window.setTimeout(drawPrize, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao abrir
+  }, []);
 
   // `timeStamp` do toque usa o mesmo relógio do performance.now() do cronômetro.
   const handleFlip = (card: Card, timeStamp: number) => {
@@ -64,10 +81,13 @@ export function MemoryGame({ settings, onPlay, onFinished, isDisabled }: GameRen
     const nextFlipped = [...flippedIds, card.id];
     setFlippedIds(nextFlipped);
     if (nextFlipped.length < 2) return;
-    setMoves((count) => count + 1);
+    const nextMoves = moves + 1;
+    setMoves(nextMoves);
     const [first, second] = nextFlipped.map((id) => deck.find((candidate) => candidate.id === id)!);
+    const nextMatched = first.symbolIndex === second.symbolIndex ? [...matchedSymbols, first.symbolIndex] : matchedSymbols;
+    schedule({ v: 1, kind: "MEMORY", deck: deck.map((item) => item.symbolIndex), matched: nextMatched, moves: nextMoves, elapsedSeconds });
     if (first.symbolIndex === second.symbolIndex) {
-      setMatchedSymbols((symbols) => [...symbols, first.symbolIndex]);
+      setMatchedSymbols(nextMatched);
       setFlippedIds([]);
       if (matchedSymbols.length + 1 === CARD_SYMBOLS.length) drawPrize();
     } else {

@@ -4568,6 +4568,8 @@ model ForgeProduct {
   kind                ForgeProductKind @default(SERVICE)
   costValue           Decimal?         @map("cost_value") @db.Decimal(15, 2)
   defaultMarginBps    Int?             @map("default_margin_bps")
+  /// Arquivado (spec 0212): some das listas, mas continua nas propostas antigas. Nulo = ativo.
+  archivedAt          DateTime?        @map("archived_at")
 
   organization      Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy         User                      @relation("ForgeProductCreatedBy", fields: [createdById], references: [id])
@@ -4576,6 +4578,7 @@ model ForgeProduct {
 
   @@unique([organizationId, sku])
   @@index([organizationId])
+  @@index([organizationId, archivedAt])
   @@index([taxClassificationId])
   @@map("forge_products")
 }
@@ -13189,6 +13192,13 @@ model PlayDeviceGame {
   @@map("play_device_games")
 }
 
+/// Foto no slide do totem parado (spec 0213): espera aprovação, aparece ou foi tirada.
+enum PlayScreenStatus {
+  PENDING
+  APPROVED
+  HIDDEN
+}
+
 model PlayRound {
   id             String          @id @default(cuid())
   gameId         String          @map("game_id")
@@ -13220,6 +13230,9 @@ model PlayRound {
   photoKey       String?         @map("photo_key")
   plannerPostId  String?         @map("planner_post_id")
   imageConsent   Boolean         @default(false) @map("image_consent")
+  /// Foto Totem (spec 0213): aceitou aparecer no slide do totem, e a situação da foto no slide.
+  screenConsent  Boolean         @default(false) @map("screen_consent")
+  screenStatus   PlayScreenStatus? @map("screen_status")
   /// Modo online (spec 0207): canal, segredo da jogada no navegador, código de confirmação por WhatsApp,
   /// hash do IP para o limite por conexão e código do prêmio para retirar na loja.
   channel         PlayRoundChannel @default(TOTEM)
@@ -13250,6 +13263,7 @@ model PlayRound {
   @@index([gameId, score])
   @@index([gameId, channel, createdAt])
   @@index([gameId, ipHash, createdAt])
+  @@index([gameId, screenStatus, playedAt])
   @@unique([gameId, prizeCode])
   @@map("play_rounds")
 }

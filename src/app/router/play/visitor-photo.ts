@@ -1,0 +1,138 @@
+import z from "zod";
+import prisma from "@/lib/prisma";
+import { base } from "@/app/middlewares/base";
+import { trackingParamsSchema } from "@/lib/tracking/tracking-params";
+import { parsePlayGameSettings, photoShowsOn, toDeviceSafeSettings } from "@/features/play/lib/play-settings";
+import { PlayDeviceError, resolvePlayDevice } from "@/features/play/server/play-device";
+import { registerPlayer } from "@/features/play/server/register-player";
+import { decodePhotoDataUrl, savePlayPhoto } from "@/features/play/server/play-photo";
+import { hasReachedIpLimit, newOnlineAccessToken, onlineIpHash, OnlinePlayError, resolveOnlineRound } from "@/features/play/server/play-online";
+import { sha256 } from "@/features/play/server/play-secrets";
+import {
+  currentVisitorPass,
+  listScreenPhotos,
+  loadVisitorPhotoGame,
+  VISITOR_IP_HOURLY_LIMIT,
+  VisitorPhotoError,
+} from "@/features/play/server/visitor-photo";
+
+// Foto Totem com o celular do visitante (spec 0211). O celular entra pelo QR do telão (passe que muda a cada 2 min);
+// depois do cadastro, a jogada tem um segredo que só aquele navegador conhece (como no modo online, 0207).
+
+const VISITOR_MESSAGES = {
+  expired: "Este QR venceu. Leia de novo o QR que está no totem.",
+  unavailable: "Este jogo não está disponível.",
+  limit: "Você já participou ou o limite de fotos foi atingido. Tente mais tarde.",
+  not_found: "Foto não encontrada. Leia o QR do totem de novo.",
+} as const;
+
+type VisitorFailure = { kind: "error"; reason: keyof typeof VISITOR_MESSAGES; message: string };
+
+function toFailure(visitorError: unknown): VisitorFailure {
+  if (visitorError instanceof VisitorPhotoError) return { kind: "error", reason: visitorError.reason, message: VISITOR_MESSAGES[visitorError.reason] };
+  if (visitorError instanceof OnlinePlayError) {
+    const reason = visitorError.reason === "limit" ? "limit" : visitorError.reason === "not_found" ? "not_found" : "unavailable";
+    return { kind: "error", reason, message: VISITOR_MESSAGES[reason] };
+  }
+  throw visitorError;
+}
+
+const passInput = { gameId: z.string().max(40), pass: z.string().min(10).max(80) };
+
+export const getVisitorPhotoGame = base
+  .route({ method: "GET", path: "/play/visitor-photo/:gameId", summary: "Photo Totem game for the visitor phone", tags: ["Play"] })
+  .input(z.object(passInput))
+  .handler(async ({ input }) => {
+    try {
+      const { game, settings } = await loadVisitorPhotoGame(input.gameId, input.pass);
+      return { kind: "ok" as const, game: { id: game.id, name: game.name, settings: toDeviceSafeSettings(settings) } };
+    } catch (visitorError) {
+      return toFailure(visitorError);
+    }
+  });
+
+export const startVisitorPhoto = base
+  .route({ method: "POST", path: "/play/visitor-photo/:gameId/start", summary: "Register the visitor before the photo", tags: ["Play"] })
+  .input(
+    z.object({
+      ...passInput,
+      clientRoundId: z.string().min(8).max(80),
+      quick: z.object({
+        name: z.string().trim().min(2).max(80),
+        phone: z.string().trim().min(10).max(20),
+        email: z.string().trim().email().max(160).nullable(),
+        acceptsPrivacy: z.boolean(),
+        acceptsContact: z.boolean(),
+        acceptsImage: z.boolean(),
+        acceptsScreen: z.boolean().optional(),
+      }),
+      tracking: trackingParamsSchema.optional(),
+    }),
+  )
+  .handler(async ({ input, context }) => {
+    try {
+      const { game, deviceId } = await loadVisitorPhotoGame(input.gameId, input.pass);
+      const ipHash = onlineIpHash(context.headers);
+      if (await hasReachedIpLimit(game.id, ipHash, VISITOR_IP_HOURLY_LIMIT)) throw new OnlinePlayError("limit");
+      const accessToken = newOnlineAccessToken();
+      // No celular o cadastro é sempre o rápido: é o que tem telefone para o limite e o aceite de imagem (seção 6).
+      const registered = await registerPlayer({
+        headers: context.headers,
+        game: { ...game, registrationMode: "QUICK" },
+        deviceId,
+        online: { accessTokenHash: sha256(accessToken), ipHash },
+        clientRoundId: input.clientRoundId,
+        responseJson: null,
+        quick: input.quick,
+        tracking: input.tracking,
+      });
+      if (registered.kind === "already_played") throw new OnlinePlayError("limit");
+      if (registered.kind !== "registered") return registered;
+      return { kind: "registered" as const, roundId: registered.roundId, accessToken };
+    } catch (visitorError) {
+      return toFailure(visitorError);
+    }
+  });
+
+export const uploadVisitorPhoto = base
+  .route({ method: "POST", path: "/play/visitor-photo/:gameId/photo", summary: "Save the visitor photo", tags: ["Play"] })
+  .input(z.object({ gameId: z.string().max(40), roundId: z.string().max(40), accessToken: z.string().min(20).max(80), photo: z.string().max(6_000_000) }))
+  .handler(async ({ input, errors }) => {
+    try {
+      await resolveOnlineRound(input.gameId, input.roundId, input.accessToken);
+      // Só jogada do celular do visitante: canal online, presa a um aparelho, num Foto Totem.
+      const round = await prisma.playRound.findFirst({
+        where: { id: input.roundId, gameId: input.gameId, channel: "ONLINE", deviceId: { not: null }, game: { type: "PHOTO" } },
+        select: { id: true, organizationId: true, photoKey: true, imageConsent: true, game: { select: { settings: true } } },
+      });
+      if (!round) throw new OnlinePlayError("not_found");
+      const photo = decodePhotoDataUrl(input.photo);
+      if (!photo) throw errors.BAD_REQUEST({ message: "Foto inválida ou maior que 4 MB." });
+      const saved = await savePlayPhoto(round, photo);
+      return { kind: "saved" as const, photoPagePath: saved.photoPagePath, isOnScreen: round.imageConsent };
+    } catch (visitorError) {
+      return toFailure(visitorError);
+    }
+  });
+
+/** Telão em "Celular do visitante": o QR da vez e as fotos novas. O totem chama a cada poucos segundos. */
+export const getVisitorScreen = base
+  .route({ method: "POST", path: "/play/totem/:gameId/visitor-screen", summary: "QR pass and new visitor photos for the screen", tags: ["Play"] })
+  .input(z.object({ gameId: z.string(), deviceToken: z.string().min(20).max(200), since: z.string().datetime().nullable() }))
+  .handler(async ({ input, errors }) => {
+    let device: Awaited<ReturnType<typeof resolvePlayDevice>>;
+    try {
+      device = await resolvePlayDevice(input.gameId, input.deviceToken);
+    } catch (deviceError) {
+      if (deviceError instanceof PlayDeviceError) throw errors.UNAUTHORIZED({ message: "Aparelho não vinculado a este jogo." });
+      throw deviceError;
+    }
+    const game = await prisma.playGame.findUniqueOrThrow({ where: { id: input.gameId }, select: { settings: true } });
+    const { photo } = parsePlayGameSettings(game.settings);
+    const { pass, expiresAt } = currentVisitorPass(device.id, input.gameId);
+    const since = input.since ? new Date(input.since) : new Date();
+    const photos = photoShowsOn(photo.showResultOn, "SCREEN")
+      ? await listScreenPhotos({ deviceId: device.id, gameId: input.gameId, since, showDownloadQr: photoShowsOn(photo.downloadOn, "SCREEN") })
+      : [];
+    return { pass, expiresAt, serverTime: new Date(), photos };
+  });

@@ -18,7 +18,8 @@ export const LIVE_STALE_MS = 12 * 60 * 60 * 1000;
 export const WORD_ANSWER_GRACE_MS = 5_000;
 export const BINGO_CLAIM_COOLDOWN_MS = 5_000;
 
-export type WordRoundEntry = { answers: string[]; annulled: number[]; savedAt: number; points?: number[] };
+/** `leaves`: quantas vezes o jogador saiu da tela na rodada e por quanto tempo no total (só saídas acima da tolerância). */
+export type WordRoundEntry = { answers: string[]; annulled: number[]; savedAt: number; points?: number[]; leaves?: { count: number; seconds: number } };
 
 export type LivePlayerData = {
   name: string;
@@ -190,7 +191,7 @@ export async function joinLiveSession(session: LiveSessionRow, input: JoinInput)
 }
 
 /** Vencedores e ranking para o telão: nome abreviado (LGPD), nunca telefone. */
-export async function liveScoreboard(session: LiveSessionRow) {
+export async function liveScoreboard(session: LiveSessionRow, wordCategoriesCount = 0) {
   const players = await prisma.playRound.findMany({
     where: { liveSessionId: session.id },
     orderBy: [{ score: "desc" }, { durationMs: "asc" }, { createdAt: "asc" }],
@@ -211,10 +212,22 @@ export async function liveScoreboard(session: LiveSessionRow) {
   const winners = entries.filter((entry) => entry.wonAt !== null).sort((left, right) => (left.wonAt ?? 0) - (right.wonAt ?? 0));
   return {
     playerCount: entries.length,
+    answeredPercent: wordAnsweredPercent(session, players, wordCategoriesCount),
     recentPlayers: [...entries].sort((left, right) => right.joinedAt - left.joinedAt).slice(0, 12).map((entry) => entry.name),
     ranking: entries.slice(0, 10).map((entry, index) => ({ position: index + 1, name: entry.name, score: entry.score })),
     winners: winners.map((entry) => ({ id: entry.id, name: entry.name, prizeName: entry.prizeName })),
   };
+}
+
+/** Adedonha: quanto de todas as respostas da rodada já foi preenchido (todos os jogadores × categorias). */
+function wordAnsweredPercent(session: LiveSessionRow, players: { liveData: unknown }[], categoriesCount: number): number | null {
+  if (!session.currentLetter || categoriesCount <= 0 || players.length === 0) return null;
+  const roundKey = String(session.roundNumber);
+  const filled = players.reduce((total, player) => {
+    const answers = readLiveData(player.liveData).wordRounds?.[roundKey]?.answers ?? [];
+    return total + answers.slice(0, categoriesCount).filter((answer) => answer.trim()).length;
+  }, 0);
+  return Math.round((filled / (players.length * categoriesCount)) * 100);
 }
 
 /** Estado público da partida: o que o telão e qualquer celular da sala podem ver. */

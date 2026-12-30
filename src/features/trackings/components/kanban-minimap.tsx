@@ -10,8 +10,8 @@ type MinimapColumn = {
 };
 
 interface KanbanMinimapProps {
-  /** Ref do elemento que rola horizontalmente (o `<ol>` das colunas). */
-  scrollRef: RefObject<HTMLOListElement | null>;
+  /** Ref do elemento que rola horizontalmente (o `<ol>` das colunas, ou a tabela da Agenda). */
+  scrollRef: RefObject<HTMLElement | null>;
   /** Lista de colunas, na mesma ordem da board. */
   columns: MinimapColumn[];
 }

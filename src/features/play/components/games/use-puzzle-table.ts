@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PuzzlePieceState } from "../../lib/puzzle-cut";
 import { groupMembers, puzzleTableBounds, rotateVector, scatterPieces, type PuzzleBoard } from "../../lib/puzzle-engine";
-import { drawBoardArea, drawPiece, fitCamera, isPieceVisible, screenToWorld, type PuzzleCamera, type PuzzleScene } from "./puzzle-canvas";
+import { drawBoardArea, drawPiece, fitCamera, isPieceVisible, screenToWorld, worldToScreen, type PuzzleCamera, type PuzzleScene } from "./puzzle-canvas";
 
 // Mesa do quebra-cabeça: desenho, zoom e gestos (spec 0209, seção 3.4).
 // Regras que não podem falhar: peça fixa no lugar certo é intocável; dois dedos nunca movem peça.
@@ -21,6 +21,8 @@ type Mode =
   | { kind: "pinch"; startDistance: number; startMidX: number; startMidY: number; startCamera: PuzzleCamera }
   | { kind: "pan"; lastX: number; lastY: number }
   | { kind: "ending" };
+
+export type RotateHandles = { x: number; y: number; halfSize: number };
 
 type Options = {
   board: PuzzleBoard;
@@ -60,6 +62,27 @@ export function usePuzzleTable(options: Options) {
     optionsRef.current = options;
   });
   const [selectionSize, setSelectionSize] = useState(0);
+  /** Botões de girar que aparecem ao segurar uma peça; somem quando ela é arrastada. */
+  const [rotateHandles, setRotateHandles] = useState<RotateHandles | null>(null);
+  const rotateHandlesIndexRef = useRef<number | null>(null);
+
+  const hideRotateHandles = useCallback(() => {
+    if (rotateHandlesIndexRef.current === null) return;
+    rotateHandlesIndexRef.current = null;
+    setRotateHandles(null);
+  }, []);
+
+  const showRotateHandles = useCallback((index: number) => {
+    const piece = piecesRef.current[index];
+    if (!piece || piece.fixed) return hideRotateHandles();
+    const camera = cameraRef.current;
+    const center = worldToScreen(camera, piece.x, piece.y);
+    // A mesa desenha em pixels do aparelho; os botões ficam em pixels da tela.
+    const canvas = canvasRef.current;
+    const pixelRatio = canvas && canvas.clientWidth ? canvas.width / canvas.clientWidth : 1;
+    rotateHandlesIndexRef.current = index;
+    setRotateHandles({ x: center.x / pixelRatio, y: center.y / pixelRatio, halfSize: (camera.scale * 0.5) / pixelRatio });
+  }, [hideRotateHandles]);
 
   const setSelection = useCallback((indices: Iterable<number>) => {
     selectionRef.current = new Set(indices);
@@ -138,8 +161,9 @@ export function usePuzzleTable(options: Options) {
     if (!width || !height) return;
     cameraRef.current = fitCamera(board, width, height);
     fitScaleRef.current = cameraRef.current.scale;
+    hideRotateHandles();
     render();
-  }, [board, render]);
+  }, [board, hideRotateHandles, render]);
 
   // Tamanho do canvas acompanha o espaço disponível, em pixels reais da tela.
   useEffect(() => {
@@ -234,6 +258,19 @@ export function usePuzzleTable(options: Options) {
     commit(pieces);
   }, [commit]);
 
+  const rotateHeldPiece = useCallback(
+    (direction: "left" | "right") => {
+      const index = rotateHandlesIndexRef.current;
+      if (index === null || !optionsRef.current.allowRotation || optionsRef.current.isLocked) return;
+      const group = piecesRef.current[index].group;
+      let pieces = piecesRef.current;
+      for (let turn = 0; turn < (direction === "right" ? 1 : 3); turn += 1) pieces = optionsRef.current.onRotate(pieces, index);
+      commit(optionsRef.current.onRelease(pieces, [group]));
+      showRotateHandles(index);
+    },
+    [commit, showRotateHandles],
+  );
+
   const clearLongPress = () => {
     if (longPressRef.current) window.clearTimeout(longPressRef.current);
     longPressRef.current = null;
@@ -257,6 +294,7 @@ export function usePuzzleTable(options: Options) {
       const [first, second] = [...pointersRef.current.values()];
       cancelDrag();
       clearLongPress();
+      hideRotateHandles();
       modeRef.current = {
         kind: "pinch",
         startDistance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
@@ -272,6 +310,7 @@ export function usePuzzleTable(options: Options) {
       canvas.setPointerCapture(event.pointerId);
       const point = toCanvasPoint(event);
       pointersRef.current.set(event.pointerId, point);
+      hideRotateHandles();
       if (pointersRef.current.size === 2) return startPinch();
       if (pointersRef.current.size > 2) return;
       if (event.pointerType === "mouse" && event.button !== 0) {
@@ -310,6 +349,14 @@ export function usePuzzleTable(options: Options) {
       const start = new Map<number, { x: number; y: number }>();
       for (const index of moving) start.set(index, { x: piecesRef.current[index].x, y: piecesRef.current[index].y });
       modeRef.current = { kind: "drag", downX: point.x, downY: point.y, start, hasMoved: false, tappedIndex: hit };
+      if (optionsRef.current.allowRotation) {
+        clearLongPress();
+        longPressRef.current = window.setTimeout(() => {
+          const current = modeRef.current;
+          // Segurou a peça sem arrastar: aparecem os botões de girar.
+          if (current.kind === "drag" && !current.hasMoved) showRotateHandles(current.tappedIndex);
+        }, LONG_PRESS_MS);
+      }
       buildStaticLayer(moving);
       render();
     };
@@ -349,6 +396,10 @@ export function usePuzzleTable(options: Options) {
       if (mode.kind === "drag") {
         const distance = Math.hypot(point.x - mode.downX, point.y - mode.downY);
         if (!mode.hasMoved && distance < MOVE_THRESHOLD_PX) return;
+        if (!mode.hasMoved) {
+          clearLongPress();
+          hideRotateHandles();
+        }
         mode.hasMoved = true;
         const camera = cameraRef.current;
         const bounds = puzzleTableBounds(optionsRef.current.board);
@@ -411,6 +462,7 @@ export function usePuzzleTable(options: Options) {
 
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
+      hideRotateHandles();
       const point = toCanvasPoint(event);
       const camera = cameraRef.current;
       const scale = Math.min(Math.max(camera.scale * Math.exp(-event.deltaY * 0.0015), fitScaleRef.current), fitScaleRef.current * MAX_ZOOM);
@@ -435,7 +487,7 @@ export function usePuzzleTable(options: Options) {
       canvas.removeEventListener("contextmenu", preventMenu);
       clearLongPress();
     };
-  }, [bringToTop, buildStaticLayer, cancelDrag, commit, hitTest, render, setSelection, toCanvasPoint, withGroups]);
+  }, [bringToTop, buildStaticLayer, cancelDrag, commit, hideRotateHandles, hitTest, render, setSelection, showRotateHandles, toCanvasPoint, withGroups]);
 
-  return { containerRef, canvasRef, piecesRef, selectionSize, rotateSelection, resetView };
+  return { containerRef, canvasRef, piecesRef, selectionSize, rotateSelection, resetView, rotateHandles, rotateHeldPiece, hideRotateHandles };
 }

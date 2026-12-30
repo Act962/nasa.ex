@@ -14,6 +14,7 @@ export type QuickRegistrationPayload = {
   acceptsContact: boolean;
   /** Uso de imagem: só no Foto Totem (spec 0206). */
   acceptsImage?: boolean;
+  acceptsScreen?: boolean;
 };
 
 const MAX_LOCAL_PHONE_DIGITS = 11;
@@ -35,6 +36,7 @@ export function QuickRegistration({
   onSubmit,
   isPhoneHidden = false,
   imageConsentText,
+  screenConsentText,
 }: {
   settings: Pick<PlayGameSettings, "registration" | "colors">;
   isSubmitting: boolean;
@@ -43,6 +45,8 @@ export function QuickRegistration({
   onSubmit: (payload: QuickRegistrationPayload) => void;
   /** Foto Totem: mostra o aceite de uso de imagem (spec 0206, RF-3). */
   imageConsentText?: string;
+  /** Foto Totem com slide: aceite separado para aparecer na tela do totem (spec 0213, RF-6). */
+  screenConsentText?: string;
 }) {
   const { registration, colors } = settings;
   const [name, setName] = useState("");
@@ -51,6 +55,7 @@ export function QuickRegistration({
   const [acceptsPrivacy, setAcceptsPrivacy] = useState(false);
   const [acceptsContact, setAcceptsContact] = useState(false);
   const [acceptsImage, setAcceptsImage] = useState(false);
+  const [acceptsScreen, setAcceptsScreen] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
 
   const isEmailShown = registration.emailField !== "hidden";
@@ -71,7 +76,7 @@ export function QuickRegistration({
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (hasErrors) return setShowErrors(true);
-    onSubmit({ name: name.trim(), phone: phoneDigits, email: isEmailShown && trimmedEmail ? trimmedEmail : null, acceptsPrivacy, acceptsContact, ...(imageConsentText ? { acceptsImage } : {}) });
+    onSubmit({ name: name.trim(), phone: phoneDigits, email: isEmailShown && trimmedEmail ? trimmedEmail : null, acceptsPrivacy, acceptsContact, ...(imageConsentText ? { acceptsImage } : {}), ...(screenConsentText ? { acceptsScreen } : {}) });
   };
 
   const fieldClass = "w-full rounded-2xl border-2 border-slate-200 bg-white px-5 py-4 text-2xl text-slate-900 outline-none focus:border-slate-900";
@@ -124,6 +129,13 @@ export function QuickRegistration({
         <label className="flex items-start gap-3 text-base">
           <input type="checkbox" className="mt-1 size-6 shrink-0" checked={acceptsImage} onChange={(event) => setAcceptsImage(event.target.checked)} />
           <span>{imageConsentText}</span>
+        </label>
+      ) : null}
+
+      {screenConsentText ? (
+        <label className="flex items-start gap-3 text-base">
+          <input type="checkbox" className="mt-1 size-6 shrink-0" checked={acceptsScreen} onChange={(event) => setAcceptsScreen(event.target.checked)} />
+          <span>{screenConsentText}</span>
         </label>
       ) : null}
 

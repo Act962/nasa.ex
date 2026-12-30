@@ -1471,7 +1471,7 @@ CTA: [chamada para ação]`;
             select: { id: true, name: true },
           }),
           prisma.forgeProduct.findMany({
-            where: { organizationId: orgId, name: { contains: termNorm, mode: "insensitive" } },
+            where: { organizationId: orgId, archivedAt: null, name: { contains: termNorm, mode: "insensitive" } },
             take: 5,
             select: { id: true, name: true },
           }),

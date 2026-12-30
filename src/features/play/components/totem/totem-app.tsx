@@ -16,6 +16,8 @@ import type { PlayResult, QuizFinishResult } from "../../lib/play-types";
 import { GameStage } from "../game-stage";
 import { GameRenderer } from "../games/game-renderer";
 import { TotemAdminPanel } from "./totem-admin-panel";
+import { PhotoSlideshowOverlay } from "./photo-slideshow";
+import { VisitorPhotoScreen } from "./visitor-photo-screen";
 import { QuickRegistration, type QuickRegistrationPayload } from "./quick-registration";
 import { LiveTelao } from "../live/live-telao";
 import { isLivePlayGame } from "../../lib/play-settings";
@@ -61,6 +63,7 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
   const [result, setResult] = useState<PlayResult | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [hideScreenPhotoSignal, setHideScreenPhotoSignal] = useState(0);
   const [formKey, setFormKey] = useState(0);
   const idleTimerRef = useRef<number | null>(null);
   const game = data?.game;
@@ -142,6 +145,12 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
       const outcome = await register.mutateAsync({ gameId, deviceToken, clientRoundId, response: responseJson, quick, tracking: tracking as never });
       if (outcome.kind === "registered") {
         setRoundId(outcome.roundId);
+        // Já sorteado há pouco com esse telefone (spec 0210): mostra o mesmo resultado, sem novo sorteio.
+        if (outcome.drawn) {
+          setResult({ prize: outcome.drawn.prize });
+          setScreen("result");
+          return;
+        }
         setPuzzleProgress(outcome.puzzleProgress ?? null);
         setScreen("game");
       } else if (outcome.kind === "already_played") setScreen("already_played");
@@ -160,7 +169,9 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
 
   const handlePuzzleSave = async (progress: string) => {
     if (!roundId || !navigator.onLine) return;
-    await savePuzzle.mutateAsync({ gameId, deviceToken, roundId, progress });
+    const saved = await savePuzzle.mutateAsync({ gameId, deviceToken, roundId, progress });
+    // Salvou há pouco: devolve erro para o jogo tentar de novo em seguida, sem perder a última ação.
+    if (saved.kind === "skipped" && saved.reason === "too_soon") throw new Error("too_soon");
   };
 
   // Esgotou ou foi pausado no meio da jogada: a tela inicial mostra o motivo.
@@ -217,6 +228,8 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
   const startImage = mediaUrl(settings.startImageUrl);
   const isBlocked = !game.isActive || !game.isFormAvailable || game.isSoldOut;
   const blockedText = !game.isActive ? "Jogo pausado" : !game.isFormAvailable ? "Jogo indisponível" : settings.texts.soldOut;
+  // Foto Totem com o celular do visitante (spec 0211): o totem vira telão com QR.
+  const isVisitorPhone = game.type === "PHOTO" && settings.photo.cameraSource === "VISITOR_PHONE";
 
   return (
     <GameStage settings={settings} className="h-dvh w-full select-none">
@@ -235,7 +248,14 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
       ) : null}
 
       <div className="flex w-full flex-1 flex-col items-center justify-center gap-8 px-6 pb-10 text-center">
-        {screen === "start" ? (
+        {isVisitorPhone ? (
+          isBlocked ? (
+            <p className="text-2xl font-semibold">{blockedText}</p>
+          ) : (
+            <VisitorPhotoScreen gameId={gameId} deviceToken={deviceToken} settings={settings} hideSignal={hideScreenPhotoSignal} />
+          )
+        ) : null}
+        {isVisitorPhone ? null : screen === "start" ? (
           <>
             {startImage ? <img src={startImage} alt="" className="max-h-[30vh] object-contain" /> : null}
             <h1 className="text-4xl font-extrabold md:text-6xl">{settings.texts.title}</h1>
@@ -264,6 +284,7 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
             settings={settings}
             isSubmitting={register.isPending}
             imageConsentText={game.type === "PHOTO" ? settings.photo.imageConsentText : undefined}
+            screenConsentText={game.type === "PHOTO" && settings.photo.slideshow.isEnabled ? settings.photo.screenConsentText : undefined}
             onSubmit={(payload) => void startRound(null, undefined, payload)}
           />
         ) : null}
@@ -277,8 +298,8 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
             onQuizFinish={handleQuizFinish}
             onPhotoUpload={handlePhotoUpload}
             onPhotoDone={resetToStart}
-            puzzleProgress={puzzleProgress}
-            onPuzzleSave={handlePuzzleSave}
+            savedProgress={puzzleProgress}
+            onSaveProgress={handlePuzzleSave}
             maxPuzzlePieces={PUZZLE_TOTEM_MAX_PIECES}
             onExit={resetToStart}
             onFinished={(played) => {
@@ -310,10 +331,16 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
         {screen === "offline_saved" ? <TotemNotice text="Cadastro guardado! Assim que a internet voltar, você pode jogar." onDone={resetToStart} /> : null}
       </div>
 
+      {game.type === "PHOTO" && !isVisitorPhone ? (
+        <PhotoSlideshowOverlay gameId={gameId} deviceToken={deviceToken} settings={settings} isActive={screen === "start" && !isAdminOpen && !isBlocked} idleSeconds={game.idleSeconds} />
+      ) : null}
+
       {isAdminOpen ? (
         <TotemAdminPanel
           gameId={gameId}
           deviceToken={deviceToken}
+          isPhotoGame={game.type === "PHOTO"}
+          onHideScreenPhoto={isVisitorPhone ? () => setHideScreenPhotoSignal((signal) => signal + 1) : undefined}
           onClose={() => setIsAdminOpen(false)}
           onSaved={() => {
             void refetch();

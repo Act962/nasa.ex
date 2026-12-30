@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
-import { SettingsIcon, UsersIcon } from "lucide-react";
-import { useLiveCommand, useLiveTelao } from "../../hooks/use-play-totem";
+import { CheckCircle2Icon, LogOutIcon, SettingsIcon, SparklesIcon, UsersIcon, XCircleIcon } from "lucide-react";
+import { useCheckWordAnswers, useLiveCommand, useLiveOverallRanking, useLiveTelao } from "../../hooks/use-play-totem";
 import { BINGO_MAX_NUMBER, bingoLetterFor } from "../../lib/bingo-card";
 import { GameStage } from "../game-stage";
 import { LivePinDialog } from "./live-pin-dialog";
@@ -13,6 +13,15 @@ import { BingoBall, LiveRanking, useCountdown, useLiveChannel } from "./live-sha
 // Telão da partida ao vivo (spec 0205, RF-3, RF-5 a RF-10): QR da sala, sorteio, letra, ranking. Comandos atrás da senha.
 
 type Command = "open" | "start" | "pause" | "resume" | "continue" | "draw_number" | "draw_letter" | "close_round" | "confirm_round" | "finish";
+
+type WordVerdict = { answer: string; isValid: boolean; reason: string };
+
+const CHECK_MESSAGES: Record<string, string> = {
+  no_answers: "Ninguém respondeu esta categoria.",
+  no_stars: "Saldo de Stars insuficiente para conferir com o Astro.",
+  ai_error: "O Astro não conseguiu responder agora. Tente de novo.",
+  not_reviewing: "A rodada não está em conferência.",
+};
 
 const COMMAND_MESSAGES: Record<string, string> = {
   not_running: "A partida não está rodando.",
@@ -32,6 +41,7 @@ export function LiveTelao({ gameId, deviceToken }: { gameId: string; deviceToken
   const [isPinOpen, setIsPinOpen] = useState(false);
   const { data, refetch } = useLiveTelao(gameId, deviceToken, unlockToken);
   const command = useLiveCommand();
+  const checkAnswers = useCheckWordAnswers();
   useLiveChannel(data?.session?.id, () => void refetch());
 
   if (!data) return <div className="flex h-dvh items-center justify-center bg-slate-950 text-2xl text-white">Carregando…</div>;
@@ -61,6 +71,19 @@ export function LiveTelao({ gameId, deviceToken }: { gameId: string; deviceToken
       { onSuccess: () => void refetch(), onError: (error) => toast.error(error.message) },
     );
 
+  const checkCategory = (categoryIndex: number, onVerdicts: (verdicts: WordVerdict[]) => void) =>
+    unlockToken &&
+    checkAnswers.mutate(
+      { gameId, deviceToken, unlockToken, categoryIndex },
+      {
+        onSuccess: (result) => {
+          if (result.kind === "checked") onVerdicts(result.verdicts);
+          else toast.error(CHECK_MESSAGES[result.kind] ?? (result.kind === "no_ai" ? result.message : "Não foi possível conferir agora."));
+        },
+        onError: (error) => toast.error(error.message),
+      },
+    );
+
   const handleUnlocked = (token: string) => {
     window.sessionStorage.setItem(unlockStorageKey(gameId), token);
     setUnlockToken(token);
@@ -88,7 +111,7 @@ export function LiveTelao({ gameId, deviceToken }: { gameId: string; deviceToken
 
         {!isOpen ? (
           <div className="space-y-4">
-            {status === "FINISHED" ? <FinishedSummary isBingo={isBingo} scoreboard={scoreboard} /> : <p className="text-2xl font-semibold opacity-80">Aguardando o responsável abrir a partida.</p>}
+            {status === "FINISHED" ? <FinishedSummary isBingo={isBingo} scoreboard={scoreboard} sessionId={session?.id} /> : <p className="text-2xl font-semibold opacity-80">Aguardando o responsável abrir a partida.</p>}
             {!isAdmin ? (
               <button type="button" onClick={() => setIsPinOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/10 px-5 py-2 text-base font-semibold backdrop-blur transition hover:bg-white/20">
                 <SettingsIcon className="size-4" /> Sou o responsável
@@ -142,6 +165,9 @@ export function LiveTelao({ gameId, deviceToken }: { gameId: string; deviceToken
             isAdmin={isAdmin}
             isReviewReady={isReviewReady}
             onAnnul={annul}
+            answeredPercent={scoreboard?.answeredPercent ?? null}
+            onCheckCategory={checkCategory}
+            checkingCategory={checkAnswers.isPending ? (checkAnswers.variables?.categoryIndex ?? null) : null}
           />
         ) : null}
 
@@ -211,6 +237,9 @@ function WordGameStage({
   isAdmin,
   isReviewReady,
   onAnnul,
+  answeredPercent,
+  onCheckCategory,
+  checkingCategory,
 }: {
   session: NonNullable<TelaoData["session"]>;
   rounds: number;
@@ -221,6 +250,9 @@ function WordGameStage({
   isAdmin: boolean;
   isReviewReady: boolean;
   onAnnul: (playerRoundId: string, categoryIndex: number, isAnnulled: boolean) => void;
+  answeredPercent: number | null;
+  onCheckCategory: (categoryIndex: number, onVerdicts: (verdicts: WordVerdict[]) => void) => void;
+  checkingCategory: number | null;
 }) {
   const secondsLeft = useCountdown(session.wordPhase === "playing" ? session.roundEndsAt : null, session.serverNow);
   return (
@@ -235,11 +267,12 @@ function WordGameStage({
           </div>
           <p className="text-5xl font-extrabold tabular-nums">{secondsLeft}s</p>
           <p className="max-w-3xl text-xl opacity-90">{categories.join(" · ")}</p>
+          {answeredPercent !== null ? <p className="text-xl font-semibold opacity-90">{answeredPercent}% das respostas já preenchidas</p> : null}
         </div>
       ) : null}
       {session.wordPhase === "reviewing" ? (
         isAdmin && review ? (
-          <ReviewBoard review={review} onAnnul={onAnnul} />
+          <ReviewBoard key={`${session.roundNumber}`} review={review} onAnnul={onAnnul} onCheckCategory={onCheckCategory} checkingCategory={checkingCategory} />
         ) : (
           <p className="text-3xl font-bold">Stop! Letra {session.currentLetter}. {isReviewReady ? "Conferindo as respostas…" : "Recebendo as respostas…"}</p>
         )
@@ -254,32 +287,80 @@ function WordGameStage({
   );
 }
 
-function ReviewBoard({ review, onAnnul }: { review: NonNullable<TelaoData["review"]>; onAnnul: (playerRoundId: string, categoryIndex: number, isAnnulled: boolean) => void }) {
+function ReviewBoard({
+  review,
+  onAnnul,
+  onCheckCategory,
+  checkingCategory,
+}: {
+  review: NonNullable<TelaoData["review"]>;
+  onAnnul: (playerRoundId: string, categoryIndex: number, isAnnulled: boolean) => void;
+  onCheckCategory: (categoryIndex: number, onVerdicts: (verdicts: WordVerdict[]) => void) => void;
+  checkingCategory: number | null;
+}) {
+  const [verdictsByCategory, setVerdictsByCategory] = useState<Record<number, Map<string, WordVerdict>>>({});
+  const verdictOf = (categoryIndex: number, answer: string) => verdictsByCategory[categoryIndex]?.get(answer.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR"));
+  const check = (categoryIndex: number) =>
+    onCheckCategory(categoryIndex, (verdicts) =>
+      setVerdictsByCategory((current) => ({ ...current, [categoryIndex]: new Map(verdicts.map((verdict) => [verdict.answer.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR"), verdict])) })),
+    );
   return (
     <div className="grid max-h-[55cqh] w-full gap-3 overflow-y-auto rounded-3xl bg-white/95 p-4 text-left text-slate-900 shadow-2xl md:grid-cols-3">
-      <p className="col-span-full text-center text-lg font-bold">Letra {review.letter}: toque numa resposta para anular (vale 0)</p>
+      <p className="col-span-full text-center text-lg font-bold">Letra {review.letter}: toque numa resposta para anular (vale 0). O Astro só sugere; quem decide é você.</p>
       {review.categories.map((category, categoryIndex) => (
         <div key={category.category} className="space-y-1">
-          <p className="font-bold">{category.category}</p>
-          {category.answers.map((answer) => (
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-bold">{category.category}</p>
             <button
-              key={answer.playerRoundId}
               type="button"
-              disabled={!answer.answer}
-              onClick={() => onAnnul(answer.playerRoundId, categoryIndex, !answer.isAnnulled)}
-              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-sm ${answer.isAnnulled ? "bg-red-100 line-through" : "bg-slate-100"} disabled:opacity-40`}
+              disabled={checkingCategory !== null || category.answers.every((answer) => !answer.answer)}
+              onClick={() => check(categoryIndex)}
+              className="flex shrink-0 items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40"
             >
-              <span className="truncate">{answer.answer || "—"}</span>
-              <span className="shrink-0 text-xs text-slate-500">{answer.name.split(" ")[0]}</span>
+              <SparklesIcon className="size-3.5" /> {checkingCategory === categoryIndex ? "Conferindo…" : "Conferir com o Astro"}
             </button>
-          ))}
+          </div>
+          {category.answers.map((answer) => {
+            const verdict = answer.answer ? verdictOf(categoryIndex, answer.answer) : undefined;
+            return (
+              <button
+                key={answer.playerRoundId}
+                type="button"
+                disabled={!answer.answer}
+                onClick={() => onAnnul(answer.playerRoundId, categoryIndex, !answer.isAnnulled)}
+                title={verdict?.reason}
+                className={`w-full rounded-lg px-2 py-1 text-left text-sm ${answer.isAnnulled ? "bg-red-100 line-through" : verdict && !verdict.isValid ? "bg-amber-100 ring-1 ring-amber-400" : "bg-slate-100"} disabled:opacity-40`}
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-1">
+                    {verdict ? verdict.isValid ? <CheckCircle2Icon className="size-3.5 shrink-0 text-emerald-600" /> : <XCircleIcon className="size-3.5 shrink-0 text-amber-600" /> : null}
+                    <span className="truncate">{answer.answer || "—"}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1 text-xs text-slate-500">
+                    {answer.leaves ? (
+                      <span className="flex items-center gap-0.5 rounded-full bg-orange-100 px-1.5 py-0.5 font-semibold text-orange-700" title="Saiu da tela do jogo durante a rodada">
+                        <LogOutIcon className="size-3" /> saiu {answer.leaves.count}× · {answer.leaves.seconds}s
+                      </span>
+                    ) : null}
+                    {answer.name.split(" ")[0]}
+                  </span>
+                </span>
+                {verdict && !verdict.isValid ? <span className="mt-0.5 block text-xs text-amber-700 no-underline">Astro: {verdict.reason}</span> : null}
+              </button>
+            );
+          })}
         </div>
       ))}
     </div>
   );
 }
 
-function FinishedSummary({ isBingo, scoreboard }: { isBingo: boolean; scoreboard: TelaoData["scoreboard"] }) {
+function TelaoOverallRanking({ sessionId }: { sessionId: string }) {
+  const { data } = useLiveOverallRanking(sessionId);
+  return data ? <LiveRanking ranking={data.ranking} title="Ranking geral do jogo" /> : null;
+}
+
+function FinishedSummary({ isBingo, scoreboard, sessionId }: { isBingo: boolean; scoreboard: TelaoData["scoreboard"]; sessionId?: string }) {
   if (!scoreboard) return null;
   return (
     <div className="flex flex-col items-center gap-4">
@@ -295,6 +376,7 @@ function FinishedSummary({ isBingo, scoreboard }: { isBingo: boolean; scoreboard
         </div>
       ) : null}
       {!isBingo ? <LiveRanking ranking={scoreboard.ranking} title="Ranking final" /> : null}
+      {!isBingo && sessionId ? <TelaoOverallRanking sessionId={sessionId} /> : null}
     </div>
   );
 }

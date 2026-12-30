@@ -1,11 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import dayjs, { type Dayjs } from "dayjs";
-import { ptBR } from "date-fns/locale";
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { restrictToVerticalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
+import { CSS } from "@dnd-kit/utilities";
 import {
   ArrowUpRight,
   CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  GripVerticalIcon,
   CopyIcon,
   EditIcon,
   EllipsisIcon,
@@ -16,7 +21,6 @@ import {
   TrashIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,7 +31,7 @@ import {
 import { cn } from "@/lib/utils";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 
-// Lateral da Agenda (spec 0184, RF-8): calendário pequeno e as agendas que viram colunas.
+// Lateral da Agenda (spec 0184, RF-8): as agendas que viram colunas, na ordem arrastada pela pessoa.
 
 export interface AgendaSidebarAgenda {
   id: string;
@@ -53,8 +57,6 @@ interface AgendaSidebarProps {
   colorMap: Record<string, string>;
   hiddenAgendaIds: Set<string>;
   countsByAgenda: Map<string, number>;
-  date: Dayjs;
-  onDateChange: (date: Dayjs) => void;
   onToggleAgenda: (agendaId: string) => void;
   onCreateAgenda: () => void;
   onCopyLink: (agenda: AgendaSidebarAgenda) => void;
@@ -62,6 +64,9 @@ interface AgendaSidebarProps {
   onDuplicate: (agendaId: string) => void;
   onToggleActive: (agenda: AgendaSidebarAgenda) => void;
   onAskDelete: (agendaId: string) => void;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  onReorder: (agendaIds: string[]) => void;
 }
 
 export function AgendaSidebar({
@@ -69,8 +74,6 @@ export function AgendaSidebar({
   colorMap,
   hiddenAgendaIds,
   countsByAgenda,
-  date,
-  onDateChange,
   onToggleAgenda,
   onCreateAgenda,
   onCopyLink,
@@ -78,21 +81,48 @@ export function AgendaSidebar({
   onDuplicate,
   onToggleActive,
   onAskDelete,
+  isOpen,
+  onOpenChange,
+  onReorder,
 }: AgendaSidebarProps) {
-  return (
-    <aside className="flex min-h-0 w-[264px] shrink-0 flex-col gap-3 max-lg:hidden">
-      <div className="shrink-0 rounded-xl border bg-card/40">
-        <Calendar
-          mode="single"
-          locale={ptBR}
-          selected={date.toDate()}
-          month={date.toDate()}
-          onMonthChange={(month) => onDateChange(dayjs(month).date(Math.min(date.date(), dayjs(month).daysInMonth())))}
-          onSelect={(selected) => selected && onDateChange(dayjs(selected))}
-          className="mx-auto bg-transparent p-2 [--cell-size:--spacing(7)]"
-        />
-      </div>
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const ids = agendas.map((agenda) => agenda.id);
+    onReorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+  };
 
+  if (!isOpen) {
+    return (
+      <aside className="flex min-h-0 shrink-0 max-lg:hidden">
+        <button
+          type="button"
+          onClick={() => onOpenChange(true)}
+          title="Mostrar agendas"
+          aria-label="Mostrar agendas"
+          className="flex w-9 flex-col items-center gap-3 rounded-xl border bg-card/40 py-3 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+        >
+          <ChevronRightIcon className="size-4" />
+          <span className="text-[11px] font-semibold uppercase tracking-wide [writing-mode:vertical-rl]">Agendas</span>
+        </button>
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="relative flex min-h-0 w-[264px] shrink-0 flex-col gap-3 animate-in fade-in slide-in-from-left-2 duration-200 max-lg:hidden">
+      <button
+        type="button"
+        onClick={() => onOpenChange(false)}
+        title="Recolher agendas"
+        aria-label="Recolher agendas"
+        className="absolute -right-3 top-1/2 z-10 flex size-6 -translate-y-1/2 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition hover:text-foreground"
+      >
+        <ChevronLeftIcon className="size-3.5" />
+      </button>
       <div className="flex min-h-[180px] flex-1 flex-col overflow-hidden rounded-xl border bg-card/40 p-3">
         <div className="mb-2 flex shrink-0 items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Agendas</h2>
@@ -111,13 +141,15 @@ export function AgendaSidebar({
         {agendas.length === 0 ? (
           <p className="py-4 text-center text-xs text-muted-foreground">Nenhuma agenda ainda.</p>
         ) : (
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd} modifiers={[restrictToVerticalAxis, restrictToParentElement]}>
+          <SortableContext items={agendas.map((agenda) => agenda.id)} strategy={verticalListSortingStrategy}>
           <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-0.5">
             {agendas.map((agenda, index) => {
               const color = colorMap[agenda.id];
               const isVisible = !hiddenAgendaIds.has(agenda.id);
               const count = countsByAgenda.get(agenda.id) ?? 0;
               return (
-                <li key={agenda.id} className="group flex items-center gap-1 rounded-lg pr-1 hover:bg-muted/60">
+                <SortableAgendaRow key={agenda.id} id={agenda.id} name={agenda.name}>
                   <button
                     type="button"
                     onClick={() => onToggleAgenda(agenda.id)}
@@ -186,13 +218,42 @@ export function AgendaSidebar({
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </li>
+                </SortableAgendaRow>
               );
             })}
           </ul>
+          </SortableContext>
+          </DndContext>
         )}
-        <p className="mt-2 shrink-0 border-t pt-2 text-[11px] text-muted-foreground">Cada agenda marcada vira uma coluna no dia.</p>
+        <p className="mt-2 shrink-0 border-t pt-2 text-[11px] text-muted-foreground">Cada agenda marcada vira uma coluna no dia. Arraste pela alça para mudar a ordem.</p>
       </div>
     </aside>
+  );
+}
+
+function SortableAgendaRow({ id, name, children }: { id: string; name: string; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn(
+        "group relative flex items-center gap-0.5 rounded-lg pr-1 hover:bg-muted/60",
+        isDragging && "z-10 scale-[1.02] bg-background shadow-lg ring-1 ring-border",
+      )}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label={`Arrastar ${name} para mudar a ordem`}
+        title="Arraste para mudar a ordem"
+        className="flex h-8 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground/50 transition hover:text-foreground active:cursor-grabbing"
+      >
+        <GripVerticalIcon className="size-3.5" />
+      </button>
+      {children}
+    </li>
   );
 }

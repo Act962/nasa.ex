@@ -32,7 +32,12 @@ export const getAppointment = base
             },
           },
         },
-        lead: true,
+        lead: {
+          include: {
+            leadTags: { select: { tag: { select: { id: true, name: true, color: true } } } },
+            conversation: { select: { id: true } },
+          },
+        },
         tracking: true,
         user: true,
         room: { select: { id: true, name: true } },

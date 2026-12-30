@@ -4,8 +4,8 @@ import { base } from "@/app/middlewares/base";
 import { trackingParamsSchema } from "@/lib/tracking/tracking-params";
 import { isDirectDrawGame, parsePlayGameSettings, toDeviceSafeSettings } from "@/features/play/lib/play-settings";
 import { registerPlayer } from "@/features/play/server/register-player";
-import { drawPrizeForRound } from "@/features/play/server/draw-prize";
-import { assertPuzzleCompleted, PUZZLE_PROGRESS_MAX_CHARS, PuzzleProgressError, savePuzzleProgress } from "@/features/play/server/puzzle-progress";
+import { drawPrizeForRound, hasReachedPlayLimit } from "@/features/play/server/draw-prize";
+import { assertPuzzleCompleted, PUZZLE_PROGRESS_MAX_CHARS, PuzzleProgressError, saveRoundProgress } from "@/features/play/server/puzzle-progress";
 import { finishQuizRound } from "@/features/play/server/quiz-round";
 import { sha256 } from "@/features/play/server/play-secrets";
 import {
@@ -119,7 +119,7 @@ export const startOnlineRound = base
         headers: context.headers,
         game,
         deviceId: null,
-        online: { accessTokenHash: sha256(accessToken), ipHash },
+        online: { accessTokenHash: sha256(accessToken), ipHash, requirePhoneCode: online.requirePhoneCode },
         clientRoundId: input.clientRoundId,
         responseJson: input.response,
         quick: input.quick ?? null,
@@ -134,6 +134,7 @@ export const startOnlineRound = base
         playerName: registered.playerName,
         requiresPhoneCode: online.requirePhoneCode,
         puzzleProgress: registered.puzzleProgress ?? null,
+        hasResult: registered.hasResult ?? false,
       };
     } catch (onlineError) {
       return toFailure(onlineError);
@@ -205,23 +206,41 @@ export const saveOnlinePuzzle = base
   .input(z.object({ ...roundInput, progress: z.string().max(PUZZLE_PROGRESS_MAX_CHARS) }))
   .handler(async ({ input }) => {
     try {
+      const { online } = await loadOpenOnlineGame(input.gameId);
       const round = await resolveOnlineRound(input.gameId, input.roundId, input.accessToken);
-      return { kind: "saved" as const, ...(await savePuzzleProgress(round.id, input.progress)) };
+      // Quem pegou a jogada por outro celular só mexe nela depois do código (spec 0210, seção 4).
+      assertPhoneConfirmed(round, online.requirePhoneCode);
+      return { kind: "saved" as const, ...(await saveRoundProgress(round.id, input.progress)) };
     } catch (onlineError) {
       if (onlineError instanceof PuzzleProgressError) return { kind: "skipped" as const, reason: onlineError.reason };
       return toFailure(onlineError);
     }
   });
 
-/** Volta ao quebra-cabeça no mesmo navegador: só quem tem o segredo da jogada lê o progresso. */
+/**
+ * Volta à jogada no mesmo navegador (specs 0209 e 0210): só quem tem o segredo lê o andamento.
+ * Jogada já sorteada devolve o mesmo resultado, se a pessoa não puder jogar de novo e, com código ligado, já o confirmou.
+ */
 export const getOnlinePuzzle = base
-  .route({ method: "POST", path: "/play/online/:gameId/puzzle/load", summary: "Load the puzzle progress online", tags: ["Play"] })
+  .route({ method: "POST", path: "/play/online/:gameId/puzzle/load", summary: "Load the saved progress or result online", tags: ["Play"] })
   .input(z.object(roundInput))
   .handler(async ({ input }) => {
     try {
+      const { game, online } = await loadOpenOnlineGame(input.gameId);
       const round = await resolveOnlineRound(input.gameId, input.roundId, input.accessToken);
-      const saved = await prisma.playRound.findUnique({ where: { id: round.id }, select: { status: true, puzzleProgress: true } });
-      return { kind: "loaded" as const, isOpen: saved?.status === "REGISTERED", puzzleProgress: saved?.puzzleProgress ?? null };
+      const saved = await prisma.playRound.findUnique({
+        where: { id: round.id },
+        select: { status: true, puzzleProgress: true, phoneHash: true, prizeCode: true, prize: { select: { id: true, name: true, imageUrl: true, color: true, isLosing: true } } },
+      });
+      const isConfirmed = !online.requirePhoneCode || Boolean(round.phoneVerifiedAt);
+      const canShowResult =
+        saved?.status === "PLAYED" && saved.prize && isConfirmed && (await hasReachedPlayLimit(game, saved.phoneHash));
+      return {
+        kind: "loaded" as const,
+        isOpen: saved?.status === "REGISTERED",
+        puzzleProgress: saved?.status === "REGISTERED" ? (saved.puzzleProgress ?? null) : null,
+        drawn: canShowResult && saved?.prize ? { prize: saved.prize, prizeCode: saved.prizeCode } : null,
+      };
     } catch (onlineError) {
       return toFailure(onlineError);
     }

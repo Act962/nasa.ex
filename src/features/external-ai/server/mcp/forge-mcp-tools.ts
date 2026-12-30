@@ -270,6 +270,7 @@ export function registerForgeMcpTools(server: McpServer, caller: ExternalAiCalle
           prisma.forgeProduct.findMany({
             where: {
               organizationId: { in: organizationIds },
+              archivedAt: null,
               ...(search ? { OR: [{ name: { contains: search, mode: "insensitive" } }, { sku: { contains: search, mode: "insensitive" } }] } : {}),
             },
             orderBy: { name: "asc" },
