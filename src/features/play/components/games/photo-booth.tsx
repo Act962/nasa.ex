@@ -11,7 +11,6 @@ import { drawPhotoEdits, PhotoEditor, type PhotoEdits } from "./photo-editor";
 // Foto Totem (spec 0206, RF-4 a RF-6, RF-9): câmera com moldura, contagem 3-2-1, revisão e QR para baixar.
 // A foto final (foto + moldura + logo) é montada aqui num canvas e só ela sobe ao servidor.
 
-const COUNTDOWN_SECONDS = 3;
 const JPEG_QUALITY = 0.88;
 const OUTPUT_SIZE = { portrait: { width: 1080, height: 1920 }, landscape: { width: 1920, height: 1080 } } as const;
 const MAX_HEIGHT_CQH = 74;
@@ -48,10 +47,13 @@ export function PhotoBooth({
   onFinished,
   isPreview = false,
   phoneEnding,
+  screenConsentText,
 }: {
   settings: PlayGameSettings;
   /** Envia a foto montada; devolve o link da página da foto (para o QR) ou null se falhou. */
-  onUpload: (jpegDataUrl: string) => Promise<string | null>;
+  onUpload: (jpegDataUrl: string, options: { acceptsScreen: boolean }) => Promise<string | null>;
+  /** Foto sem cadastro (spec 0215, RF-9): caixinha desmarcada de aparecer na tela, antes de salvar. */
+  screenConsentText?: string | null;
   onFinished: () => void;
   /** Celular do visitante (spec 0211): fim no celular, com ou sem a foto e o botão de baixar, em vez do QR. */
   phoneEnding?: { showPhoto: boolean; showDownload: boolean; isOnScreen: () => boolean };
@@ -62,7 +64,7 @@ export function PhotoBooth({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [stage, setStage] = useState<Stage>(isPreview ? "live" : "starting");
-  const [count, setCount] = useState(COUNTDOWN_SECONDS);
+  const [count, setCount] = useState<number>(photo.countdownSeconds);
   const stageRef = useRef(stage);
   useEffect(() => {
     stageRef.current = stage;
@@ -80,6 +82,7 @@ export function PhotoBooth({
   const [attempts, setAttempts] = useState(0);
   const [photoLink, setPhotoLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [acceptsScreen, setAcceptsScreen] = useState(false);
   const size = OUTPUT_SIZE[orientation];
   const frameSource = mediaUrl(frames[Math.min(frameIndex, frames.length - 1)]?.url ?? null);
   const logoSource = photo.logoPosition === "none" ? null : mediaUrl(settings.logoUrl);
@@ -190,7 +193,7 @@ export function PhotoBooth({
   async function upload(composed: string) {
     setStage("sending");
     setFinalPhoto(composed);
-    const link = await onUpload(composed);
+    const link = await onUpload(composed, { acceptsScreen: Boolean(screenConsentText) && acceptsScreen });
     if (!link) {
       setUnsentPhoto(composed);
       setError("Não deu para enviar a foto. Tente de novo.");
@@ -347,7 +350,7 @@ export function PhotoBooth({
           disabled={stage !== "live" || isPreview}
           onClick={() => {
             setError(null);
-            setCount(COUNTDOWN_SECONDS);
+            setCount(photo.countdownSeconds);
             setStage("countdown");
           }}
           className="rounded-full px-12 py-5 text-2xl font-extrabold shadow-lg active:scale-[0.98] disabled:opacity-60"
@@ -355,6 +358,13 @@ export function PhotoBooth({
         >
           Tirar foto
         </button>
+      ) : null}
+
+      {(stage === "review" || stage === "sending") && screenConsentText ? (
+        <label className="flex max-w-md cursor-pointer items-start gap-3 rounded-2xl bg-black/35 px-4 py-3 text-left text-base">
+          <input type="checkbox" checked={acceptsScreen} onChange={(event) => setAcceptsScreen(event.target.checked)} className="mt-1 size-5 shrink-0 accent-current" />
+          <span>{screenConsentText}</span>
+        </label>
       ) : null}
 
       {stage === "review" || stage === "sending" ? (

@@ -86,7 +86,8 @@ export async function listScreenPhotos(params: { deviceId: string; gameId: strin
       gameId: params.gameId,
       deviceId: params.deviceId,
       channel: "ONLINE",
-      imageConsent: true,
+      // Aceite de imagem do cadastro, ou o aceite de tela de quem tirou sem cadastro (spec 0215, RF-9).
+      OR: [{ imageConsent: true }, { screenConsent: true }],
       photoKey: { not: null },
       playedAt: { gt: params.since > floor ? params.since : floor },
     },

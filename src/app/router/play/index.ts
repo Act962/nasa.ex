@@ -1,4 +1,4 @@
-import { createGame, deleteGame, duplicateGame, getGame, listGameOptions, listGames, listRounds, setAdminPin, setRoundScreenStatus, updateGame } from "./games";
+import { createGame, deleteGame, duplicateGame, getGame, listGameOptions, listGames, listGamePhotos, listRounds, setAdminPin, setRoundScreenStatus, updateGame } from "./games";
 import { createDevice, deletePrize, reorderPrizes, revokeDevice, rotateDeviceLink, savePrize } from "./prizes-devices";
 import { createOrgDevice, getDeviceHome, listDevices, setDevicePin, switchDeviceGame, unlockDevice, updateDevice } from "./devices";
 import { checkWordAnswers, getLiveOverallRanking, getLivePlayer, getLiveRoom, getLiveTelao, joinLiveRoom, runLiveCommand, runLivePlayerAction } from "./live";
@@ -17,6 +17,7 @@ export const playRouter = {
   setAdminPin,
   deleteGame,
   listRounds,
+  listGamePhotos,
   setRoundScreenStatus,
   savePrize,
   deletePrize,
