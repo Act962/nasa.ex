@@ -11,10 +11,14 @@ import { parseAiCapabilities } from "@/features/tracking-chat-ai/lib/capabilitie
 export async function isFlowHeldByConsultant(leadId: string, now: Date = new Date()): Promise<boolean> {
   const lead = await prisma.lead.findUnique({
     where: { id: leadId },
-    select: { lastHumanReplyAt: true, tracking: { select: { aiSettings: { select: { capabilities: true } } } } },
+    select: {
+      lastHumanReplyAt: true,
+      // O prazo é do funil do número da conversa: o lead pode ter mudado de funil (CB-20).
+      conversation: { select: { tracking: { select: { aiSettings: { select: { capabilities: true } } } } } },
+    },
   });
   if (!lead?.lastHumanReplyAt) return false;
-  const { inServiceAiMinutes } = parseAiCapabilities(lead.tracking.aiSettings?.capabilities).attendance;
+  const { inServiceAiMinutes } = parseAiCapabilities(lead.conversation?.tracking.aiSettings?.capabilities).attendance;
   if (!isHumanReplyRecent(lead.lastHumanReplyAt, now, inServiceAiMinutes)) return false;
   // Atendimento finalizado ou IA que assumiu depois do consultor liberam o fluxo na hora. Fora do estado de
   // atendimento (`null`), vale só o prazo.

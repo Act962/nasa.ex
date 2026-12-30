@@ -21,17 +21,23 @@ const STATE_CLASS: Record<StatusFlow, string> = {
   FINISHED: "border-border text-muted-foreground",
 };
 
+export type AiStandby = "waiting_team" | "failed";
+
+const AI_STANDBY_LABEL: Record<AiStandby, string> = { waiting_team: " · Esperando a equipe", failed: " · IA falhou" };
+
 interface AttendanceStateBadgeProps {
   statusFlow: StatusFlow;
   isAiAnswering: boolean;
   /** Alguém da equipe respondeu há pouco e a IA está calada (spec 0139, CB-19). */
   isTeamAttending?: boolean;
+  /** Por que a IA não responde agora: esperando a equipe, ou o fluxo falhou. */
+  aiStandby?: AiStandby | null;
   className?: string;
 }
 
-export function AttendanceStateBadge({ statusFlow, isAiAnswering, isTeamAttending = false, className }: AttendanceStateBadgeProps) {
+export function AttendanceStateBadge({ statusFlow, isAiAnswering, isTeamAttending = false, aiStandby = null, className }: AttendanceStateBadgeProps) {
   const isOpen = statusFlow !== "FINISHED";
-  const whoIsAnswering = !isOpen ? "" : isTeamAttending ? " · Equipe" : isAiAnswering ? " · IA respondendo" : "";
+  const whoIsAnswering = !isOpen ? "" : isTeamAttending ? " · Equipe" : aiStandby ? AI_STANDBY_LABEL[aiStandby] : isAiAnswering ? " · IA respondendo" : "";
   return (
     <Tooltip>
       <TooltipTrigger asChild>

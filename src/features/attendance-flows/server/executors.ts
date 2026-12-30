@@ -230,8 +230,11 @@ export const finishAttendanceExecutor: NodeExecutor = async ({ data, context, dr
   try {
     // Só move dentro do funil do próprio lead: coluna de outro funil é ignorada.
     const status = await prisma.status.findFirst({ where: { id: statusId, trackingId: ref.trackingId }, select: { id: true } });
-    if (status) await prisma.lead.update({ where: { id: ref.leadId }, data: { statusId: status.id, lastStatusChangeAt: new Date() } });
-    return { output: { endFlow, movedTo: status?.id ?? null } };
+    // Lead que a equipe levou para outro funil fica na coluna de lá: a deste número não existe no funil dele (CB-20).
+    const moved = status
+      ? await prisma.lead.updateMany({ where: { id: ref.leadId, trackingId: ref.trackingId }, data: { statusId: status.id, lastStatusChangeAt: new Date() } })
+      : { count: 0 };
+    return { output: { endFlow, movedTo: status && moved.count > 0 ? status.id : null, ...(status && moved.count === 0 ? { skipped: "lead_in_other_funnel" } : {}) } };
   } catch (error) {
     return { output: { endFlow, error: error instanceof Error ? error.message : String(error) } };
   }

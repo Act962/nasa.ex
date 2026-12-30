@@ -12,6 +12,7 @@ import {
   patchSection,
   patchSectionIf,
   closeSection,
+  SECTION_IDLE_EXPIRY_MS,
   type SectionOutcome,
   type SectionState,
 } from "./section";
@@ -19,7 +20,7 @@ import { recordAttendanceScore } from "./score";
 import { looksLikeDelayComplaint } from "./complaint";
 import { hasAiTakenOver, hasCompanyTalked, isAiHeldBySection, isHandoffWaiting, isHumanInConversation, isHumanReplyRecent } from "./ai-hold";
 import { sendAttendanceFixedMessage, type FixedMessageKind } from "./fixed-message";
-import { notifyUnattendedLead, MAX_OWNER_WHATSAPP_NOTICES } from "./owner-notice";
+import { notifyUnattendedLead, remindHandoffUnanswered, MAX_OWNER_WHATSAPP_NOTICES } from "./owner-notice";
 import { applyInboundAutoTags, type InboundChannel } from "../auto-tags";
 
 // Estado de atendimento (spec 0113). O estado é o `Lead.statusFlow`. Se a IA pode responder agora é calculado
@@ -30,7 +31,7 @@ import { applyInboundAutoTags, type InboundChannel } from "../auto-tags";
 export const ATTENDANCE_CHECK_EVENT = "attendance/check";
 export const AI_MESSAGE_EVENT = "chat/ai.whatsapp-message-received";
 
-export type AttendanceCheckStage = "holding" | "ai_step_in" | "handoff_resume" | "owner_notice";
+export type AttendanceCheckStage = "holding" | "ai_step_in" | "handoff_resume" | "owner_notice" | "handoff_unanswered";
 type AttendanceAiTrigger = "attendance-step-in" | "attendance-in-service" | "attendance-handoff-resume";
 
 /** Checagem das empresas no estado de atendimento: lê e trava a seção. */
@@ -72,13 +73,17 @@ export interface AttendanceCheckEffects {
   aiReply?: { anchorMessageId: string; trigger: AttendanceAiTrigger };
   ownerNoticeNumber?: number;
   noticeWaitingSince?: string;
+  /** Passado à equipe pelo fluxo e ainda sem resposta: lembra quem recebeu o aviso (spec 0139, RF-19). */
+  handoffReminderUserIds?: string[];
 }
 
 const MINUTE_MS = 60_000;
 
 interface AttendanceContext {
   organizationId: string;
+  /** Funil do número da conversa: é dele a IA, os prazos e o envio, mesmo com o lead em outro funil. */
   trackingId: string;
+  leadTrackingId: string;
   conversationId: string;
   statusFlow: AttendanceStatusFlow;
   isActive: boolean;
@@ -95,28 +100,31 @@ async function loadAttendanceContext(leadId: string): Promise<AttendanceContext 
       statusFlow: true,
       isActive: true,
       trackingId: true,
-      conversation: { select: { id: true, channel: true } },
-      tracking: {
+      conversation: {
         select: {
-          organizationId: true,
-          globalAiActive: true,
-          aiSettings: { select: { capabilities: true, assistantName: true } },
+          id: true,
+          channel: true,
+          trackingId: true,
+          tracking: { select: { globalAiActive: true, aiSettings: { select: { capabilities: true, assistantName: true } } } },
         },
       },
+      tracking: { select: { organizationId: true } },
     },
   });
   // Só WhatsApp: a mensagem fixa e a IA do atendimento saem pelo número do funil.
   if (!lead?.conversation || lead.conversation.channel !== "WHATSAPP") return null;
   if (!isAttendanceStateEnabled(lead.tracking.organizationId)) return null;
+  const channelTracking = lead.conversation.tracking;
   return {
     organizationId: lead.tracking.organizationId,
-    trackingId: lead.trackingId,
+    trackingId: lead.conversation.trackingId,
+    leadTrackingId: lead.trackingId,
     conversationId: lead.conversation.id,
     statusFlow: lead.statusFlow as AttendanceStatusFlow,
     isActive: lead.isActive,
-    isAiConnected: lead.tracking.globalAiActive && Boolean(lead.tracking.aiSettings),
-    assistantName: lead.tracking.aiSettings?.assistantName ?? "Atendimento",
-    settings: parseAiCapabilities(lead.tracking.aiSettings?.capabilities).attendance,
+    isAiConnected: channelTracking.globalAiActive && Boolean(channelTracking.aiSettings),
+    assistantName: channelTracking.aiSettings?.assistantName ?? "Atendimento",
+    settings: parseAiCapabilities(channelTracking.aiSettings?.capabilities).attendance,
   };
 }
 
@@ -255,6 +263,11 @@ export async function applyClientMessageAttendance(params: {
   const nextStatus: AttendanceStatusFlow =
     !isWaitingHandoff && hasCompanyTalked(state, context.settings) ? "ACTIVE" : "WAITING";
 
+  // Passado à equipe por um fluxo: o cliente cobrou, então a equipe recebe um lembrete se ninguém responder.
+  if (isWaitingHandoff && state.handoffNoticeUserIds && isFirstUnanswered) {
+    await scheduleHandoffReminder({ context, leadId: params.leadId, sectionId: section.id, anchorAt: awaitingSince });
+  }
+
   // Agenda antes das etiquetas: falha em etiqueta não pode deixar o cliente sem resposta. Se a IA responde agora
   // é decidido no gatilho dela (`isAiHeldByAttendance`), a partir deste mesmo estado.
   if (context.isAiConnected) {
@@ -279,6 +292,18 @@ export async function applyClientMessageAttendance(params: {
   }
 
   await setStatusFlow({ organizationId: context.organizationId, leadId: params.leadId, from: context.statusFlow, to: nextStatus });
+}
+
+/** Falha aqui não desfaz a passagem: o cliente já está com a equipe. */
+async function scheduleHandoffReminder(params: { context: AttendanceContext; leadId: string; sectionId: string; anchorAt: string }): Promise<void> {
+  await scheduleCheck({
+    organizationId: params.context.organizationId,
+    leadId: params.leadId,
+    sectionId: params.sectionId,
+    stage: "handoff_unanswered",
+    anchorAt: params.anchorAt,
+    dueAt: minutesFrom(new Date(params.anchorAt), params.context.settings.ownerNoticeMinutes),
+  }).catch((error: unknown) => console.warn("[attendance] lembrete da passagem não agendado", error));
 }
 
 /** Equipe primeiro: reclamação durante a espera faz a IA entrar na hora; senão, mensagem fixa no prazo. */
@@ -375,7 +400,13 @@ export async function markAiReplied(params: { leadId: string; at: Date }): Promi
  * O cliente pediu humano ou a IA transferiu (spec 0113, RF-11). Com `shouldAiReturn`, a IA volta sozinha
  * depois do tempo do funil; sem (catálogo, saldo, limite de respostas), espera o consultor.
  */
-export async function applyHandoffAttendance(params: { leadId: string; at: Date; shouldAiReturn?: boolean }): Promise<boolean> {
+export async function applyHandoffAttendance(params: {
+  leadId: string;
+  at: Date;
+  shouldAiReturn?: boolean;
+  /** Passagem feita por um fluxo: quem ele avisou recebe um lembrete se ninguém responder no prazo. */
+  noticeUserIds?: string[];
+}): Promise<boolean> {
   const context = await loadAttendanceContext(params.leadId);
   if (!context) return false;
 
@@ -383,12 +414,15 @@ export async function applyHandoffAttendance(params: { leadId: string; at: Date;
   const atIso = params.at.toISOString();
   await patchSection(section.id, {
     humanRequestedAt: atIso,
+    handoffNoticeUserIds: params.noticeUserIds ?? null,
     aiStepInAt: null,
     holdingSentAt: null,
     complaintAt: null,
     ownerNoticeCount: 0,
     noticeAnchorAt: null,
   });
+
+  if (params.noticeUserIds) await scheduleHandoffReminder({ context, leadId: params.leadId, sectionId: section.id, anchorAt: atIso });
 
   // A IA já se despede com as próprias palavras; a mensagem de espera sai se o cliente escrever (RF-11).
   if (context.isAiConnected && (params.shouldAiReturn ?? true)) {
@@ -402,7 +436,7 @@ export async function applyHandoffAttendance(params: { leadId: string; at: Date;
     });
   }
   await setStatusFlow({ organizationId: context.organizationId, leadId: params.leadId, from: context.statusFlow, to: "WAITING" });
-  await dispatchAiFinishedWorkflows(context.trackingId, params.leadId);
+  await dispatchAiFinishedWorkflows(context.leadTrackingId, params.leadId);
   return true;
 }
 
@@ -422,6 +456,17 @@ export async function isHumanAttendingNow(leadId: string): Promise<boolean | nul
   if (!context) return null;
   const section = await findOpenSection(leadId);
   return section ? isHumanInConversation(section.state) : false;
+}
+
+/**
+ * O lead foi passado à equipe e ninguém respondeu ainda: fluxo e IA esperam. Seção parada há mais de 24 h não segura
+ * mais, senão o cliente que volta dias depois falaria sozinho.
+ */
+export async function isWaitingForTeam(leadId: string, now: Date = new Date()): Promise<boolean> {
+  if (!isAttendanceStateConfigured()) return false;
+  const section = await findOpenSection(leadId);
+  if (!section || !isHandoffWaiting(section.state)) return false;
+  return now.getTime() - new Date(section.state.lastActivityAt).getTime() <= SECTION_IDLE_EXPIRY_MS;
 }
 
 /** Gatilho da IA, nas empresas no estado de atendimento: a seção aberta segura a IA agora? Roda no Inngest. */
@@ -470,14 +515,17 @@ export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Prom
     select: {
       awaitingSince: true,
       lastHumanReplyAt: true,
-      trackingId: true,
-      conversation: { select: { id: true, channel: true } },
-      tracking: { select: { organizationId: true, globalAiActive: true } },
+      conversation: { select: { id: true, channel: true, trackingId: true, tracking: { select: { globalAiActive: true } } } },
+      tracking: { select: { organizationId: true } },
     },
   });
   if (!lead?.conversation) return { action: "disabled" };
   if (lead.awaitingSince?.toISOString() !== data.anchorAt) return { action: "stale" };
   if (lead.lastHumanReplyAt && lead.lastHumanReplyAt.toISOString() >= data.anchorAt) return { action: "human_answered" };
+  // Depois da resposta humana um fluxo passou o cliente à equipe: quem responde é ela.
+  if (await isWaitingForTeam(data.leadId)) return { action: "waiting_for_team" };
+  // Funil do número da conversa: o lead pode ter mudado de funil (spec 0139, CB-20).
+  const { trackingId } = lead.conversation;
   if (lead.conversation.channel === "WHATSAPP") {
     // Import dinâmico: o fluxo lê este arquivo para saber se o consultor está conversando.
     // Falha no fluxo nunca tira a IA do cliente: cai no caminho de antes.
@@ -485,7 +533,7 @@ export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Prom
     const isStartedByFlow = await import("@/features/attendance-flows/server/route-inbound")
       .then(({ startFlowHeldByConsultant }) =>
         startFlowHeldByConsultant({
-          trackingId: lead.trackingId,
+          trackingId,
           leadId: data.leadId,
           conversationId,
           lastHumanReplyAt: lead.lastHumanReplyAt,
@@ -498,12 +546,12 @@ export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Prom
       });
     if (isStartedByFlow) return { action: "human_absent_flow" };
   }
-  if (!lead.tracking.globalAiActive) return { action: "disabled" };
+  if (!lead.conversation.tracking.globalAiActive) return { action: "disabled" };
   await inngest.send({
     id: ["attendance-ai", "human-absent", data.leadId, data.anchorAt].join(":"),
     name: AI_MESSAGE_EVENT,
     data: {
-      trackingId: lead.trackingId,
+      trackingId,
       leadId: data.leadId,
       conversationId: lead.conversation.id,
       messageId: data.messageId,
@@ -557,7 +605,9 @@ async function dispatchAiFinishedWorkflows(trackingId: string, leadId: string): 
  */
 export async function claimAttendanceCheck(data: AttendanceCheckEventData): Promise<{ action: string; effects?: AttendanceCheckEffects }> {
   const context = await loadAttendanceContext(data.leadId);
-  if (!context?.isAiConnected) return { action: "disabled" };
+  if (!context) return { action: "disabled" };
+  // O lembrete da passagem feita por um fluxo vale também com a IA do funil desligada.
+  if (!context.isAiConnected && data.stage !== "handoff_unanswered") return { action: "disabled" };
   const section = await findOpenSection(data.leadId);
   if (!section || section.id !== data.sectionId) return { action: "section_changed" };
   const { state } = section;
@@ -619,6 +669,11 @@ export async function claimAttendanceCheck(data: AttendanceCheckEventData): Prom
         },
       };
     }
+    case "handoff_unanswered": {
+      const isSameWait = state.humanRequestedAt === data.anchorAt || state.awaitingSince === data.anchorAt;
+      if (!isHandoffWaiting(state) || !isSameWait || !state.handoffNoticeUserIds) return { action: "stale" };
+      return { action: "handoff_unanswered", effects: { handoffReminderUserIds: state.handoffNoticeUserIds, noticeWaitingSince: data.anchorAt } };
+    }
     case "owner_notice": {
       const noticeNumber = data.noticeNumber ?? 2;
       if (state.noticeAnchorAt !== data.anchorAt || (state.ownerNoticeCount ?? 0) >= noticeNumber) return { action: "stale" };
@@ -671,14 +726,24 @@ export async function applyCheckEffects(data: AttendanceCheckEventData, effects:
       trigger: effects.aiReply.trigger,
     });
   }
+  const waitingSince = effects.noticeWaitingSince ?? data.anchorAt;
+  const waitingMinutes = Math.max(1, Math.round((Date.now() - new Date(waitingSince).getTime()) / MINUTE_MS));
+  if (effects.handoffReminderUserIds) {
+    await remindHandoffUnanswered({
+      organizationId: context.organizationId,
+      leadId: data.leadId,
+      conversationId: context.conversationId,
+      userIds: effects.handoffReminderUserIds,
+      waitingMinutes,
+    });
+  }
   if (effects.ownerNoticeNumber) {
-    const waitingSince = effects.noticeWaitingSince ?? data.anchorAt;
     await notifyUnattendedLead({
       organizationId: context.organizationId,
       leadId: data.leadId,
       conversationId: context.conversationId,
       noticeNumber: effects.ownerNoticeNumber,
-      waitingMinutes: Math.max(1, Math.round((Date.now() - new Date(waitingSince).getTime()) / MINUTE_MS)),
+      waitingMinutes,
     });
   }
   return { action: "applied" };

@@ -72,6 +72,7 @@ export default function Page() {
           active={data.conversation.lead.isActive}
           isAttendanceManaged={data.isAttendanceManaged}
           isTeamAttending={data.isTeamAttending}
+          aiStandby={data.aiStandby}
           trackingId={data.conversation.trackingId}
           statusFlow={data.conversation.lead.statusFlow}
             instagramAccountLabel={data.conversation.socialChannel ? formatSocialChannelLabel(data.conversation.socialChannel) : null}

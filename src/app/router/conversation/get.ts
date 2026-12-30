@@ -10,6 +10,8 @@ import { findPendingAppointmentCheck } from "@/features/org-defaults/lib/attenda
 import { SOCIAL_CHANNEL_BADGE_SELECT } from "@/features/tracking-chat/lib/social-channel-badge";
 import { ACTIVE_CLIENT_JOURNEY_INCLUDE } from "@/features/leads/lib/client-journey-include";
 import { isFlowHeldByConsultant } from "@/features/attendance-flows/server/consultant-hold";
+import { hasUnresolvedFlowFailure } from "@/features/attendance-flows/server/failure-notice";
+import { isWaitingForTeam } from "@/features/org-defaults/lib/attendance/state";
 
 export const getConversation = base
   .use(requiredAuthMiddleware)
@@ -71,11 +73,21 @@ export const getConversation = base
       // "IA respondendo" só quando a IA fala de fato: consultor que respondeu há pouco segura a IA (spec 0139, CB-19).
       const isTeamAttending =
         isAttendanceManaged && conversation.lead ? await isFlowHeldByConsultant(conversation.lead.id) : false;
+      // Passada à equipe ou com o fluxo em erro, a IA também não responde (spec 0139, RF-19 e CB-21).
+      const aiStandby =
+        !isAttendanceManaged || !conversation.lead || isTeamAttending
+          ? null
+          : (await isWaitingForTeam(conversation.lead.id))
+            ? ("waiting_team" as const)
+            : (await hasUnresolvedFlowFailure(conversation.lead))
+              ? ("failed" as const)
+              : null;
 
       return {
         conversation,
         isAttendanceManaged,
         isTeamAttending,
+        aiStandby,
         pendingAppointmentCheck: pendingCheck
           ? {
               id: pendingCheck.id,

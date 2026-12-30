@@ -38,6 +38,7 @@ import { RELEASED_LOCK_FIELDS, RUNNING_LOCK_MS, waitingUntilFor } from "@/featur
 import { NO_REPLY_OUTPUT, resolveReplyDeadline } from "@/features/attendance-flows/lib/nodes";
 import { isFlowAstroCondition } from "@/features/attendance-flows/lib/conditions";
 import { flowLog } from "@/features/attendance-flows/lib/flow-log";
+import { findConversationTrackingId } from "@/features/tracking-chat/lib/lead-channel";
 
 // ─── Types ─────────────────────────────────────────
 
@@ -231,9 +232,12 @@ export async function runWorkflow(
   }
 
   // 3. Carrega lead (se houver) pra contexto
-  const lead = leadId && !simulate
+  const storedLead = leadId && !simulate
     ? await prisma.lead.findUnique({ where: { id: leadId } })
     : null;
+  // No Fluxo de Atendimento o funil é o do número da conversa: o lead pode ter mudado de funil (spec 0139, CB-20).
+  const conversationTrackingId = storedLead && isAttendanceFlow && !isResume ? await findConversationTrackingId(storedLead.id) : null;
+  const lead = storedLead && conversationTrackingId ? { ...storedLead, trackingId: conversationTrackingId } : storedLead;
   // Texto da IA nos fluxos parte do resumo do atendimento (spec 0113, RF-19). Só lê quando o fluxo tem IA escrevendo.
   const shouldLoadAttendanceSummary =
     isAttendanceStateConfigured() && !isResume && workflow.nodes.some((node) => node.type === "AI_GENERATE_TEXT");
@@ -642,23 +646,31 @@ export async function runWorkflow(
     }
   }
 
-  logStep("run.finished", { executions, stars: totalStars });
+  // O último bloco falhou e nada seguiu dele: o cliente pode ter ficado sem resposta (spec 0139, CB-21).
+  const lastStep = log.at(-1);
+  const deadEnd = isAttendanceFlow && lastStep?.status === "FAILED" ? lastStep : null;
+  logStep("run.finished", { executions, stars: totalStars, error: deadEnd?.errorMessage });
   if (!skipPersistence) {
     await prisma.workflowRun.update({
       where: { id: run.id },
       data: {
         ...RELEASED_LOCK_FIELDS,
-        status: "SUCCESS",
+        status: deadEnd ? "FAILED" : "SUCCESS",
+        ...(deadEnd ? { errorMessage: deadEnd.errorMessage ?? "Um bloco falhou e o fluxo parou" } : {}),
         nodesExecuted: executions,
         starsSpent: totalStars,
         finishedAt: new Date(),
       },
     });
+    if (deadEnd && leadId) {
+      const { notifyFlowFailure } = await import("@/features/attendance-flows/server/failure-notice");
+      await notifyFlowFailure({ runId: run.id, workflowId, leadId });
+    }
   }
 
   return {
     runId: run.id,
-    status: dryRun ? "DRY_RUN" : "SUCCESS",
+    status: dryRun ? "DRY_RUN" : deadEnd && !simulate ? "FAILED" : "SUCCESS",
     executions,
     starsSpent: totalStars,
     log,

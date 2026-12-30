@@ -57,6 +57,8 @@ export interface NotifyTeamOptions {
   /** Membros também por WhatsApp, pelo número do fluxo. Padrão: sim. Números digitados só recebem por WhatsApp. */
   sendWhatsApp: boolean;
   includeAiSummary: boolean;
+  /** Passa a conversa à equipe: IA e fluxos esperam até alguém responder (spec 0139, RF-19). Padrão: não. */
+  shouldHandOff: boolean;
 }
 
 export function parseNotifyTeamOptions(data: unknown): NotifyTeamOptions {
@@ -65,5 +67,6 @@ export function parseNotifyTeamOptions(data: unknown): NotifyTeamOptions {
     message: typeof fields.message === "string" ? fields.message : "",
     sendWhatsApp: fields.sendWhatsApp !== false,
     includeAiSummary: fields.includeAiSummary === true,
+    shouldHandOff: fields.shouldHandOff === true,
   };
 }

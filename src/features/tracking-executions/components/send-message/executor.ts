@@ -4,6 +4,7 @@ import { hasPlaceholderText } from "@/features/workflows/lib/placeholder-text";
 import { sendText } from "@/http/uazapi/send-text";
 import { formatNumberedMenu, isButtonsOfficialOnly, numberedMenuMetadata } from "@/features/tracking-chat/lib/numbered-menu";
 import { NodeExecutor } from "@/features/tracking-executions/types";
+import { findConversationTrackingId } from "@/features/tracking-chat/lib/lead-channel";
 import prisma from "@/lib/prisma";
 import { resolvePublicOrigin } from "@/lib/public-origin";
 import { NonRetriableError } from "inngest";
@@ -124,7 +125,9 @@ export const sendMessageExecutor: NodeExecutor<SendMessageNodeData> = async ({
         );
       }
 
-      const resolved = await resolveWorkflowProvider(lead.trackingId);
+      // Sai pelo número da conversa do lead: ele pode ter mudado de funil (spec 0139, CB-20).
+      const channelTrackingId = (await findConversationTrackingId(lead.id)) ?? lead.trackingId;
+      const resolved = await resolveWorkflowProvider(channelTrackingId);
       const typeMessage = data.action?.payload.type;
       const isTemplate = typeMessage === "TEMPLATE";
       if (isTemplate) assertTemplateSupported(resolved);
@@ -143,12 +146,12 @@ export const sendMessageExecutor: NodeExecutor<SendMessageNodeData> = async ({
       // Número customizado: vale a janela do lead dono daquele telefone.
       const isWindowOpen = customPhone
         ? await isPhoneWindowOpen(resolved, {
-            trackingId: lead.trackingId,
+            trackingId: channelTrackingId,
             phone: customPhone,
           })
         : await isLeadWindowOpen(resolved, {
             leadId: lead.id,
-            trackingId: lead.trackingId,
+            trackingId: channelTrackingId,
           });
       const isWindowClosed = !isTemplate && !isWindowOpen;
       if (isWindowClosed && !fallbackTemplate) {
@@ -158,7 +161,7 @@ export const sendMessageExecutor: NodeExecutor<SendMessageNodeData> = async ({
       const existingConversation = await prisma.conversation.findFirst({
         where: {
           leadId: lead.id,
-          trackingId: lead.trackingId,
+          trackingId: channelTrackingId,
         },
       });
 
@@ -168,7 +171,7 @@ export const sendMessageExecutor: NodeExecutor<SendMessageNodeData> = async ({
       const conversationId =
         existingConversation?.id ??
         (opensConversation && lead.phone
-          ? await ensureLeadConversation(lead.trackingId, {
+          ? await ensureLeadConversation(channelTrackingId, {
               id: lead.id,
               phone: lead.phone,
             })
@@ -244,7 +247,7 @@ export const sendMessageExecutor: NodeExecutor<SendMessageNodeData> = async ({
           conversationId,
           toPhone: phone,
           template: templateToSend,
-          trackingId: lead.trackingId,
+          trackingId: channelTrackingId,
           origin: flowOrigin,
         });
       } else {

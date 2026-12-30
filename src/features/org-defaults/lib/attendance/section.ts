@@ -29,6 +29,8 @@ export interface SectionState {
   holdingSentAt?: string | null;
   aiStepInAt?: string | null;
   humanRequestedAt?: string | null;
+  /** Passagem feita por um fluxo: quem recebe o lembrete se ninguém responder. Ausente nas demais passagens. */
+  handoffNoticeUserIds?: string[] | null;
   ownerNoticeCount?: number;
   lastHumanAt?: string | null;
   /** Última resposta da IA ao cliente nesta seção: junto com `lastHumanAt`, é o que conta como troca de verdade. */
