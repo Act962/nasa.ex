@@ -292,11 +292,11 @@ export function PhotoBooth({
           </button>
         ) : null}
         {isChoosing && frames.length > 1 ? (
-          <div className="absolute inset-x-0 bottom-0 z-10 space-y-1.5 bg-gradient-to-t from-black/75 via-black/45 to-transparent px-2 pb-3 pt-8 text-center text-white">
-            <p className="text-base font-bold drop-shadow">Escolha sua moldura</p>
+          <div className="absolute inset-x-0 bottom-0 z-10 space-y-1 bg-gradient-to-t from-black/70 via-black/35 to-transparent px-2 pb-2 pt-5 text-center text-white">
+            <p className="text-sm font-bold drop-shadow">Escolha sua moldura</p>
             <div className="flex items-center justify-center gap-1">
-              <button type="button" onClick={() => selectFrame(frameIndex - 1)} aria-label="Moldura anterior" className="grid size-10 shrink-0 place-items-center rounded-full bg-white/20 active:scale-95">
-                <ChevronLeftIcon className="size-7" />
+              <button type="button" onClick={() => selectFrame(frameIndex - 1)} aria-label="Moldura anterior" className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20 active:scale-95">
+                <ChevronLeftIcon className="size-5" />
               </button>
               <div ref={thumbsRef} className="flex min-w-0 gap-2 overflow-x-auto px-1 [scrollbar-width:none]">
                 {frames.map((frame, index) => (
@@ -305,15 +305,15 @@ export function PhotoBooth({
                     type="button"
                     onClick={() => selectFrame(index)}
                     aria-label={`Moldura ${frame.name}`}
-                    className={`relative shrink-0 overflow-hidden rounded-[4px] border-[3px] bg-slate-800 ${index === frameIndex ? "border-white" : "border-transparent opacity-70"}`}
-                    style={{ aspectRatio: aspect, height: orientation === "portrait" ? "min(13cqh, 110px)" : "min(8cqh, 70px)" }}
+                    className={`relative shrink-0 overflow-hidden rounded-[3px] border-2 bg-slate-800 ${index === frameIndex ? "border-white" : "border-transparent opacity-70"}`}
+                    style={{ aspectRatio: aspect, height: orientation === "portrait" ? "min(7cqh, 60px)" : "min(5cqh, 44px)" }}
                   >
                     <img src={mediaUrl(frame.url) ?? ""} alt="" className="absolute inset-0 size-full" />
                   </button>
                 ))}
               </div>
-              <button type="button" onClick={() => selectFrame(frameIndex + 1)} aria-label="Próxima moldura" className="grid size-10 shrink-0 place-items-center rounded-full bg-white/20 active:scale-95">
-                <ChevronRightIcon className="size-7" />
+              <button type="button" onClick={() => selectFrame(frameIndex + 1)} aria-label="Próxima moldura" className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20 active:scale-95">
+                <ChevronRightIcon className="size-5" />
               </button>
             </div>
           </div>
