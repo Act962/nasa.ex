@@ -134,6 +134,8 @@ async function notifyChosenRecipients(params: {
   const invalidPhones = typedPhones.filter((typed) => !typed.phone).map((typed) => typed.rawPhone);
   const phones = [...new Set(typedPhones.flatMap((typed) => (typed.phone && typed.phone !== leadPhone ? [typed.phone] : [])))];
   if (params.dryRun) return { output: { dryRun: true, recipientIds, phones, invalidPhones, message }, status: "SUCCESS" };
+  // Sem ninguém para avisar, a conversa não é passada: a IA e os fluxos ficariam parados sem a equipe saber.
+  if (recipientIds.length === 0 && phones.length === 0) return skipped("recipient_missing");
   // Antes do aviso, que pode falhar: a IA não pode voltar a falar com quem já foi passado à equipe.
   const isHandedOff = options.shouldHandOff
     ? await applyHandoffAttendance({ leadId, at: new Date(), shouldAiReturn: false, noticeUserIds: recipientIds }).catch((error: unknown) => {
@@ -141,7 +143,6 @@ async function notifyChosenRecipients(params: {
         return false;
       })
     : null;
-  if (recipientIds.length === 0 && phones.length === 0) return skipped("recipient_missing");
 
   // Conversa e número são os do WhatsApp do lead, mesmo que ele tenha mudado de funil (spec 0139, CB-20).
   const conversation = await prisma.conversation.findUnique({ where: { leadId }, select: { id: true, trackingId: true } });
