@@ -18,7 +18,7 @@ import {
 } from "./section";
 import { recordAttendanceScore } from "./score";
 import { looksLikeDelayComplaint } from "./complaint";
-import { hasAiTakenOver, hasCompanyTalked, isAiHeldBySection, isHandoffWaiting, isHumanInConversation, isHumanReplyRecent } from "./ai-hold";
+import { hasAiTakenOver, hasCompanyTalked, isAiHeldBySection, isFlowHandoffWaiting, isHandoffWaiting, isHumanInConversation, isHumanReplyRecent } from "./ai-hold";
 import { sendAttendanceFixedMessage, type FixedMessageKind } from "./fixed-message";
 import { notifyUnattendedLead, remindHandoffUnanswered, MAX_OWNER_WHATSAPP_NOTICES } from "./owner-notice";
 import { applyInboundAutoTags, type InboundChannel } from "../auto-tags";
@@ -246,7 +246,7 @@ export async function applyClientMessageAttendance(params: {
    */
   isFirstOfWait?: boolean;
 }): Promise<void> {
-  if (params.isFirstOfWait === false && !looksLikeDelayComplaint(params.messageText)) return;
+  if (params.isFirstOfWait === false && !looksLikeDelayComplaint(params.messageText) && !(await isFirstMessageAfterFlowHandoff(params.leadId))) return;
   const context = await loadAttendanceContext(params.leadId);
   if (!context) return;
 
@@ -292,6 +292,13 @@ export async function applyClientMessageAttendance(params: {
   }
 
   await setStatusFlow({ organizationId: context.organizationId, leadId: params.leadId, from: context.statusFlow, to: nextStatus });
+}
+
+/** A espera do cliente já estava aberta quando o fluxo o passou à equipe: a primeira cobrança depois disso ainda conta (RF-19). */
+async function isFirstMessageAfterFlowHandoff(leadId: string): Promise<boolean> {
+  if (!isAttendanceStateConfigured()) return false;
+  const section = await findOpenSection(leadId);
+  return section ? isFlowHandoffWaiting(section.state) && !section.state.awaitingSince : false;
 }
 
 /** Falha aqui não desfaz a passagem: o cliente já está com a equipe. */
@@ -420,6 +427,7 @@ export async function applyHandoffAttendance(params: {
     complaintAt: null,
     ownerNoticeCount: 0,
     noticeAnchorAt: null,
+    ...(params.noticeUserIds ? { awaitingMessageId: null, awaitingSince: null } : {}),
   });
 
   if (params.noticeUserIds) await scheduleHandoffReminder({ context, leadId: params.leadId, sectionId: section.id, anchorAt: atIso });
@@ -458,15 +466,19 @@ export async function isHumanAttendingNow(leadId: string): Promise<boolean | nul
   return section ? isHumanInConversation(section.state) : false;
 }
 
-/**
- * O lead foi passado à equipe e ninguém respondeu ainda: fluxo e IA esperam. Seção parada há mais de 24 h não segura
- * mais, senão o cliente que volta dias depois falaria sozinho.
- */
+/** O lead foi passado à equipe (por um fluxo ou pela IA) e ninguém respondeu ainda. Seção parada há mais de 24 h não conta. */
 export async function isWaitingForTeam(leadId: string, now: Date = new Date()): Promise<boolean> {
   if (!isAttendanceStateConfigured()) return false;
   const section = await findOpenSection(leadId);
   if (!section || !isHandoffWaiting(section.state)) return false;
   return now.getTime() - new Date(section.state.lastActivityAt).getTime() <= SECTION_IDLE_EXPIRY_MS;
+}
+
+/** Um fluxo passou o lead à equipe: nenhum outro fluxo abre até ela responder. Passagem feita pela IA não segura fluxo. */
+export async function isHeldByFlowHandoff(leadId: string): Promise<boolean> {
+  if (!isAttendanceStateConfigured()) return false;
+  const section = await findOpenSection(leadId);
+  return section ? isFlowHandoffWaiting(section.state) : false;
 }
 
 /** Gatilho da IA, nas empresas no estado de atendimento: a seção aberta segura a IA agora? Roda no Inngest. */
@@ -523,7 +535,7 @@ export async function runHumanAbsentCheck(data: HumanAbsentCheckEventData): Prom
   if (lead.awaitingSince?.toISOString() !== data.anchorAt) return { action: "stale" };
   if (lead.lastHumanReplyAt && lead.lastHumanReplyAt.toISOString() >= data.anchorAt) return { action: "human_answered" };
   // Depois da resposta humana um fluxo passou o cliente à equipe: quem responde é ela.
-  if (await isWaitingForTeam(data.leadId)) return { action: "waiting_for_team" };
+  if (await isHeldByFlowHandoff(data.leadId)) return { action: "waiting_for_team" };
   // Funil do número da conversa: o lead pode ter mudado de funil (spec 0139, CB-20).
   const { trackingId } = lead.conversation;
   if (lead.conversation.channel === "WHATSAPP") {

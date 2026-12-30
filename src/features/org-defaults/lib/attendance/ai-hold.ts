@@ -4,6 +4,8 @@ import type { AttendanceSettings } from "@/features/tracking-chat-ai/lib/capabil
 import type { SectionState } from "./section";
 
 const MINUTE_MS = 60_000;
+/** Passagem feita por um fluxo que ninguém da equipe assumiu: depois disso a IA e os fluxos voltam (spec 0139, RF-19). */
+const FLOW_HANDOFF_HOLD_MS = 24 * 60 * MINUTE_MS;
 
 /** A IA assumiu nesta espera e nenhum humano falou depois. */
 export function hasAiTakenOver(state: SectionState): boolean {
@@ -17,8 +19,15 @@ export function isHumanInConversation(state: SectionState): boolean {
 }
 
 /** O cliente pediu humano (ou a IA transferiu) e ninguém, nem a IA de volta, assumiu ainda. */
-export function isHandoffWaiting(state: SectionState): boolean {
-  return Boolean(state.humanRequestedAt) && !state.aiStepInAt;
+export function isHandoffWaiting(state: SectionState, now: Date = new Date()): boolean {
+  if (!state.humanRequestedAt || state.aiStepInAt) return false;
+  if (!state.handoffNoticeUserIds) return true;
+  return now.getTime() - new Date(state.humanRequestedAt).getTime() <= FLOW_HANDOFF_HOLD_MS;
+}
+
+/** A espera pela equipe foi pedida por um fluxo ("Avisar a equipe" com a opção ligada), não pela IA do funil. */
+export function isFlowHandoffWaiting(state: SectionState, now: Date = new Date()): boolean {
+  return Boolean(state.handoffNoticeUserIds) && isHandoffWaiting(state, now);
 }
 
 /**

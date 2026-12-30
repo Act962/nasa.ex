@@ -7,7 +7,7 @@ import { attendanceFlowsOfTrackingWhere } from "./flow-scope";
 import { extractOrderCode } from "@/features/nerp-catalog/utils/format-order";
 import { isPhotoOrPdf } from "../lib/nodes";
 import { isCampaignReceiptOutsideFlow } from "./campaign-passthrough";
-import { isWaitingForTeam } from "@/features/org-defaults/lib/attendance/state";
+import { isHeldByFlowHandoff } from "@/features/org-defaults/lib/attendance/state";
 import { isFlowHeldByConsultant } from "./consultant-hold";
 import { loadEntryContact } from "./entry-contact";
 import { addToInbox } from "./inbox";
@@ -105,7 +105,7 @@ export async function routeInboundToAttendanceFlow(params: {
   }
 
   // Um fluxo já passou o cliente à equipe e ninguém respondeu: a IA não volta a falar por cima (RF-19).
-  if (await isWaitingForTeam(params.leadId)) {
+  if (await isHeldByFlowHandoff(params.leadId)) {
     flowLog("inbound.waiting_for_team", { ...logFields, flow: chosen.workflowName });
     return NOT_HANDLED;
   }

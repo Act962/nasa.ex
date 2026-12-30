@@ -140,6 +140,23 @@ export type NodeExecutor = (params: {
 
 const MAX_ATTENDANCE_EXECUTIONS = 300;
 
+const CLIENT_MESSAGE_NODE_TYPES = new Set([
+  "SEND_MESSAGE", "SEND_MEDIA", "SEND_VOICE", "ASK_QUESTION", "AI_AGENT",
+  "SEND_FORM", "SEND_AGENDA", "SEND_PROPOSAL", "SEND_CONTRACT", "SEND_LINNKER", "SEND_NBOX", "SEND_NASA_ROUTE",
+]);
+
+/**
+ * O bloco cuja falha pode ter deixado o cliente sem resposta (spec 0139, CB-21): a última mensagem ao cliente que
+ * falhou sem uma saída própria para o erro ou, se nenhuma mensagem saiu, o último bloco que falhou. Falha de bloco
+ * secundário (etiqueta, webhook) depois de o cliente ser respondido não conta.
+ */
+export function findUnansweredFailure<Step extends { type: string; status: string }>(log: Step[], hasFailurePath: (step: Step) => boolean): Step | null {
+  const lastClientMessage = log.findLast((step) => CLIENT_MESSAGE_NODE_TYPES.has(step.type));
+  if (lastClientMessage) return lastClientMessage.status === "FAILED" && !hasFailurePath(lastClientMessage) ? lastClientMessage : null;
+  const lastStep = log.at(-1);
+  return lastStep?.status === "FAILED" ? lastStep : null;
+}
+
 type GraphNode = {
   id: string;
   type: string;
@@ -646,9 +663,7 @@ export async function runWorkflow(
     }
   }
 
-  // O último bloco falhou e nada seguiu dele: o cliente pode ter ficado sem resposta (spec 0139, CB-21).
-  const lastStep = log.at(-1);
-  const deadEnd = isAttendanceFlow && lastStep?.status === "FAILED" ? lastStep : null;
+  const deadEnd = isAttendanceFlow ? findUnansweredFailure(log, (step) => step.chosenOutput !== "main" && (adjBy.get(step.nodeId)?.get(step.chosenOutput) ?? []).length > 0) : null;
   logStep("run.finished", { executions, stars: totalStars, error: deadEnd?.errorMessage });
   if (!skipPersistence) {
     await prisma.workflowRun.update({
