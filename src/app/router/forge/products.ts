@@ -59,19 +59,30 @@ async function resolveOwnClassificationId(
   return classification?.id ?? null;
 }
 
+const isUniqueViolation = (error: unknown) => (error as { code?: string } | null)?.code === "P2002";
+
+/** Produto arquivado não aparece na lista, mas o código dele continua ocupado. */
+async function describeTakenSku(organizationId: string, sku: string): Promise<string> {
+  const owner = await prisma.forgeProduct.findFirst({ where: { organizationId, sku }, select: { name: true, archivedAt: true } });
+  if (!owner) return `O SKU ${sku} já está em uso.`;
+  return owner.archivedAt
+    ? `O SKU ${sku} é do produto arquivado "${owner.name}". Restaure-o em "Arquivados" ou use outro SKU.`
+    : `O SKU ${sku} já é do produto "${owner.name}".`;
+}
+
 export const listForgeProducts = base
   .use(requiredAuthMiddleware)
   .use(requireOrgMiddleware)
   .route({ method: "GET", summary: "List forge products", tags: ["Forge"] })
-  .input(z.object({ search: z.string().optional(), archived: z.boolean().optional() }))
+  .input(z.object({ search: z.string().optional(), archived: z.boolean().optional(), includeIds: z.array(z.string()).max(200).optional() }))
   .output(z.object({ products: z.array(productShape), canSeeCost: z.boolean() }))
   .handler(async ({ input, context, errors }) => {
     try {
       const products = await prisma.forgeProduct.findMany({
         where: {
           organizationId: context.org.id,
-          // Arquivado (spec 0212) só aparece no filtro "Arquivados".
-          archivedAt: input.archived ? { not: null } : null,
+          // Arquivado (spec 0212) só aparece no filtro "Arquivados" ou na proposta em edição que já o usa.
+          AND: [input.archived ? { archivedAt: { not: null } } : { OR: [{ archivedAt: null }, { id: { in: input.includeIds ?? [] } }] }],
           ...(input.search
             ? {
                 OR: [
@@ -127,6 +138,7 @@ export const createForgeProduct = base
       });
       return { product: toProductOutput(product, canSeeCost) };
     } catch (err) {
+      if (isUniqueViolation(err)) throw errors.BAD_REQUEST({ message: await describeTakenSku(context.org.id, input.sku) });
       console.error("[forge/products create]", err);
       throw errors.INTERNAL_SERVER_ERROR;
     }
@@ -170,7 +182,9 @@ export const updateForgeProduct = base
         },
       });
       return { product: toProductOutput(product, canSeeCost) };
-    } catch {
+    } catch (err) {
+      if (isUniqueViolation(err) && input.sku) throw errors.BAD_REQUEST({ message: await describeTakenSku(context.org.id, input.sku) });
+      console.error("[forge/products update]", err);
       throw errors.INTERNAL_SERVER_ERROR;
     }
   });

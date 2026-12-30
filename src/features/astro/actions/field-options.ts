@@ -84,7 +84,7 @@ export async function optionsForField(
   // Produtos do Forge, os mais usados em propostas primeiro (spec 0032, RF-1).
   if (field === "productName" || field === "addProducts") {
     const rows = await prisma.forgeProduct.findMany({
-      where,
+      where: { ...where, archivedAt: null },
       select: { id: true, name: true, _count: { select: { proposalProducts: true } } },
       orderBy: [{ proposalProducts: { _count: "desc" } }, { name: "asc" }],
       take: MAX_OPTIONS,

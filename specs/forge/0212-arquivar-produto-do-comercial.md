@@ -43,3 +43,4 @@ Uma coluna em `ForgeProduct`: `archivedAt DateTime?` (nula = ativo), com índice
 ## Changelog
 
 - 2026-12-29 — criada a partir do pedido do Weydson: "faça um arquivar e um aviso de quantas e quais propostas esse item está".
+- 2026-12-30 — revisão do PR #621: proposta ou orçamento em edição continua mostrando o item arquivado que já usa; o Astro e a busca dos formulários não oferecem mais arquivados; SKU de produto arquivado dá aviso claro em vez de erro 500. Importar planilha atualiza o arquivado sem restaurá-lo. Automação que já envia um produto arquivado continua enviando.

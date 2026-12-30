@@ -95,7 +95,7 @@ export async function resolveProducts(
   organizationId: string,
 ): Promise<ResolvedProducts> {
   const catalog = await prisma.forgeProduct.findMany({
-    where: { organizationId },
+    where: { organizationId, archivedAt: null },
     select: { id: true, name: true, value: true },
     take: MAX_PRODUCTS_SCANNED,
   });

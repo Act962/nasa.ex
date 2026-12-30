@@ -147,6 +147,7 @@ export async function resolveProduct(name: string, orgId: string) {
   return prisma.forgeProduct.findFirst({
     where: {
       organizationId: orgId,
+      archivedAt: null,
       name: { contains: normalized, mode: "insensitive" },
     },
     select: { id: true, name: true },

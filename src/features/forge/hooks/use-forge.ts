@@ -6,8 +6,9 @@ import { useSpacePointCtx } from "@/features/space-point/components/space-point-
 
 // ─── Products ───────────────────────────────────────────────────────────────
 
-export function useForgeProducts(search?: string, archived = false) {
-  return useQuery(orpc.forge.products.list.queryOptions({ input: { search, ...(archived ? { archived } : {}) } }));
+/** `includeIds`: itens da proposta em edição, que entram na lista mesmo arquivados. */
+export function useForgeProducts(search?: string, archived = false, includeIds: string[] = []) {
+  return useQuery(orpc.forge.products.list.queryOptions({ input: { search, ...(archived ? { archived } : {}), ...(includeIds.length > 0 ? { includeIds } : {}) } }));
 }
 
 /** Em quantas e em quais propostas o produto está (spec 0212). */

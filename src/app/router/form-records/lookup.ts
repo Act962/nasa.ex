@@ -76,6 +76,7 @@ export const searchLookup = base
       const products = await prisma.forgeProduct.findMany({
         where: {
           organizationId,
+          archivedAt: null,
           ...(query
             ? { OR: [{ name: { contains: query, mode: "insensitive" } }, { sku: { contains: query, mode: "insensitive" } }] }
             : {}),
