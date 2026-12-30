@@ -57,3 +57,28 @@ export const useDeviceHome = (deviceToken: string) =>
 export const useDeviceUnlock = () => useMutation(orpc.play.device.unlock.mutationOptions());
 
 export const useDeviceSwitchGame = () => useMutation(orpc.play.device.switchGame.mutationOptions());
+
+// Foto Totem com o celular do visitante (spec 0211): o telão pede o QR da vez e as fotos novas a cada 3 s.
+const VISITOR_SCREEN_POLL_MS = 3_000;
+
+export const useVisitorScreen = (gameId: string, deviceToken: string, since: string | null) =>
+  useQuery({
+    ...orpc.play.totem.visitorScreen.queryOptions({ input: { gameId, deviceToken, since } }),
+    enabled: Boolean(deviceToken),
+    refetchInterval: VISITOR_SCREEN_POLL_MS,
+    placeholderData: (previous) => previous,
+    retry: 1,
+  });
+
+export const useLiveOverallRanking = (sessionId: string | null | undefined, isEnabled = true) =>
+  useQuery({ ...orpc.play.live.overallRanking.queryOptions({ input: { sessionId: sessionId ?? "" } }), enabled: Boolean(sessionId) && isEnabled, staleTime: 60_000 });
+
+export const useCheckWordAnswers = () => useMutation(orpc.play.live.checkAnswers.mutationOptions());
+
+// Slide do Foto Totem (spec 0213): com o slide na tela, busca no ritmo da troca de fotos (foto tirada do slide some logo); parado, a cada 2 min.
+export const useTotemSlideshow = (gameId: string, deviceToken: string, isEnabled: boolean, refetchMs = 120_000) =>
+  useQuery({ ...orpc.play.totem.slideshow.queryOptions({ input: { gameId, deviceToken } }), enabled: Boolean(deviceToken) && isEnabled, refetchInterval: refetchMs, retry: 1 });
+
+export const useTotemScreenPhotos = () => useMutation(orpc.play.totem.screenPhotos.mutationOptions());
+
+export const useSetTotemScreenStatus = () => useMutation(orpc.play.totem.setScreenStatus.mutationOptions());

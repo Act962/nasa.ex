@@ -19,9 +19,10 @@ export type GameRendererProps = {
   /** Foto Totem: envia a foto montada e devolve o link da página da foto (spec 0206). Ausente = prévia do painel. */
   onPhotoUpload?: (jpegDataUrl: string) => Promise<string | null>;
   onPhotoDone?: () => void;
-  /** Quebra-cabeça (spec 0209): progresso salvo para continuar, gravação dele e limite de peças do canal. */
-  puzzleProgress?: unknown;
-  onPuzzleSave?: (encodedProgress: string) => Promise<void>;
+  /** Andamento salvo para continuar e a gravação dele (quebra-cabeça, memória, caça-palavras e quiz; specs 0209 e 0210). */
+  savedProgress?: unknown;
+  onSaveProgress?: (encodedProgress: string) => Promise<void>;
+  /** Limite de peças do quebra-cabeça no canal. */
   maxPuzzlePieces?: number;
   /** Sai do jogo sem terminar (tempo máximo do totem). */
   onExit?: () => void;

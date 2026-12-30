@@ -248,6 +248,11 @@ rascunho ──▶ em-revisao ──▶ aprovada ──▶ implementada
 | [0207](play/0207-orbita-play-modo-online.md) | play | Órbita Play: modo online, link aberto para jogar no celular, com limite por telefone e IP, confirmação por WhatsApp e código do prêmio | aprovada |
 | [0208](play/0208-orbita-play-aparelho-com-varios-jogos.md) | play | Aparelho com vários jogos: jogo do momento ou menu de jogos, um link e um APK por aparelho | aprovada |
 | [0209](play/0209-orbita-play-quebra-cabeca-real.md) | play | Quebra-cabeça de verdade: peças com encaixe, mesa livre, ímã e progresso salvo | aprovada |
+| [0210](play/0210-orbita-play-retomar-qualquer-jogo.md) | play | Nenhum jogo perde o que o jogador fez: Memória, Caça-palavras e Quiz retomam; jogos de um toque mostram de novo o resultado | aprovada |
+| [0211](play/0211-foto-totem-cameras-e-celular-do-visitante.md) | Órbita Play — Foto Totem com webcam e com o celular do visitante | play | aprovada |
+| [0212](forge/0212-arquivar-produto-do-comercial.md) | Comercial — arquivar produto que já está em propostas | forge | aprovada |
+| [0213](play/0213-foto-totem-molduras-edicao-e-slide.md) | Órbita Play — Foto Totem com várias molduras, edição e slide | play | aprovada |
+| [0214](tracking-chat/0214-conversa-acompanha-o-numero.md) | Chat — a conversa acompanha o número em que o cliente escreve | tracking-chat | implementada |
 
 ---
 

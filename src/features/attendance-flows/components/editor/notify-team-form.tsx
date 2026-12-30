@@ -127,6 +127,17 @@ export function NotifyTeamForm({ data, onChange, officialNumbers }: { data: Node
         </span>
       </label>
 
+      <label className="flex items-start gap-2 text-sm">
+        <Checkbox className="mt-0.5" checked={options.shouldHandOff} onCheckedChange={(checked) => onChange({ ...data, shouldHandOff: checked === true })} />
+        <span>
+          Passar a conversa para a equipe
+          <span className="block text-[11px] text-muted-foreground">
+            A IA e os fluxos esperam até alguém da equipe responder, em qualquer funil. Se ninguém responder no prazo, a equipe recebe um lembrete no sino. Vale
+            para empresas com o estado de atendimento automático.
+          </span>
+        </span>
+      </label>
+
       {officialNumbers.length > 0 && (
         <FallbackTemplateSection
           numbers={officialNumbers}

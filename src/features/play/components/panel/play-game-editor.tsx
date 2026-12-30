@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
-import { useDeletePlayGame, useDuplicatePlayGame, usePlayGame, usePlayGameOptions, useUpdatePlayGame } from "../../hooks/use-play";
+import { useDuplicatePlayGame, usePlayGame, usePlayGameOptions, useUpdatePlayGame } from "../../hooks/use-play";
 import { PLAY_GAME_TYPE_LABEL, isOnlinePlayGame, type PlayGameSettings } from "../../lib/play-settings";
 import { VisualTab } from "./visual-tab";
 import { PrizesTab } from "./prizes-tab";
@@ -21,6 +21,7 @@ import { QuizTab } from "./quiz-tab";
 import { PhotoTab } from "./photo-tab";
 import { OnlineTab } from "./online-tab";
 import { BingoTab, WordGameTab } from "./live-tab";
+import { DeleteGameDialog } from "./delete-game-dialog";
 import { PlayGameCover } from "./play-game-cover";
 import { GamePreviewPanel } from "./game-preview-panel";
 
@@ -36,7 +37,7 @@ function PlayGameEditorBody({ gameId, data }: { gameId: string; data: NonNullabl
   const router = useRouter();
   const { data: options } = usePlayGameOptions();
   const updateGame = useUpdatePlayGame();
-  const deleteGame = useDeletePlayGame();
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const duplicateGame = useDuplicatePlayGame();
   const [settings, setSettings] = useState<PlayGameSettings>(data.game.settings);
   const [name, setName] = useState(data.game.name);
@@ -60,10 +61,6 @@ function PlayGameEditorBody({ gameId, data }: { gameId: string; data: NonNullabl
 
   const handleRulesChange = (changes: RulesChanges) => updateGame.mutate({ gameId, ...changes }, { onError: (error) => toast.error(error.message) });
 
-  const handleDelete = () => {
-    if (!window.confirm(`Excluir o jogo "${game.name}"? As jogadas também somem.`)) return;
-    deleteGame.mutate({ gameId }, { onSuccess: () => router.push("/play") });
-  };
 
   const handleDuplicate = () =>
     duplicateGame.mutate(
@@ -80,29 +77,35 @@ function PlayGameEditorBody({ gameId, data }: { gameId: string; data: NonNullabl
   const prizesView = game.prizes.filter((prize) => prize.isActive).map((prize) => ({ id: prize.id, name: prize.name, imageUrl: prize.imageUrl, color: prize.color, isLosing: prize.isLosing }));
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.75fr)]">
-      <div className="min-w-0 space-y-6">
+    // Container query: o painel decide as colunas pela largura que sobra ao lado do menu, não pela janela.
+    <div className="@container/play-editor">
+    <div className="grid gap-6 @[52rem]/play-editor:grid-cols-[minmax(0,1fr)_minmax(320px,0.7fr)]">
+      <div className="@container/play-main min-w-0 space-y-6">
       <div className="overflow-hidden rounded-3xl border bg-card shadow-sm">
-        <div className="flex flex-col gap-0 sm:flex-row">
-          <PlayGameCover type={game.type} label={PLAY_GAME_TYPE_LABEL[game.type]} className="h-40 w-full shrink-0 sm:h-auto sm:w-56" />
-          <div className="flex min-w-0 flex-1 flex-col gap-3 p-5">
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-0 @xl/play-main:flex-row">
+          <PlayGameCover type={game.type} label={PLAY_GAME_TYPE_LABEL[game.type]} className="h-32 w-full shrink-0 @xl/play-main:h-auto @xl/play-main:w-48" />
+          <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 @md/play-main:p-5">
+            <div className="flex items-center gap-1">
               <Button variant="ghost" size="icon" asChild className="-ml-2">
                 <Link href="/play" aria-label="Voltar para Meus jogos">
                   <ArrowLeftIcon className="size-4" />
                 </Link>
               </Button>
-              <Input value={name} onChange={(event) => setName(event.target.value)} className="h-10 max-w-sm border-transparent px-2 text-xl font-bold shadow-none hover:border-input focus-visible:border-input" maxLength={80} />
+              <Input value={name} onChange={(event) => setName(event.target.value)} className="h-10 min-w-0 flex-1 border-transparent px-2 text-lg font-bold shadow-none hover:border-input focus-visible:border-input @md/play-main:text-xl" maxLength={80} />
+              <Button variant="ghost" size="sm" onClick={handleDuplicate} disabled={duplicateGame.isPending} aria-label="Duplicar jogo" className="shrink-0 gap-1 text-muted-foreground">
+                <CopyPlusIcon className="size-4" /> <span className="hidden @lg/play-main:inline">Duplicar</span>
+              </Button>
+              {game.canDelete ? (
+                <Button variant="ghost" size="icon" onClick={() => setIsDeleteOpen(true)} aria-label="Excluir jogo" className="text-muted-foreground hover:text-destructive">
+                  <Trash2Icon className="size-4" />
+                </Button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
               <Badge variant="outline">{PLAY_GAME_TYPE_LABEL[game.type]}</Badge>
               <Badge variant={game.isActive ? "default" : "secondary"}>{game.isActive ? "Ativo" : "Pausado"}</Badge>
-              <Button variant="ghost" size="sm" onClick={handleDuplicate} disabled={duplicateGame.isPending} className="ml-auto gap-1 text-muted-foreground">
-                <CopyPlusIcon className="size-4" /> Duplicar
-              </Button>
-              <Button variant="ghost" size="icon" onClick={handleDelete} aria-label="Excluir jogo" className="text-muted-foreground hover:text-destructive">
-                <Trash2Icon className="size-4" />
-              </Button>
             </div>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2">
               <div className="rounded-xl bg-muted/60 px-4 py-2">
                 <p className="text-xs text-muted-foreground">Jogadas hoje</p>
                 <p className="text-xl font-bold">{stats.playedToday}</p>
@@ -126,7 +129,7 @@ function PlayGameEditorBody({ gameId, data }: { gameId: string; data: NonNullabl
       </div>
 
       <Tabs defaultValue="visual">
-        <TabsList className="h-auto flex-wrap gap-1 rounded-2xl p-1">
+        <TabsList className="flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-2xl p-1 [scrollbar-width:none] @2xl/play-main:flex-wrap @2xl/play-main:overflow-visible [&>button]:shrink-0">
           <TabsTrigger value="visual" className="gap-2 rounded-xl px-4 py-2">
             <PaletteIcon className="size-4" /> Visual
           </TabsTrigger>
@@ -167,7 +170,7 @@ function PlayGameEditorBody({ gameId, data }: { gameId: string; data: NonNullabl
         <TabsContent value="visual" className="space-y-4 pt-4">
           {/* No celular a prévia fica no fim da página: o salvar acompanha a rolagem enquanto houver mudança. */}
           {isVisualDirty ? (
-            <div className="sticky bottom-20 z-20 flex justify-end lg:hidden">
+            <div className="sticky bottom-20 z-20 flex justify-end @[52rem]/play-editor:hidden">
               <Button onClick={handleSaveVisual} disabled={updateGame.isPending} className="shadow-lg">
                 Salvar visual
               </Button>
@@ -263,9 +266,11 @@ function PlayGameEditorBody({ gameId, data }: { gameId: string; data: NonNullabl
         </TabsContent>
       </Tabs>
       </div>
-      <aside className="min-w-0 lg:sticky lg:top-4 lg:self-start">
+      <aside className="min-w-0 @[52rem]/play-editor:sticky @[52rem]/play-editor:top-4 @[52rem]/play-editor:self-start">
         <GamePreviewPanel type={game.type} settings={settings} prizes={prizesView} isDirty={isVisualDirty} isSaving={updateGame.isPending} onSave={handleSaveVisual} />
       </aside>
+    </div>
+    <DeleteGameDialog gameId={gameId} gameName={game.name} isOpen={isDeleteOpen} onOpenChange={setIsDeleteOpen} onDeleted={() => router.push("/play")} />
     </div>
   );
 }

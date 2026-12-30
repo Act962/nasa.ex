@@ -3,6 +3,9 @@ import {
   createForgeProduct,
   updateForgeProduct,
   deleteForgeProduct,
+  getForgeProductUsage,
+  archiveForgeProduct,
+  restoreForgeProduct,
 } from "./products";
 import {
   listForgeProposals,
@@ -58,6 +61,9 @@ export const forgeRouter = {
     create: createForgeProduct,
     update: updateForgeProduct,
     delete: deleteForgeProduct,
+    usage: getForgeProductUsage,
+    archive: archiveForgeProduct,
+    restore: restoreForgeProduct,
     importSheet: importForgeProductsSheet,
   },
   proposals: {

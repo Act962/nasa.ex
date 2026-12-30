@@ -12,7 +12,7 @@ export const RUNNING_LOCK_MS = 15 * 60_000;
 
 export const ATTENDANCE_CANCEL_EVENT = "workflow/attendance.cancel";
 
-export type AttendanceEndReason = "team_took_over" | "removed_by_user" | "expired" | "flow_removed" | "node_removed" | "run_failed";
+export type AttendanceEndReason = "team_took_over" | "removed_by_user" | "expired" | "flow_removed" | "node_removed" | "run_failed" | "number_changed";
 
 const END_REASON_LABELS: Record<AttendanceEndReason, string> = {
   team_took_over: "Equipe assumiu a conversa",
@@ -21,6 +21,7 @@ const END_REASON_LABELS: Record<AttendanceEndReason, string> = {
   flow_removed: "Fluxo desativado ou removido",
   node_removed: "Bloco removido do fluxo",
   run_failed: "A execução do fluxo falhou",
+  number_changed: "O cliente passou a falar por outro número",
 };
 
 export const RELEASED_LOCK_FIELDS = { attendanceLeadId: null, currentNodeId: null, waitingUntil: null, waitingFor: null } as const;

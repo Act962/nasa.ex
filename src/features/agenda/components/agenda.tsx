@@ -1,9 +1,11 @@
 "use client";
 
+import { sortAgendasByOrder, useAgendaLayoutStore } from "../hooks/use-agenda-layout-store";
 import { useMemo, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import "dayjs/locale/pt-br";
-import { CalendarIcon, ListRestartIcon } from "lucide-react";
+import { CalendarDaysIcon, CalendarIcon, LayoutGridIcon, ListIcon } from "lucide-react";
+import { AgendaListTable, type ListAppointment } from "./agenda-list-table";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,6 +57,8 @@ import {
 } from "./agenda-room-filters";
 import { ManageRoomsDialog } from "./manage-rooms-dialog";
 import { RescheduleListSheet } from "./reschedule-list-sheet";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { LeadSidebar } from "@/features/tracking-chat/components/lead-sidebar/lead-sidebar";
 import { useAgendaDayRealtime } from "../hooks/use-agenda-presence";
 import { useAgendaViewState } from "../hooks/use-agenda-view-state";
 import { useSetAppointmentRoom } from "../hooks/use-agenda-rooms";
@@ -74,9 +78,7 @@ const MAX_WORKING_HOURS_AGENDAS = 50;
 // Celular: cabem duas colunas e um pedaço da terceira, para mostrar que há mais ao lado.
 const DAY_COLUMN_WIDTH_COMPACT = "calc((100vw - 2rem - 56px) / 2.4)";
 
-type OrgAppointment = AgendaAppointment & {
-  lead?: { id: string; name: string; email?: string | null; phone?: string | null } | null;
-};
+type OrgAppointment = ListAppointment;
 
 function computePeriod(view: AgendaView, date: Dayjs) {
   if (view === "day") return { start: date.startOf("day"), days: 1 };
@@ -103,14 +105,20 @@ function matchesRoomFilters(appointment: OrgAppointment, filters: AgendaRoomFilt
   return (appointment.procedures ?? []).some((procedure) => procedure.tag.id === filters.procedureTagId);
 }
 
-export const AgendaList = () => {
+export const AgendaList = ({ isEmbedded = false }: { isEmbedded?: boolean } = {}) => {
   const { data } = useSuspenseAgendas();
-  const agendas: AgendaSidebarAgenda[] = data.agendas;
+  const { data: activeOrganization } = authClient.useActiveOrganization();
+  const agendaOrder = useAgendaLayoutStore((state) => (activeOrganization?.id ? state.agendaOrderByOrg[activeOrganization.id] : undefined));
+  const setAgendaOrder = useAgendaLayoutStore((state) => state.setAgendaOrder);
+  const isSidebarOpen = useAgendaLayoutStore((state) => state.isSidebarOpen);
+  const setSidebarOpen = useAgendaLayoutStore((state) => state.setSidebarOpen);
+  const displayMode = useAgendaLayoutStore((state) => state.displayMode);
+  const setDisplayMode = useAgendaLayoutStore((state) => state.setDisplayMode);
+  const agendas: AgendaSidebarAgenda[] = useMemo(() => sortAgendasByOrder(data.agendas, agendaOrder), [data.agendas, agendaOrder]);
   const { data: session } = authClient.useSession();
   const currentUserId = session?.user?.id;
   const isCompactScreen = useIsMobileOrTablet();
 
-  const { data: activeOrganization } = authClient.useActiveOrganization();
   const {
     isHydrated, view, setView, date, setDate, hiddenAgendaIds, setHiddenAgendaIds, statusFilter, setStatusFilter,
     meetingType, setMeetingType, onlyMine, setOnlyMine, search, setSearch, roomFilters, setRoomFilters,
@@ -135,6 +143,7 @@ export const AgendaList = () => {
   } | null>(null);
   const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
   const [viewAppointmentId, setViewAppointmentId] = useState<string | null>(null);
+  const [leadPanel, setLeadPanel] = useState<{ leadId: string; conversationId: string } | null>(null);
   const [isCreateAgendaOpen, setIsCreateAgendaOpen] = useState(false);
   const [agendaToDelete, setAgendaToDelete] = useState<string | null>(null);
 
@@ -164,7 +173,18 @@ export const AgendaList = () => {
   const deleteAgenda = useDeleteAgenda();
   const toggleActiveAgenda = useToggleActiveAgenda();
 
-  const colorMap = useMemo(() => buildAgendaColorMap(agendas), [agendas]);
+  // Cor fixa pela ordem original: reordenar não troca a cor de ninguém.
+  const colorMap = useMemo(() => buildAgendaColorMap(data.agendas), [data.agendas]);
+  const specialistByAgenda = useMemo(
+    () =>
+      Object.fromEntries(
+        data.agendas.map((agenda: AgendaSidebarAgenda) => [
+          agenda.id,
+          agenda.responsibles.map((responsible) => responsible.user.name).join(", ") || agenda.specialty || "",
+        ]),
+      ),
+    [data.agendas],
+  );
   const bookingBaseUrl = `${process.env.NEXT_PUBLIC_BASE_URL}/agenda/${data.organization?.slug}`;
 
   // ── Período e dados ───────────────────────────────────────────────────────
@@ -446,7 +466,7 @@ export const AgendaList = () => {
   const activeRoomFilterCount = Object.values(roomFilters).filter((value) => value !== ALL_FILTER_VALUE).length;
 
   return (
-    <div className="flex h-[calc(100dvh-8rem)] min-h-[560px] flex-col gap-3">
+    <div className={cn("flex flex-col gap-3", isEmbedded ? "h-full min-h-0" : "h-[calc(100dvh-8rem)] min-h-[560px]")}>
       <AgendaToolbar
         view={view}
         onViewChange={changeView}
@@ -459,8 +479,9 @@ export const AgendaList = () => {
         onlyMine={onlyMine}
         onOnlyMineChange={setOnlyMine}
         mobileAgendaFilter={mobileAgendaFilter}
-        mobileExtraFilters={roomFiltersPanel}
-        mobileExtraFilterCount={activeRoomFilterCount}
+        extraFilters={roomFiltersPanel}
+        extraFilterCount={activeRoomFilterCount}
+        onOpenReschedule={() => setIsRescheduleOpen(true)}
         onCreate={() => setCreateAppointment({ startsAt: date, withTime: false })}
       />
 
@@ -474,11 +495,27 @@ export const AgendaList = () => {
           isFetching={isFetching}
         />
         {dayMarkers}
-        <div className="max-sm:hidden">{roomFiltersPanel}</div>
-        <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => setIsRescheduleOpen(true)}>
-          <ListRestartIcon className="size-4" />
-          A reagendar
-        </Button>
+        <div role="tablist" aria-label="Forma de ver" className="ml-auto flex items-center rounded-full border bg-card/40 p-0.5 max-sm:hidden">
+          {([
+            { mode: "grid", label: "Grade", icon: <LayoutGridIcon className="size-3.5" /> },
+            { mode: "list", label: "Lista", icon: <ListIcon className="size-3.5" /> },
+          ] as const).map((option) => (
+            <button
+              key={option.mode}
+              type="button"
+              role="tab"
+              aria-selected={displayMode === option.mode}
+              onClick={() => setDisplayMode(option.mode)}
+              className={cn(
+                "flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition",
+                displayMode === option.mode ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {option.icon}
+              {option.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="flex min-h-0 flex-1 gap-3">
@@ -487,8 +524,6 @@ export const AgendaList = () => {
           colorMap={colorMap}
           hiddenAgendaIds={hiddenAgendaIds}
           countsByAgenda={countsByAgenda}
-          date={date}
-          onDateChange={setDate}
           onToggleAgenda={toggleAgenda}
           onCreateAgenda={() => setIsCreateAgendaOpen(true)}
           onCopyLink={copyLink}
@@ -496,10 +531,27 @@ export const AgendaList = () => {
           onDuplicate={(agendaId) => duplicateAgenda.mutate({ agendaId })}
           onToggleActive={(agenda) => toggleActiveAgenda.mutate({ agendaId: agenda.id, isActive: !agenda.isActive })}
           onAskDelete={setAgendaToDelete}
+          isOpen={isSidebarOpen}
+          onOpenChange={setSidebarOpen}
+          onReorder={(agendaIds) => activeOrganization?.id && setAgendaOrder(activeOrganization.id, agendaIds)}
         />
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card/30 max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent">
-          {view === "month" ? (
+          {displayMode === "list" && !isCompactScreen ? (
+            <AgendaListTable
+              appointments={shownAppointments}
+              agendaColorMap={colorMap}
+              specialistByAgenda={specialistByAgenda}
+              roomLabel={vocabulary.roomLabel}
+              onSelectAppointment={(appointment) => setViewAppointmentId(appointment.id)}
+              agendaOptions={agendas.map((agenda) => ({ id: agenda.id, name: agenda.name }))}
+              roomOptions={rooms.map((room) => ({ id: room.id, name: room.name }))}
+              onOpenLead={(appointment) =>
+                appointment.lead &&
+                setLeadPanel({ leadId: appointment.lead.id, conversationId: appointment.lead.conversation?.id ?? "" })
+              }
+            />
+          ) : view === "month" ? (
             <div className="flex min-h-0 flex-1 flex-col lg:pt-2">
               <AgendaMonthCalendar
                 agendas={agendas}
@@ -527,10 +579,35 @@ export const AgendaList = () => {
                 setCreateAppointment({ startsAt, agendaId, withTime: true });
               }}
               emptyMessage={emptyGridMessage}
+              corner={
+                <button
+                  type="button"
+                  onClick={() => changeView("month")}
+                  title="Ver o mês"
+                  aria-label="Ver o mês"
+                  className="flex size-full items-center justify-center text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                >
+                  <CalendarDaysIcon className="size-5" />
+                </button>
+              }
             />
           )}
         </main>
       </div>
+
+      <Sheet open={leadPanel !== null} onOpenChange={(isOpen) => !isOpen && setLeadPanel(null)}>
+        <SheetContent side="right" className="w-full p-0 sm:max-w-md [&>button.absolute]:hidden">
+          <SheetTitle className="sr-only">Detalhes do Lead</SheetTitle>
+          <SheetDescription className="sr-only">Dados, tags e módulos do lead do agendamento.</SheetDescription>
+          {leadPanel && (
+            <LeadSidebar
+              leadId={leadPanel.leadId}
+              conversationId={leadPanel.conversationId}
+              onEmbeddedClose={() => setLeadPanel(null)}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
 
       <AgendaQuickMenu appointments={upcomingAppointments} agendas={agendas} bookingBaseUrl={bookingBaseUrl} />
 

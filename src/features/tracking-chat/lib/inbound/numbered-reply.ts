@@ -1,5 +1,6 @@
 import "server-only";
 import prisma from "@/lib/prisma";
+import { findLeadWhoWrote } from "@/features/tracking-chat/lib/conversation-number";
 import { readNumberedOptions, resolveNumberedReply } from "@/features/tracking-chat/lib/numbered-menu";
 
 // Resposta por número a um menu em texto numerado (spec 0095, RF-4). Em número fora da API oficial o
@@ -11,11 +12,8 @@ const RECENT_INBOUND_MS = 2 * 60_000;
 export async function resolveNumberedTextReply(params: { phone: string; trackingId: string; texts: string[] }): Promise<{ optionId: string } | null> {
   const replyText = params.texts.find((text) => text.trim());
   if (!replyText) return null;
-  const lead = await prisma.lead.findUnique({
-    where: { phone_trackingId: { phone: params.phone, trackingId: params.trackingId } },
-    select: { conversation: { select: { id: true } } },
-  });
-  const conversationId = lead?.conversation?.id;
+  const lead = await findLeadWhoWrote({ phone: params.phone, trackingId: params.trackingId });
+  const conversationId = lead?.conversationId;
   if (!conversationId) return null;
 
   const lastOutbound = await prisma.message.findFirst({

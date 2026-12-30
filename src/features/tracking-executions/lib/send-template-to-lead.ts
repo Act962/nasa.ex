@@ -6,6 +6,7 @@
 import "server-only";
 import { NonRetriableError } from "inngest";
 import prisma from "@/lib/prisma";
+import { findConversationTrackingId } from "@/features/tracking-chat/lib/lead-channel";
 import { pusherServer } from "@/lib/pusher";
 import { Prisma } from "@/generated/prisma/client";
 import { renderTemplateText } from "@/features/campanhas/lib/template-variables";
@@ -279,10 +280,12 @@ export async function sendTemplateToLead(params: {
   if (!lead) throw new NonRetriableError("Lead not found");
   if (!lead.phone) throw new NonRetriableError("Lead phone is missing");
 
-  const resolved = await resolveWorkflowProvider(params.trackingId);
+  // Sai pelo número da conversa que o lead já tem, mesmo que ela esteja em outro funil (spec 0214).
+  const trackingId = (await findConversationTrackingId(lead.id)) ?? params.trackingId;
+  const resolved = await resolveWorkflowProvider(trackingId);
   assertTemplateSendable(resolved, params.template);
 
-  const conversationId = await ensureLeadConversation(params.trackingId, {
+  const conversationId = await ensureLeadConversation(trackingId, {
     id: lead.id,
     phone: lead.phone,
   });
@@ -306,7 +309,7 @@ export async function sendTemplateToLead(params: {
     conversationId,
     toPhone: lead.phone,
     template: params.template,
-    trackingId: params.trackingId,
+    trackingId: trackingId,
     origin: params.origin,
   });
 }

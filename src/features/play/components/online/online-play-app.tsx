@@ -18,14 +18,14 @@ type Failure = { kind: "error"; message: string };
 
 const roundStorageKey = (gameId: string) => `orbita-play:online:${gameId}`;
 
-// Quebra-cabeça (spec 0209) guarda a jogada no navegador, para continuar depois de fechar; os outros jogos, só nesta aba.
-function roundStorage(gameType: string | undefined) {
-  return gameType === "PUZZLE" ? window.localStorage : window.sessionStorage;
+// Todo jogo guarda a jogada no navegador, para continuar ou rever o resultado depois de fechar (specs 0209 e 0210).
+function roundStorage() {
+  return window.localStorage;
 }
 
-function readSavedRound(gameId: string, gameType: string | undefined): OnlineRound | null {
+function readSavedRound(gameId: string): OnlineRound | null {
   try {
-    const saved = JSON.parse(roundStorage(gameType).getItem(roundStorageKey(gameId)) ?? "null") as OnlineRound | null;
+    const saved = JSON.parse(roundStorage().getItem(roundStorageKey(gameId)) ?? "null") as OnlineRound | null;
     return saved?.roundId && saved.accessToken ? saved : null;
   } catch {
     return null;
@@ -63,16 +63,18 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
   const { mutateAsync: loadPuzzleAsync } = loadPuzzle;
   useEffect(() => {
     if (!gameType) return;
-    const saved = readSavedRound(gameId, gameType);
+    const saved = readSavedRound(gameId);
     if (!saved) return;
-    if (gameType !== "PUZZLE") {
-      setRound(saved);
-      setScreen(requiresPhoneCode ? "code" : "game");
-      return;
-    }
     void loadPuzzleAsync({ gameId, ...saved })
       .then((loaded) => {
-        if (loaded.kind !== "loaded" || !loaded.isOpen) return roundStorage(gameType).removeItem(roundStorageKey(gameId));
+        if (loaded.kind !== "loaded") return roundStorage().removeItem(roundStorageKey(gameId));
+        if (loaded.drawn) {
+          setRound(saved);
+          setPrizeCode(loaded.drawn.prizeCode ?? null);
+          setResult({ prize: loaded.drawn.prize });
+          return setScreen("result");
+        }
+        if (!loaded.isOpen) return roundStorage().removeItem(roundStorageKey(gameId));
         setPuzzleProgress(loaded.puzzleProgress);
         setRound(saved);
         setScreen(requiresPhoneCode ? "code" : "game");
@@ -82,7 +84,36 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
 
   const handlePuzzleSave = async (progress: string) => {
     if (!round) return;
-    await savePuzzle.mutateAsync({ gameId, ...round, progress });
+    const saved = await savePuzzle.mutateAsync({ gameId, ...round, progress });
+    // Salvou há pouco: devolve erro para o jogo tentar de novo em seguida, sem perder a última ação.
+    if (saved.kind === "skipped" && saved.reason === "too_soon") throw new Error("too_soon");
+  };
+
+  // O servidor só entrega o andamento e o resultado depois do código (spec 0210).
+  const enterConfirmedRound = async (current: OnlineRound) => {
+    const loaded = await loadPuzzleAsync({ gameId, ...current }).catch(() => null);
+    if (loaded?.kind !== "loaded") return showNotice("Não deu para abrir a sua jogada. Recarregue a página.");
+    if (loaded.drawn) {
+      setPrizeCode(loaded.drawn.prizeCode ?? null);
+      setResult({ prize: loaded.drawn.prize });
+      return setScreen("result");
+    }
+    if (!loaded.isOpen) return showNotice("Você já participou deste jogo.");
+    setPuzzleProgress(loaded.puzzleProgress);
+    setScreen("game");
+  };
+
+  // Outra pessoa no mesmo aparelho: a jogada de antes sai da tela e do navegador, e o telefone dela continua valendo.
+  const playWithAnotherPhone = () => {
+    finishRound();
+    hasSentCodeRef.current = false;
+    setRound(null);
+    setResult(null);
+    setPrizeCode(null);
+    setPuzzleProgress(null);
+    setCode("");
+    setCodeMessage(null);
+    setScreen("start");
   };
 
   const showNotice = (message: string) => {
@@ -90,12 +121,12 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
     setScreen("notice");
   };
 
-  const finishRound = () => roundStorage(game?.type).removeItem(roundStorageKey(gameId));
+  const finishRound = () => roundStorage().removeItem(roundStorageKey(gameId));
 
   const requestCode = async (current: OnlineRound) => {
     setCodeMessage(null);
     const outcome = await sendCode.mutateAsync({ gameId, ...current });
-    if (!isFailure(outcome) && outcome.isAlreadyVerified) return setScreen("game");
+    if (!isFailure(outcome) && outcome.isAlreadyVerified) return enterConfirmedRound(current);
     setCodeMessage(isFailure(outcome) ? outcome.message : "Enviamos um código de 6 dígitos para o seu WhatsApp.");
   };
 
@@ -117,8 +148,8 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
     if (isFailure(outcome)) return showNotice(outcome.message);
     if (outcome.kind !== "registered") return showNotice("Cadastro indisponível no momento.");
     const current = { roundId: outcome.roundId, accessToken: outcome.accessToken };
-    roundStorage(game?.type).setItem(roundStorageKey(gameId), JSON.stringify(current));
-    setPuzzleProgress(outcome.puzzleProgress ?? null);
+    roundStorage().setItem(roundStorageKey(gameId), JSON.stringify(current));
+    setPuzzleProgress(null);
     setRound(current);
     setScreen(outcome.requiresPhoneCode ? "code" : "game");
   };
@@ -127,7 +158,7 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
     if (!round) return;
     const outcome = await verifyCode.mutateAsync({ gameId, ...round, code });
     if (isFailure(outcome)) return setCodeMessage(outcome.message);
-    setScreen("game");
+    void enterConfirmedRound(round);
   };
 
   const explainNoPrize = (kind: "sold_out" | "already_played" | "inactive") => {
@@ -146,7 +177,6 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
       explainNoPrize(outcome.kind);
       return null;
     }
-    finishRound();
     setPrizeCode(outcome.prizeCode ?? null);
     return { prize: outcome.prize };
   };
@@ -158,8 +188,8 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
       showNotice(outcome.message);
       return null;
     }
-    finishRound();
     if (outcome.draw.kind !== "won") {
+      finishRound();
       explainNoPrize(outcome.draw.kind);
       return null;
     }
@@ -221,6 +251,9 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
             <button type="button" disabled={sendCode.isPending} onClick={() => round && void requestCode(round)} className="text-sm underline opacity-80">
               Reenviar código
             </button>
+            <button type="button" onClick={playWithAnotherPhone} className="text-sm underline opacity-80">
+              Usar outro telefone
+            </button>
           </div>
         ) : null}
 
@@ -231,8 +264,8 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
             settings={settings}
             onPlay={handlePlay}
             onQuizFinish={handleQuizFinish}
-            puzzleProgress={puzzleProgress}
-            onPuzzleSave={handlePuzzleSave}
+            savedProgress={puzzleProgress}
+            onSaveProgress={handlePuzzleSave}
             onFinished={(played) => {
               setResult(played);
               setScreen("result");
@@ -252,10 +285,22 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
               </div>
             ) : null}
             {!result.prize.isLosing ? <p className="max-w-md text-lg opacity-90">Tire um print desta tela e mostre o código na loja para retirar o prêmio.</p> : null}
+            <button type="button" onClick={playWithAnotherPhone} className="text-base underline opacity-80">
+              Jogar com outro telefone
+            </button>
           </div>
         ) : null}
 
-        {screen === "notice" && notice ? <p className="max-w-md text-2xl font-bold">{notice}</p> : null}
+        {screen === "notice" && notice ? (
+          <>
+            <p className="max-w-md text-2xl font-bold">{notice}</p>
+            {round ? (
+              <button type="button" onClick={playWithAnotherPhone} className="text-base underline opacity-80">
+                Jogar com outro telefone
+              </button>
+            ) : null}
+          </>
+        ) : null}
       </div>
     </GameStage>
   );

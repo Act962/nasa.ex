@@ -333,6 +333,7 @@ export async function runSearch(
       const rows = await prisma.forgeProduct.findMany({
         where: {
           organizationId,
+          archivedAt: null,
           ...(isEmpty ? {} : { name: { contains: query, mode: "insensitive" } }),
         },
         select: { id: true, name: true, value: true },

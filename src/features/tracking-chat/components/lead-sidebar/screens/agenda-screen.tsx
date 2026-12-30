@@ -1,6 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLeadAppointments } from "@/features/leads/hooks/use-lead-chat-sidebar";
@@ -32,10 +34,15 @@ export function AgendaScreen({ leadId, leadName, leadPhone, leadEmail }: AgendaS
 
   return (
     <Tabs defaultValue="list" className="flex h-full flex-col">
-      <TabsList className="w-fit">
-        <TabsTrigger value="list">Compromissos</TabsTrigger>
-        <TabsTrigger value="calendar">Calendário</TabsTrigger>
-      </TabsList>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <TabsList className="w-fit">
+          <TabsTrigger value="list">Compromissos</TabsTrigger>
+          <TabsTrigger value="calendar">Calendário</TabsTrigger>
+        </TabsList>
+        <Button asChild variant="outline" size="sm" className="rounded-full">
+          <Link href="/agendas">Abrir a Agenda completa</Link>
+        </Button>
+      </div>
       <TabsContent value="list" className="mt-3 overflow-y-auto">
         <ScreenList isLoading={isLoading} isEmpty={appointments.length === 0} emptyText="Nenhum compromisso com este lead.">
           {appointments.map((appointment) => (

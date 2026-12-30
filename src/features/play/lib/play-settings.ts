@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PUZZLE_PIECE_OPTIONS, type PuzzlePieceCount } from "./puzzle-cut";
+import { levelThatFits } from "./word-search-grid";
 
 // Visual e textos de um jogo do Órbita Play (spec 0204, RF-3 e RF-3a). Configuração livre: nunca filtrada nem somada.
 
@@ -108,12 +109,14 @@ export const playGameSettingsSchema = z.object({
   puzzleRotation: z.boolean().catch(true),
   puzzleReveal: z.boolean().catch(true),
   puzzleTimeLimitMinutes: z.number().int().min(1).max(240).nullable().catch(null),
-  /** Caça-palavras: palavras escondidas na grade (só letras, até 10 cada). */
+  /** Caça-palavras: palavras escondidas na grade. O nível decide quantas e de quantas letras entram. */
   wordSearchWords: z
-    .array(z.string().trim().min(2).max(10))
+    .array(z.string().trim().min(2).max(14))
     .min(1)
-    .max(8)
+    .max(12)
     .catch(["PREMIO", "SORTE", "BRINDE", "GANHE", "FESTA", "ORBITA"]),
+  /** Pequeno 8×8 (até 5 palavras de 7 letras), médio 10×10 (8 de 9) e grande 14×14 (12 de 13, também ao contrário). */
+  wordSearchLevel: z.enum(["SMALL", "MEDIUM", "LARGE"]).catch("MEDIUM"),
   fontFamily: z.string().max(80).nullable().catch(null),
   colors: z
     .object({
@@ -222,7 +225,11 @@ const DEFAULT_WORD_GAME = {
   includeHardLetters: false,
   winners: 1,
   allowLateJoin: false,
+  leavePolicy: "warn" as const,
 };
+
+/** Saída da tela abaixo disso não conta: notificação ou toque rápido em outra coisa. */
+export const WORD_GAME_LEAVE_TOLERANCE_SECONDS = 3;
 
 /** Adedonha (spec 0205): categorias, tempo, rodadas, letras difíceis e quantos ganham. */
 export const playWordGameSettingsSchema = z
@@ -233,6 +240,8 @@ export const playWordGameSettingsSchema = z
     includeHardLetters: z.boolean().catch(DEFAULT_WORD_GAME.includeHardLetters),
     winners: z.number().int().min(1).max(10).catch(DEFAULT_WORD_GAME.winners),
     allowLateJoin: z.boolean().catch(DEFAULT_WORD_GAME.allowLateJoin),
+    /** Jogador saiu da tela na rodada (pesquisar no Google ou numa IA): só avisa no telão ou zera a rodada dele. */
+    leavePolicy: z.enum(["warn", "zero"]).catch(DEFAULT_WORD_GAME.leavePolicy),
   })
   .catch(DEFAULT_WORD_GAME);
 
@@ -256,7 +265,19 @@ const DEFAULT_PHOTO = {
   imageConsentText: "Autorizo o uso da minha imagem nas redes sociais da empresa.",
   instagram: { isEnabled: false, format: "STATIC" as const, caption: "Olha quem passou por aqui! 📸 {{jogo}}" },
   whatsapp: { isEnabled: false, templateName: null as string | null, templateLanguage: null as string | null, templateParams: [] as string[], hasImageHeader: false },
+  cameraSource: "DEVICE" as const,
+  screenSeconds: 15,
+  showResultOn: "BOTH" as const,
+  downloadOn: "PHONE" as const,
+  frames: [] as PlayPhotoFrame[],
+  allowEdit: true,
+  editSeconds: 90,
+  screenConsentText: "Aceito que minha foto apareça na tela do totem.",
+  slideshow: { isEnabled: false, seconds: 5, periodHours: 24 as 6 | 24 | 72, moderation: "DIRECT" as "DIRECT" | "APPROVE" },
 };
+
+export type PlayPhotoFrame = { id: string; name: string; url: string; orientation: "portrait" | "landscape" };
+export const PLAY_PHOTO_MAX_FRAMES = 8;
 
 /** Foto Totem (spec 0206): moldura, câmera, Instagram (fila do Planner) e WhatsApp. */
 export const playPhotoSettingsSchema = z
@@ -284,8 +305,41 @@ export const playPhotoSettingsSchema = z
         hasImageHeader: z.boolean().catch(false),
       })
       .catch(DEFAULT_PHOTO.whatsapp),
+    /** Quem tira a foto (spec 0211): o próprio aparelho (câmera ou webcam) ou o celular do visitante. */
+    cameraSource: z.enum(["DEVICE", "VISITOR_PHONE"]).catch(DEFAULT_PHOTO.cameraSource),
+    screenSeconds: z.number().int().min(5).max(60).catch(DEFAULT_PHOTO.screenSeconds),
+    showResultOn: z.enum(["PHONE", "SCREEN", "BOTH"]).catch(DEFAULT_PHOTO.showResultOn),
+    downloadOn: z.enum(["PHONE", "SCREEN", "BOTH"]).catch(DEFAULT_PHOTO.downloadOn),
+    /** Várias molduras (spec 0213): o visitante escolhe no totem. A primeira da lista é a padrão. */
+    frames: z
+      .array(z.object({ id: z.string().max(40), name: z.string().trim().max(40), url: z.string().max(500), orientation: z.enum(["portrait", "landscape"]) }))
+      .max(PLAY_PHOTO_MAX_FRAMES)
+      .catch([]),
+    /** Edição antes de salvar (spec 0213): emojis, desenho e texto. */
+    allowEdit: z.boolean().catch(DEFAULT_PHOTO.allowEdit),
+    editSeconds: z.number().int().min(30).max(300).catch(DEFAULT_PHOTO.editSeconds),
+    /** Slide das fotos com o totem parado (spec 0213): só de quem aceitou. */
+    screenConsentText: z.string().max(200).catch(DEFAULT_PHOTO.screenConsentText),
+    slideshow: z
+      .object({
+        isEnabled: z.boolean().catch(false),
+        seconds: z.number().int().min(3).max(15).catch(5),
+        periodHours: z.union([z.literal(6), z.literal(24), z.literal(72)]).catch(24),
+        moderation: z.enum(["DIRECT", "APPROVE"]).catch("DIRECT"),
+      })
+      .catch(DEFAULT_PHOTO.slideshow),
   })
   .catch(DEFAULT_PHOTO);
+
+/** Molduras do formato da foto. Jogo antigo, com uma moldura só (`frameUrl`), vira uma lista de uma (spec 0213, RF-3). */
+export function photoFramesOf(photo: { frames: PlayPhotoFrame[]; frameUrl: string | null; frameOrientation: "portrait" | "landscape" }): PlayPhotoFrame[] {
+  const frames = photo.frames.length > 0 ? photo.frames : photo.frameUrl ? [{ id: "legacy", name: "Moldura", url: photo.frameUrl, orientation: photo.frameOrientation }] : [];
+  return frames.filter((frame) => frame.orientation === photo.frameOrientation && frame.url);
+}
+
+export function photoShowsOn(where: "PHONE" | "SCREEN" | "BOTH", screen: "PHONE" | "SCREEN"): boolean {
+  return where === "BOTH" || where === screen;
+}
 
 export type PlayPhotoSettings = z.infer<typeof playPhotoSettingsSchema>;
 
@@ -398,7 +452,10 @@ export function puzzlePieceCount(settings: Pick<PlayGameSettings, "puzzlePieces"
 
 /** Lê o JSON gravado; campo inválido ou ausente cai no padrão (registros antigos e edição manual). */
 export function parsePlayGameSettings(raw: unknown): PlayGameSettings {
-  return playFullSettingsSchema.parse(raw && typeof raw === "object" ? raw : {});
+  const stored = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const settings = playFullSettingsSchema.parse(stored);
+  // Caça-palavras de antes dos níveis: o menor nível em que todas as palavras continuam cabendo.
+  return stored.wordSearchLevel ? settings : { ...settings, wordSearchLevel: levelThatFits(settings.wordSearchWords) };
 }
 
 /** Visual inicial a partir de um Kit da Marca (RF-3a): cores, logo e fonte. O fundo continua o da Órbita. */

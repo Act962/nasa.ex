@@ -34,7 +34,7 @@ import { SummerizeConversation } from "./summerize-conversation";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { withSearchParams } from "../utils/url";
 import { CheckIaLead } from "./check-ia-lead";
-import { AttendanceStateBadge } from "./attendance-state-badge";
+import { AttendanceStateBadge, type AiStandby } from "./attendance-state-badge";
 import {
   IS_LEAD_AI_PAUSE_ENABLED,
   isLeadAiPaused,
@@ -81,6 +81,7 @@ interface HeaderProps {
   isAttendanceManaged?: boolean;
   /** Consultor respondeu há pouco: o selo mostra "Equipe" no lugar de "IA respondendo". */
   isTeamAttending?: boolean;
+  aiStandby?: AiStandby | null;
   /** Nome do tracking (ex: "2. Orçamento") — exibido como breadcrumb no
    *  header, ao lado do nome do lead. */
   trackingName?: string | null;
@@ -102,6 +103,7 @@ export function Header({
   active: initialActive,
   isAttendanceManaged = false,
   isTeamAttending = false,
+  aiStandby = null,
   trackingId,
   statusFlow,
   trackingName,
@@ -400,6 +402,7 @@ export function Header({
               statusFlow={statusFlow}
               isAiAnswering={!isLeadAiPaused({ isActive: initialActive })}
               isTeamAttending={isTeamAttending}
+              aiStandby={aiStandby}
             />
           ) : (
             <CheckIaLead
@@ -527,6 +530,7 @@ export function Header({
                           !isLeadAiPaused({ isActive: initialActive })
                         }
                         isTeamAttending={isTeamAttending}
+                        aiStandby={aiStandby}
                       />
                     ) : (
                       <CheckIaLead

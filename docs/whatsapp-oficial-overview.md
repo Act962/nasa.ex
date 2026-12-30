@@ -466,6 +466,12 @@ Credenciais por-tracking vivem no banco (`WhatsAppInstance.meta*`, cifradas). En
 
 ## 10. Changelog
 
+### 2026-12-30 — A conversa acompanha o número em que o cliente escreve (spec 0214)
+
+- `Conversation.trackingId` é o funil do **número da vez**; `previousTrackingIds` guarda os números por onde ela já passou. `src/features/tracking-chat/lib/conversation-number.ts` é o único lugar que muda isso.
+- `persist-canonical-inbound.ts` reconhece o lead movido pelo número antigo, passa a conversa para o número novo quando o cliente escreve nele e termina o fluxo que esperava no antigo. Aviso repetido não muda nada.
+- Os envios das automações (`send-link-to-lead`, `send-buttons-to-lead`, `send-template-to-lead`) saem pelo número da conversa, não pelo funil do lead.
+
 ### 2026-12-29 — Correções nas ligações da equipe e no seletor de modelos
 
 - **Coexistência não recebe ligação pela API** ([Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users)): com `metaCoexistence`, `chatCall.callingStatus` devolve `isCoexistence`, a tela explica e `enableCalling` recusa.

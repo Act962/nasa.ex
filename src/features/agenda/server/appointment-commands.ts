@@ -250,12 +250,27 @@ export async function rescheduleAgendaAppointment({
   startsAt: newStart,
   endsAt: newEnd,
   roomId,
-}: ActorContext & { appointmentId: string; startsAt: Date; endsAt: Date; /** Ausente = mantém a sala; nulo = tira. */ roomId?: string | null }) {
+  agendaId,
+}: ActorContext & {
+  appointmentId: string;
+  startsAt: Date;
+  endsAt: Date;
+  /** Ausente = mantém a sala; nulo = tira. */
+  roomId?: string | null;
+  /** Agenda de destino (troca de profissional): ausente mantém a atual. */
+  agendaId?: string;
+}) {
   const appointment = await prisma.appointment.findFirst({
     where: { id: appointmentId, agenda: { organizationId }, status: { notIn: ["CANCELLED"] } },
     select: { id: true, agendaId: true, endsAt: true, startsAt: true, roomId: true },
   });
   if (!appointment) throw new ORPCError("NOT_FOUND", { message: "Agendamento não encontrado" });
+  const targetAgendaId = agendaId ?? appointment.agendaId;
+  const isAgendaChanged = targetAgendaId !== appointment.agendaId;
+  const newAgenda = isAgendaChanged
+    ? await prisma.agenda.findFirst({ where: { id: targetAgendaId, organizationId }, select: { id: true, name: true } })
+    : null;
+  if (isAgendaChanged && !newAgenda) throw new ORPCError("NOT_FOUND", { message: "Agenda não encontrada" });
   const targetRoomId = roomId === undefined ? appointment.roomId : roomId;
   const isRoomChanged = targetRoomId !== appointment.roomId;
   const newRoom = isRoomChanged && targetRoomId ? await requireOrgRoom(organizationId, targetRoomId) : null;
@@ -263,10 +278,10 @@ export async function rescheduleAgendaAppointment({
   // Profissional e sala de destino conferidos na mesma transação serializável (spec 0192, D-2a).
   const result = await runSerializable(async (tx) => {
     const conflict = await tx.appointment.findFirst({
-      where: { id: { not: appointmentId }, agendaId: appointment.agendaId, status: { notIn: ["CANCELLED"] }, startsAt: { lt: newEnd }, endsAt: { gt: newStart } },
+      where: { id: { not: appointmentId }, agendaId: targetAgendaId, status: { notIn: ["CANCELLED"] }, startsAt: { lt: newEnd }, endsAt: { gt: newStart } },
       select: { id: true },
     });
-    if (conflict) return { refusal: "Já existe um agendamento neste horário." };
+    if (conflict) return { refusal: isAgendaChanged ? `${newAgenda?.name ?? "Essa agenda"} já tem um agendamento neste horário.` : "Já existe um agendamento neste horário." };
     if (targetRoomId) {
       const roomConflict = await findRoomConflict(tx, { roomId: targetRoomId, startsAt: newStart, endsAt: newEnd, excludeAppointmentId: appointmentId });
       if (roomConflict) return { refusal: describeRoomConflict(roomConflict) };
@@ -274,7 +289,13 @@ export async function rescheduleAgendaAppointment({
     return {
       updated: await tx.appointment.update({
         where: { id: appointmentId },
-        data: { startsAt: newStart, endsAt: newEnd, ...presenceResetOnNewDay(appointment.startsAt, newStart), ...(isRoomChanged ? { roomId: targetRoomId } : {}) },
+        data: {
+          startsAt: newStart,
+          endsAt: newEnd,
+          ...presenceResetOnNewDay(appointment.startsAt, newStart),
+          ...(isRoomChanged ? { roomId: targetRoomId } : {}),
+          ...(isAgendaChanged ? { agendaId: targetAgendaId } : {}),
+        },
       }),
     };
   });
@@ -292,18 +313,25 @@ export async function rescheduleAgendaAppointment({
     userImage: actor.image,
     appSlug: "spacetime",
     action: "appointment.rescheduled",
-    actionLabel: withVia(`Reagendou agendamento para ${formatDateTime(newStart)}`, via),
+    actionLabel: withVia(
+      isAgendaChanged ? `Passou o agendamento para a agenda ${newAgenda?.name ?? ""}` : `Reagendou agendamento para ${formatDateTime(newStart)}`,
+      via,
+    ),
     resourceId: appointmentId,
     metadata: {
       oldStart: appointment.startsAt,
       newStart,
       newEnd,
       ...(isRoomChanged ? { roomId: targetRoomId, roomName: newRoom?.name ?? null } : {}),
+      ...(isAgendaChanged ? { oldAgendaId: appointment.agendaId, agendaId: targetAgendaId, agendaName: newAgenda?.name ?? null } : {}),
       ...viaMetadata(via),
     },
   });
 
-  await recordAppointmentChange({ appointmentId, change: "rescheduled", actorId: actor.id, previousStartsAt: appointment.startsAt }).catch(
+  // Só trocou de profissional, no mesmo horário: não é remarcação (sem aviso ao cliente, webhook nem troca de coluna).
+  const isSameTime = appointment.startsAt.getTime() === newStart.getTime() && appointment.endsAt.getTime() === newEnd.getTime();
+  const change = isAgendaChanged && isSameTime ? "agenda_changed" : "rescheduled";
+  await recordAppointmentChange({ appointmentId, change, actorId: actor.id, previousStartsAt: appointment.startsAt }).catch(
     (error: unknown) => console.warn("[agenda.reschedule] atendimento do agendamento falhou", error),
   );
 

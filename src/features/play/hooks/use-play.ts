@@ -72,3 +72,8 @@ export const useReorderPlayPrizes = () => {
   const invalidate = useInvalidatePlay();
   return useMutation(orpc.play.reorderPrizes.mutationOptions({ onSuccess: invalidate }));
 };
+
+export const useSetRoundScreenStatus = () => {
+  const invalidate = useInvalidatePlay();
+  return useMutation(orpc.play.setRoundScreenStatus.mutationOptions({ onSuccess: invalidate }));
+};

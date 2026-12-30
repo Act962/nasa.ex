@@ -1,6 +1,9 @@
 // Conferência da spec 0204 (Órbita Play, fase 1): sorteio por peso, estoque, contraste e estoque editado.
 import { eligiblePrizes, pickPrize } from "../src/features/play/lib/pick-prize";
 import { requiredCorrectAnswers, scoreQuiz } from "../src/features/play/lib/quiz-scoring";
+import { buildWordSearchGrid, wordsForLevel } from "../src/features/play/lib/word-search-grid";
+import { ORBITA_PLAY_FRAMES } from "../src/features/play/lib/orbita-frames";
+import { existsSync } from "node:fs";
 import { contrastRatio, isDirectDrawGame, parsePlayGameSettings, settingsFromBrandKit } from "../src/features/play/lib/play-settings";
 
 let failures = 0;
@@ -41,6 +44,14 @@ check("0204 mínimo de acertos nunca passa do número de perguntas", requiredCor
 const instantScore = scoreQuiz(quiz, [{ questionId: "q1", optionIndex: 1, elapsedMs: 0 }]).score;
 const fastHumanScore = scoreQuiz(quiz, [{ questionId: "q1", optionIndex: 1, elapsedMs: 700 }]).score;
 check("Quiz: tempo zero informado pelo navegador não rende mais que o possível", instantScore === fastHumanScore && instantScore < 1500);
+
+const oldWords = ["INAUGURACAO", "SORTE"];
+const oldGame = parsePlayGameSettings({ wordSearchWords: oldWords });
+check("0204 caça-palavras antigo não perde palavra comprida", oldGame.wordSearchLevel === "LARGE" && buildWordSearchGrid(oldWords, oldGame.wordSearchLevel).words.length === 2);
+check("0204 caça-palavras antigo com palavras curtas fica no Médio", parsePlayGameSettings({ wordSearchWords: ["SORTE"] }).wordSearchLevel === "MEDIUM");
+check("0204 nível escolhido é respeitado, e sem palavra que caiba dá para barrar", wordsForLevel(oldWords.slice(0, 1), parsePlayGameSettings({ wordSearchWords: oldWords, wordSearchLevel: "SMALL" }).wordSearchLevel).length === 0);
+const missingFrames = ORBITA_PLAY_FRAMES.filter((frame) => !existsSync(`public${frame.url}`)).map((frame) => frame.url);
+check("0213 toda moldura pronta existe no servidor", missingFrames.length === 0, missingFrames.join(", "));
 
 console.log(failures === 0 ? "\nTudo certo" : `\n${failures} falharam`);
 process.exit(failures === 0 ? 0 : 1);

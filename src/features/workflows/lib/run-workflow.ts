@@ -38,6 +38,7 @@ import { RELEASED_LOCK_FIELDS, RUNNING_LOCK_MS, waitingUntilFor } from "@/featur
 import { NO_REPLY_OUTPUT, resolveReplyDeadline } from "@/features/attendance-flows/lib/nodes";
 import { isFlowAstroCondition } from "@/features/attendance-flows/lib/conditions";
 import { flowLog } from "@/features/attendance-flows/lib/flow-log";
+import { findConversationTrackingId } from "@/features/tracking-chat/lib/lead-channel";
 
 // ─── Types ─────────────────────────────────────────
 
@@ -139,6 +140,23 @@ export type NodeExecutor = (params: {
 
 const MAX_ATTENDANCE_EXECUTIONS = 300;
 
+const CLIENT_MESSAGE_NODE_TYPES = new Set([
+  "SEND_MESSAGE", "SEND_MEDIA", "SEND_VOICE", "ASK_QUESTION", "AI_AGENT",
+  "SEND_FORM", "SEND_AGENDA", "SEND_PROPOSAL", "SEND_CONTRACT", "SEND_LINNKER", "SEND_NBOX", "SEND_NASA_ROUTE",
+]);
+
+/**
+ * O bloco cuja falha pode ter deixado o cliente sem resposta (spec 0139, CB-21): a última mensagem ao cliente que
+ * falhou sem uma saída própria para o erro ou, se nenhuma mensagem saiu, o último bloco que falhou. Falha de bloco
+ * secundário (etiqueta, webhook) depois de o cliente ser respondido não conta.
+ */
+export function findUnansweredFailure<Step extends { type: string; status: string }>(log: Step[], hasFailurePath: (step: Step) => boolean): Step | null {
+  const lastClientMessage = log.findLast((step) => CLIENT_MESSAGE_NODE_TYPES.has(step.type));
+  if (lastClientMessage) return lastClientMessage.status === "FAILED" && !hasFailurePath(lastClientMessage) ? lastClientMessage : null;
+  const lastStep = log.at(-1);
+  return lastStep?.status === "FAILED" ? lastStep : null;
+}
+
 type GraphNode = {
   id: string;
   type: string;
@@ -231,9 +249,12 @@ export async function runWorkflow(
   }
 
   // 3. Carrega lead (se houver) pra contexto
-  const lead = leadId && !simulate
+  const storedLead = leadId && !simulate
     ? await prisma.lead.findUnique({ where: { id: leadId } })
     : null;
+  // No Fluxo de Atendimento o funil é o do número da conversa: o lead pode ter mudado de funil (spec 0139, CB-20).
+  const conversationTrackingId = storedLead && isAttendanceFlow ? await findConversationTrackingId(storedLead.id) : null;
+  const lead = storedLead && conversationTrackingId ? { ...storedLead, trackingId: conversationTrackingId } : storedLead;
   // Texto da IA nos fluxos parte do resumo do atendimento (spec 0113, RF-19). Só lê quando o fluxo tem IA escrevendo.
   const shouldLoadAttendanceSummary =
     isAttendanceStateConfigured() && !isResume && workflow.nodes.some((node) => node.type === "AI_GENERATE_TEXT");
@@ -360,7 +381,13 @@ export async function runWorkflow(
   // 7. Executa caminhos. Resume reidrata estado; nova execução inicia do trigger.
   // Execução retomada de antes do deploy não tinha `workflowId`: a origem das mensagens vem dele (spec 0113).
   let ctx: WorkflowContext = isResume
-    ? { ...resumeContext!, workflowId, ...(isAttendanceFlow ? { flowKind: "ATTENDANCE" as const } : {}) }
+    ? {
+        ...resumeContext!,
+        workflowId,
+        ...(isAttendanceFlow ? { flowKind: "ATTENDANCE" as const } : {}),
+        // A conversa pode ter mudado de número durante a espera (spec 0214): o resto do contexto fica como estava.
+        ...(conversationTrackingId && resumeContext?.lead ? { lead: { ...resumeContext.lead, trackingId: conversationTrackingId } } : {}),
+      }
     : createInitialContext({
         lead: simulate
           ? simulatedLead
@@ -642,23 +669,29 @@ export async function runWorkflow(
     }
   }
 
-  logStep("run.finished", { executions, stars: totalStars });
+  const deadEnd = isAttendanceFlow ? findUnansweredFailure(log, (step) => step.chosenOutput !== "main" && (adjBy.get(step.nodeId)?.get(step.chosenOutput) ?? []).length > 0) : null;
+  logStep("run.finished", { executions, stars: totalStars, error: deadEnd?.errorMessage });
   if (!skipPersistence) {
     await prisma.workflowRun.update({
       where: { id: run.id },
       data: {
         ...RELEASED_LOCK_FIELDS,
-        status: "SUCCESS",
+        status: deadEnd ? "FAILED" : "SUCCESS",
+        ...(deadEnd ? { errorMessage: deadEnd.errorMessage ?? "Um bloco falhou e o fluxo parou" } : {}),
         nodesExecuted: executions,
         starsSpent: totalStars,
         finishedAt: new Date(),
       },
     });
+    if (deadEnd && leadId) {
+      const { notifyFlowFailure } = await import("@/features/attendance-flows/server/failure-notice");
+      await notifyFlowFailure({ runId: run.id, workflowId, leadId });
+    }
   }
 
   return {
     runId: run.id,
-    status: dryRun ? "DRY_RUN" : "SUCCESS",
+    status: dryRun ? "DRY_RUN" : deadEnd && !simulate ? "FAILED" : "SUCCESS",
     executions,
     starsSpent: totalStars,
     log,

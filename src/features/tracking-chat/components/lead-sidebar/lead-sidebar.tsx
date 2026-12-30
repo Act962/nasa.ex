@@ -190,9 +190,12 @@ export function LeadSidebar({
   leadId,
   conversationId,
   otherOrganization,
+  onEmbeddedClose,
 }: {
   leadId: string;
   conversationId: string;
+  /** Aberto fora do Chat (ex.: lista da Agenda): só o painel de detalhes, e o "Voltar" fecha. */
+  onEmbeddedClose?: () => void;
   /** Conversa de outra empresa (visão "Todas as empresas"): os módulos do lead ficam de fora (spec 0160, D-5). */
   otherOrganization?: { id: string; name: string } | null;
 }) {
@@ -292,6 +295,31 @@ export function LeadSidebar({
   const countOf = (itemId: LeadSidebarItemId) =>
     itemId === "starFriend" ? undefined : summary?.counts[itemId];
 
+  const leadItemScreen = lead && !otherOrganization && (
+    <LeadItemScreen
+      itemId={openItem}
+      lead={{
+        id: lead.id,
+        name: lead.name,
+        phone: lead.phone,
+        email: lead.email,
+        trackingId: lead.trackingId,
+      }}
+      conversationId={conversationId}
+      onClose={closeItem}
+      onNavigate={setOpenItem}
+    />
+  );
+
+  if (onEmbeddedClose) {
+    return (
+      <div className="h-full">
+        {renderDetails(onEmbeddedClose)}
+        {leadItemScreen}
+      </div>
+    );
+  }
+
   return (
     <>
       <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>
@@ -354,21 +382,7 @@ export function LeadSidebar({
           renderDetails(toggleCollapsed)
         )}
 
-        {lead && !otherOrganization && (
-          <LeadItemScreen
-            itemId={openItem}
-            lead={{
-              id: lead.id,
-              name: lead.name,
-              phone: lead.phone,
-              email: lead.email,
-              trackingId: lead.trackingId,
-            }}
-            conversationId={conversationId}
-            onClose={closeItem}
-            onNavigate={setOpenItem}
-          />
-        )}
+        {leadItemScreen}
       </aside>
     </>
   );

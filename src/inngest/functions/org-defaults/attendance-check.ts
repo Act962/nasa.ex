@@ -28,7 +28,7 @@ export const attendanceCheck = inngest.createFunction(
     if (!effects) return claimed;
     const fixedMessageKind = effects.fixedMessageKind;
     if (fixedMessageKind) await step.run("mensagem-fixa", () => sendCheckFixedMessage(data, fixedMessageKind));
-    if (effects.aiReply || effects.ownerNoticeNumber) {
+    if (effects.aiReply || effects.ownerNoticeNumber || effects.handoffReminderUserIds) {
       await step.run("ia-e-avisos", () => applyCheckEffects(data, effects));
     }
     return claimed;

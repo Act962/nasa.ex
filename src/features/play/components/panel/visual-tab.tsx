@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { contrastRatio, PLAY_DEFAULT_BACKGROUND_IMAGE, PLAY_ORBITA_BACKGROUND, type PlayGameSettings, type PlayGameTypeValue } from "../../lib/play-settings";
+import { normalizeWord, WORD_SEARCH_LEVELS, wordsForLevel, type WordSearchLevel } from "../../lib/word-search-grid";
 import { MediaField } from "./media-field";
 import { PuzzleSettingsSection } from "./puzzle-settings-section";
 
@@ -110,26 +111,7 @@ export function VisualTab({ type, settings, brandKitId, brandKits, onChange, onA
 
         {type === "PUZZLE" ? <PuzzleSettingsSection settings={settings} update={update} /> : null}
 
-        {type === "WORD_SEARCH" ? (
-          <section className="space-y-3 rounded-2xl border bg-card p-4 shadow-sm [&>label:first-child]:text-base [&>label:first-child]:font-semibold">
-            <Label htmlFor="play-words">Palavras escondidas</Label>
-            <p className="text-xs text-muted-foreground">Uma por linha, até 8 palavras de 2 a 10 letras. Acentos e espaços são tirados na grade.</p>
-            <textarea
-              id="play-words"
-              rows={6}
-              className="w-full rounded-md border bg-transparent px-3 py-2 text-sm uppercase"
-              defaultValue={settings.wordSearchWords.join("\n")}
-              onBlur={(event) => {
-                const words = event.target.value
-                  .split(/\n|,/)
-                  .map((word) => word.trim())
-                  .filter((word) => word.length >= 2 && word.length <= 10)
-                  .slice(0, 8);
-                if (words.length > 0) update({ wordSearchWords: words });
-              }}
-            />
-          </section>
-        ) : null}
+        {type === "WORD_SEARCH" ? <WordSearchSettingsSection settings={settings} update={update} /> : null}
 
         <section className="space-y-3 rounded-2xl border bg-card p-4 shadow-sm [&>label:first-child]:text-base [&>label:first-child]:font-semibold">
           <Label>Cores de cada parte</Label>
@@ -172,5 +154,62 @@ function ColorInput({ label, value, onChange }: { label: string; value: string; 
       <input type="color" value={value} onChange={(event) => onChange(event.target.value)} className="size-8 cursor-pointer rounded border" />
       <span>{label}</span>
     </label>
+  );
+}
+
+/** Caça-palavras: nível de dificuldade e palavras escondidas. */
+function WordSearchSettingsSection({ settings, update }: { settings: PlayGameSettings; update: (patch: Partial<PlayGameSettings>) => void }) {
+  const level = WORD_SEARCH_LEVELS[settings.wordSearchLevel];
+  const usedWords = wordsForLevel(settings.wordSearchWords, settings.wordSearchLevel);
+  const leftOut = settings.wordSearchWords.filter((word) => !usedWords.includes(normalizeWord(word)));
+  return (
+    <section className="space-y-3 rounded-2xl border bg-card p-4 shadow-sm">
+      <p className="text-base font-semibold">Caça-palavras</p>
+      <div className="space-y-1">
+        <Label>Nível de dificuldade</Label>
+        <Select value={settings.wordSearchLevel} onValueChange={(value) => update({ wordSearchLevel: value as WordSearchLevel })}>
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.keys(WORD_SEARCH_LEVELS) as WordSearchLevel[]).map((levelKey) => {
+              const option = WORD_SEARCH_LEVELS[levelKey];
+              return (
+                <SelectItem key={levelKey} value={levelKey}>
+                  {option.label} — grade {option.size}×{option.size}, até {option.maxWords} palavras de {option.maxLetters} letras
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          Palavras em linha, coluna e diagonal{level.hasBackward ? ", também de trás para frente" : ""}. {level.size} linhas e {level.size} colunas.
+        </p>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="play-words">Palavras escondidas</Label>
+        <p className="text-xs text-muted-foreground">Uma por linha, de 2 a {level.maxLetters} letras. Acentos e espaços são tirados na grade.</p>
+        <textarea
+          id="play-words"
+          rows={6}
+          className="w-full rounded-[12px] border bg-transparent px-3 py-2 text-sm uppercase"
+          defaultValue={settings.wordSearchWords.join("\n")}
+          onBlur={(event) => {
+            const words = event.target.value
+              .split(/\n|,/)
+              .map((word) => word.trim())
+              .filter((word) => word.length >= 2 && word.length <= 14)
+              .slice(0, 12);
+            if (words.length > 0) update({ wordSearchWords: words });
+          }}
+        />
+        {leftOut.length > 0 ? (
+          <p className="flex items-start gap-1.5 text-xs text-amber-600">
+            <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" />
+            Ficam de fora no nível {level.label.toLowerCase()}: {leftOut.join(", ")}. Use até {level.maxWords} palavras de no máximo {level.maxLetters} letras, ou escolha um nível maior.
+          </p>
+        ) : null}
+      </div>
+    </section>
   );
 }

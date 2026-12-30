@@ -350,7 +350,7 @@ function QuoteEditorBody({ proposalId, serviceOrder, initialDraft, products, kin
               </span>
             </SelectTrigger>
             <SelectContent>
-              {products.map((product) => (
+              {products.filter((product) => !product.archivedAt).map((product) => (
                 <SelectItem key={product.id} value={product.id}>
                   {product.name} · {PRODUCT_KIND_LABELS[product.kind]}
                 </SelectItem>
@@ -416,9 +416,10 @@ interface QuoteEditorProps {
 
 export function QuoteEditor({ open, proposalId, onClose }: QuoteEditorProps) {
   const isMobile = useIsMobile();
-  const { data: productsData, isLoading: isLoadingProducts } = useForgeProducts();
   const { data: settingsData, isLoading: isLoadingSettings } = useForgeSettings();
   const { data: proposalData, isLoading: isLoadingProposal } = useForgeProposal(open ? proposalId : null);
+  const usedProductIds = proposalId ? (proposalData?.proposal?.products.map((line) => line.productId) ?? []) : [];
+  const { data: productsData, isLoading: isLoadingProducts } = useForgeProducts(undefined, false, usedProductIds);
   const { data: nextNumberData } = useNextForgeProposalNumber(open && proposalId == null);
 
   const products = productsData?.products ?? [];

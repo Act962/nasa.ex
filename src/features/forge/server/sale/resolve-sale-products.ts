@@ -21,7 +21,12 @@ export async function resolveTypedProducts(
   if (typed.length === 0) return byNormalizedName;
 
   // Comparar sem acento exige ler os nomes; o catálogo de uma empresa é pequeno e a leitura só traz id e nome.
-  const catalog = await prisma.forgeProduct.findMany({ where: { organizationId }, select: { id: true, name: true } });
+  const catalog = await prisma.forgeProduct.findMany({
+    where: { organizationId },
+    select: { id: true, name: true },
+    // Com o mesmo nome, o produto ativo ganha do arquivado.
+    orderBy: { archivedAt: { sort: "desc", nulls: "first" } },
+  });
   for (const product of catalog) {
     const key = normalizeProductName(product.name);
     if (!byNormalizedName.has(key)) byNormalizedName.set(key, product);

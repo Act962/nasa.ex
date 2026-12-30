@@ -265,7 +265,7 @@ async function notifyTeam(params: {
   const meta = FORGE_EVENT_META[event];
   const body = renderProposalMessage(rule.teamMessage?.trim() || meta.defaultTeamMessage, variables);
   const conversation = lead
-    ? await prisma.conversation.findFirst({ where: { leadId: lead.id, trackingId: lead.trackingId }, select: { id: true } })
+    ? await prisma.conversation.findFirst({ where: { leadId: lead.id }, select: { id: true } })
     : null;
   const forgeTab = FORGE_EVENT_META[event].group === "contract" ? "contracts" : "proposals";
   const actionUrl = conversation ? `/tracking-chat/${conversation.id}` : lead ? `/contatos/${lead.id}` : `/forge?tab=${forgeTab}`;

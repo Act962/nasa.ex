@@ -5,7 +5,7 @@ export type QueuedRegistration = {
   clientRoundId: string;
   responseJson: string | null;
   /** Cadastro rápido (RF-16); null no formulário do Órbita e no jogo livre. */
-  quick?: { name: string; phone: string; email: string | null; acceptsPrivacy: boolean; acceptsContact: boolean; acceptsImage?: boolean } | null;
+  quick?: { name: string; phone: string; email: string | null; acceptsPrivacy: boolean; acceptsContact: boolean; acceptsImage?: boolean; acceptsScreen?: boolean } | null;
   tracking: unknown;
   queuedAt: number;
   /** O servidor recusou os dados: fica guardado para consulta, sem reenviar. */

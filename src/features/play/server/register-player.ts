@@ -1,9 +1,9 @@
 import "server-only";
-import { startOfTodayBrt } from "./draw-prize";
 import { call } from "@orpc/server";
 import type { z } from "zod";
 import type { trackingParamsSchema } from "@/lib/tracking/tracking-params";
 import prisma from "@/lib/prisma";
+import { RESUMABLE_GAME_TYPES } from "../lib/game-progress";
 import { normalizePhone } from "@/utils/format-phone";
 import { submitResponse } from "@/app/router/form/public/submut-response";
 import { phoneHashFor } from "./play-secrets";
@@ -16,7 +16,15 @@ import { findOrCreatePlayLead, type QuickPlayer } from "./play-quick-lead";
 type TrackingParams = z.infer<typeof trackingParamsSchema>;
 
 export type RegisterOutcome =
-  | { kind: "registered"; roundId: string; playerName: string | null; puzzleProgress?: unknown }
+  | {
+      kind: "registered";
+      roundId: string;
+      playerName: string | null;
+      puzzleProgress?: unknown;
+      /** Jogada já sorteada desse telefone (spec 0210): o totem mostra o resultado; o online o busca depois do código. */
+      drawn?: { prize: DrawnPrize; prizeCode: string | null };
+      hasResult?: boolean;
+    }
   | { kind: "already_played" }
   | { kind: "form_unavailable" };
 
@@ -42,20 +50,42 @@ function readFormPlayerName(responseJson: string | null): string | null {
 
 const ONLINE_SEND_WINDOW_MS = 60 * 60 * 1000;
 
+type OnlineAccess = { accessTokenHash: string; ipHash: string; requirePhoneCode?: boolean };
+
 /**
- * Outro navegador assume a jogada aberta daquele telefone (spec 0207, RS-1): a confirmação do navegador anterior
- * não vale para ele. A contagem de envios fica (RS-3) e só zera depois de uma hora.
+ * Outro navegador pede a jogada daquele telefone (spec 0207, RS-1). Se alguém já confirmou o número, ele só assume
+ * depois de confirmar também: antes disso o dono continua com o acesso. A contagem de envios fica (RS-3) e só zera
+ * depois de uma hora.
  */
-async function takeOverOnlineRound(roundId: string, online: { accessTokenHash: string; ipHash: string }): Promise<void> {
-  await prisma.playRound.update({
-    where: { id: roundId },
-    data: { accessTokenHash: online.accessTokenHash, ipHash: online.ipHash, phoneVerifiedAt: null, otpHash: null, otpExpiresAt: null },
-  });
+async function takeOverOnlineRound(roundId: string, online: OnlineAccess, consent?: RoundConsent): Promise<void> {
+  const claimed = online.requirePhoneCode
+    ? await prisma.playRound.updateMany({
+        where: { id: roundId, phoneVerifiedAt: { not: null } },
+        data: { claimTokenHash: online.accessTokenHash, otpHash: null, otpExpiresAt: null },
+      })
+    : { count: 0 };
+  if (claimed.count === 0) {
+    await prisma.playRound.update({
+      where: { id: roundId },
+      data: { accessTokenHash: online.accessTokenHash, claimTokenHash: null, ipHash: online.ipHash, phoneVerifiedAt: null, otpHash: null, otpExpiresAt: null, ...consent },
+    });
+  }
   await prisma.playRound.updateMany({ where: { id: roundId, otpSentAt: { lt: new Date(Date.now() - ONLINE_SEND_WINDOW_MS) } }, data: { otpSendCount: 0 } });
 }
 
+type RoundConsent = { privacyAcceptedAt: Date | null; contactConsent: boolean; imageConsent: boolean; screenConsent: boolean };
+
+function consentOf(quick: QuickRegistration): RoundConsent {
+  return { privacyAcceptedAt: new Date(), contactConsent: quick.acceptsContact, imageConsent: quick.acceptsImage ?? false, screenConsent: quick.acceptsScreen ?? false };
+}
+
 /** `acceptsImage`: uso de imagem, só no Foto Totem (spec 0206). */
-export type QuickRegistration = QuickPlayer & { acceptsPrivacy: boolean; acceptsContact: boolean; acceptsImage?: boolean };
+export type QuickRegistration = QuickPlayer & { acceptsPrivacy: boolean; acceptsContact: boolean; acceptsImage?: boolean; acceptsScreen?: boolean };
+
+type DrawnPrize = { id: string; name: string; imageUrl: string | null; color: string | null; isLosing: boolean };
+
+/** No totem, rever o prêmio vale só logo depois do sorteio: o código funciona como vale (spec 0210, seção 3.2). */
+const TOTEM_RESULT_REPLAY_MS = 30 * 60 * 1000;
 
 export async function registerPlayer(params: {
   headers: Headers;
@@ -71,7 +101,7 @@ export async function registerPlayer(params: {
   };
   /** Totem: aparelho vinculado. Link aberto (spec 0207): sem aparelho, com segredo da jogada e hash do IP. */
   deviceId: string | null;
-  online?: { accessTokenHash: string; ipHash: string };
+  online?: OnlineAccess;
   clientRoundId: string;
   responseJson: string | null;
   quick?: QuickRegistration | null;
@@ -92,18 +122,47 @@ export async function registerPlayer(params: {
   const isQuick = params.game.registrationMode === "QUICK";
   const phoneDigits = isQuick ? normalizePhone(params.quick?.phone ?? "") : readPhoneDigits(params.responseJson);
   const phoneHash = phoneHashFor(params.game.id, phoneDigits);
-  if (await hasReachedPlayLimit(params.game, phoneHash)) return { kind: "already_played" };
+  // No link online, só com o código do WhatsApp: sem ele, quem soubesse o telefone pegaria a jogada de outra pessoa.
+  const canResumeByPhone = !params.online || params.online.requirePhoneCode === true;
+  const channel = params.online ? ("ONLINE" as const) : ("TOTEM" as const);
 
-  // Quebra-cabeça (spec 0209): o mesmo telefone, no mesmo dia e no mesmo canal, continua a montagem salva.
-  if (params.game.type === "PUZZLE" && phoneHash) {
+  if (await hasReachedPlayLimit(params.game, phoneHash)) {
+    // Já jogou e não pode jogar de novo: mostra o mesmo resultado em vez de "Você já participou" (spec 0210, RF-4).
+    const drawn =
+      phoneHash && canResumeByPhone
+        ? await prisma.playRound.findFirst({
+            where: {
+              gameId: params.game.id,
+              channel,
+              phoneHash,
+              status: "PLAYED",
+              prizeId: { not: null },
+              ...(params.online ? {} : { playedAt: { gte: new Date(Date.now() - TOTEM_RESULT_REPLAY_MS) } }),
+            },
+            orderBy: { playedAt: "desc" },
+            select: { id: true, prizeCode: true, prize: { select: { id: true, name: true, imageUrl: true, color: true, isLosing: true } }, lead: { select: { name: true } } },
+          })
+        : null;
+    if (!drawn?.prize) return { kind: "already_played" };
+    if (params.online) await takeOverOnlineRound(drawn.id, params.online);
+    return {
+      kind: "registered",
+      roundId: drawn.id,
+      playerName: params.online ? typedName : (drawn.lead?.name ?? null),
+      hasResult: true,
+      drawn: params.online ? undefined : { prize: drawn.prize, prizeCode: drawn.prizeCode },
+    };
+  }
+
+  // Jogos com andamento (specs 0209 e 0210): o mesmo telefone, no mesmo canal e em qualquer dia, continua o que salvou.
+  if (params.game.type && RESUMABLE_GAME_TYPES.has(params.game.type) && phoneHash && canResumeByPhone) {
     const unfinished = await prisma.playRound.findFirst({
       where: {
         gameId: params.game.id,
-        channel: params.online ? "ONLINE" : "TOTEM",
+        channel,
         phoneHash,
         status: "REGISTERED",
         puzzleSavedAt: { not: null },
-        createdAt: { gte: startOfTodayBrt() },
       },
       orderBy: { puzzleSavedAt: "desc" },
       select: { id: true, puzzleProgress: true, lead: { select: { name: true } } },
@@ -111,7 +170,7 @@ export async function registerPlayer(params: {
     if (unfinished) {
       if (params.online) await takeOverOnlineRound(unfinished.id, params.online);
       else await prisma.playRound.update({ where: { id: unfinished.id }, data: { deviceId: params.deviceId } });
-      return { kind: "registered", roundId: unfinished.id, playerName: params.online ? typedName : (unfinished.lead?.name ?? null), puzzleProgress: unfinished.puzzleProgress };
+      return { kind: "registered", roundId: unfinished.id, playerName: params.online ? typedName : (unfinished.lead?.name ?? null), puzzleProgress: params.online ? null : unfinished.puzzleProgress };
     }
   }
 
@@ -124,14 +183,17 @@ export async function registerPlayer(params: {
       select: { id: true },
     });
     if (pending) {
-      await takeOverOnlineRound(pending.id, params.online);
+      // Vale o último cadastro: quem recusou o uso de imagem agora não segue com o aceite de antes, e a foto vai para o totem do QR lido.
+      const consent = isQuick && params.quick?.acceptsPrivacy ? consentOf(params.quick) : undefined;
+      await takeOverOnlineRound(pending.id, params.online, consent);
+      if (params.deviceId) await prisma.playRound.update({ where: { id: pending.id }, data: { deviceId: params.deviceId } });
       return { kind: "registered", roundId: pending.id, playerName: typedName };
     }
   }
 
   let leadId: string | null = null;
   let playerName: string | null = null;
-  let consent = { privacyAcceptedAt: null as Date | null, contactConsent: false, imageConsent: false };
+  let consent: RoundConsent = { privacyAcceptedAt: null, contactConsent: false, imageConsent: false, screenConsent: false };
   if (isQuick) {
     const quick = params.quick;
     if (!quick || !quick.acceptsPrivacy || !params.game.leadTrackingId) return { kind: "form_unavailable" };
@@ -144,7 +206,7 @@ export async function registerPlayer(params: {
     if (!lead) return { kind: "form_unavailable" };
     leadId = lead.leadId;
     playerName = quick.name;
-    consent = { privacyAcceptedAt: new Date(), contactConsent: quick.acceptsContact, imageConsent: quick.acceptsImage ?? false };
+    consent = consentOf(quick);
   } else if (params.game.registrationMode === "FORM" && params.game.formId) {
     if (!params.responseJson) return { kind: "form_unavailable" };
     const form = await prisma.form.findFirst({ where: { id: params.game.formId, published: true }, select: { id: true } });

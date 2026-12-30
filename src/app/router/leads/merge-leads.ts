@@ -1,6 +1,7 @@
 import { base } from "@/app/middlewares/base";
 import { requiredAuthMiddleware } from "../../middlewares/auth";
 import prisma from "@/lib/prisma";
+import { withPreviousNumber } from "@/features/tracking-chat/lib/conversation-number";
 import { Prisma } from "@/generated/prisma/client";
 import { LeadAction } from "@/generated/prisma/enums";
 import { z } from "zod";
@@ -29,7 +30,7 @@ const MERGE_LEAD_SELECT = {
   statusId: true,
   trackingId: true,
   tracking: { select: { organizationId: true } },
-  conversation: { select: { id: true } },
+  conversation: { select: { id: true, trackingId: true, previousTrackingIds: true } },
 } as const;
 
 // Menor `order` = topo da coluna (board ordena por [statusId, order] asc).
@@ -204,7 +205,11 @@ export const mergeLeads = base
         if (source.conversation && !target.conversation) {
           await tx.conversation.update({
             where: { id: source.conversation.id },
-            data: { leadId: targetId, trackingId: target.trackingId },
+            data: {
+              leadId: targetId,
+              trackingId: target.trackingId,
+              previousTrackingIds: withPreviousNumber(source.conversation, target.trackingId),
+            },
           });
         }
 

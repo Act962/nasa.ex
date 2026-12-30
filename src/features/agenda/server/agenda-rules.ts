@@ -181,7 +181,7 @@ async function notifyTeam(params: {
       })
     : [summary, `Agenda: ${agenda.name}`].join("\n");
   const conversation = await prisma.conversation.findFirst({
-    where: { leadId: lead.id, trackingId: lead.trackingId },
+    where: { leadId: lead.id },
     select: { id: true },
   });
   const actionUrl = conversation ? `/tracking-chat/${conversation.id}` : `/contatos/${lead.id}`;

@@ -7,6 +7,7 @@ import { attendanceFlowsOfTrackingWhere } from "./flow-scope";
 import { extractOrderCode } from "@/features/nerp-catalog/utils/format-order";
 import { isPhotoOrPdf } from "../lib/nodes";
 import { isCampaignReceiptOutsideFlow } from "./campaign-passthrough";
+import { isHeldByFlowHandoff } from "@/features/org-defaults/lib/attendance/state";
 import { isFlowHeldByConsultant } from "./consultant-hold";
 import { loadEntryContact } from "./entry-contact";
 import { addToInbox } from "./inbox";
@@ -101,6 +102,12 @@ export async function routeInboundToAttendanceFlow(params: {
   if (await isFlowHeldByConsultant(params.leadId)) {
     flowLog("inbound.held_by_consultant", { ...logFields, flow: chosen.workflowName });
     return { handled: false, isHeldByConsultant: true };
+  }
+
+  // Um fluxo já passou o cliente à equipe e ninguém respondeu: a IA não volta a falar por cima (RF-19).
+  if (await isHeldByFlowHandoff(params.leadId)) {
+    flowLog("inbound.waiting_for_team", { ...logFields, flow: chosen.workflowName });
+    return NOT_HANDLED;
   }
 
   return startChosenFlow({ ...params, chosen, shouldDeliverOnLostClaim: true });

@@ -67,10 +67,14 @@ export async function hasReachedIpLimit(gameId: string, ipHash: string, ipHourly
 export async function resolveOnlineRound(gameId: string, roundId: string, accessToken: string) {
   const round = await prisma.playRound.findFirst({
     where: { id: roundId, gameId, channel: "ONLINE" },
-    select: { id: true, accessTokenHash: true, phoneVerifiedAt: true, otpHash: true, otpExpiresAt: true, otpAttempts: true, otpSendCount: true, otpSentAt: true, status: true, lead: { select: { phone: true } } },
+    select: { id: true, accessTokenHash: true, claimTokenHash: true, phoneVerifiedAt: true, otpHash: true, otpExpiresAt: true, otpAttempts: true, otpSendCount: true, otpSentAt: true, status: true, lead: { select: { phone: true } } },
   });
-  if (!round?.accessTokenHash || !isSameHash(round.accessTokenHash, sha256(accessToken))) throw new OnlinePlayError("not_found");
-  return round;
+  if (!round) throw new OnlinePlayError("not_found");
+  const tokenHash = sha256(accessToken);
+  if (round.accessTokenHash && isSameHash(round.accessTokenHash, tokenHash)) return { ...round, isClaim: false };
+  // Pediu a jogada de um telefone já confirmado: a confirmação do dono não vale para este navegador.
+  if (round.claimTokenHash && isSameHash(round.claimTokenHash, tokenHash)) return { ...round, phoneVerifiedAt: null, isClaim: true };
+  throw new OnlinePlayError("not_found");
 }
 
 /** Com a confirmação ligada, só sorteia telefone confirmado (CA-3). */
@@ -125,7 +129,7 @@ export async function verifyOnlinePhoneCode(params: { gameId: string; roundId: s
   if (round.otpExpiresAt < new Date()) throw new OnlinePlayError("code_invalid");
   // Reserva a tentativa antes de conferir: pedidos em paralelo não passam do limite.
   const reserved = await prisma.playRound.updateMany({
-    where: { id: round.id, phoneVerifiedAt: null, otpHash: round.otpHash, otpAttempts: { lt: ONLINE_CODE_MAX_ATTEMPTS } },
+    where: { id: round.id, ...(round.isClaim ? { claimTokenHash: round.claimTokenHash } : { phoneVerifiedAt: null }), otpHash: round.otpHash, otpAttempts: { lt: ONLINE_CODE_MAX_ATTEMPTS } },
     data: { otpAttempts: { increment: 1 } },
   });
   if (reserved.count === 0) throw new OnlinePlayError("code_locked");
@@ -133,8 +137,8 @@ export async function verifyOnlinePhoneCode(params: { gameId: string; roundId: s
   if (!isRight) throw new OnlinePlayError(round.otpAttempts + 1 >= ONLINE_CODE_MAX_ATTEMPTS ? "code_locked" : "code_invalid");
   // O mesmo código e o mesmo navegador: se outro assumiu a jogada no meio, a confirmação não vale.
   const verified = await prisma.playRound.updateMany({
-    where: { id: round.id, otpHash: round.otpHash, accessTokenHash: round.accessTokenHash },
-    data: { phoneVerifiedAt: new Date(), otpHash: null },
+    where: { id: round.id, otpHash: round.otpHash, ...(round.isClaim ? { claimTokenHash: round.claimTokenHash } : { accessTokenHash: round.accessTokenHash }) },
+    data: { phoneVerifiedAt: new Date(), otpHash: null, ...(round.isClaim ? { accessTokenHash: round.claimTokenHash } : {}), claimTokenHash: null },
   });
   if (verified.count === 0) throw new OnlinePlayError("code_invalid");
 }

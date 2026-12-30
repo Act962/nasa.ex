@@ -27,7 +27,20 @@ export const getAppointmentsByOrg = base
       orderBy: { startsAt: "asc" },
       include: {
         agenda: { select: { id: true, name: true } },
-        lead: { select: { id: true, name: true, email: true, phone: true } },
+        lead: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            trackingId: true,
+            tracking: { select: { id: true, name: true } },
+            conversation: { select: { id: true } },
+            leadTags: { select: { tag: { select: { id: true, name: true, color: true } } } },
+          },
+        },
+        tracking: { select: { id: true, name: true } },
+        user: { select: { id: true, name: true } },
         room: { select: { id: true, name: true } },
         procedures: { select: { tag: { select: { id: true, name: true, color: true } } } },
         orgProject: {

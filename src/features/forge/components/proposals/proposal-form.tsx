@@ -100,7 +100,6 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
   const update = useUpdateForgeProposal();
   const [generatingLink, setGeneratingLink] = useState(false);
   const [client, setClient] = useState<QuoteClient | null>(null);
-  const { data: productsData } = useForgeProducts();
   const { data: contractTemplatesData } = useForgeTemplates();
   // Load existing proposal if editing
   const { data: existingData } = useQuery({
@@ -109,6 +108,8 @@ export function ProposalForm({ open, onClose, proposalId }: ProposalFormProps) {
     }),
     enabled: !!proposalId,
   });
+  const usedProductIds = proposalId ? (existingData?.proposal?.products.map((line) => line.productId) ?? []) : [];
+  const { data: productsData } = useForgeProducts(undefined, false, usedProductIds);
 
   const { data: session } = authClient.useSession();
   const currentUserId = session?.user?.id ?? "";

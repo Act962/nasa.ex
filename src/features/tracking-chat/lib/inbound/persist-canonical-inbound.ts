@@ -50,6 +50,7 @@ import {
   resolveReferralForOrg,
 } from "@/lib/lead-journey/ctwa";
 import prisma from "@/lib/prisma";
+import { findLeadIdByNumber, moveConversationToNumber } from "@/features/tracking-chat/lib/conversation-number";
 import { isAttendanceStateEnabled } from "@/features/org-defaults/lib/attendance/flag";
 import { recordWhatsappLeadOrigin } from "@/features/leads/lib/lead-origin/resolve-whatsapp-origin";
 import { waIdLookupVariants } from "@/features/tracking-chat/lib/providers/adapters/meta-cloud/normalize-phone";
@@ -339,6 +340,18 @@ export async function persistCanonicalInbound(
     needsStoredCheck &&
     Boolean(await prisma.message.findUnique({ where: { messageId: canonical.externalMessageId }, select: { id: true } }));
   const isPlatformEcho = canonical.sender.fromMe && (canonical.sender.isSentByApi === true || isAlreadyStored);
+
+  // O cliente escreveu por outro número: a conversa e as respostas passam para ele (spec 0214). O fluxo que esperava
+  // no número antigo termina: a mensagem segue as regras do número novo.
+  if (channel === "WHATSAPP" && !canonical.sender.fromMe && !isAlreadyStored && lead.conversation.trackingId !== ctx.trackingId) {
+    const hasMoved = await moveConversationToNumber({ conversationId: lead.conversation.id, trackingId: ctx.trackingId });
+    if (hasMoved) {
+      const { endAttendanceFlowForLead } = await import("@/features/attendance-flows/server/lock");
+      await endAttendanceFlowForLead(lead.id, "number_changed").catch((error: unknown) =>
+        console.error("[persist-canonical-inbound] fluxo do número antigo não terminou", error),
+      );
+    }
+  }
 
   // ── 5. Persistência por tipo ────────────────────────────────────────────
   const persistParams: PersistMessageParams = {
@@ -657,13 +670,10 @@ async function createLeadFromInbound(
 }
 
 async function findLeadByExistingConversation(args: { remoteJid: string; trackingId: string }) {
-  const conversation = await prisma.conversation.findUnique({
-    where: { remoteJid_trackingId: args },
-    select: { leadId: true },
-  });
-  if (!conversation) return null;
+  const leadId = await findLeadIdByNumber(args);
+  if (!leadId) return null;
   return prisma.lead.findUnique({
-    where: { id: conversation.leadId },
+    where: { id: leadId },
     include: {
       conversation: true,
       leadTags: { include: { tag: true } },

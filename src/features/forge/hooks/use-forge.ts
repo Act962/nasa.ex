@@ -6,8 +6,30 @@ import { useSpacePointCtx } from "@/features/space-point/components/space-point-
 
 // ─── Products ───────────────────────────────────────────────────────────────
 
-export function useForgeProducts(search?: string) {
-  return useQuery(orpc.forge.products.list.queryOptions({ input: { search } }));
+/** `includeIds`: itens da proposta em edição, que entram na lista mesmo arquivados. */
+export function useForgeProducts(search?: string, archived = false, includeIds: string[] = []) {
+  return useQuery(orpc.forge.products.list.queryOptions({ input: { search, ...(archived ? { archived } : {}), ...(includeIds.length > 0 ? { includeIds } : {}) } }));
+}
+
+/** Em quantas e em quais propostas o produto está (spec 0212). */
+export function useForgeProductUsage(productId: string | null) {
+  return useQuery({ ...orpc.forge.products.usage.queryOptions({ input: { id: productId ?? "" } }), enabled: Boolean(productId) });
+}
+
+export function useArchiveForgeProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    ...orpc.forge.products.archive.mutationOptions(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: orpc.forge.products.list.key() }),
+  });
+}
+
+export function useRestoreForgeProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    ...orpc.forge.products.restore.mutationOptions(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: orpc.forge.products.list.key() }),
+  });
 }
 
 export function useCreateForgeProduct() {

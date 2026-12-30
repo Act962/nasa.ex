@@ -8,6 +8,7 @@ import prisma from "@/lib/prisma";
 import { createNotification } from "@/features/admin/lib/notification-service";
 import { dispatchAlert } from "@/features/alerts/lib/alert-engine";
 import { loadMemberPhones } from "@/features/attendance-flows/server/entry-contact";
+import { applyHandoffAttendance } from "@/features/org-defaults/lib/attendance/state";
 import { summarizeLeadConversation } from "@/features/ia/server/conversation-summary";
 import { resolveOutboundProvider } from "@/features/tracking-chat/lib/providers";
 import { toWorkflowTemplateContent } from "@/features/tracking-executions/lib/send-template-to-lead";
@@ -133,9 +134,19 @@ async function notifyChosenRecipients(params: {
   const invalidPhones = typedPhones.filter((typed) => !typed.phone).map((typed) => typed.rawPhone);
   const phones = [...new Set(typedPhones.flatMap((typed) => (typed.phone && typed.phone !== leadPhone ? [typed.phone] : [])))];
   if (params.dryRun) return { output: { dryRun: true, recipientIds, phones, invalidPhones, message }, status: "SUCCESS" };
+  // Sem ninguém para avisar, a conversa não é passada: a IA e os fluxos ficariam parados sem a equipe saber.
   if (recipientIds.length === 0 && phones.length === 0) return skipped("recipient_missing");
+  // Antes do aviso, que pode falhar: a IA não pode voltar a falar com quem já foi passado à equipe.
+  const isHandedOff = options.shouldHandOff
+    ? await applyHandoffAttendance({ leadId, at: new Date(), shouldAiReturn: false, noticeUserIds: recipientIds }).catch((error: unknown) => {
+        console.warn("[notify-team] passagem para a equipe falhou", error);
+        return false;
+      })
+    : null;
 
-  const conversation = await prisma.conversation.findFirst({ where: { leadId, trackingId: lead.trackingId }, select: { id: true } });
+  // Conversa e número são os do WhatsApp do lead, mesmo que ele tenha mudado de funil (spec 0139, CB-20).
+  const conversation = await prisma.conversation.findUnique({ where: { leadId }, select: { id: true, trackingId: true } });
+  const channelTrackingId = conversation?.trackingId ?? lead.trackingId;
   let summaryOutcome: string | null = null;
   let summaryText = "";
   if (options.includeAiSummary) {
@@ -150,7 +161,7 @@ async function notifyChosenRecipients(params: {
   const actionUrl = conversation ? `/tracking-chat/${conversation.id}` : `/contatos/${leadId}`;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
 
-  const resolved = await resolveOutboundProvider(lead.trackingId).catch((error: unknown) => {
+  const resolved = await resolveOutboundProvider(channelTrackingId).catch((error: unknown) => {
     console.warn("[notify-team] número do fluxo indisponível", error);
     return null;
   });
@@ -161,7 +172,7 @@ async function notifyChosenRecipients(params: {
   const sendTo = async (phone: string, text: string) => {
     if (whatsAppSent[phone] || phone === leadPhone) return;
     const result = resolved
-      ? await sendTeamNoticeWhatsApp({ resolved, trackingId: lead.trackingId, organizationId, phone, text, fallbackTemplate })
+      ? await sendTeamNoticeWhatsApp({ resolved, trackingId: channelTrackingId, organizationId, phone, text, fallbackTemplate })
       : { outcome: "failed" as const };
     whatsAppSent[phone] = result.outcome;
     if (result.messageId) whatsAppMessageIds[phone] = result.messageId;
@@ -201,6 +212,7 @@ async function notifyChosenRecipients(params: {
       ...(Object.keys(whatsAppMessageIds).length > 0 ? { whatsAppMessageIds } : {}),
       ...(invalidPhones.length > 0 ? { invalidPhones } : {}),
       ...(summaryOutcome ? { summary: summaryOutcome } : {}),
+      ...(isHandedOff === null ? {} : { isHandedOff }),
     },
     status: "SUCCESS",
   };

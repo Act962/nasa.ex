@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { CameraOffIcon, RotateCcwIcon } from "lucide-react";
+import { openCameraStream } from "../../lib/camera-choice";
 import { mediaUrl } from "../../lib/media-url";
-import type { PlayGameSettings } from "../../lib/play-settings";
+import { photoFramesOf, type PlayGameSettings } from "../../lib/play-settings";
+import { drawPhotoEdits, PhotoEditor, type PhotoEdits } from "./photo-editor";
 
 // Foto Totem (spec 0206, RF-4 a RF-6, RF-9): câmera com moldura, contagem 3-2-1, revisão e QR para baixar.
 // A foto final (foto + moldura + logo) é montada aqui num canvas e só ela sobe ao servidor.
@@ -14,7 +16,7 @@ const JPEG_QUALITY = 0.88;
 const OUTPUT_SIZE = { portrait: { width: 1080, height: 1920 }, landscape: { width: 1920, height: 1080 } } as const;
 const MAX_HEIGHT_CQH = 62;
 
-type Stage = "starting" | "live" | "countdown" | "review" | "sending" | "done" | "no_camera";
+type Stage = "starting" | "live" | "countdown" | "review" | "edit" | "sending" | "done" | "no_camera";
 
 function loadImage(source: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -45,11 +47,14 @@ export function PhotoBooth({
   onUpload,
   onFinished,
   isPreview = false,
+  phoneEnding,
 }: {
   settings: PlayGameSettings;
   /** Envia a foto montada; devolve o link da página da foto (para o QR) ou null se falhou. */
   onUpload: (jpegDataUrl: string) => Promise<string | null>;
   onFinished: () => void;
+  /** Celular do visitante (spec 0211): fim no celular, com ou sem a foto e o botão de baixar, em vez do QR. */
+  phoneEnding?: { showPhoto: boolean; showDownload: boolean; isOnScreen: () => boolean };
   /** Prévia do painel: não liga a câmera. */
   isPreview?: boolean;
 }) {
@@ -58,12 +63,18 @@ export function PhotoBooth({
   const streamRef = useRef<MediaStream | null>(null);
   const [stage, setStage] = useState<Stage>(isPreview ? "live" : "starting");
   const [count, setCount] = useState(COUNTDOWN_SECONDS);
+  /** Foto crua da câmera (sem moldura): a moldura e a edição entram só na montagem final. */
   const [captured, setCaptured] = useState<string | null>(null);
+  const [finalPhoto, setFinalPhoto] = useState<string | null>(null);
+  /** Foto já montada (com a edição) que não subiu: a próxima tentativa manda a mesma. */
+  const [unsentPhoto, setUnsentPhoto] = useState<string | null>(null);
+  const frames = photoFramesOf(photo);
+  const [frameIndex, setFrameIndex] = useState(0);
   const [attempts, setAttempts] = useState(0);
   const [photoLink, setPhotoLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const size = OUTPUT_SIZE[photo.frameOrientation];
-  const frameSource = mediaUrl(photo.frameUrl);
+  const frameSource = mediaUrl(frames[Math.min(frameIndex, frames.length - 1)]?.url ?? null);
   const logoSource = photo.logoPosition === "none" ? null : mediaUrl(settings.logoUrl);
 
   useEffect(() => {
@@ -73,8 +84,7 @@ export function PhotoBooth({
       queueMicrotask(() => setStage("no_camera"));
       return;
     }
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: photo.facingMode, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+    openCameraStream(photo.facingMode)
       .then((stream) => {
         if (isCancelled) return stream.getTracks().forEach((track) => track.stop());
         streamRef.current = stream;
@@ -113,7 +123,23 @@ export function PhotoBooth({
     const context = canvas.getContext("2d");
     if (!context) return setStage("live");
     drawCover(context, video, video.videoWidth, video.videoHeight, size.width, size.height, photo.isMirrored);
-    const [frameImage, logoImage] = await Promise.all([frameSource ? loadImage(frameSource) : null, logoSource ? loadImage(logoSource) : null]);
+    setCaptured(canvas.toDataURL("image/jpeg", 0.95));
+    setAttempts((current) => current + 1);
+    setStage("review");
+  }
+
+  /** Monta a foto final: foto + edição + moldura + logo, nessa ordem (a moldura cobre a edição, RF-5). */
+  async function composeFinal(edits: PhotoEdits | null): Promise<string | null> {
+    if (!captured) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    const [photoImage, frameImage, logoImage] = await Promise.all([loadImage(captured), frameSource ? loadImage(frameSource) : null, logoSource ? loadImage(logoSource) : null]);
+    if (!photoImage) return null;
+    context.drawImage(photoImage, 0, 0, size.width, size.height);
+    if (edits) drawPhotoEdits(context, edits, size.width, size.height);
     if (frameImage) context.drawImage(frameImage, 0, 0, size.width, size.height);
     if (logoImage) {
       const logoWidth = size.width * 0.32;
@@ -123,26 +149,42 @@ export function PhotoBooth({
       context.drawImage(logoImage, (size.width - logoWidth) / 2, logoTop, logoWidth, logoHeight);
     }
     try {
-      setCaptured(canvas.toDataURL("image/jpeg", JPEG_QUALITY));
-      setAttempts((current) => current + 1);
-      setStage("review");
+      return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
     } catch {
-      setError("Não deu para montar a foto com a moldura. Confira a moldura no painel.");
-      setStage("live");
+      return null;
     }
   }
 
-  async function confirm() {
-    if (!captured) return;
+  async function send(edits: PhotoEdits | null) {
     setStage("sending");
-    const link = await onUpload(captured);
+    const composed = await composeFinal(edits);
+    if (!composed) {
+      setError("Não deu para montar a foto com a moldura. Confira a moldura no painel.");
+      return setStage("review");
+    }
+    await upload(composed);
+  }
+
+  async function upload(composed: string) {
+    setStage("sending");
+    setFinalPhoto(composed);
+    const link = await onUpload(composed);
     if (!link) {
+      setUnsentPhoto(composed);
       setError("Não deu para enviar a foto. Tente de novo.");
       return setStage("review");
     }
     streamRef.current?.getTracks().forEach((track) => track.stop());
     setPhotoLink(link);
     setStage("done");
+  }
+
+  function confirm() {
+    if (!captured) return;
+    setError(null);
+    if (unsentPhoto) return void upload(unsentPhoto);
+    if (photo.allowEdit && !isPreview) return setStage("edit");
+    void send(null);
   }
 
   const aspect = `${size.width} / ${size.height}`;
@@ -153,10 +195,26 @@ export function PhotoBooth({
     return (
       <div className="flex flex-col items-center gap-6 text-center">
         <CameraOffIcon className="size-20 opacity-80" />
-        <p className="max-w-md text-2xl font-bold">Este totem não tem câmera liberada. Peça ajuda à equipe.</p>
+        <p className="max-w-md text-2xl font-bold">Este aparelho está sem câmera liberada. Peça ajuda à equipe.</p>
+        <p className="max-w-md text-base opacity-80">Equipe: ligue uma webcam e escolha-a nos ajustes do totem, ou use a opção &quot;Celular do visitante&quot; no painel.</p>
         <button type="button" onClick={onFinished} className="rounded-full px-10 py-4 text-xl font-bold" style={buttonStyle}>
           Voltar ao início
         </button>
+      </div>
+    );
+  }
+
+  if (stage === "done" && photoLink && phoneEnding) {
+    return (
+      <div className="flex flex-col items-center gap-5 px-4 text-center">
+        <h2 className="text-3xl font-extrabold">Foto enviada!</h2>
+        {phoneEnding.showPhoto && finalPhoto ? <img src={finalPhoto} alt="Sua foto" className="max-h-[55dvh] rounded-2xl shadow-2xl" /> : null}
+        {phoneEnding.isOnScreen() ? <p className="text-xl font-semibold">Olhe para o telão: sua foto vai aparecer lá!</p> : null}
+        {phoneEnding.showDownload ? (
+          <a href={photoLink} target="_blank" rel="noreferrer" className="rounded-full px-10 py-4 text-xl font-bold" style={buttonStyle}>
+            Baixar foto
+          </a>
+        ) : null}
       </div>
     );
   }
@@ -165,7 +223,7 @@ export function PhotoBooth({
     return (
       <div className="flex flex-col items-center gap-5 text-center">
         <h2 className="text-4xl font-extrabold">Sua foto está pronta!</h2>
-        {captured ? <img src={captured} alt="Sua foto" className="max-h-[min(42cqh,420px)] rounded-2xl shadow-2xl" /> : null}
+        {finalPhoto ? <img src={finalPhoto} alt="Sua foto" className="max-h-[min(42cqh,420px)] rounded-2xl shadow-2xl" /> : null}
         <div className="rounded-2xl bg-white p-3">
           <QRCodeSVG value={photoLink} size={180} />
         </div>
@@ -177,11 +235,19 @@ export function PhotoBooth({
     );
   }
 
+  // Com a escolha de molduras embaixo, a câmera fica menor para tudo caber na tela.
+  const maxHeightCqh = frames.length > 1 ? MAX_HEIGHT_CQH - 14 : MAX_HEIGHT_CQH;
+  const widthStyle = `min(88cqw, ${((maxHeightCqh * size.width) / size.height).toFixed(2)}cqh)`;
+
+  if (stage === "edit" && captured) {
+    return <PhotoEditor photoDataUrl={captured} frameSource={frameSource} aspect={aspect} widthStyle={`min(80cqw, ${((50 * size.width) / size.height).toFixed(2)}cqh)`} editSeconds={photo.editSeconds} buttonStyle={buttonStyle} onDone={(edits) => void send(edits)} />;
+  }
+
   return (
     <div className="flex w-full flex-col items-center gap-5">
       <div
         className="relative overflow-hidden rounded-3xl bg-black shadow-2xl"
-        style={{ aspectRatio: aspect, width: `min(88cqw, ${((MAX_HEIGHT_CQH * size.width) / size.height).toFixed(2)}cqh)` }}
+        style={{ aspectRatio: aspect, width: widthStyle }}
       >
         {isPreview ? (
           <div className="absolute inset-0 bg-gradient-to-br from-slate-700 to-slate-900" />
@@ -189,6 +255,7 @@ export function PhotoBooth({
           // Sempre montado: ao "tirar de novo", a câmera continua no mesmo elemento.
           <video ref={videoRef} muted playsInline className="absolute inset-0 size-full object-cover" style={photo.isMirrored ? { transform: "scaleX(-1)" } : undefined} />
         )}
+        {(stage === "review" || stage === "sending") && captured ? <img src={unsentPhoto ?? captured} alt="Prévia da foto" className="absolute inset-0 size-full object-cover" /> : null}
         {frameSource ? <img src={frameSource} alt="" className="pointer-events-none absolute inset-0 size-full" /> : null}
         {logoSource ? (
           <img src={logoSource} alt="" className={`pointer-events-none absolute left-1/2 w-[32%] -translate-x-1/2 ${photo.logoPosition === "top" ? "top-[5%]" : "bottom-[5%]"}`} />
@@ -201,8 +268,27 @@ export function PhotoBooth({
           </div>
         ) : null}
         {stage === "starting" ? <div className="absolute inset-0 grid place-items-center text-xl text-white/80">Ligando a câmera…</div> : null}
-        {(stage === "review" || stage === "sending") && captured ? <img src={captured} alt="Prévia da foto" className="absolute inset-0 size-full object-cover" /> : null}
       </div>
+
+      {frames.length > 1 && (stage === "live" || stage === "starting") ? (
+        <div className="w-full max-w-xl space-y-2 text-center">
+          <p className="text-lg font-bold">Escolha sua moldura</p>
+          <div className="flex justify-center gap-2 overflow-x-auto px-2 pb-1 [scrollbar-width:none]">
+            {frames.map((frame, index) => (
+              <button
+                key={frame.id}
+                type="button"
+                onClick={() => setFrameIndex(index)}
+                aria-label={`Moldura ${frame.name}`}
+                className={`relative shrink-0 overflow-hidden rounded-[4px] border-[3px] bg-slate-800 ${index === frameIndex ? "border-white" : "border-transparent opacity-70"}`}
+                style={{ aspectRatio: aspect, height: "min(14cqh, 120px)" }}
+              >
+                <img src={mediaUrl(frame.url) ?? ""} alt="" className="absolute inset-0 size-full" />
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {error ? <p className="rounded-xl bg-red-600/90 px-4 py-2 text-lg font-semibold text-white">{error}</p> : null}
 
@@ -230,6 +316,7 @@ export function PhotoBooth({
               disabled={stage === "sending"}
               onClick={() => {
                 setCaptured(null);
+                setUnsentPhoto(null);
                 setError(null);
                 setStage("live");
               }}
@@ -238,8 +325,8 @@ export function PhotoBooth({
               <RotateCcwIcon className="size-5" /> Tirar de novo
             </button>
           ) : null}
-          <button type="button" disabled={stage === "sending"} onClick={() => void confirm()} className="rounded-full px-10 py-4 text-xl font-extrabold shadow-lg disabled:opacity-60" style={buttonStyle}>
-            {stage === "sending" ? "Enviando…" : "Usar esta foto"}
+          <button type="button" disabled={stage === "sending"} onClick={confirm} className="rounded-full px-10 py-4 text-xl font-extrabold shadow-lg disabled:opacity-60" style={buttonStyle}>
+            {stage === "sending" ? "Enviando…" : unsentPhoto ? "Enviar de novo" : photo.allowEdit && !isPreview ? "Usar e enfeitar" : "Usar esta foto"}
           </button>
         </div>
       ) : null}

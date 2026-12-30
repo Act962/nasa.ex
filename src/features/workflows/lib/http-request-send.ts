@@ -124,11 +124,11 @@ export function needsAiSummary(config: HttpRequestConfig): boolean {
   return [config.endpoint, sentBody, ...config.headers.map((header) => header.value)].some((text) => text.includes(AI_SUMMARY_PLACEHOLDER));
 }
 
-/** Resumo da conversa do lead no funil dele; vazio quando não há conversa, Stars ou a IA falha. */
+/** Resumo da conversa do lead; vazio quando não há conversa, Stars ou a IA falha. */
 export async function loadAiSummaryForLead(leadId: string): Promise<string> {
-  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { trackingId: true, tracking: { select: { organizationId: true } } } });
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { tracking: { select: { organizationId: true } } } });
   if (!lead) return "";
-  const conversation = await prisma.conversation.findFirst({ where: { leadId, trackingId: lead.trackingId }, select: { id: true } });
+  const conversation = await prisma.conversation.findFirst({ where: { leadId }, select: { id: true } });
   if (!conversation) return "";
   const summary = await summarizeLeadConversation({ organizationId: lead.tracking.organizationId, conversationId: conversation.id });
   return summary.kind === "ok" ? summary.text : "";

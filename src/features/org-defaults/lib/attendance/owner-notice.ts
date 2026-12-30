@@ -61,3 +61,34 @@ export async function notifyUnattendedLead(params: {
     }).catch((error: unknown) => console.warn("[attendance] aviso por WhatsApp falhou", error));
   }
 }
+
+/**
+ * Um fluxo passou o cliente à equipe e ninguém respondeu no prazo (spec 0139, RF-19): lembra no sino quem o fluxo
+ * avisou e o responsável; sem ninguém, os donos da empresa. A IA está calada, então o texto não promete resposta dela.
+ */
+export async function remindHandoffUnanswered(params: {
+  organizationId: string;
+  leadId: string;
+  conversationId: string;
+  userIds: string[];
+  waitingMinutes: number;
+}): Promise<void> {
+  const lead = await prisma.lead.findUnique({ where: { id: params.leadId }, select: { name: true, phone: true, responsibleId: true } });
+  if (!lead) return;
+  const chosenIds = [...new Set([...(lead.responsibleId ? [lead.responsibleId] : []), ...params.userIds])];
+  const recipientIds = chosenIds.length > 0 ? chosenIds : await resolveOrgAdmins(params.organizationId);
+  const leadLabel = lead.name && lead.name !== "Sem nome" ? lead.name : (lead.phone ?? "Um cliente");
+  for (const userId of recipientIds) {
+    await createNotification({
+      userId,
+      organizationId: params.organizationId,
+      type: "LEAD_AWAITING_ATTENTION",
+      title: "Cliente esperando a equipe",
+      body: `${leadLabel} foi passado para a equipe e espera resposta há ${params.waitingMinutes} min. A IA está calada até alguém responder.`,
+      appKey: "tracking",
+      actionUrl: `/tracking-chat/${params.conversationId}`,
+      severity: "warning",
+      skipWhatsApp: true,
+    }).catch((error: unknown) => console.warn("[attendance] lembrete da passagem falhou", error));
+  }
+}

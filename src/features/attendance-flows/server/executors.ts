@@ -187,8 +187,17 @@ export const distributeExecutor: NodeExecutor = async ({ context, dryRun }) => {
   const ref = leadRefOf(context);
   if (!ref) return MISSING_LEAD;
   try {
-    const lead = await prisma.lead.findUnique({ where: { id: ref.leadId }, select: { tracking: { select: { organizationId: true } } } });
+    const lead = await prisma.lead.findUnique({
+      where: { id: ref.leadId },
+      select: { trackingId: true, responsible: { select: { id: true, name: true } }, tracking: { select: { organizationId: true } } },
+    });
     if (!lead) return MISSING_LEAD;
+    // Lead que a equipe levou para outro funil já tem dono lá: o rodízio deste número não troca o responsável (CB-20).
+    if (lead.trackingId !== ref.trackingId) {
+      return lead.responsible
+        ? { chosenOutput: DISTRIBUTE_OUTPUTS.assigned, output: { vars: { atendente: lead.responsible.name }, responsibleId: lead.responsible.id, skipped: "lead_in_other_funnel" } }
+        : { chosenOutput: DISTRIBUTE_OUTPUTS.noAttendant, output: { skipped: "lead_in_other_funnel" } };
+    }
     const { organizationId } = lead.tracking;
     const consultants = await prisma.trackingConsultant.findMany({
       where: { trackingId: ref.trackingId, isActive: true },
@@ -230,8 +239,11 @@ export const finishAttendanceExecutor: NodeExecutor = async ({ data, context, dr
   try {
     // Só move dentro do funil do próprio lead: coluna de outro funil é ignorada.
     const status = await prisma.status.findFirst({ where: { id: statusId, trackingId: ref.trackingId }, select: { id: true } });
-    if (status) await prisma.lead.update({ where: { id: ref.leadId }, data: { statusId: status.id, lastStatusChangeAt: new Date() } });
-    return { output: { endFlow, movedTo: status?.id ?? null } };
+    // Lead que a equipe levou para outro funil fica na coluna de lá: a deste número não existe no funil dele (CB-20).
+    const moved = status
+      ? await prisma.lead.updateMany({ where: { id: ref.leadId, trackingId: ref.trackingId }, data: { statusId: status.id, lastStatusChangeAt: new Date() } })
+      : { count: 0 };
+    return { output: { endFlow, movedTo: status && moved.count > 0 ? status.id : null, ...(status && moved.count === 0 ? { skipped: "lead_in_other_funnel" } : {}) } };
   } catch (error) {
     return { output: { endFlow, error: error instanceof Error ? error.message : String(error) } };
   }

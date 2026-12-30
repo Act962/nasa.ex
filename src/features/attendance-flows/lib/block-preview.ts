@@ -85,6 +85,7 @@ function notifyTeamLines(data: unknown): PreviewLine[] {
     line(who ? `Para: ${who}` : "", "Escolha para quem vai o aviso"),
     ...(invalidPhone ? [{ text: `Número com formato errado: ${invalidPhone}`, isEmpty: true }] : []),
     line(options.message, "Escreva o aviso"),
+    ...(options.shouldHandOff ? [{ text: "Passa a conversa para a equipe" }] : []),
     ...(options.includeAiSummary ? [{ text: "Com resumo da IA (2★)" }] : []),
   ];
 }

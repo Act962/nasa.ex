@@ -183,7 +183,12 @@ export const callWorkflowExecutor: NodeExecutor = async ({
   // na chamada embutida abaixo. Só para quadros marcados com `mode: "handoff"`; os demais não mudam.
   if (data.mode === HANDOFF_MODE) {
     // A automação é de um funil e o FlowAstro atende vários: lead de outro funil pula o bloco e o fluxo segue (RF-6).
-    if (isAutomationFromAttendanceFlow && subWorkflow.trackingId && leadTrackingId && subWorkflow.trackingId !== leadTrackingId) {
+    // Vale o funil do lead no banco: o do contexto é o do número da conversa (CB-20).
+    const storedLead =
+      isAutomationFromAttendanceFlow && subWorkflow.trackingId && typeof context.lead?.id === "string"
+        ? await prisma.lead.findUnique({ where: { id: context.lead.id }, select: { trackingId: true } })
+        : null;
+    if (storedLead && subWorkflow.trackingId !== storedLead.trackingId) {
       return {
         output: { skipped: true, reason: `A automação "${subWorkflow.name}" é de outro funil.`, subWorkflowId: workflowId },
         chosenOutput: "main",

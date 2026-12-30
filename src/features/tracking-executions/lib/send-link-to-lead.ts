@@ -72,13 +72,15 @@ export async function sendLinkToLead(
   }
 
   // 2. Conversation do lead (necessária pra gravar Message)
-  const conversation = await prisma.conversation.findFirst({
-    where: { leadId: lead.id, trackingId: params.trackingId },
-    select: { id: true },
+  const conversation = await prisma.conversation.findUnique({
+    where: { leadId: lead.id },
+    select: { id: true, trackingId: true },
   });
   if (!conversation) {
     throw new NonRetriableError("Conversation not found for lead");
   }
+  // Sai pelo número da conversa: o lead pode ter mudado de funil (spec 0214).
+  const channelTrackingId = conversation.trackingId;
 
   // 3. In-Chat fallback (PR #72): se instância tá em modo banido auto,
   //    pula uazapi e marca viaInChat. Lead vê via /whatsapp/[slug].
@@ -88,10 +90,10 @@ export async function sendLinkToLead(
   //    em fallback. Provedor e janela de 24h são conferidos antes da cobrança.
   let externalMessageId = `auto-${uuidv4()}`;
   if (!skipUazapi) {
-    const resolved = await resolveWorkflowProvider(params.trackingId);
+    const resolved = await resolveWorkflowProvider(channelTrackingId);
     await assertFreeFormWindowOpenForLead(resolved, {
       leadId: lead.id,
-      trackingId: params.trackingId,
+      trackingId: channelTrackingId,
     });
 
     // Cobra 1★ por envio automático. Em in-chat fallback nada sai pelo
