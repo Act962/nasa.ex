@@ -50,7 +50,7 @@ async function main() {
 
     const createFlow = async (name: string, blocks: { type: string; data: object }[]) => {
       const flow = await prisma.workflow.create({
-        data: { name: `[teste CB-20] ${name}`, organizationId, kind: "ATTENDANCE", agentMode: true, isActive: true, trackingId: channel.id },
+        data: { name: `[teste CB-20] ${name}`, organizationId, kind: "ATTENDANCE", agentMode: true, isActive: true, trackingLinks: { create: { trackingId: channel.id } } },
         select: { id: true },
       });
       flowIds.push(flow.id);

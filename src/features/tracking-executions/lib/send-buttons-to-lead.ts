@@ -80,7 +80,7 @@ export interface SendButtonsToLeadParams {
 export async function sendButtonsToLead(
   params: SendButtonsToLeadParams,
 ): Promise<{ messageId: string; viaInChat: boolean }> {
-  const { leadId, trackingId, bodyText, footerText, buttons } = params;
+  const { leadId, bodyText, footerText, buttons } = params;
   const cta = params.cta;
   const asList = !cta && params.menuFormat === "LIST";
   const mediaHeader = asList ? null : mediaHeaderOf(params.header);
@@ -107,13 +107,15 @@ export async function sendButtonsToLead(
   if (!lead.phone) throw new NonRetriableError("Lead phone is missing");
 
   // 2. Conversation
-  const conversation = await prisma.conversation.findFirst({
-    where: { leadId: lead.id, trackingId },
-    select: { id: true },
+  const conversation = await prisma.conversation.findUnique({
+    where: { leadId: lead.id },
+    select: { id: true, trackingId: true },
   });
   if (!conversation) {
     throw new NonRetriableError("Conversation not found for lead");
   }
+  // Sai pelo número da conversa: o lead pode ter mudado de funil (spec 0214).
+  const { trackingId } = conversation;
 
   // 3. In-chat fallback
   const skipUazapi = await shouldSkipUazapiForConversation(conversation.id);

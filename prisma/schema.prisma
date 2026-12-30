@@ -2860,6 +2860,8 @@ model Conversation {
   leadId     String   @unique @map("lead_id")
   trackingId String   @map("tracking_id")
   tracking   Tracking @relation(fields: [trackingId], references: [id], onDelete: Cascade)
+  /// Funis dos números por onde a conversa já passou: o cliente que volta a um deles cai aqui (spec 0214).
+  previousTrackingIds String[] @default([]) @map("previous_tracking_ids")
 
   lastMessageId String?  @unique @map("last_message_id")
   lastMessage   Message? @relation(fields: [lastMessageId], references: [id])

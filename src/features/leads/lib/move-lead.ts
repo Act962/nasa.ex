@@ -1,5 +1,6 @@
 import "server-only";
 import prisma from "@/lib/prisma";
+import { moveConversationToNumber } from "@/features/tracking-chat/lib/conversation-number";
 import { recordLeadEvent } from "./history";
 import { computeSlaDeadline } from "./sla";
 import { publishLeadMoved } from "@/features/leads/realtime/publish";
@@ -47,6 +48,21 @@ async function resolveTargetStatusId(trackingId: string, statusId?: string | nul
   return firstStatus;
 }
 
+/**
+ * A conversa de WhatsApp só acompanha o lead quando o funil de destino tem WhatsApp conectado; sem ele, ninguém conseguiria
+ * responder. O número antigo fica guardado: se o cliente escrever nele, a conversa volta (spec 0214).
+ */
+async function moveConversationWithLead(leadId: string, toTrackingId: string): Promise<void> {
+  const [conversation, targetInstance] = await Promise.all([
+    prisma.conversation.findUnique({ where: { leadId }, select: { id: true, channel: true } }),
+    prisma.whatsAppInstance.findUnique({ where: { trackingId: toTrackingId }, select: { status: true, isActive: true } }),
+  ]);
+  if (!conversation) return;
+  const canReplyFromTarget = targetInstance?.isActive === true && targetInstance.status === "CONNECTED";
+  if (conversation.channel === "WHATSAPP" && !canReplyFromTarget) return;
+  await moveConversationToNumber({ conversationId: conversation.id, trackingId: toTrackingId });
+}
+
 // Movimentação feita pelo sistema (sem usuário): mesmo efeito colateral do
 // arraste no board — histórico, board em tempo real, workflows MOVE_LEAD_STATUS
 // do destino e o broadcast "lead-status-changed".
@@ -91,10 +107,7 @@ export async function moveLeadToStage(
 
   if (!leadAlreadyInTarget && isTrackingChange) {
     try {
-      await prisma.conversation.updateMany({
-        where: { leadId: lead.id },
-        data: { trackingId: input.toTrackingId },
-      });
+      await moveConversationWithLead(lead.id, input.toTrackingId);
     } catch (error) {
       console.error("[move-lead] conversation_move_failed", error);
     }

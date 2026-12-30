@@ -253,7 +253,7 @@ export async function runWorkflow(
     ? await prisma.lead.findUnique({ where: { id: leadId } })
     : null;
   // No Fluxo de Atendimento o funil é o do número da conversa: o lead pode ter mudado de funil (spec 0139, CB-20).
-  const conversationTrackingId = storedLead && isAttendanceFlow && !isResume ? await findConversationTrackingId(storedLead.id) : null;
+  const conversationTrackingId = storedLead && isAttendanceFlow ? await findConversationTrackingId(storedLead.id) : null;
   const lead = storedLead && conversationTrackingId ? { ...storedLead, trackingId: conversationTrackingId } : storedLead;
   // Texto da IA nos fluxos parte do resumo do atendimento (spec 0113, RF-19). Só lê quando o fluxo tem IA escrevendo.
   const shouldLoadAttendanceSummary =
@@ -381,7 +381,13 @@ export async function runWorkflow(
   // 7. Executa caminhos. Resume reidrata estado; nova execução inicia do trigger.
   // Execução retomada de antes do deploy não tinha `workflowId`: a origem das mensagens vem dele (spec 0113).
   let ctx: WorkflowContext = isResume
-    ? { ...resumeContext!, workflowId, ...(isAttendanceFlow ? { flowKind: "ATTENDANCE" as const } : {}) }
+    ? {
+        ...resumeContext!,
+        workflowId,
+        ...(isAttendanceFlow ? { flowKind: "ATTENDANCE" as const } : {}),
+        // A conversa pode ter mudado de número durante a espera (spec 0214): o resto do contexto fica como estava.
+        ...(conversationTrackingId && resumeContext?.lead ? { lead: { ...resumeContext.lead, trackingId: conversationTrackingId } } : {}),
+      }
     : createInitialContext({
         lead: simulate
           ? simulatedLead

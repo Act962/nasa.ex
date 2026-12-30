@@ -24,6 +24,7 @@ import {
   invalidateOutboundProvider,
 } from "@/features/tracking-chat/lib/providers";
 import type { CanonicalInboundInteractiveReply } from "@/features/tracking-chat/lib/providers";
+import { findLeadWhoWrote } from "@/features/tracking-chat/lib/conversation-number";
 import { persistCanonicalInbound } from "@/features/tracking-chat/lib/inbound/persist-canonical-inbound";
 import {
   buildUazapiDownloadInboundMedia,
@@ -349,10 +350,7 @@ export async function POST(request: NextRequest) {
             })
           : null;
       if (!fromMe && (interactiveReply || numberedReply)) {
-        const buttonTagLead = await prisma.lead.findUnique({
-          where: { phone_trackingId: { phone, trackingId } },
-          select: { id: true, conversation: { select: { id: true } } },
-        });
+        const buttonTagLead = await findLeadWhoWrote({ phone, trackingId });
 
         if (buttonTagLead?.id) {
           const interactiveContent =
@@ -362,7 +360,7 @@ export async function POST(request: NextRequest) {
 
           console.log("[btn-tag] interactiveContent:", JSON.stringify(interactiveContent));
           console.log("[btn-tag] quoted:", json.message.quoted);
-          console.log("[btn-tag] conversation:", buttonTagLead.conversation?.id);
+          console.log("[btn-tag] conversation:", buttonTagLead.conversationId);
 
           // Fonte primária: o `replyId` que o adapter já extraiu (single
           // source of truth — cobre selectedButtonId/selectedRowId/content.id).
@@ -445,10 +443,10 @@ export async function POST(request: NextRequest) {
               // Estratégia 3 (fallback robusto): varre as outbound recentes
               // desta conversa e pega a primeira cujo buttonTagMap contém o
               // botão clicado — não mais "a mais recente com qualquer metadata".
-              if (!resolvedTagId && buttonTagLead.conversation?.id) {
+              if (!resolvedTagId && buttonTagLead.conversationId) {
                 const recentOutbound = await prisma.message.findMany({
                   where: {
-                    conversationId: buttonTagLead.conversation.id,
+                    conversationId: buttonTagLead.conversationId,
                     fromMe: true,
                     // Só menus com etiqueta: mensagem de fluxo também tem metadata (spec 0113) e encolhia a janela.
                     metadata: { path: ["buttonTagMap"], not: Prisma.DbNull },
@@ -594,12 +592,9 @@ export async function POST(request: NextRequest) {
       // Acha o Lead/Conversation. Se não existe, ignora (não cria lead
       // só de chamada — espera primeira mensagem texto pra fazer o
       // round-robin, igual o webhook de messages faz).
-      const callLead = await prisma.lead.findUnique({
-        where: { phone_trackingId: { phone: callPhone, trackingId } },
-        select: { id: true, conversation: { select: { id: true } } },
-      });
+      const callLead = await findLeadWhoWrote({ phone: callPhone, trackingId });
 
-      if (!callLead?.conversation) {
+      if (!callLead) {
         return NextResponse.json(
           { ok: true, skipped: "lead_or_conversation_not_found" },
           { status: 200 },
@@ -654,7 +649,7 @@ export async function POST(request: NextRequest) {
         },
         create: {
           messageId: callMessageId,
-          conversationId: callLead.conversation.id,
+          conversationId: callLead.conversationId,
           body: callBody,
           mediaType: callMediaType,
           fromMe,
