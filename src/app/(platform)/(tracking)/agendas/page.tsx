@@ -1,5 +1,4 @@
 import { HeaderTracking } from "@/features/leads/components/header-tracking";
-import { ASTRO_COMMAND_EXAMPLES } from "@/features/astro-commander/lib/command-examples";
 
 import { Suspense } from "react";
 import {
@@ -9,6 +8,7 @@ import {
 } from "@/features/agenda/components/agenda";
 import { AppPinnedInsightsStrip } from "@/components/app-pinned-insights-strip";
 import { AgendaHeaderDate } from "@/features/agenda/components/agenda-header-date";
+import { AGENDA_HEADER_ACTIONS_ID } from "@/features/agenda/components/agenda-toolbar";
 
 export default function Page() {
   return (
@@ -16,8 +16,9 @@ export default function Page() {
       <HeaderTracking
         title="Agendas"
         isTitleHidden
-        mobileSlot={<AgendaHeaderDate />}
-        astroCommand={{ examples: ASTRO_COMMAND_EXAMPLES.agenda, isHiddenOnMobile: true }}
+        slot={<AgendaHeaderDate />}
+        isWidgetsHidden
+        actionsSlotId={AGENDA_HEADER_ACTIONS_ID}
       />
       <AppPinnedInsightsStrip appModule="spacetime" />
       <AgendaContainer>

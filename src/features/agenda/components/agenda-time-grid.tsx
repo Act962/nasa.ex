@@ -71,6 +71,8 @@ interface AgendaTimeGridProps {
   roomLabel?: string;
   /** Card solto em outro horário (ou outra sala, na visão por sala). */
   onMoveAppointment?: (appointment: AgendaAppointment, target: { startsAt: Date; endsAt: Date; roomId?: string | null }) => void;
+  /** Conteúdo do canto de cima, à esquerda (ex.: atalho para o mês). */
+  corner?: ReactNode;
 }
 
 function DroppableColumn({ id, children, ...props }: { id: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
@@ -172,6 +174,7 @@ export function AgendaTimeGrid({
   emptyMessage,
   roomLabel = "Sala",
   onMoveAppointment,
+  corner,
 }: AgendaTimeGridProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const now = useNowMinute();
@@ -244,7 +247,7 @@ export function AgendaTimeGrid({
     >
       <div className="grid min-w-full" style={{ gridTemplateColumns }}>
         {/* Cabeçalho fixo */}
-        <div className="sticky left-0 top-0 z-30 border-b border-r bg-background" />
+        <div className="sticky left-0 top-0 z-30 border-b border-r bg-background">{corner}</div>
         {columns.map((column) => (
           <div key={`head-${column.key}`} className="sticky top-0 z-20 snap-start border-b border-r bg-background last:border-r-0">
             {column.header}

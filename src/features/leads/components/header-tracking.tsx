@@ -23,6 +23,12 @@ interface HeaderTrackingProps {
   isTitleHidden?: boolean;
   /** Só no celular: o que a página mostra no lugar dos selos (ex.: a data aberta na Agenda). */
   mobileSlot?: React.ReactNode;
+  /** Em todas as telas: o que a página mostra ao lado do botão da lateral (ex.: a data aberta na Agenda). */
+  slot?: React.ReactNode;
+  /** Esconde Space Points, Stars e plano (a página usa a barra para as próprias ações). */
+  isWidgetsHidden?: boolean;
+  /** id de um espaço à direita onde a página põe as próprias ações (por portal). */
+  actionsSlotId?: string;
 }
 
 export function HeaderTracking({
@@ -30,6 +36,9 @@ export function HeaderTracking({
   astroCommand,
   isTitleHidden = false,
   mobileSlot,
+  slot,
+  isWidgetsHidden = false,
+  actionsSlotId,
 }: HeaderTrackingProps) {
   return (
     <header
@@ -71,6 +80,7 @@ export function HeaderTracking({
         )}
         {/* <LinkSpacehomeButton /> */}
         {mobileSlot && <div className="min-w-0 truncate sm:hidden">{mobileSlot}</div>}
+        {slot && <div className="min-w-0">{slot}</div>}
       </div>
 
       {/* ── Right: space point + stars widget ── */}
@@ -90,15 +100,22 @@ export function HeaderTracking({
             )}
           </>
         )}
-        <HeaderWidgetsSlot>
-          <div data-tour="space-points">
-            <SpacePointWidget />
+        {actionsSlotId && <div id={actionsSlotId} className="flex items-center" />}
+        {isWidgetsHidden ? (
+          <div className="hidden sm:flex">
+            <FullscreenControls />
           </div>
-          <div data-tour="stars">
-            <StarsWidget />
-          </div>
-          <FullscreenControls />
-        </HeaderWidgetsSlot>
+        ) : (
+          <HeaderWidgetsSlot>
+            <div data-tour="space-points">
+              <SpacePointWidget />
+            </div>
+            <div data-tour="stars">
+              <StarsWidget />
+            </div>
+            <FullscreenControls />
+          </HeaderWidgetsSlot>
+        )}
       </div>
     </header>
   );

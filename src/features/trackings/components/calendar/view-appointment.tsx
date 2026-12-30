@@ -88,7 +88,10 @@ import {
   LinkIcon,
   EllipsisIcon,
   UserXIcon,
+  MessageCircle,
+  Tag,
 } from "lucide-react";
+import { phoneMaskFull } from "@/utils/format-phone";
 import { toast } from "sonner";
 
 /* ─────────────────────────────────────────────── */
@@ -491,8 +494,38 @@ export const ViewAppointment = ({
                       <div className="flex items-center gap-2">
                         <Phone className="size-4 text-muted-foreground" />
                         <span className="text-sm text-foreground/80">
-                          {appointment.lead.phone}
+                          {phoneMaskFull(appointment.lead.phone)}
                         </span>
+                        {appointment.lead.conversation?.id && (
+                          <Button
+                            size="xs"
+                            asChild
+                            className="ml-auto gap-1 rounded-full bg-[#25D366] text-white hover:bg-[#1ebe5b]"
+                          >
+                            <Link
+                              href={`/tracking-chat/${appointment.lead.conversation.id}?trackingId=${appointment.lead.trackingId}&pin=1`}
+                            >
+                              <MessageCircle className="size-3.5" />
+                              WhatsApp
+                            </Link>
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    {(appointment.lead.leadTags ?? []).length > 0 && (
+                      <div className="flex items-start gap-2">
+                        <Tag className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                        <div className="flex flex-wrap gap-1">
+                          {(appointment.lead.leadTags ?? []).map(({ tag }) => (
+                            <span
+                              key={tag.id}
+                              className="rounded-full px-2 py-0.5 text-[11px] font-medium text-white"
+                              style={{ backgroundColor: tag.color ?? "#64748b" }}
+                            >
+                              {tag.name}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                     )}
                     <div className="grid grid-cols-2 gap-4 pt-2 border-t mt-1">
