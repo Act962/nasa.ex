@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { CameraOffIcon, RotateCcwIcon } from "lucide-react";
+import { CameraOffIcon, ChevronLeftIcon, ChevronRightIcon, RotateCcwIcon, SmartphoneIcon } from "lucide-react";
 import { openCameraStream } from "../../lib/camera-choice";
 import { mediaUrl } from "../../lib/media-url";
 import { photoFramesOf, type PlayGameSettings } from "../../lib/play-settings";
@@ -14,7 +14,7 @@ import { drawPhotoEdits, PhotoEditor, type PhotoEdits } from "./photo-editor";
 const COUNTDOWN_SECONDS = 3;
 const JPEG_QUALITY = 0.88;
 const OUTPUT_SIZE = { portrait: { width: 1080, height: 1920 }, landscape: { width: 1920, height: 1080 } } as const;
-const MAX_HEIGHT_CQH = 62;
+const MAX_HEIGHT_CQH = 74;
 
 type Stage = "starting" | "live" | "countdown" | "review" | "edit" | "sending" | "done" | "no_camera";
 
@@ -68,12 +68,15 @@ export function PhotoBooth({
   const [finalPhoto, setFinalPhoto] = useState<string | null>(null);
   /** Foto já montada (com a edição) que não subiu: a próxima tentativa manda a mesma. */
   const [unsentPhoto, setUnsentPhoto] = useState<string | null>(null);
-  const frames = photoFramesOf(photo);
+  /** O visitante pode girar entre foto em pé e deitada; começa no formato do jogo. */
+  const [orientation, setOrientation] = useState(photo.frameOrientation);
+  const frames = photoFramesOf({ ...photo, frameOrientation: orientation });
   const [frameIndex, setFrameIndex] = useState(0);
+  const thumbsRef = useRef<HTMLDivElement | null>(null);
   const [attempts, setAttempts] = useState(0);
   const [photoLink, setPhotoLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const size = OUTPUT_SIZE[photo.frameOrientation];
+  const size = OUTPUT_SIZE[orientation];
   const frameSource = mediaUrl(frames[Math.min(frameIndex, frames.length - 1)]?.url ?? null);
   const logoSource = photo.logoPosition === "none" ? null : mediaUrl(settings.logoUrl);
 
@@ -235,12 +238,22 @@ export function PhotoBooth({
     );
   }
 
-  // Com a escolha de molduras embaixo, a câmera fica menor para tudo caber na tela.
-  const maxHeightCqh = frames.length > 1 ? MAX_HEIGHT_CQH - 14 : MAX_HEIGHT_CQH;
-  const widthStyle = `min(88cqw, ${((maxHeightCqh * size.width) / size.height).toFixed(2)}cqh)`;
+  const widthStyle = `min(94cqw, ${((MAX_HEIGHT_CQH * size.width) / size.height).toFixed(2)}cqh)`;
+  const isChoosing = stage === "live" || stage === "starting";
+
+  function selectFrame(nextIndex: number) {
+    const index = (nextIndex + frames.length) % frames.length;
+    setFrameIndex(index);
+    thumbsRef.current?.children[index]?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }
+
+  function rotate() {
+    setOrientation((current) => (current === "portrait" ? "landscape" : "portrait"));
+    setFrameIndex(0);
+  }
 
   if (stage === "edit" && captured) {
-    return <PhotoEditor photoDataUrl={captured} frameSource={frameSource} aspect={aspect} widthStyle={`min(80cqw, ${((50 * size.width) / size.height).toFixed(2)}cqh)`} editSeconds={photo.editSeconds} buttonStyle={buttonStyle} onDone={(edits) => void send(edits)} />;
+    return <PhotoEditor photoDataUrl={captured} frameSource={frameSource} aspect={aspect} widthStyle={`min(90cqw, ${((58 * size.width) / size.height).toFixed(2)}cqh)`} editSeconds={photo.editSeconds} buttonStyle={buttonStyle} onDone={(edits) => void send(edits)} />;
   }
 
   return (
@@ -268,27 +281,44 @@ export function PhotoBooth({
           </div>
         ) : null}
         {stage === "starting" ? <div className="absolute inset-0 grid place-items-center text-xl text-white/80">Ligando a câmera…</div> : null}
-      </div>
-
-      {frames.length > 1 && (stage === "live" || stage === "starting") ? (
-        <div className="w-full max-w-xl space-y-2 text-center">
-          <p className="text-lg font-bold">Escolha sua moldura</p>
-          <div className="flex justify-center gap-2 overflow-x-auto px-2 pb-1 [scrollbar-width:none]">
-            {frames.map((frame, index) => (
-              <button
-                key={frame.id}
-                type="button"
-                onClick={() => setFrameIndex(index)}
-                aria-label={`Moldura ${frame.name}`}
-                className={`relative shrink-0 overflow-hidden rounded-[4px] border-[3px] bg-slate-800 ${index === frameIndex ? "border-white" : "border-transparent opacity-70"}`}
-                style={{ aspectRatio: aspect, height: "min(14cqh, 120px)" }}
-              >
-                <img src={mediaUrl(frame.url) ?? ""} alt="" className="absolute inset-0 size-full" />
+        {isChoosing ? (
+          <button
+            type="button"
+            onClick={rotate}
+            aria-label={orientation === "portrait" ? "Girar para foto deitada" : "Girar para foto em pé"}
+            className="absolute right-3 top-3 z-10 grid size-12 place-items-center rounded-full bg-black/55 text-white shadow-lg backdrop-blur active:scale-95"
+          >
+            <SmartphoneIcon className={`size-6 transition-transform duration-300 ${orientation === "landscape" ? "rotate-90" : ""}`} />
+          </button>
+        ) : null}
+        {isChoosing && frames.length > 1 ? (
+          <div className="absolute inset-x-0 bottom-0 z-10 space-y-1.5 bg-gradient-to-t from-black/75 via-black/45 to-transparent px-2 pb-3 pt-8 text-center text-white">
+            <p className="text-base font-bold drop-shadow">Escolha sua moldura</p>
+            <div className="flex items-center justify-center gap-1">
+              <button type="button" onClick={() => selectFrame(frameIndex - 1)} aria-label="Moldura anterior" className="grid size-10 shrink-0 place-items-center rounded-full bg-white/20 active:scale-95">
+                <ChevronLeftIcon className="size-7" />
               </button>
-            ))}
+              <div ref={thumbsRef} className="flex min-w-0 gap-2 overflow-x-auto px-1 [scrollbar-width:none]">
+                {frames.map((frame, index) => (
+                  <button
+                    key={frame.id}
+                    type="button"
+                    onClick={() => selectFrame(index)}
+                    aria-label={`Moldura ${frame.name}`}
+                    className={`relative shrink-0 overflow-hidden rounded-[4px] border-[3px] bg-slate-800 ${index === frameIndex ? "border-white" : "border-transparent opacity-70"}`}
+                    style={{ aspectRatio: aspect, height: orientation === "portrait" ? "min(13cqh, 110px)" : "min(8cqh, 70px)" }}
+                  >
+                    <img src={mediaUrl(frame.url) ?? ""} alt="" className="absolute inset-0 size-full" />
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={() => selectFrame(frameIndex + 1)} aria-label="Próxima moldura" className="grid size-10 shrink-0 place-items-center rounded-full bg-white/20 active:scale-95">
+                <ChevronRightIcon className="size-7" />
+              </button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       {error ? <p className="rounded-xl bg-red-600/90 px-4 py-2 text-lg font-semibold text-white">{error}</p> : null}
 

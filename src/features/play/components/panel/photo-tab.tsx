@@ -1,5 +1,6 @@
 "use client";
 
+import { PHOTO_TRANSITION_OPTIONS } from "../../lib/photo-transitions";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -177,6 +178,23 @@ export function PhotoTab({
             <span className="text-base font-semibold">Slide das fotos com o totem parado</span>
           </label>
           <p className="text-xs text-muted-foreground">Quando ninguém está usando, o totem mostra as fotos de quem aceitou aparecer na tela. Nunca mostra nome nem telefone.</p>
+          {draft.slideshow.isEnabled || draft.cameraSource === "VISITOR_PHONE" ? (
+            <div className="space-y-1 sm:max-w-xs">
+              <Label>Animação de troca das fotos</Label>
+              <Select value={draft.transition} onValueChange={(value) => update({ transition: value as PlayPhotoSettings["transition"] })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PHOTO_TRANSITION_OPTIONS.map((option) => (
+                    <SelectItem key={option.id} value={option.id}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           {draft.slideshow.isEnabled ? (
             <>
               <div className="grid gap-3 sm:grid-cols-3">

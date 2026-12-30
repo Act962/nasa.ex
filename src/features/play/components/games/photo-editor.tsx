@@ -73,7 +73,7 @@ export function PhotoEditor({
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [tool, setTool] = useState<Tool>("emoji");
+  const [tool, setTool] = useState<Tool | null>(null);
   const [color, setColor] = useState(COLORS[0]);
   const [strokeWidth, setStrokeWidth] = useState(STROKE_WIDTHS[1]);
   const [items, setItems] = useState<EditItem[]>([]);
@@ -186,7 +186,7 @@ export function PhotoEditor({
   const toolButton = (value: Tool, label: string, icon: React.ReactNode) => (
     <button
       type="button"
-      onClick={() => setTool(value)}
+      onClick={() => setTool((current) => (current === value ? null : value))}
       className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-base font-bold ${tool === value ? "bg-white text-slate-900" : "bg-white/15"}`}
     >
       {icon} {label}
@@ -313,8 +313,9 @@ export function PhotoEditor({
         </form>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-        <button type="button" onClick={() => onDone(null)} className="rounded-full border-2 border-white/80 px-8 py-4 text-xl font-bold">
+      {/* Sempre à vista: no celular a página rola e o Salvar não pode sumir embaixo das ferramentas. */}
+      <div className="sticky bottom-0 z-20 -mx-4 mt-1 flex w-[calc(100%+2rem)] items-center justify-center gap-3 bg-gradient-to-t from-black/80 via-black/55 to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-6">
+        <button type="button" onClick={() => onDone(null)} className="rounded-full border-2 border-white/80 bg-black/30 px-8 py-4 text-xl font-bold">
           Pular
         </button>
         <button type="button" onClick={() => onDone({ items, strokes })} className="rounded-full px-10 py-4 text-xl font-extrabold shadow-lg" style={buttonStyle}>
