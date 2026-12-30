@@ -272,7 +272,7 @@ const DEFAULT_PHOTO = {
   allowEdit: true,
   editSeconds: 90,
   screenConsentText: "Aceito que minha foto apareça na tela do totem.",
-  slideshow: { isEnabled: false, seconds: 5, periodHours: 24, moderation: "DIRECT" as const },
+  slideshow: { isEnabled: false, seconds: 5, periodHours: 24 as 6 | 24 | 72, moderation: "DIRECT" as "DIRECT" | "APPROVE" },
 };
 
 export type PlayPhotoFrame = { id: string; name: string; url: string; orientation: "portrait" | "landscape" };
