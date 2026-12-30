@@ -63,6 +63,10 @@ export function PhotoBooth({
   const streamRef = useRef<MediaStream | null>(null);
   const [stage, setStage] = useState<Stage>(isPreview ? "live" : "starting");
   const [count, setCount] = useState(COUNTDOWN_SECONDS);
+  const stageRef = useRef(stage);
+  useEffect(() => {
+    stageRef.current = stage;
+  }, [stage]);
   /** Foto crua da câmera (sem moldura): a moldura e a edição entram só na montagem final. */
   const [captured, setCaptured] = useState<string | null>(null);
   const [finalPhoto, setFinalPhoto] = useState<string | null>(null);
@@ -104,6 +108,21 @@ export function PhotoBooth({
       streamRef.current = null;
     };
   }, [isPreview, photo.facingMode]);
+
+  // Celular virado pela pessoa: a foto acompanha (deitada com a moldura horizontal, e volta).
+  // Só no toque e só quando ela vira: totem e tablet presos começam no formato do jogo.
+  useEffect(() => {
+    if (isPreview || !window.matchMedia("(pointer: coarse)").matches) return;
+    const landscapeQuery = window.matchMedia("(orientation: landscape)");
+    const followDevice = (event: MediaQueryListEvent) => {
+      // Depois de tirada, a foto já tem formato: virar o celular não muda a montagem.
+      if (stageRef.current !== "live" && stageRef.current !== "starting") return;
+      setOrientation(event.matches ? "landscape" : "portrait");
+      setFrameIndex(0);
+    };
+    landscapeQuery.addEventListener("change", followDevice);
+    return () => landscapeQuery.removeEventListener("change", followDevice);
+  }, [isPreview]);
 
   useEffect(() => {
     if (stage !== "countdown") return;
