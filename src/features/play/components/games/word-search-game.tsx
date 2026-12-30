@@ -27,7 +27,11 @@ function cellKey(cell: GridCell): string {
 
 export function WordSearchGame({ settings, onPlay, onFinished, isDisabled, savedProgress, onSaveProgress }: GameRendererProps) {
   // Voltou depois de sair (spec 0210): mesma grade e palavras já achadas.
-  const [resumed] = useState(() => decodeWordSearchProgress(savedProgress));
+  const [resumed] = useState(() => {
+    const saved = decodeWordSearchProgress(savedProgress);
+    // Grade guardada sem palavra nenhuma nunca terminaria: começa outra.
+    return saved && saved.grid.words.length > 0 ? saved : null;
+  });
   const [grid] = useState(() => resumed?.grid ?? buildWordSearchGrid(settings.wordSearchWords, settings.wordSearchLevel));
   const [foundWords, setFoundWords] = useState<string[]>(() => resumed?.found.filter((word) => resumed.grid.words.some((placed) => placed.word === word)) ?? []);
   const { schedule } = useProgressAutosave(onSaveProgress);

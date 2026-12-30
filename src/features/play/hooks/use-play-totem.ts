@@ -75,9 +75,9 @@ export const useLiveOverallRanking = (sessionId: string | null | undefined, isEn
 
 export const useCheckWordAnswers = () => useMutation(orpc.play.live.checkAnswers.mutationOptions());
 
-// Slide do Foto Totem (spec 0213): o totem parado busca as fotos a cada 2 min.
-export const useTotemSlideshow = (gameId: string, deviceToken: string, isEnabled: boolean) =>
-  useQuery({ ...orpc.play.totem.slideshow.queryOptions({ input: { gameId, deviceToken } }), enabled: Boolean(deviceToken) && isEnabled, refetchInterval: 120_000, retry: 1 });
+// Slide do Foto Totem (spec 0213): com o slide na tela, busca no ritmo da troca de fotos (foto tirada do slide some logo); parado, a cada 2 min.
+export const useTotemSlideshow = (gameId: string, deviceToken: string, isEnabled: boolean, refetchMs = 120_000) =>
+  useQuery({ ...orpc.play.totem.slideshow.queryOptions({ input: { gameId, deviceToken } }), enabled: Boolean(deviceToken) && isEnabled, refetchInterval: refetchMs, retry: 1 });
 
 export const useTotemScreenPhotos = () => useMutation(orpc.play.totem.screenPhotos.mutationOptions());
 

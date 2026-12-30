@@ -48,6 +48,11 @@ export function wordsForLevel(rawWords: string[], level: WordSearchLevel): strin
   return [...new Set(rawWords.map(normalizeWord).filter((word) => word.length >= 2 && word.length <= maxLetters))].slice(0, maxWords);
 }
 
+/** Nível de um jogo salvo antes de existirem níveis: Médio, ou Grande se alguma palavra não cabe no Médio. */
+export function levelThatFits(rawWords: string[]): WordSearchLevel {
+  return rawWords.some((word) => normalizeWord(word).length > WORD_SEARCH_LEVELS.MEDIUM.maxLetters) ? "LARGE" : "MEDIUM";
+}
+
 export function buildWordSearchGrid(rawWords: string[], level: WordSearchLevel = "MEDIUM", random: () => number = Math.random): WordSearchGrid {
   const words = wordsForLevel(rawWords, level);
   const { size, hasBackward } = WORD_SEARCH_LEVELS[level];

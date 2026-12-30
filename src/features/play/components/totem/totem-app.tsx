@@ -61,6 +61,8 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
   const [puzzleProgress, setPuzzleProgress] = useState<unknown>(null);
   const savePuzzle = useTotemSavePuzzle();
   const [result, setResult] = useState<PlayResult | null>(null);
+  /** Prêmio que já saiu pelo link online: quem retira no balcão precisa do código dele. */
+  const [prizeCode, setPrizeCode] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [hideScreenPhotoSignal, setHideScreenPhotoSignal] = useState(0);
@@ -72,6 +74,7 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
     setScreen("start");
     setRoundId(null);
     setResult(null);
+    setPrizeCode(null);
     setFormKey((key) => key + 1);
     onReturnToStart?.();
   }, [onReturnToStart]);
@@ -148,6 +151,7 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
         // Já sorteado há pouco com esse telefone (spec 0210): mostra o mesmo resultado, sem novo sorteio.
         if (outcome.drawn) {
           setResult({ prize: outcome.drawn.prize });
+          setPrizeCode(outcome.drawn.prizeCode);
           setScreen("result");
           return;
         }
@@ -168,7 +172,9 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
   };
 
   const handlePuzzleSave = async (progress: string) => {
-    if (!roundId || !navigator.onLine) return;
+    if (!roundId) return;
+    // Sem internet, o erro faz o jogo guardar o andamento e tentar de novo.
+    if (!navigator.onLine) throw new Error("offline");
     const saved = await savePuzzle.mutateAsync({ gameId, deviceToken, roundId, progress });
     // Salvou há pouco: devolve erro para o jogo tentar de novo em seguida, sem perder a última ação.
     if (saved.kind === "skipped" && saved.reason === "too_soon") throw new Error("too_soon");
@@ -319,6 +325,7 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
             <h2 className="text-5xl font-extrabold">{result.prize.isLosing ? settings.texts.loseTitle : settings.texts.winTitle}</h2>
             {mediaUrl(result.prize.imageUrl) ? <img src={mediaUrl(result.prize.imageUrl) ?? ""} alt="" className="max-h-[28vh] object-contain" /> : null}
             {!result.prize.isLosing ? <p className="text-4xl font-bold">{result.prize.name}</p> : null}
+            {!result.prize.isLosing && prizeCode ? <p className="rounded-3xl bg-white px-8 py-4 font-mono text-4xl font-extrabold tracking-widest text-slate-900">{prizeCode}</p> : null}
             {!result.prize.isLosing ? <p className="text-xl opacity-90">{settings.texts.resultHint}</p> : null}
             <button type="button" onClick={resetToStart} className="mt-4 rounded-full px-10 py-4 text-xl font-bold" style={{ backgroundColor: settings.colors.button, color: settings.colors.buttonText }}>
               Concluir

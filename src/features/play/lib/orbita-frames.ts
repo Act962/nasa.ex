@@ -20,7 +20,7 @@ const THEMES: Array<[key: string, name: string]> = [
 
 export const ORBITA_PLAY_FRAMES: PlayPhotoFrame[] = [
   ...THEMES.map(([key, name]) => portrait(key, name)),
-  portrait("orbita-play", "Órbita Play"),
+  { id: "orbita-orbita-play-portrait", name: "Órbita Play", url: "/play/frames/orbita-play-vertical.png", orientation: "portrait" },
   ...THEMES.map(([key, name]) => landscape(key, name)),
   { id: "orbita-orbita-play-landscape", name: "Órbita Play", url: "/play/frames/orbita-play-horizontal.png", orientation: "landscape" },
 ];

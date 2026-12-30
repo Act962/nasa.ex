@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PUZZLE_PIECE_OPTIONS, type PuzzlePieceCount } from "./puzzle-cut";
+import { levelThatFits } from "./word-search-grid";
 
 // Visual e textos de um jogo do Órbita Play (spec 0204, RF-3 e RF-3a). Configuração livre: nunca filtrada nem somada.
 
@@ -451,7 +452,10 @@ export function puzzlePieceCount(settings: Pick<PlayGameSettings, "puzzlePieces"
 
 /** Lê o JSON gravado; campo inválido ou ausente cai no padrão (registros antigos e edição manual). */
 export function parsePlayGameSettings(raw: unknown): PlayGameSettings {
-  return playFullSettingsSchema.parse(raw && typeof raw === "object" ? raw : {});
+  const stored = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const settings = playFullSettingsSchema.parse(stored);
+  // Caça-palavras de antes dos níveis: o menor nível em que todas as palavras continuam cabendo.
+  return stored.wordSearchLevel ? settings : { ...settings, wordSearchLevel: levelThatFits(settings.wordSearchWords) };
 }
 
 /** Visual inicial a partir de um Kit da Marca (RF-3a): cores, logo e fonte. O fundo continua o da Órbita. */

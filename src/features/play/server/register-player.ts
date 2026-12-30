@@ -50,16 +50,33 @@ function readFormPlayerName(responseJson: string | null): string | null {
 
 const ONLINE_SEND_WINDOW_MS = 60 * 60 * 1000;
 
+type OnlineAccess = { accessTokenHash: string; ipHash: string; requirePhoneCode?: boolean };
+
 /**
- * Outro navegador assume a jogada aberta daquele telefone (spec 0207, RS-1): a confirmação do navegador anterior
- * não vale para ele. A contagem de envios fica (RS-3) e só zera depois de uma hora.
+ * Outro navegador pede a jogada daquele telefone (spec 0207, RS-1). Se alguém já confirmou o número, ele só assume
+ * depois de confirmar também: antes disso o dono continua com o acesso. A contagem de envios fica (RS-3) e só zera
+ * depois de uma hora.
  */
-async function takeOverOnlineRound(roundId: string, online: { accessTokenHash: string; ipHash: string }): Promise<void> {
-  await prisma.playRound.update({
-    where: { id: roundId },
-    data: { accessTokenHash: online.accessTokenHash, ipHash: online.ipHash, phoneVerifiedAt: null, otpHash: null, otpExpiresAt: null },
-  });
+async function takeOverOnlineRound(roundId: string, online: OnlineAccess, consent?: RoundConsent): Promise<void> {
+  const claimed = online.requirePhoneCode
+    ? await prisma.playRound.updateMany({
+        where: { id: roundId, phoneVerifiedAt: { not: null } },
+        data: { claimTokenHash: online.accessTokenHash, otpHash: null, otpExpiresAt: null },
+      })
+    : { count: 0 };
+  if (claimed.count === 0) {
+    await prisma.playRound.update({
+      where: { id: roundId },
+      data: { accessTokenHash: online.accessTokenHash, claimTokenHash: null, ipHash: online.ipHash, phoneVerifiedAt: null, otpHash: null, otpExpiresAt: null, ...consent },
+    });
+  }
   await prisma.playRound.updateMany({ where: { id: roundId, otpSentAt: { lt: new Date(Date.now() - ONLINE_SEND_WINDOW_MS) } }, data: { otpSendCount: 0 } });
+}
+
+type RoundConsent = { privacyAcceptedAt: Date | null; contactConsent: boolean; imageConsent: boolean; screenConsent: boolean };
+
+function consentOf(quick: QuickRegistration): RoundConsent {
+  return { privacyAcceptedAt: new Date(), contactConsent: quick.acceptsContact, imageConsent: quick.acceptsImage ?? false, screenConsent: quick.acceptsScreen ?? false };
 }
 
 /** `acceptsImage`: uso de imagem, só no Foto Totem (spec 0206). */
@@ -84,7 +101,7 @@ export async function registerPlayer(params: {
   };
   /** Totem: aparelho vinculado. Link aberto (spec 0207): sem aparelho, com segredo da jogada e hash do IP. */
   deviceId: string | null;
-  online?: { accessTokenHash: string; ipHash: string; requirePhoneCode?: boolean };
+  online?: OnlineAccess;
   clientRoundId: string;
   responseJson: string | null;
   quick?: QuickRegistration | null;
@@ -153,7 +170,7 @@ export async function registerPlayer(params: {
     if (unfinished) {
       if (params.online) await takeOverOnlineRound(unfinished.id, params.online);
       else await prisma.playRound.update({ where: { id: unfinished.id }, data: { deviceId: params.deviceId } });
-      return { kind: "registered", roundId: unfinished.id, playerName: params.online ? typedName : (unfinished.lead?.name ?? null), puzzleProgress: unfinished.puzzleProgress };
+      return { kind: "registered", roundId: unfinished.id, playerName: params.online ? typedName : (unfinished.lead?.name ?? null), puzzleProgress: params.online ? null : unfinished.puzzleProgress };
     }
   }
 
@@ -166,14 +183,17 @@ export async function registerPlayer(params: {
       select: { id: true },
     });
     if (pending) {
-      await takeOverOnlineRound(pending.id, params.online);
+      // Vale o último cadastro: quem recusou o uso de imagem agora não segue com o aceite de antes, e a foto vai para o totem do QR lido.
+      const consent = isQuick && params.quick?.acceptsPrivacy ? consentOf(params.quick) : undefined;
+      await takeOverOnlineRound(pending.id, params.online, consent);
+      if (params.deviceId) await prisma.playRound.update({ where: { id: pending.id }, data: { deviceId: params.deviceId } });
       return { kind: "registered", roundId: pending.id, playerName: typedName };
     }
   }
 
   let leadId: string | null = null;
   let playerName: string | null = null;
-  let consent = { privacyAcceptedAt: null as Date | null, contactConsent: false, imageConsent: false, screenConsent: false };
+  let consent: RoundConsent = { privacyAcceptedAt: null, contactConsent: false, imageConsent: false, screenConsent: false };
   if (isQuick) {
     const quick = params.quick;
     if (!quick || !quick.acceptsPrivacy || !params.game.leadTrackingId) return { kind: "form_unavailable" };
@@ -186,7 +206,7 @@ export async function registerPlayer(params: {
     if (!lead) return { kind: "form_unavailable" };
     leadId = lead.leadId;
     playerName = quick.name;
-    consent = { privacyAcceptedAt: new Date(), contactConsent: quick.acceptsContact, imageConsent: quick.acceptsImage ?? false, screenConsent: quick.acceptsScreen ?? false };
+    consent = consentOf(quick);
   } else if (params.game.registrationMode === "FORM" && params.game.formId) {
     if (!params.responseJson) return { kind: "form_unavailable" };
     const form = await prisma.form.findFirst({ where: { id: params.game.formId, published: true }, select: { id: true } });

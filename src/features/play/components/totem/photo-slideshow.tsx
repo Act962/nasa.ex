@@ -11,9 +11,9 @@ export function PhotoSlideshowOverlay({ gameId, deviceToken, settings, isActive,
   const idleMs = Math.max(10, idleSeconds) * 1000;
   const { slideshow } = settings.photo;
   const isEnabled = isActive && slideshow.isEnabled;
-  const { data } = useTotemSlideshow(gameId, deviceToken, isEnabled);
-  const photos = data?.photos ?? [];
   const [isShowing, setIsShowing] = useState(false);
+  const { data } = useTotemSlideshow(gameId, deviceToken, isEnabled, isShowing ? slideshow.seconds * 1000 : undefined);
+  const photos = data?.photos ?? [];
   const [index, setIndex] = useState(0);
 
   // Parado na tela inicial: depois de um tempo sem toque, começa o slide.

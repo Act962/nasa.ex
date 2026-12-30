@@ -13239,6 +13239,8 @@ model PlayRound {
   /// hash do IP para o limite por conexão e código do prêmio para retirar na loja.
   channel         PlayRoundChannel @default(TOTEM)
   accessTokenHash String?          @map("access_token_hash")
+  /// Outro navegador pediu esta jogada pelo telefone: só vira o dono depois de confirmar o código (spec 0210).
+  claimTokenHash  String?          @map("claim_token_hash")
   otpHash         String?          @map("otp_hash")
   otpExpiresAt    DateTime?        @map("otp_expires_at")
   otpAttempts     Int              @default(0) @map("otp_attempts")

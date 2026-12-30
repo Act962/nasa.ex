@@ -66,6 +66,8 @@ export function PhotoBooth({
   /** Foto crua da câmera (sem moldura): a moldura e a edição entram só na montagem final. */
   const [captured, setCaptured] = useState<string | null>(null);
   const [finalPhoto, setFinalPhoto] = useState<string | null>(null);
+  /** Foto já montada (com a edição) que não subiu: a próxima tentativa manda a mesma. */
+  const [unsentPhoto, setUnsentPhoto] = useState<string | null>(null);
   const frames = photoFramesOf(photo);
   const [frameIndex, setFrameIndex] = useState(0);
   const [attempts, setAttempts] = useState(0);
@@ -160,9 +162,15 @@ export function PhotoBooth({
       setError("Não deu para montar a foto com a moldura. Confira a moldura no painel.");
       return setStage("review");
     }
+    await upload(composed);
+  }
+
+  async function upload(composed: string) {
+    setStage("sending");
     setFinalPhoto(composed);
     const link = await onUpload(composed);
     if (!link) {
+      setUnsentPhoto(composed);
       setError("Não deu para enviar a foto. Tente de novo.");
       return setStage("review");
     }
@@ -174,6 +182,7 @@ export function PhotoBooth({
   function confirm() {
     if (!captured) return;
     setError(null);
+    if (unsentPhoto) return void upload(unsentPhoto);
     if (photo.allowEdit && !isPreview) return setStage("edit");
     void send(null);
   }
@@ -246,7 +255,7 @@ export function PhotoBooth({
           // Sempre montado: ao "tirar de novo", a câmera continua no mesmo elemento.
           <video ref={videoRef} muted playsInline className="absolute inset-0 size-full object-cover" style={photo.isMirrored ? { transform: "scaleX(-1)" } : undefined} />
         )}
-        {(stage === "review" || stage === "sending") && captured ? <img src={captured} alt="Prévia da foto" className="absolute inset-0 size-full object-cover" /> : null}
+        {(stage === "review" || stage === "sending") && captured ? <img src={unsentPhoto ?? captured} alt="Prévia da foto" className="absolute inset-0 size-full object-cover" /> : null}
         {frameSource ? <img src={frameSource} alt="" className="pointer-events-none absolute inset-0 size-full" /> : null}
         {logoSource ? (
           <img src={logoSource} alt="" className={`pointer-events-none absolute left-1/2 w-[32%] -translate-x-1/2 ${photo.logoPosition === "top" ? "top-[5%]" : "bottom-[5%]"}`} />
@@ -307,6 +316,7 @@ export function PhotoBooth({
               disabled={stage === "sending"}
               onClick={() => {
                 setCaptured(null);
+                setUnsentPhoto(null);
                 setError(null);
                 setStage("live");
               }}
@@ -316,7 +326,7 @@ export function PhotoBooth({
             </button>
           ) : null}
           <button type="button" disabled={stage === "sending"} onClick={confirm} className="rounded-full px-10 py-4 text-xl font-extrabold shadow-lg disabled:opacity-60" style={buttonStyle}>
-            {stage === "sending" ? "Enviando…" : photo.allowEdit && !isPreview ? "Usar e enfeitar" : "Usar esta foto"}
+            {stage === "sending" ? "Enviando…" : unsentPhoto ? "Enviar de novo" : photo.allowEdit && !isPreview ? "Usar e enfeitar" : "Usar esta foto"}
           </button>
         </div>
       ) : null}

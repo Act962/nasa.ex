@@ -89,17 +89,31 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
     if (saved.kind === "skipped" && saved.reason === "too_soon") throw new Error("too_soon");
   };
 
-  // Jogada já sorteada desse telefone (spec 0210): depois do código, mostra o mesmo resultado.
-  const [hasPendingResult, setHasPendingResult] = useState(false);
+  // O servidor só entrega o andamento e o resultado depois do código (spec 0210).
   const enterConfirmedRound = async (current: OnlineRound) => {
-    if (!hasPendingResult) return setScreen("game");
-    const loaded = await loadPuzzleAsync({ gameId, ...current });
-    if (loaded.kind === "loaded" && loaded.drawn) {
+    const loaded = await loadPuzzleAsync({ gameId, ...current }).catch(() => null);
+    if (loaded?.kind !== "loaded") return showNotice("Não deu para abrir a sua jogada. Recarregue a página.");
+    if (loaded.drawn) {
       setPrizeCode(loaded.drawn.prizeCode ?? null);
       setResult({ prize: loaded.drawn.prize });
       return setScreen("result");
     }
-    showNotice("Você já participou deste jogo.");
+    if (!loaded.isOpen) return showNotice("Você já participou deste jogo.");
+    setPuzzleProgress(loaded.puzzleProgress);
+    setScreen("game");
+  };
+
+  // Outra pessoa no mesmo aparelho: a jogada de antes sai da tela e do navegador, e o telefone dela continua valendo.
+  const playWithAnotherPhone = () => {
+    finishRound();
+    hasSentCodeRef.current = false;
+    setRound(null);
+    setResult(null);
+    setPrizeCode(null);
+    setPuzzleProgress(null);
+    setCode("");
+    setCodeMessage(null);
+    setScreen("start");
   };
 
   const showNotice = (message: string) => {
@@ -135,8 +149,7 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
     if (outcome.kind !== "registered") return showNotice("Cadastro indisponível no momento.");
     const current = { roundId: outcome.roundId, accessToken: outcome.accessToken };
     roundStorage().setItem(roundStorageKey(gameId), JSON.stringify(current));
-    setPuzzleProgress(outcome.puzzleProgress ?? null);
-    setHasPendingResult(outcome.hasResult);
+    setPuzzleProgress(null);
     setRound(current);
     setScreen(outcome.requiresPhoneCode ? "code" : "game");
   };
@@ -238,6 +251,9 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
             <button type="button" disabled={sendCode.isPending} onClick={() => round && void requestCode(round)} className="text-sm underline opacity-80">
               Reenviar código
             </button>
+            <button type="button" onClick={playWithAnotherPhone} className="text-sm underline opacity-80">
+              Usar outro telefone
+            </button>
           </div>
         ) : null}
 
@@ -269,10 +285,22 @@ export function OnlinePlayApp({ gameId }: { gameId: string }) {
               </div>
             ) : null}
             {!result.prize.isLosing ? <p className="max-w-md text-lg opacity-90">Tire um print desta tela e mostre o código na loja para retirar o prêmio.</p> : null}
+            <button type="button" onClick={playWithAnotherPhone} className="text-base underline opacity-80">
+              Jogar com outro telefone
+            </button>
           </div>
         ) : null}
 
-        {screen === "notice" && notice ? <p className="max-w-md text-2xl font-bold">{notice}</p> : null}
+        {screen === "notice" && notice ? (
+          <>
+            <p className="max-w-md text-2xl font-bold">{notice}</p>
+            {round ? (
+              <button type="button" onClick={playWithAnotherPhone} className="text-base underline opacity-80">
+                Jogar com outro telefone
+              </button>
+            ) : null}
+          </>
+        ) : null}
       </div>
     </GameStage>
   );

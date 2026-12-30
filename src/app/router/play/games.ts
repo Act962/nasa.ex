@@ -3,6 +3,7 @@ import { setScreenStatus } from "@/features/play/server/photo-slideshow";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { hasAppPermission } from "@/features/permissions/server/app-permission";
+import { wordsForLevel } from "@/features/play/lib/word-search-grid";
 import { PLAY_APP_KEY } from "@/features/play/lib/play-constants";
 import { playProcedure } from "./procedure";
 import { PLAY_DEFAULT_TITLE, PLAY_GAME_TYPES, PLAY_LIMITS, PLAY_REGISTRATION_MODES, parsePlayGameSettings, playExtraSettingsSchema, playGameSettingsSchema, settingsFromBrandKit } from "@/features/play/lib/play-settings";
@@ -11,7 +12,7 @@ import { hashPin, isValidPin } from "@/features/play/server/play-secrets";
 // Jogos do Órbita Play no painel (spec 0204, RF-1 a RF-6).
 
 async function findGameInOrg(gameId: string, organizationId: string) {
-  return prisma.playGame.findFirst({ where: { id: gameId, organizationId }, select: { id: true, settings: true } });
+  return prisma.playGame.findFirst({ where: { id: gameId, organizationId }, select: { id: true, type: true, settings: true } });
 }
 
 function startOfTodayBrt(): Date {
@@ -205,6 +206,10 @@ export const updateGame = playProcedure("canEdit")
       if (!brandKit) throw errors.NOT_FOUND({ message: "Kit da marca não encontrado" });
       settings = parsePlayGameSettings({ ...(settings ?? current), ...settingsFromBrandKit(brandKit) });
     }
+    // Sem nenhuma palavra que caiba no nível, a grade sai vazia e o jogo nunca termina.
+    if (game.type === "WORD_SEARCH" && settings && wordsForLevel(settings.wordSearchWords, settings.wordSearchLevel).length === 0) {
+      throw errors.BAD_REQUEST({ message: "Nenhuma palavra cabe neste nível. Use palavras menores ou escolha um nível maior." });
+    }
     // Confirmação ligada sem modelo deixaria o público preso na tela do código (spec 0207).
     if (settings?.online.requirePhoneCode && (!settings.online.codeTemplateName || !settings.online.codeTemplateLanguage)) {
       throw errors.BAD_REQUEST({ message: "Escolha o modelo de autenticação para enviar o código." });
@@ -263,9 +268,13 @@ function normalizeGameName(name: string): string {
 
 /** Exclusão só por quem criou. Jogo antigo, sem criador gravado: o dono da empresa. */
 async function canDeletePlayGame(createdById: string | null, userId: string, organizationId: string): Promise<boolean> {
-  if (createdById) return createdById === userId;
-  const member = await prisma.member.findFirst({ where: { organizationId, userId }, select: { role: true } });
-  return member?.role === "owner";
+  if (createdById && createdById === userId) return true;
+  const [member, creator] = await Promise.all([
+    prisma.member.findFirst({ where: { organizationId, userId }, select: { role: true } }),
+    createdById ? prisma.member.findFirst({ where: { organizationId, userId: createdById }, select: { id: true } }) : null,
+  ]);
+  // Quem criou saiu da empresa (ou não foi gravado): o dono exclui.
+  return member?.role === "owner" && !creator;
 }
 
 export const listRounds = playProcedure("canView")

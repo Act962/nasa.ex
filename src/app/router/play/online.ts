@@ -133,8 +133,6 @@ export const startOnlineRound = base
         accessToken,
         playerName: registered.playerName,
         requiresPhoneCode: online.requirePhoneCode,
-        puzzleProgress: registered.puzzleProgress ?? null,
-        hasResult: registered.hasResult ?? false,
       };
     } catch (onlineError) {
       return toFailure(onlineError);
@@ -238,7 +236,7 @@ export const getOnlinePuzzle = base
       return {
         kind: "loaded" as const,
         isOpen: saved?.status === "REGISTERED",
-        puzzleProgress: saved?.status === "REGISTERED" ? (saved.puzzleProgress ?? null) : null,
+        puzzleProgress: saved?.status === "REGISTERED" && isConfirmed ? (saved.puzzleProgress ?? null) : null,
         drawn: canShowResult && saved?.prize ? { prize: saved.prize, prizeCode: saved.prizeCode } : null,
       };
     } catch (onlineError) {

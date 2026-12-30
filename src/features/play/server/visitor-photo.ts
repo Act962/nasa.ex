@@ -9,8 +9,9 @@ import { playPhotoPagePath } from "./play-photo";
 // O QR do telão leva um código que muda a cada 2 minutos: só quem está diante do totem manda foto para ele.
 
 export const VISITOR_CODE_WINDOW_MS = 2 * 60 * 1000;
-/** Wi-Fi de evento: muita gente atrás do mesmo IP. O limite por conexão é mais alto que o do link online. */
-export const VISITOR_IP_HOURLY_LIMIT = 120;
+/** Wi-Fi de evento: muita gente atrás do mesmo IP. O limite por conexão é bem mais alto que o do link online:
+ * aqui só entra quem leu o QR do telão, que muda a cada 2 minutos. */
+export const VISITOR_IP_HOURLY_LIMIT = 1000;
 const SCREEN_LOOKBACK_MS = 10 * 60 * 1000;
 const SCREEN_BATCH = 10;
 
