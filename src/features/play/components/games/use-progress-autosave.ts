@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createOrderedSaver, type SaveProgress } from "../../lib/ordered-saver";
 
 // Salva o andamento 3 s depois da última ação, ao sair da tela e ao fechar o jogo (spec 0210, RF-1).
 
 const SAVE_DELAY_MS = 3000;
 
-export function useProgressAutosave(onSave?: (encodedProgress: string) => Promise<void>) {
-  const pendingRef = useRef<string | null>(null);
+export function useProgressAutosave(onSave?: SaveProgress) {
+  const [saver] = useState(createOrderedSaver);
   const timerRef = useRef<number | null>(null);
   const saveRef = useRef(onSave);
   useEffect(() => {
@@ -17,24 +18,20 @@ export function useProgressAutosave(onSave?: (encodedProgress: string) => Promis
   const flush = useCallback(async () => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
     timerRef.current = null;
-    const encoded = pendingRef.current;
     const save = saveRef.current;
-    if (!encoded || !save) return;
-    pendingRef.current = null;
-    await save(encoded).catch(() => {
-      // Falhou (sem internet, salvou há pouco): guarda e tenta de novo.
-      pendingRef.current ??= encoded;
-      timerRef.current = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
-    });
-  }, []);
+    if (!save) return;
+    const isSaved = await saver.flush(save);
+    // Falhou (sem internet, salvou há pouco): tenta de novo, se outra tentativa já não estiver marcada.
+    if (!isSaved) timerRef.current ??= window.setTimeout(() => void flush(), SAVE_DELAY_MS);
+  }, [saver]);
 
   const schedule = useCallback(
     (progress: object) => {
-      pendingRef.current = JSON.stringify(progress);
+      saver.setLatest(JSON.stringify(progress));
       if (timerRef.current) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
     },
-    [flush],
+    [flush, saver],
   );
 
   useEffect(() => {

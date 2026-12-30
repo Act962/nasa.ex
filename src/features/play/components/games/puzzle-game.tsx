@@ -5,6 +5,7 @@ import { EyeIcon, EyeOffIcon, Maximize2Icon, RotateCcwIcon, RotateCwIcon } from 
 import { mediaUrl } from "../../lib/media-url";
 import { firePlayConfetti } from "../../lib/play-confetti";
 import { puzzlePieceCount } from "../../lib/play-settings";
+import { createOrderedSaver } from "../../lib/ordered-saver";
 import type { GameRendererProps } from "../../lib/play-types";
 import {
   decodePuzzleProgress,
@@ -112,6 +113,7 @@ function PuzzleTable({ settings, onPlay, onFinished, isDisabled, savedProgress, 
   const elapsedRef = useRef(initial.elapsedMs);
   const saveTimerRef = useRef<number | null>(null);
   const isDirtyRef = useRef(false);
+  const [saver] = useState(createOrderedSaver);
   const piecesForSaveRef = useRef<PuzzlePieceState[]>([]);
 
   // Quem usa o jogo recria estas funções a cada render: a referência evita desmontar e salvar em laço.
@@ -127,10 +129,9 @@ function PuzzleTable({ settings, onPlay, onFinished, isDisabled, savedProgress, 
     if (!isDirtyRef.current || !savePuzzle || piecesForSaveRef.current.length === 0) return;
     isDirtyRef.current = false;
     const encoded = encodePuzzleProgress({ v: 1, seed, cols: board.cols, rows: board.rows, cellHeight: board.cellHeight, pieces: piecesForSaveRef.current, elapsedMs: Math.round(elapsedRef.current) });
-    await savePuzzle(encoded).catch(() => {
-      isDirtyRef.current = true;
-    });
-  }, [board, seed]);
+    saver.setLatest(encoded);
+    if (!(await saver.flush(savePuzzle))) isDirtyRef.current = true;
+  }, [board, saver, seed]);
 
   // Terminou: grava o estado final (o servidor confere) e só então pede o sorteio.
   const { isDrawing, hasFailed, drawPrize } = usePrizeDraw({
