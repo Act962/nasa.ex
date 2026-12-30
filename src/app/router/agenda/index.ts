@@ -1,3 +1,4 @@
+import { getAgendaListPinnedColumns, setMyAgendaListPinnedColumns, setOrgAgendaListPinnedColumns } from "./list-preferences";
 import { setAppointmentStatus } from "./appointments/set-status";
 import { getClientMessages, listMessages, saveClientMessage, sendMessageNow } from "./client-messages/procedures";
 import { getAgendaWorkingHours } from "./get-working-hours";
@@ -118,6 +119,11 @@ export const agendaRouter = {
   },
   procedures: {
     list: listAgendaProcedures,
+  },
+  listPinned: {
+    get: getAgendaListPinnedColumns,
+    setMine: setMyAgendaListPinnedColumns,
+    setOrgDefault: setOrgAgendaListPinnedColumns,
   },
   vocabulary: {
     get: getAgendaVocabularySettings,

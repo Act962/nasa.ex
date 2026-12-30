@@ -13,6 +13,9 @@ import {
   CalendarX2Icon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PinIcon,
   Columns3Icon,
   CopyIcon,
   FilterIcon,
@@ -25,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { phoneMaskFull } from "@/utils/format-phone";
 import { APPOINTMENT_STATUS_META, isAppointmentStatusKey } from "../lib/appointment-status";
@@ -38,6 +42,8 @@ import {
   useSetAppointmentStatus,
 } from "../hooks/use-agenda";
 import { useSetAppointmentRoom } from "../hooks/use-agenda-rooms";
+import { useAgendaListPinned, useSetMyAgendaListPinned, useSetOrgAgendaListPinned } from "../hooks/use-agenda-list-pinned";
+import { AGENDA_LIST_MAX_PINNED_COLUMNS, type AgendaListColumnId } from "../lib/agenda-list-columns";
 import type { AgendaAppointment } from "./agenda-month-calendar";
 
 // Agenda em lista, como planilha: colunas que a pessoa escolhe, arrasta e redimensiona; busca e filtro por coluna.
@@ -96,6 +102,8 @@ interface AgendaListTableProps {
   /** Cliente, tags, tracking e e-mail são do lead: abrem os detalhes do lead. */
   onOpenLead: (appointment: ListAppointment) => void;
 }
+
+const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
 export function AgendaListTable({
   appointments,
@@ -257,7 +265,41 @@ export function AgendaListTable({
     () => new Set(storedHidden ?? columns.filter((column) => !column.isDefaultVisible).map((column) => column.id)),
     [storedHidden, columns],
   );
-  const visibleColumns = orderedColumns.filter((column) => !hiddenIds.has(column.id));
+  const { data: pinnedData } = useAgendaListPinned();
+  const setMyPinned = useSetMyAgendaListPinned();
+  const setOrgPinned = useSetOrgAgendaListPinned();
+  const pinnedIds = pinnedData?.pinnedColumns ?? [];
+  // Colunas fixas ficam à esquerda, na ordem em que foram fixadas; as outras rolam por baixo delas.
+  const visibleColumns = [
+    ...pinnedIds.flatMap((columnId) => orderedColumns.filter((column) => column.id === columnId && !hiddenIds.has(column.id))),
+    ...orderedColumns.filter((column) => !hiddenIds.has(column.id) && !pinnedIds.includes(column.id)),
+  ];
+  const widthOf = (column: ColumnDef) => widths[column.id] ?? column.defaultWidth;
+  const pinnedLeftById = new Map<string, number>();
+  let pinnedWidth = 0;
+  for (const column of visibleColumns) {
+    if (!pinnedIds.includes(column.id)) break;
+    pinnedLeftById.set(column.id, pinnedWidth);
+    pinnedWidth += widthOf(column);
+  }
+  const lastPinnedId = [...pinnedLeftById.keys()].at(-1);
+  const togglePin = (columnId: string) => {
+    const isPinned = pinnedIds.includes(columnId);
+    if (!isPinned && pinnedIds.length >= AGENDA_LIST_MAX_PINNED_COLUMNS) {
+      toast.error(`Dá para fixar até ${AGENDA_LIST_MAX_PINNED_COLUMNS} colunas. Solte uma antes.`);
+      return;
+    }
+    const next = isPinned ? pinnedIds.filter((id) => id !== columnId) : [...pinnedIds, columnId];
+    setMyPinned.mutate({ pinnedColumns: next as AgendaListColumnId[] });
+  };
+  const pinnedCellStyle = (columnId: string): React.CSSProperties | undefined => {
+    const left = pinnedLeftById.get(columnId);
+    return left === undefined ? undefined : { left };
+  };
+  const pinnedCellClass = (columnId: string) =>
+    pinnedLeftById.has(columnId)
+      ? cn("sticky z-10", columnId === lastPinnedId && "shadow-[6px_0_8px_-6px_rgb(0_0_0/0.18)]")
+      : undefined;
 
   const [search, setSearch] = useState("");
   const [textFilters, setTextFilters] = useState<Record<string, string>>({});
@@ -291,6 +333,14 @@ export function AgendaListTable({
       return sort.isAscending ? order : -order;
     });
   }, [appointments, columns, search, textFilters, valueFilters, sort]);
+
+  const pageSize = useAgendaLayoutStore((state) => state.listPageSize);
+  const setPageSize = useAgendaLayoutStore((state) => state.setListPageSize);
+  const [requestedPage, setRequestedPage] = useState(0);
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  // Filtro, busca ou período novo podem deixar a página atual vazia: volta para a última que existe.
+  const pageIndex = Math.min(requestedPage, pageCount - 1);
+  const pageRows = rows.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize);
 
   const activeFilterCount =
     Object.values(textFilters).filter((text) => text.trim()).length + Object.values(valueFilters).filter((selected) => selected.length > 0).length;
@@ -351,6 +401,37 @@ export function AgendaListTable({
             <Button variant="ghost" size="sm" className="mt-1 h-8 w-full text-xs" onClick={resetColumns}>
               Voltar ao padrão
             </Button>
+            <div className="mt-1 space-y-1 border-t pt-2">
+              <p className="px-1 text-[11px] font-medium text-muted-foreground">
+                Colunas fixas ({pinnedIds.length}/{AGENDA_LIST_MAX_PINNED_COLUMNS}) · use o alfinete no título
+              </p>
+              {pinnedData?.canSetOrgDefault && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-full text-xs"
+                  disabled={setOrgPinned.isPending}
+                  onClick={() =>
+                    setOrgPinned.mutate(
+                      { pinnedColumns: pinnedIds as AgendaListColumnId[] },
+                      { onSuccess: () => toast.success("Colunas fixas viraram o padrão da empresa") },
+                    )
+                  }
+                >
+                  Definir como padrão da empresa
+                </Button>
+              )}
+              {pinnedData?.isCustom && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 w-full text-xs"
+                  onClick={() => setMyPinned.mutate({ pinnedColumns: null })}
+                >
+                  Voltar ao padrão da empresa
+                </Button>
+              )}
+            </div>
           </PopoverContent>
         </Popover>
       </div>
@@ -362,7 +443,7 @@ export function AgendaListTable({
         </div>
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd} modifiers={[restrictToHorizontalAxis]}>
-        <HorizontalScrollFrame minimapColumns={visibleColumns.map((column) => ({ id: column.id, color: null }))}>
+        <HorizontalScrollFrame leftInset={pinnedWidth} minimapColumns={visibleColumns.map((column) => ({ id: column.id, color: null }))}>
           <table className="table-fixed border-collapse text-sm" style={{ width: tableWidth, minWidth: "100%" }}>
             <colgroup>
               {visibleColumns.map((column) => (
@@ -376,6 +457,10 @@ export function AgendaListTable({
                       <SortableHeader
                         key={column.id}
                         column={column}
+                        isPinned={pinnedLeftById.has(column.id)}
+                        onTogglePin={() => togglePin(column.id)}
+                        pinnedStyle={pinnedCellStyle(column.id)}
+                        pinnedClassName={pinnedCellClass(column.id)}
                         width={widths[column.id] ?? column.defaultWidth}
                         onResize={(width) => setWidth(column.id, width)}
                         sortDirection={sort.columnId === column.id ? (sort.isAscending ? "asc" : "desc") : null}
@@ -411,10 +496,18 @@ export function AgendaListTable({
                   </td>
                 </tr>
               ) : (
-                rows.map((appointment) => (
-                  <tr key={appointment.id} onClick={() => onSelectAppointment(appointment)} className="cursor-pointer border-b transition-colors hover:bg-muted/50">
+                pageRows.map((appointment) => (
+                  <tr key={appointment.id} onClick={() => onSelectAppointment(appointment)} className="group cursor-pointer border-b transition-colors hover:bg-muted/50">
                     {visibleColumns.map((column) => (
-                      <td key={column.id} className="truncate px-3 py-2.5 align-middle">
+                      <td
+                        key={column.id}
+                        style={pinnedCellStyle(column.id)}
+                        className={cn(
+                          "truncate px-3 py-2.5 align-middle",
+                          pinnedCellClass(column.id),
+                          pinnedLeftById.has(column.id) && "bg-background group-hover:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]",
+                        )}
+                      >
                         {column.render(appointment)}
                       </td>
                     ))}
@@ -425,6 +518,57 @@ export function AgendaListTable({
           </table>
         </HorizontalScrollFrame>
         </DndContext>
+      )}
+      {rows.length > 0 && (
+        <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <span>Por página</span>
+            <Select
+              value={String(pageSize)}
+              onValueChange={(value) => {
+                setPageSize(Number(value));
+                setRequestedPage(0);
+              }}
+            >
+              <SelectTrigger size="sm" className="h-7 w-[4.5rem] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PAGE_SIZE_OPTIONS.map((option) => (
+                  <SelectItem key={option} value={String(option)} className="text-xs">
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-7 rounded-full"
+              disabled={pageIndex === 0}
+              onClick={() => setRequestedPage(pageIndex - 1)}
+              aria-label="Página anterior"
+            >
+              <ChevronLeftIcon className="size-4" />
+            </Button>
+            <span className="tabular-nums">
+              {pageIndex + 1} / {pageCount}
+            </span>
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-7 rounded-full"
+              disabled={pageIndex >= pageCount - 1}
+              onClick={() => setRequestedPage(pageIndex + 1)}
+              aria-label="Próxima página"
+            >
+              <ChevronRightIcon className="size-4" />
+            </Button>
+          </div>
+          <span aria-hidden />
+        </div>
       )}
     </div>
   );
@@ -442,6 +586,10 @@ function distinctValues(appointments: ListAppointment[], column: ColumnDef): str
 
 function SortableHeader({
   column,
+  isPinned,
+  onTogglePin,
+  pinnedStyle,
+  pinnedClassName,
   width,
   onResize,
   sortDirection,
@@ -449,6 +597,10 @@ function SortableHeader({
   filterControl,
 }: {
   column: ColumnDef;
+  isPinned: boolean;
+  onTogglePin: () => void;
+  pinnedStyle?: React.CSSProperties;
+  pinnedClassName?: string;
   width: number;
   onResize: (width: number) => void;
   sortDirection: "asc" | "desc" | null;
@@ -477,8 +629,12 @@ function SortableHeader({
   return (
     <th
       ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn("group relative select-none px-3 py-2 text-left text-xs font-medium text-muted-foreground", isDragging && "z-20 bg-muted shadow-md")}
+      style={{ transform: CSS.Translate.toString(transform), transition, ...pinnedStyle }}
+      className={cn(
+        "group relative select-none px-3 py-2 text-left text-xs font-medium text-muted-foreground",
+        pinnedClassName && cn(pinnedClassName, "z-20 bg-background"),
+        isDragging && "z-30 bg-muted shadow-md",
+      )}
     >
       <div className="flex items-center gap-1">
         <button
@@ -494,6 +650,18 @@ function SortableHeader({
           {sortDirection === "desc" && <ArrowDownIcon className="size-3 shrink-0" />}
         </button>
         {filterControl}
+        <button
+          type="button"
+          onClick={onTogglePin}
+          title={isPinned ? "Soltar esta coluna" : "Fixar esta coluna"}
+          aria-label={isPinned ? `Soltar a coluna ${column.label}` : `Fixar a coluna ${column.label}`}
+          className={cn(
+            "ml-auto shrink-0 rounded p-0.5 transition-opacity hover:text-foreground",
+            isPinned ? "text-primary opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+          )}
+        >
+          {isPinned ? <PinIcon className="size-3.5 fill-current" /> : <PinIcon className="size-3.5" />}
+        </button>
       </div>
       <span
         role="separator"
@@ -860,9 +1028,12 @@ function RoomCell({
 
 // Área que rola para os lados: sombra leve nas bordas com colunas escondidas e o minimapa do Tracking.
 function HorizontalScrollFrame({
+  leftInset,
   minimapColumns,
   children,
 }: {
+  /** Largura das colunas fixas: a sombra da esquerda começa depois delas. */
+  leftInset: number;
   minimapColumns: { id: string; color: string | null }[];
   children: React.ReactNode;
 }) {
@@ -874,8 +1045,9 @@ function HorizontalScrollFrame({
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         aria-hidden
+        style={{ left: leftInset }}
         className={cn(
-          "pointer-events-none absolute inset-y-0 left-0 z-20 w-10 bg-gradient-to-r from-foreground/10 to-transparent transition-opacity duration-200",
+          "pointer-events-none absolute inset-y-0 z-20 w-10 bg-gradient-to-r from-foreground/10 to-transparent transition-opacity duration-200",
           hasHiddenLeft ? "opacity-100" : "opacity-0",
         )}
       />

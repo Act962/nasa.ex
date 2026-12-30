@@ -1,7 +1,7 @@
 "use client";
 
 import { sortAgendasByOrder, useAgendaLayoutStore } from "../hooks/use-agenda-layout-store";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import "dayjs/locale/pt-br";
 import { CalendarDaysIcon, CalendarIcon, LayoutGridIcon, ListIcon } from "lucide-react";
@@ -62,6 +62,8 @@ import { LeadSidebar } from "@/features/tracking-chat/components/lead-sidebar/le
 import { useAgendaDayRealtime } from "../hooks/use-agenda-presence";
 import { useAgendaViewState } from "../hooks/use-agenda-view-state";
 import { useSetAppointmentRoom } from "../hooks/use-agenda-rooms";
+import { useTourStore } from "@/features/tour/store";
+import { GUIDE_ANCHORS } from "@/features/astro-guides/lib/anchors";
 import { CreateAgendaModal } from "./create-agenda-modal";
 import { CreateAppointmentModal } from "./create-appointment-modal";
 import { DeleteAgendaModal } from "./delete-agenda-modal";
@@ -105,6 +107,8 @@ function matchesRoomFilters(appointment: OrgAppointment, filters: AgendaRoomFilt
   return (appointment.procedures ?? []).some((procedure) => procedure.tag.id === filters.procedureTagId);
 }
 
+const SIDEBAR_GUIDE_ANCHOR_IDS = [GUIDE_ANCHORS.agendaNewButton.id, GUIDE_ANCHORS.agendaCopyLinkButton.id];
+
 export const AgendaList = ({ isEmbedded = false }: { isEmbedded?: boolean } = {}) => {
   const { data } = useSuspenseAgendas();
   const { data: activeOrganization } = authClient.useActiveOrganization();
@@ -112,6 +116,12 @@ export const AgendaList = ({ isEmbedded = false }: { isEmbedded?: boolean } = {}
   const setAgendaOrder = useAgendaLayoutStore((state) => state.setAgendaOrder);
   const isSidebarOpen = useAgendaLayoutStore((state) => state.isSidebarOpen);
   const setSidebarOpen = useAgendaLayoutStore((state) => state.setSidebarOpen);
+  // A lateral começa recolhida; um guia do Astro que aponta para ela (criar agenda, copiar link) a abre.
+  const tourSelector = useTourStore((state) => (state.isActive ? state.steps[state.stepIndex]?.selector : undefined));
+  useEffect(() => {
+    if (!tourSelector) return;
+    if (SIDEBAR_GUIDE_ANCHOR_IDS.some((anchorId) => tourSelector.includes(anchorId))) setSidebarOpen(true);
+  }, [tourSelector, setSidebarOpen]);
   const displayMode = useAgendaLayoutStore((state) => state.displayMode);
   const setDisplayMode = useAgendaLayoutStore((state) => state.setDisplayMode);
   const agendas: AgendaSidebarAgenda[] = useMemo(() => sortAgendasByOrder(data.agendas, agendaOrder), [data.agendas, agendaOrder]);
@@ -466,7 +476,7 @@ export const AgendaList = ({ isEmbedded = false }: { isEmbedded?: boolean } = {}
   const activeRoomFilterCount = Object.values(roomFilters).filter((value) => value !== ALL_FILTER_VALUE).length;
 
   return (
-    <div className={cn("flex flex-col gap-3", isEmbedded ? "h-full min-h-0" : "h-[calc(100dvh-8rem)] min-h-[560px]")}>
+    <div className={cn("flex flex-col gap-3", isEmbedded ? "h-full min-h-0" : "h-[calc(100dvh-5.5rem)] min-h-[560px]")}>
       <AgendaToolbar
         view={view}
         onViewChange={changeView}
