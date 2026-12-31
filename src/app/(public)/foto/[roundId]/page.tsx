@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { loadPublicPlayPhoto } from "@/features/play/server/play-photo";
+import { SavePhotoButton } from "@/features/play/components/visitor/save-photo-button";
 
 // Página do QR do Foto Totem (spec 0206, RF-6): só a foto daquela jogada, enquanto não expirou.
 
@@ -16,9 +17,7 @@ export default async function PlayPhotoPage({ params }: { params: Promise<{ roun
         <>
           <h1 className="text-2xl font-extrabold">{photo.gameName}</h1>
           <img src={photo.imageUrl} alt="Sua foto" className="max-h-[70dvh] w-auto max-w-full rounded-2xl shadow-2xl" />
-          <a href={photo.imageUrl} download="minha-foto.jpg" className="rounded-full bg-white px-8 py-3 text-lg font-bold text-slate-900">
-            Baixar foto
-          </a>
+          <SavePhotoButton roundId={roundId} className="rounded-full bg-white px-8 py-3 text-lg font-bold text-slate-900" />
           <p className="max-w-sm text-sm text-white/70">No celular, você também pode tocar e segurar a foto para salvar.</p>
         </>
       ) : (

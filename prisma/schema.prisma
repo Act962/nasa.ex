@@ -13245,6 +13245,8 @@ model PlayRound {
   /// hash do IP para o limite por conexão e código do prêmio para retirar na loja.
   channel           PlayRoundChannel  @default(TOTEM)
   accessTokenHash   String?           @map("access_token_hash")
+  /// Chave do visitante no navegador, por jogo, só o hash (spec 0216): cadastro uma vez só e "Minhas fotos".
+  visitorKeyHash    String?           @map("visitor_key_hash")
   /// Outro navegador pediu esta jogada pelo telefone: só vira o dono depois de confirmar o código (spec 0210).
   claimTokenHash    String?           @map("claim_token_hash")
   otpHash           String?           @map("otp_hash")
@@ -13275,5 +13277,6 @@ model PlayRound {
   @@index([gameId, channel, createdAt])
   @@index([gameId, ipHash, createdAt])
   @@index([gameId, screenStatus, playedAt])
+  @@index([gameId, visitorKeyHash, createdAt])
   @@map("play_rounds")
 }

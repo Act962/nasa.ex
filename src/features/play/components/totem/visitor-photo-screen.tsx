@@ -2,17 +2,21 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { useVisitorScreen } from "../../hooks/use-play-totem";
+import { useTotemSlideshow, useVisitorScreen } from "../../hooks/use-play-totem";
 import type { PlayGameSettings } from "../../lib/play-settings";
 import { photoTransitionClass } from "../../lib/photo-transitions";
 
 // Telão do Foto Totem em "Celular do visitante" (spec 0211, seção 3.2): QR que muda a cada 2 minutos
-// e as fotos dos visitantes, uma de cada vez, pelo tempo configurado.
+// e as fotos dos visitantes, uma de cada vez, pelo tempo configurado. Parado, passa o slide das fotos
+// aprovadas com o QR no canto (spec 0216, RF-1 a RF-3).
 
 type ScreenPhoto = { roundId: string; playedAt: Date | string | null; imageUrl: string; photoPagePath: string | null };
 
-export function VisitorPhotoScreen({ gameId, deviceToken, settings, hideSignal }: { gameId: string; deviceToken: string; settings: PlayGameSettings; hideSignal: number }) {
+export function VisitorPhotoScreen({ gameId, deviceToken, settings, hideSignal, idleSeconds }: { gameId: string; deviceToken: string; settings: PlayGameSettings; hideSignal: number; idleSeconds: number }) {
   const [since, setSince] = useState<string | null>(null);
+  const { slideshow } = settings.photo;
+  const [isSlideTime, setIsSlideTime] = useState(false);
+  const [slideIndex, setSlideIndex] = useState(0);
   const [queue, setQueue] = useState<ScreenPhoto[]>([]);
   const [current, setCurrent] = useState<ScreenPhoto | null>(null);
   const { data } = useVisitorScreen(gameId, deviceToken, since);
@@ -52,6 +56,25 @@ export function VisitorPhotoScreen({ gameId, deviceToken, settings, hideSignal }
     queueMicrotask(() => setCurrent(null));
   }, [hideSignal]);
 
+  // Slide depois de um tempo sem foto nova (o mesmo descanso do jogo); foto nova pausa o slide.
+  useEffect(() => {
+    if (!slideshow.isEnabled || current) {
+      queueMicrotask(() => setIsSlideTime(false));
+      return;
+    }
+    const timer = window.setTimeout(() => setIsSlideTime(true), Math.max(10, idleSeconds) * 1000);
+    return () => window.clearTimeout(timer);
+  }, [slideshow.isEnabled, current, idleSeconds]);
+
+  const { data: slideData } = useTotemSlideshow(gameId, deviceToken, slideshow.isEnabled, isSlideTime ? slideshow.seconds * 1000 : 60_000);
+  const slidePhotos = slideData?.photos ?? [];
+
+  useEffect(() => {
+    if (!isSlideTime || slidePhotos.length < 2) return;
+    const timer = window.setInterval(() => setSlideIndex((index) => (index + 1) % slidePhotos.length), slideshow.seconds * 1000);
+    return () => window.clearInterval(timer);
+  }, [isSlideTime, slidePhotos.length, slideshow.seconds]);
+
   const joinUrl = useMemo(() => (data ? `${window.location.origin}/foto-celular/${gameId}?p=${encodeURIComponent(data.pass)}` : null), [data, gameId]);
   const buttonStyle = { backgroundColor: settings.colors.button, color: settings.colors.buttonText };
 
@@ -68,6 +91,26 @@ export function VisitorPhotoScreen({ gameId, deviceToken, settings, hideSignal }
           <div className="flex items-center gap-4 rounded-2xl bg-white/90 p-3 text-slate-900">
             <QRCodeSVG value={`${window.location.origin}${current.photoPagePath}`} size={120} />
             <p className="max-w-[14rem] text-left text-lg font-semibold">Aponte a câmera para baixar a sua foto</p>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (isSlideTime && slidePhotos.length > 0) {
+    const slide = slidePhotos[slideIndex % slidePhotos.length];
+    return (
+      <div className="relative flex w-full flex-1 items-center justify-center" data-testid="visitor-slideshow">
+        <img
+          key={slide.roundId}
+          src={slide.imageUrl}
+          alt="Foto de um visitante"
+          className={`max-h-[92cqh] max-w-[96cqw] rounded-3xl object-contain shadow-2xl ${photoTransitionClass(settings.photo.transition)}`}
+        />
+        {joinUrl ? (
+          <div className="absolute bottom-2 right-2 flex items-center gap-3 rounded-2xl bg-white/95 p-2.5 text-slate-900 shadow-2xl">
+            <QRCodeSVG value={joinUrl} size={110} />
+            <p className="max-w-[9rem] text-left text-sm font-bold leading-tight">Tire a sua foto: aponte a câmera do celular</p>
           </div>
         ) : null}
       </div>

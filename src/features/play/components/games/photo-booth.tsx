@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { CameraOffIcon, ChevronLeftIcon, ChevronRightIcon, RotateCcwIcon, SmartphoneIcon } from "lucide-react";
 import { openCameraStream } from "../../lib/camera-choice";
 import { mediaUrl } from "../../lib/media-url";
 import { photoFramesOf, type PlayGameSettings } from "../../lib/play-settings";
 import { drawPhotoEdits, PhotoEditor, type PhotoEdits } from "./photo-editor";
+import { roundIdFromPhotoLink, SavePhotoButton } from "../visitor/save-photo-button";
 
 // Foto Totem (spec 0206, RF-4 a RF-6, RF-9): câmera com moldura, contagem 3-2-1, revisão e QR para baixar.
 // A foto final (foto + moldura + logo) é montada aqui num canvas e só ela sobe ao servidor.
@@ -56,7 +57,8 @@ export function PhotoBooth({
   screenConsentText?: string | null;
   onFinished: () => void;
   /** Celular do visitante (spec 0211): fim no celular, com ou sem a foto e o botão de baixar, em vez do QR. */
-  phoneEnding?: { showPhoto: boolean; showDownload: boolean; isOnScreen: () => boolean };
+  /** `footer`: botões extras do celular (spec 0216: "Minhas fotos", "Tirar outra"). */
+  phoneEnding?: { showPhoto: boolean; showDownload: boolean; isOnScreen: () => boolean; footer?: ReactNode };
   /** Prévia do painel: não liga a câmera. */
   isPreview?: boolean;
 }) {
@@ -239,10 +241,19 @@ export function PhotoBooth({
         {phoneEnding.showPhoto && finalPhoto ? <img src={finalPhoto} alt="Sua foto" className="max-h-[55dvh] rounded-2xl shadow-2xl" /> : null}
         {phoneEnding.isOnScreen() ? <p className="text-xl font-semibold">Olhe para o telão: sua foto vai aparecer lá!</p> : null}
         {phoneEnding.showDownload ? (
-          <a href={photoLink} target="_blank" rel="noreferrer" className="rounded-full px-10 py-4 text-xl font-bold" style={buttonStyle}>
-            Baixar foto
-          </a>
+          (() => {
+            const roundId = roundIdFromPhotoLink(photoLink);
+            // Um toque para salvar (spec 0216, RF-14); sem id, cai na página da foto como antes.
+            return roundId ? (
+              <SavePhotoButton roundId={roundId} className="rounded-full px-10 py-4 text-xl font-bold" style={buttonStyle} />
+            ) : (
+              <a href={photoLink} target="_blank" rel="noreferrer" className="rounded-full px-10 py-4 text-xl font-bold" style={buttonStyle}>
+                Baixar foto
+              </a>
+            );
+          })()
         ) : null}
+        {phoneEnding.footer}
       </div>
     );
   }

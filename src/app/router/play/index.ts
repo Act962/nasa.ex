@@ -3,7 +3,7 @@ import { createDevice, deletePrize, reorderPrizes, revokeDevice, rotateDeviceLin
 import { createOrgDevice, getDeviceHome, listDevices, setDevicePin, switchDeviceGame, unlockDevice, updateDevice } from "./devices";
 import { checkWordAnswers, getLiveOverallRanking, getLivePlayer, getLiveRoom, getLiveTelao, joinLiveRoom, runLiveCommand, runLivePlayerAction } from "./live";
 import { answerOnlineQuiz, drawOnlinePrize, getOnlineGame, getOnlinePuzzle, saveOnlinePuzzle, sendOnlineCode, startOnlineRound, verifyOnlineCode } from "./online";
-import { getVisitorPhotoGame, getVisitorScreen, startVisitorPhoto, uploadVisitorPhoto } from "./visitor-photo";
+import { getVisitorPhotoGame, getVisitorScreen, startVisitorPhoto, uploadVisitorPhoto, listMyVisitorPhotos, setMyVisitorPhotoSlide, deleteMyVisitorPhoto } from "./visitor-photo";
 import { uploadTotemPhoto, getTotemSlideshow, getTotemScreenPhotos, setTotemScreenStatus, answerTotemQuiz, drawTotemPrize, getTotemQuizRanking, getTotemAdminData, getTotemGame, registerTotemPlayer, saveTotemPuzzle, saveTotemQuickEdit, unlockTotemAdmin } from "./totem";
 
 // Órbita Play (spec 0204).
@@ -54,6 +54,9 @@ export const playRouter = {
     getGame: getVisitorPhotoGame,
     start: startVisitorPhoto,
     upload: uploadVisitorPhoto,
+    listMine: listMyVisitorPhotos,
+    setMySlide: setMyVisitorPhotoSlide,
+    deleteMine: deleteMyVisitorPhoto,
   },
   online: {
     getGame: getOnlineGame,
