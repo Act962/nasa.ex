@@ -284,12 +284,15 @@ export function AgendaListTable({
   }
   const lastPinnedId = [...pinnedLeftById.keys()].at(-1);
   const togglePin = (columnId: string) => {
+    if (!pinnedData) return;
     const isPinned = pinnedIds.includes(columnId);
-    if (!isPinned && pinnedIds.length >= AGENDA_LIST_MAX_PINNED_COLUMNS) {
+    // Coluna escondida não ocupa vaga: sem o título na tela, não daria para soltá-la.
+    const shownPinnedIds = pinnedIds.filter((id) => !hiddenIds.has(id));
+    if (!isPinned && shownPinnedIds.length >= AGENDA_LIST_MAX_PINNED_COLUMNS) {
       toast.error(`Dá para fixar até ${AGENDA_LIST_MAX_PINNED_COLUMNS} colunas. Solte uma antes.`);
       return;
     }
-    const next = isPinned ? pinnedIds.filter((id) => id !== columnId) : [...pinnedIds, columnId];
+    const next = isPinned ? pinnedIds.filter((id) => id !== columnId) : [...shownPinnedIds, columnId];
     setMyPinned.mutate({ pinnedColumns: next as AgendaListColumnId[] });
   };
   const pinnedCellStyle = (columnId: string): React.CSSProperties | undefined => {
@@ -403,7 +406,7 @@ export function AgendaListTable({
             </Button>
             <div className="mt-1 space-y-1 border-t pt-2">
               <p className="px-1 text-[11px] font-medium text-muted-foreground">
-                Colunas fixas ({pinnedIds.length}/{AGENDA_LIST_MAX_PINNED_COLUMNS}) · use o alfinete no título
+                Colunas fixas ({pinnedLeftById.size}/{AGENDA_LIST_MAX_PINNED_COLUMNS}) · use o alfinete no título
               </p>
               {pinnedData?.canSetOrgDefault && (
                 <Button
