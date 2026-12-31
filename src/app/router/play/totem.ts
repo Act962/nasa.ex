@@ -254,9 +254,9 @@ export const uploadTotemPhoto = base
     });
     if (!round) throw errors.NOT_FOUND({ message: "Jogada não encontrada" });
     // Sem cadastro, o aceite do slide vem da caixinha antes de salvar (spec 0215, RF-9).
-    if (round.game.registrationMode === "NONE" && input.acceptsScreen === true && !round.screenConsent && !round.photoKey) {
-      await prisma.playRound.update({ where: { id: round.id }, data: { screenConsent: true } });
-    }
+    // Vale a última resposta: quem marcou, viu o envio falhar e desmarcou não aparece.
+    const screenConsent = round.game.registrationMode === "NONE" ? input.acceptsScreen === true : round.screenConsent;
+    if (screenConsent !== round.screenConsent && !round.photoKey) await prisma.playRound.update({ where: { id: round.id }, data: { screenConsent } });
     const photo = decodePhotoDataUrl(input.photo);
     if (!photo) throw errors.BAD_REQUEST({ message: "Foto inválida ou maior que 4 MB." });
     return savePlayPhoto(round, photo);

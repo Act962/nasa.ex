@@ -14,6 +14,7 @@ import {
   loadVisitorPhotoGame,
   VISITOR_IP_HOURLY_LIMIT,
   VisitorPhotoError,
+  isApprovedForScreen,
 } from "@/features/play/server/visitor-photo";
 
 // Foto Totem com o celular do visitante (spec 0211). O celular entra pelo QR do telão (passe que muda a cada 2 min);
@@ -36,6 +37,9 @@ function toFailure(visitorError: unknown): VisitorFailure {
   }
   throw visitorError;
 }
+
+/** Cadastro sem funil escolhido: quem resolve é a organização, não quem está com o celular (spec 0215, RF-11). */
+const MISSING_TRACKING_MESSAGE = "Este jogo ainda não está pronto para receber cadastros. Avise a organização do evento.";
 
 const passInput = { gameId: z.string().max(40), pass: z.string().min(10).max(80) };
 
@@ -93,7 +97,7 @@ export const startVisitorPhoto = base
         tracking: input.tracking,
       });
       if (registered.kind === "already_played") throw new OnlinePlayError("limit");
-      if (registered.kind !== "registered") return registered;
+      if (registered.kind !== "registered") return { kind: "error" as const, reason: "unavailable" as const, message: MISSING_TRACKING_MESSAGE };
       return { kind: "registered" as const, roundId: registered.roundId, accessToken };
     } catch (visitorError) {
       return toFailure(visitorError);
@@ -118,7 +122,7 @@ export const uploadVisitorPhoto = base
       const photo = decodePhotoDataUrl(input.photo);
       if (!photo) throw errors.BAD_REQUEST({ message: "Foto inválida ou maior que 4 MB." });
       const saved = await savePlayPhoto(round, photo);
-      return { kind: "saved" as const, photoPagePath: saved.photoPagePath, isOnScreen: round.imageConsent || screenConsent };
+      return { kind: "saved" as const, photoPagePath: saved.photoPagePath, isOnScreen: round.imageConsent || (await isApprovedForScreen(round.id)) };
     } catch (visitorError) {
       return toFailure(visitorError);
     }

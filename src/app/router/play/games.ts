@@ -212,12 +212,12 @@ export const updateGame = playProcedure("canEdit")
       throw errors.BAD_REQUEST({ message: "Nenhuma palavra cabe neste nível. Use palavras menores ou escolha um nível maior." });
     }
     // Foto pelo celular com cadastro precisa de funil para o lead; sem ele o celular travava num erro genérico (spec 0215, RF-11).
-    if (game.type === "PHOTO" && (input.extraSettings?.photo || input.registrationMode || input.leadTrackingId !== undefined)) {
-      const finalSettings = settings ?? current;
+    if (game.type === "PHOTO" && input.extraSettings?.photo) {
+      // Só ao salvar a aba Foto: barrar a troca do cadastro prenderia o dono, porque o funil só aparece depois dela.
       const finalRegistration = input.registrationMode ?? game.registrationMode;
       const finalTrackingId = input.leadTrackingId !== undefined ? input.leadTrackingId : game.leadTrackingId;
-      if (finalSettings.photo.cameraSource === "VISITOR_PHONE" && finalRegistration !== "NONE" && !finalTrackingId) {
-        throw errors.BAD_REQUEST({ message: "Para a foto pelo celular com cadastro, escolha o funil na aba Cadastro e regras (ou use \"Sem cadastro\")." });
+      if (settings?.photo.cameraSource === "VISITOR_PHONE" && finalRegistration !== "NONE" && !finalTrackingId) {
+        throw errors.BAD_REQUEST({ message: "Para a foto pelo celular com cadastro, escolha \"Cadastro rápido\" e o funil na aba Cadastro e regras (ou use \"Sem cadastro\")." });
       }
     }
     // Confirmação ligada sem modelo deixaria o público preso na tela do código (spec 0207).

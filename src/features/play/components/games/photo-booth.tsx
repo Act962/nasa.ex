@@ -77,6 +77,9 @@ export function PhotoBooth({
   /** O visitante pode girar entre foto em pé e deitada; começa no formato do jogo. */
   const [orientation, setOrientation] = useState(photo.frameOrientation);
   const frames = photoFramesOf({ ...photo, frameOrientation: orientation });
+  // Só gira se houver moldura no outro formato (ou se o jogo não usa moldura): senão a foto sairia sem a marca.
+  const canRotate =
+    photoFramesOf(photo).length === 0 || photoFramesOf({ ...photo, frameOrientation: photo.frameOrientation === "portrait" ? "landscape" : "portrait" }).length > 0;
   const [frameIndex, setFrameIndex] = useState(0);
   const thumbsRef = useRef<HTMLDivElement | null>(null);
   const [attempts, setAttempts] = useState(0);
@@ -115,7 +118,7 @@ export function PhotoBooth({
   // Celular virado pela pessoa: a foto acompanha (deitada com a moldura horizontal, e volta).
   // Só no toque e só quando ela vira: totem e tablet presos começam no formato do jogo.
   useEffect(() => {
-    if (isPreview || !window.matchMedia("(pointer: coarse)").matches) return;
+    if (isPreview || !canRotate || !window.matchMedia("(pointer: coarse)").matches) return;
     const landscapeQuery = window.matchMedia("(orientation: landscape)");
     const followDevice = (event: MediaQueryListEvent) => {
       // Depois de tirada, a foto já tem formato: virar o celular não muda a montagem.
@@ -125,7 +128,7 @@ export function PhotoBooth({
     };
     landscapeQuery.addEventListener("change", followDevice);
     return () => landscapeQuery.removeEventListener("change", followDevice);
-  }, [isPreview]);
+  }, [isPreview, canRotate]);
 
   useEffect(() => {
     if (stage !== "countdown") return;
@@ -303,7 +306,7 @@ export function PhotoBooth({
           </div>
         ) : null}
         {stage === "starting" ? <div className="absolute inset-0 grid place-items-center text-xl text-white/80">Ligando a câmera…</div> : null}
-        {isChoosing ? (
+        {isChoosing && canRotate ? (
           <button
             type="button"
             onClick={rotate}

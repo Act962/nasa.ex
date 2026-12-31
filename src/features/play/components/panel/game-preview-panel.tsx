@@ -74,8 +74,9 @@ export function GamePreviewPanel({
     return { prize: prizes[Math.floor(Math.random() * prizes.length)] };
   };
 
+  // Foto Totem: trocar o formato do jogo recomeça a prévia nele.
   // Caça-palavras: a grade é montada uma vez; trocar o nível ou as palavras monta de novo, sem "Reiniciar a prévia".
-  const rendererKey = type === "WORD_SEARCH" ? `${previewKey}-${settings.wordSearchLevel}-${settings.wordSearchWords.join("|")}` : String(previewKey);
+  const rendererKey = type === "WORD_SEARCH" ? `${previewKey}-${settings.wordSearchLevel}-${settings.wordSearchWords.join("|")}` : type === "PHOTO" ? `${previewKey}-${settings.photo.frameOrientation}` : String(previewKey);
 
   const screen = (
     <GameStage settings={settings} className="size-full">

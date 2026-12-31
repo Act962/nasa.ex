@@ -13,7 +13,7 @@ import { createPostsForInstagramAccounts } from "@/features/nasa-planner/server/
 import { submitPostForApproval } from "@/features/nasa-planner/server/approval";
 import { normalizeWhatsappPhoneBr } from "@/utils/format-phone";
 import { fillPlayPhotoVariables, parsePlayGameSettings } from "../lib/play-settings";
-import { markScreenStatusAfterPhoto } from "./photo-slideshow";
+import { initialScreenStatus } from "./photo-slideshow";
 
 // Foto Totem (spec 0206): guarda a foto, manda pelo WhatsApp (com aceite) e cria o post na fila de aprovação
 // do Planner (com aceite de imagem). Nunca publica no Instagram sozinho.
@@ -49,9 +49,10 @@ export async function savePlayPhoto(round: { id: string; organizationId: string;
   if (round.photoKey) return { kind: "already_saved", photoPagePath: playPhotoPagePath(round.id) };
   const key = `${PLAY_PHOTO_PREFIX}${round.organizationId}/${round.id}.jpg`;
   await putJpeg(key, photo);
-  const claimed = await prisma.playRound.updateMany({ where: { id: round.id, photoKey: null }, data: { photoKey: key, status: "PLAYED", playedAt: new Date() } });
+  // Junto com a foto: o telão busca a cada poucos segundos e pularia a que ainda não tem situação.
+  const screenStatus = await initialScreenStatus(round.id);
+  const claimed = await prisma.playRound.updateMany({ where: { id: round.id, photoKey: null }, data: { photoKey: key, screenStatus, status: "PLAYED", playedAt: new Date() } });
   if (claimed.count === 0) return { kind: "already_saved", photoPagePath: playPhotoPagePath(round.id) };
-  await markScreenStatusAfterPhoto(round.id).catch((slideError: unknown) => console.error("[orbita-play] situação da foto no slide falhou", slideError));
   // Envios depois do commit, sem segurar a tela do totem (regra 18).
   void deliverPlayPhoto(round.id, photo).catch((deliveryError: unknown) => console.error("[orbita-play] entrega da foto falhou", deliveryError));
   return { kind: "saved", photoPagePath: playPhotoPagePath(round.id) };

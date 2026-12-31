@@ -2,10 +2,10 @@
 id: 0215
 titulo: Foto Totem — galeria das fotos no painel e foto sem cadastro (com slide)
 dominio: play
-status: aprovada
+status: implementada
 autor: Weydson (Claude)
 criada: 2026-12-30
-atualizada: 2026-12-30
+atualizada: 2026-12-31
 branch: feature/W-play-foto-totem-tela-20261230
 pr:
 peso: completa
@@ -109,3 +109,4 @@ Sem migration. Sem função nova no Inngest.
 
 - 2026-12-30 — criada a partir do teste do Foto Totem no tablet da ORBITA HUB.
 - 2026-12-30 — implementação. Galeria na aba Jogadas ("Fotos" / "Lista"), rota `play.listGamePhotos` e "Baixar todas" em `/api/play/games/<id>/photos-zip` (ZIP sem compressão montado em fluxo, sem lib nova: `zip-stream.ts`). Sem cadastro pelo celular: o celular pula o cadastro e cria a jogada sem lead. A caixinha do slide ficou na **revisão da foto** (antes de usar), não depois de enfeitar: é a mesma tela para quem enfeita e para quem não enfeita. No telão do celular do visitante, a foto aparece com o aceite de imagem **ou** com o aceite de tela. O servidor recusa salvar "Celular do visitante" com cadastro e sem funil (RF-11).
+- 2026-12-31 — revisão do PR #624, com `scripts/play-photo-gallery-check.ts` citando os CA. Telão: não mostra foto tirada do slide pelo dono, e a de quem tirou sem cadastro só aparece se estiver aprovada (com "Aprovar antes", ela entra no slide depois de aprovada, sem passar ao vivo no telão). Totem: vale a última resposta da caixinha, mesmo depois de um envio que falhou. RF-11: o bloqueio vale ao salvar a aba Foto; trocar o cadastro para "rápido" não é barrado, porque o funil só aparece depois da troca, e o celular mostra uma mensagem clara enquanto falta o funil. ZIP: lê a próxima foto só quando o navegador pede (RNF-2). O botão de girar só aparece se houver moldura no outro formato ou se o jogo não usa moldura.
