@@ -1,5 +1,6 @@
 "use client";
 
+import { PHOTO_TRANSITION_OPTIONS } from "../../lib/photo-transitions";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { OfficialTemplatePicker } from "@/features/tracking-chat/components/official-template-picker";
-import { PLAY_PHOTO_MAX_FRAMES, PLAY_PHOTO_VARIABLES, type PlayPhotoSettings } from "../../lib/play-settings";
+import { PLAY_PHOTO_COUNTDOWNS, PLAY_PHOTO_MAX_FRAMES, PLAY_PHOTO_VARIABLES, type PlayPhotoSettings } from "../../lib/play-settings";
 import { PhotoFramesField } from "./photo-frames-field";
 import { MediaField } from "./media-field";
 
@@ -21,16 +22,19 @@ const TEMPLATE_CATEGORIES = ["UTILITY", "MARKETING"] as const;
 export function PhotoTab({
   photo,
   leadTrackingId,
+  registrationMode,
   hasOfficialNumber,
   isSaving,
   onSave,
 }: {
   photo: PlayPhotoSettings;
   leadTrackingId: string | null;
+  registrationMode: "NONE" | "QUICK" | "FORM";
   hasOfficialNumber: boolean;
   isSaving: boolean;
   onSave: (photo: PlayPhotoSettings) => void;
 }) {
+  const isVisitorPhoneBlocked = registrationMode !== "NONE" && !leadTrackingId;
   // Jogo antigo com uma moldura só: aparece como a primeira da lista (spec 0213, RF-3).
   const [draft, setDraft] = useState<PlayPhotoSettings>(() =>
     photo.frames.length === 0 && photo.frameUrl ? { ...photo, frames: [{ id: "legacy", name: "Moldura", url: photo.frameUrl, orientation: photo.frameOrientation }] } : photo,
@@ -84,7 +88,9 @@ export function PhotoTab({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="DEVICE">Câmera do aparelho (embutida ou webcam)</SelectItem>
-                <SelectItem value="VISITOR_PHONE">Celular do visitante (QR no totem)</SelectItem>
+                <SelectItem value="VISITOR_PHONE" disabled={isVisitorPhoneBlocked}>
+                  Celular do visitante (QR no totem)
+                </SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
@@ -92,6 +98,10 @@ export function PhotoTab({
                 ? "A webcam do totem é escolhida nos ajustes do próprio totem (engrenagem com senha)."
                 : "O totem mostra um QR que muda a cada 2 minutos. O visitante tira a foto no próprio celular e ela aparece no telão."}
             </p>
+            {isVisitorPhoneBlocked ? <p className="text-xs text-muted-foreground">Para usar o celular do visitante com cadastro, escolha o funil na aba Cadastro e regras (ou use &quot;Sem cadastro&quot;).</p> : null}
+            {draft.cameraSource === "VISITOR_PHONE" && registrationMode === "NONE" ? (
+              <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Sem cadastro: qualquer pessoa com o QR tira a foto. Não cria lead, não manda WhatsApp nem vai para o Instagram, e não há limite por pessoa.</p>
+            ) : null}
           </div>
           {draft.cameraSource === "VISITOR_PHONE" ? (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -142,6 +152,21 @@ export function PhotoTab({
               </Select>
             </div>
             <div className="space-y-1">
+              <Label>Contagem antes da foto</Label>
+              <Select value={String(draft.countdownSeconds)} onValueChange={(value) => update({ countdownSeconds: Number(value) as PlayPhotoSettings["countdownSeconds"] })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PLAY_PHOTO_COUNTDOWNS.map((seconds) => (
+                    <SelectItem key={seconds} value={String(seconds)}>
+                      {seconds} segundos
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
               <Label>Tentativas por pessoa</Label>
               <Input type="number" min={1} max={5} value={draft.maxAttempts} onChange={(event) => update({ maxAttempts: Math.min(5, Math.max(1, Number(event.target.value) || 1)) })} />
             </div>
@@ -177,6 +202,23 @@ export function PhotoTab({
             <span className="text-base font-semibold">Slide das fotos com o totem parado</span>
           </label>
           <p className="text-xs text-muted-foreground">Quando ninguém está usando, o totem mostra as fotos de quem aceitou aparecer na tela. Nunca mostra nome nem telefone.</p>
+          {draft.slideshow.isEnabled || draft.cameraSource === "VISITOR_PHONE" ? (
+            <div className="space-y-1 sm:max-w-xs">
+              <Label>Animação de troca das fotos</Label>
+              <Select value={draft.transition} onValueChange={(value) => update({ transition: value as PlayPhotoSettings["transition"] })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PHOTO_TRANSITION_OPTIONS.map((option) => (
+                    <SelectItem key={option.id} value={option.id}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           {draft.slideshow.isEnabled ? (
             <>
               <div className="grid gap-3 sm:grid-cols-3">

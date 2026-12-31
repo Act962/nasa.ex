@@ -1,4 +1,5 @@
 import z from "zod";
+import { listGalleryPhotos, PHOTO_SLIDE_FILTERS } from "@/features/play/server/photo-gallery";
 import { setScreenStatus } from "@/features/play/server/photo-slideshow";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
@@ -12,7 +13,7 @@ import { hashPin, isValidPin } from "@/features/play/server/play-secrets";
 // Jogos do Órbita Play no painel (spec 0204, RF-1 a RF-6).
 
 async function findGameInOrg(gameId: string, organizationId: string) {
-  return prisma.playGame.findFirst({ where: { id: gameId, organizationId }, select: { id: true, type: true, settings: true } });
+  return prisma.playGame.findFirst({ where: { id: gameId, organizationId }, select: { id: true, type: true, settings: true, registrationMode: true, leadTrackingId: true } });
 }
 
 function startOfTodayBrt(): Date {
@@ -210,6 +211,15 @@ export const updateGame = playProcedure("canEdit")
     if (game.type === "WORD_SEARCH" && settings && wordsForLevel(settings.wordSearchWords, settings.wordSearchLevel).length === 0) {
       throw errors.BAD_REQUEST({ message: "Nenhuma palavra cabe neste nível. Use palavras menores ou escolha um nível maior." });
     }
+    // Foto pelo celular com cadastro precisa de funil para o lead; sem ele o celular travava num erro genérico (spec 0215, RF-11).
+    if (game.type === "PHOTO" && input.extraSettings?.photo) {
+      // Só ao salvar a aba Foto: barrar a troca do cadastro prenderia o dono, porque o funil só aparece depois dela.
+      const finalRegistration = input.registrationMode ?? game.registrationMode;
+      const finalTrackingId = input.leadTrackingId !== undefined ? input.leadTrackingId : game.leadTrackingId;
+      if (settings?.photo.cameraSource === "VISITOR_PHONE" && finalRegistration !== "NONE" && !finalTrackingId) {
+        throw errors.BAD_REQUEST({ message: "Para a foto pelo celular com cadastro, escolha \"Cadastro rápido\" e o funil na aba Cadastro e regras (ou use \"Sem cadastro\")." });
+      }
+    }
     // Confirmação ligada sem modelo deixaria o público preso na tela do código (spec 0207).
     if (settings?.online.requirePhoneCode && (!settings.online.codeTemplateName || !settings.online.codeTemplateLanguage)) {
       throw errors.BAD_REQUEST({ message: "Escolha o modelo de autenticação para enviar o código." });
@@ -310,6 +320,16 @@ export const listRounds = playProcedure("canView")
     const hasMore = rounds.length > PAGE_SIZE;
     const page = hasMore ? rounds.slice(0, PAGE_SIZE) : rounds;
     return { rounds: page, nextCursor: hasMore ? page[page.length - 1].id : null };
+  });
+
+/** Galeria das fotos do Foto Totem (spec 0215): miniaturas, situação no slide e filtros. */
+export const listGamePhotos = playProcedure("canView")
+  .route({ method: "GET", path: "/play/games/:gameId/photos", summary: "List photos of a Foto Totem game", tags: ["Play"] })
+  .input(z.object({ gameId: z.string(), page: z.number().int().min(0).max(1000).default(0), day: z.string().nullable().optional(), slide: z.enum(PHOTO_SLIDE_FILTERS).default("ALL") }))
+  .handler(async ({ input, context, errors }) => {
+    const game = await findGameInOrg(input.gameId, context.org.id);
+    if (!game) throw errors.NOT_FOUND({ message: "Jogo não encontrado" });
+    return listGalleryPhotos(game.id, { day: input.day, slide: input.slide }, input.page);
   });
 
 /** Cópia com estoque cheio, sem jogadas nem aparelhos: o mesmo jogo no evento e online (spec 0207, RF-5). */

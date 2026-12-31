@@ -161,3 +161,4 @@ uma informação que estava no mês e não foi para o Dia — o Mês continua di
 | --- | --- | --- |
 | 2026-12-18 | João Gabriel | Criada a partir do mock aprovado |
 | 2026-12-30 | Claude (revisão do PR #621) | CB-10; volta o botão "Mensagens"; a lateral começa aberta (os guias do Astro apontam para ela); "Agenda" no painel do lead volta a abrir os compromissos dele, com atalho para a Agenda completa. Conferência: `scripts/agenda-change-professional-check.ts`. |
+| 2026-12-30 | Weydson (Claude) | Lista paginada (10 por página, "Por página" com 10/25/50/100, setas no centro); Agenda mais alta; a lateral de agendas **sempre começa recolhida** (não guarda aberta/fechada) e abre sozinha quando um guia do Astro aponta para ela; colunas fixas com alfinete na lista (até 3, salvas por pessoa, padrão da empresa definido pelo Master; migration `20261230120000_agenda_list_pinned_columns`). |

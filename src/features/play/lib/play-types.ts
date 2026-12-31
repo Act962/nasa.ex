@@ -17,7 +17,9 @@ export type GameRendererProps = {
   /** Quiz: manda as respostas para correção no servidor e devolve o resultado com acertos e posição. */
   onQuizFinish?: (answers: { questionId: string; optionIndex: number | null; elapsedMs: number }[]) => Promise<QuizFinishResult | null>;
   /** Foto Totem: envia a foto montada e devolve o link da página da foto (spec 0206). Ausente = prévia do painel. */
-  onPhotoUpload?: (jpegDataUrl: string) => Promise<string | null>;
+  onPhotoUpload?: (jpegDataUrl: string, options: { acceptsScreen: boolean }) => Promise<string | null>;
+  /** Foto sem cadastro (spec 0215, RF-9): texto da caixinha de aparecer na tela; ausente = sem caixinha. */
+  photoScreenConsentText?: string | null;
   onPhotoDone?: () => void;
   /** Andamento salvo para continuar e a gravação dele (quebra-cabeça, memória, caça-palavras e quiz; specs 0209 e 0210). */
   savedProgress?: unknown;

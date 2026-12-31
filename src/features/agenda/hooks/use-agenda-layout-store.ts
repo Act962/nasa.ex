@@ -30,8 +30,8 @@ interface AgendaLayoutStore {
 export const useAgendaLayoutStore = create<AgendaLayoutStore>()(
   persist(
     (set) => ({
-      // Aberta na primeira vez: é nela que ficam criar agenda e copiar o link (e os guias do Astro).
-      isSidebarOpen: true,
+      // Sempre começa recolhida; abre sozinha quando um guia do Astro aponta para ela (agenda.tsx).
+      isSidebarOpen: false,
       displayMode: "grid",
       setDisplayMode: (displayMode) => set({ displayMode }),
       listColumnOrder: null,

@@ -14,6 +14,7 @@ import {
   loadVisitorPhotoGame,
   VISITOR_IP_HOURLY_LIMIT,
   VisitorPhotoError,
+  isApprovedForScreen,
 } from "@/features/play/server/visitor-photo";
 
 // Foto Totem com o celular do visitante (spec 0211). O celular entra pelo QR do telão (passe que muda a cada 2 min);
@@ -37,6 +38,9 @@ function toFailure(visitorError: unknown): VisitorFailure {
   throw visitorError;
 }
 
+/** Cadastro sem funil escolhido: quem resolve é a organização, não quem está com o celular (spec 0215, RF-11). */
+const MISSING_TRACKING_MESSAGE = "Este jogo ainda não está pronto para receber cadastros. Avise a organização do evento.";
+
 const passInput = { gameId: z.string().max(40), pass: z.string().min(10).max(80) };
 
 export const getVisitorPhotoGame = base
@@ -45,7 +49,7 @@ export const getVisitorPhotoGame = base
   .handler(async ({ input }) => {
     try {
       const { game, settings } = await loadVisitorPhotoGame(input.gameId, input.pass);
-      return { kind: "ok" as const, game: { id: game.id, name: game.name, settings: toDeviceSafeSettings(settings) } };
+      return { kind: "ok" as const, game: { id: game.id, name: game.name, settings: toDeviceSafeSettings(settings), hasRegistration: game.registrationMode !== "NONE" } };
     } catch (visitorError) {
       return toFailure(visitorError);
     }
@@ -57,15 +61,18 @@ export const startVisitorPhoto = base
     z.object({
       ...passInput,
       clientRoundId: z.string().min(8).max(80),
-      quick: z.object({
-        name: z.string().trim().min(2).max(80),
-        phone: z.string().trim().min(10).max(20),
-        email: z.string().trim().email().max(160).nullable(),
-        acceptsPrivacy: z.boolean(),
-        acceptsContact: z.boolean(),
-        acceptsImage: z.boolean(),
-        acceptsScreen: z.boolean().optional(),
-      }),
+      /** Ausente só em jogo "Sem cadastro" (spec 0215, RF-8). */
+      quick: z
+        .object({
+          name: z.string().trim().min(2).max(80),
+          phone: z.string().trim().min(10).max(20),
+          email: z.string().trim().email().max(160).nullable(),
+          acceptsPrivacy: z.boolean(),
+          acceptsContact: z.boolean(),
+          acceptsImage: z.boolean(),
+          acceptsScreen: z.boolean().optional(),
+        })
+        .nullable(),
       tracking: trackingParamsSchema.optional(),
     }),
   )
@@ -75,19 +82,22 @@ export const startVisitorPhoto = base
       const ipHash = onlineIpHash(context.headers);
       if (await hasReachedIpLimit(game.id, ipHash, VISITOR_IP_HOURLY_LIMIT)) throw new OnlinePlayError("limit");
       const accessToken = newOnlineAccessToken();
-      // No celular o cadastro é sempre o rápido: é o que tem telefone para o limite e o aceite de imagem (seção 6).
+      // Com cadastro, no celular é sempre o rápido (telefone para o limite e aceite de imagem, spec 0211).
+      // "Sem cadastro" (spec 0215): jogada sem lead e sem telefone; o freio é o limite por conexão.
+      const isWithoutRegistration = game.registrationMode === "NONE";
+      if (!isWithoutRegistration && !input.quick) throw new OnlinePlayError("not_found");
       const registered = await registerPlayer({
         headers: context.headers,
-        game: { ...game, registrationMode: "QUICK" },
+        game: { ...game, registrationMode: isWithoutRegistration ? "NONE" : "QUICK" },
         deviceId,
         online: { accessTokenHash: sha256(accessToken), ipHash },
         clientRoundId: input.clientRoundId,
         responseJson: null,
-        quick: input.quick,
+        quick: isWithoutRegistration ? undefined : (input.quick ?? undefined),
         tracking: input.tracking,
       });
       if (registered.kind === "already_played") throw new OnlinePlayError("limit");
-      if (registered.kind !== "registered") return registered;
+      if (registered.kind !== "registered") return { kind: "error" as const, reason: "unavailable" as const, message: MISSING_TRACKING_MESSAGE };
       return { kind: "registered" as const, roundId: registered.roundId, accessToken };
     } catch (visitorError) {
       return toFailure(visitorError);
@@ -96,20 +106,23 @@ export const startVisitorPhoto = base
 
 export const uploadVisitorPhoto = base
   .route({ method: "POST", path: "/play/visitor-photo/:gameId/photo", summary: "Save the visitor photo", tags: ["Play"] })
-  .input(z.object({ gameId: z.string().max(40), roundId: z.string().max(40), accessToken: z.string().min(20).max(80), photo: z.string().max(6_000_000) }))
+  .input(z.object({ gameId: z.string().max(40), roundId: z.string().max(40), accessToken: z.string().min(20).max(80), photo: z.string().max(6_000_000), acceptsScreen: z.boolean().optional() }))
   .handler(async ({ input, errors }) => {
     try {
       await resolveOnlineRound(input.gameId, input.roundId, input.accessToken);
       // Só jogada do celular do visitante: canal online, presa a um aparelho, num Foto Totem.
       const round = await prisma.playRound.findFirst({
         where: { id: input.roundId, gameId: input.gameId, channel: "ONLINE", deviceId: { not: null }, game: { type: "PHOTO" } },
-        select: { id: true, organizationId: true, photoKey: true, imageConsent: true, game: { select: { settings: true } } },
+        select: { id: true, organizationId: true, photoKey: true, imageConsent: true, screenConsent: true, game: { select: { settings: true, registrationMode: true } } },
       });
       if (!round) throw new OnlinePlayError("not_found");
+      // Sem cadastro, o aceite do slide vem da caixinha antes de salvar (spec 0215, RF-9). Com cadastro, vale o do cadastro.
+      const screenConsent = round.game.registrationMode === "NONE" ? input.acceptsScreen === true : round.screenConsent;
+      if (screenConsent !== round.screenConsent && !round.photoKey) await prisma.playRound.update({ where: { id: round.id }, data: { screenConsent } });
       const photo = decodePhotoDataUrl(input.photo);
       if (!photo) throw errors.BAD_REQUEST({ message: "Foto inválida ou maior que 4 MB." });
       const saved = await savePlayPhoto(round, photo);
-      return { kind: "saved" as const, photoPagePath: saved.photoPagePath, isOnScreen: round.imageConsent };
+      return { kind: "saved" as const, photoPagePath: saved.photoPagePath, isOnScreen: round.imageConsent || (await isApprovedForScreen(round.id)) };
     } catch (visitorError) {
       return toFailure(visitorError);
     }

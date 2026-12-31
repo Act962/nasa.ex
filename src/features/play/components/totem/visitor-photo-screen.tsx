@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useVisitorScreen } from "../../hooks/use-play-totem";
 import type { PlayGameSettings } from "../../lib/play-settings";
+import { photoTransitionClass } from "../../lib/photo-transitions";
 
 // Telão do Foto Totem em "Celular do visitante" (spec 0211, seção 3.2): QR que muda a cada 2 minutos
 // e as fotos dos visitantes, uma de cada vez, pelo tempo configurado.
@@ -56,8 +57,13 @@ export function VisitorPhotoScreen({ gameId, deviceToken, settings, hideSignal }
 
   if (current) {
     return (
-      <div className="flex w-full flex-col items-center gap-5">
-        <img src={current.imageUrl} alt="Foto de um visitante" className="max-h-[70cqh] max-w-[90cqw] rounded-3xl object-contain shadow-2xl" />
+      <div className="flex w-full flex-col items-center gap-4">
+        <img
+          key={current.roundId}
+          src={current.imageUrl}
+          alt="Foto de um visitante"
+          className={`${current.photoPagePath ? "max-h-[74cqh]" : "max-h-[92cqh]"} max-w-[96cqw] rounded-3xl object-contain shadow-2xl ${photoTransitionClass(settings.photo.transition)}`}
+        />
         {current.photoPagePath ? (
           <div className="flex items-center gap-4 rounded-2xl bg-white/90 p-3 text-slate-900">
             <QRCodeSVG value={`${window.location.origin}${current.photoPagePath}`} size={120} />

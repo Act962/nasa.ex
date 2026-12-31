@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { CameraOffIcon, RotateCcwIcon } from "lucide-react";
+import { CameraOffIcon, ChevronLeftIcon, ChevronRightIcon, RotateCcwIcon, SmartphoneIcon } from "lucide-react";
 import { openCameraStream } from "../../lib/camera-choice";
 import { mediaUrl } from "../../lib/media-url";
 import { photoFramesOf, type PlayGameSettings } from "../../lib/play-settings";
@@ -11,10 +11,9 @@ import { drawPhotoEdits, PhotoEditor, type PhotoEdits } from "./photo-editor";
 // Foto Totem (spec 0206, RF-4 a RF-6, RF-9): câmera com moldura, contagem 3-2-1, revisão e QR para baixar.
 // A foto final (foto + moldura + logo) é montada aqui num canvas e só ela sobe ao servidor.
 
-const COUNTDOWN_SECONDS = 3;
 const JPEG_QUALITY = 0.88;
 const OUTPUT_SIZE = { portrait: { width: 1080, height: 1920 }, landscape: { width: 1920, height: 1080 } } as const;
-const MAX_HEIGHT_CQH = 62;
+const MAX_HEIGHT_CQH = 74;
 
 type Stage = "starting" | "live" | "countdown" | "review" | "edit" | "sending" | "done" | "no_camera";
 
@@ -48,10 +47,13 @@ export function PhotoBooth({
   onFinished,
   isPreview = false,
   phoneEnding,
+  screenConsentText,
 }: {
   settings: PlayGameSettings;
   /** Envia a foto montada; devolve o link da página da foto (para o QR) ou null se falhou. */
-  onUpload: (jpegDataUrl: string) => Promise<string | null>;
+  onUpload: (jpegDataUrl: string, options: { acceptsScreen: boolean }) => Promise<string | null>;
+  /** Foto sem cadastro (spec 0215, RF-9): caixinha desmarcada de aparecer na tela, antes de salvar. */
+  screenConsentText?: string | null;
   onFinished: () => void;
   /** Celular do visitante (spec 0211): fim no celular, com ou sem a foto e o botão de baixar, em vez do QR. */
   phoneEnding?: { showPhoto: boolean; showDownload: boolean; isOnScreen: () => boolean };
@@ -62,18 +64,29 @@ export function PhotoBooth({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [stage, setStage] = useState<Stage>(isPreview ? "live" : "starting");
-  const [count, setCount] = useState(COUNTDOWN_SECONDS);
+  const [count, setCount] = useState<number>(photo.countdownSeconds);
+  const stageRef = useRef(stage);
+  useEffect(() => {
+    stageRef.current = stage;
+  }, [stage]);
   /** Foto crua da câmera (sem moldura): a moldura e a edição entram só na montagem final. */
   const [captured, setCaptured] = useState<string | null>(null);
   const [finalPhoto, setFinalPhoto] = useState<string | null>(null);
   /** Foto já montada (com a edição) que não subiu: a próxima tentativa manda a mesma. */
   const [unsentPhoto, setUnsentPhoto] = useState<string | null>(null);
-  const frames = photoFramesOf(photo);
+  /** O visitante pode girar entre foto em pé e deitada; começa no formato do jogo. */
+  const [orientation, setOrientation] = useState(photo.frameOrientation);
+  const frames = photoFramesOf({ ...photo, frameOrientation: orientation });
+  // Só gira se houver moldura no outro formato (ou se o jogo não usa moldura): senão a foto sairia sem a marca.
+  const canRotate =
+    photoFramesOf(photo).length === 0 || photoFramesOf({ ...photo, frameOrientation: photo.frameOrientation === "portrait" ? "landscape" : "portrait" }).length > 0;
   const [frameIndex, setFrameIndex] = useState(0);
+  const thumbsRef = useRef<HTMLDivElement | null>(null);
   const [attempts, setAttempts] = useState(0);
   const [photoLink, setPhotoLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const size = OUTPUT_SIZE[photo.frameOrientation];
+  const [acceptsScreen, setAcceptsScreen] = useState(false);
+  const size = OUTPUT_SIZE[orientation];
   const frameSource = mediaUrl(frames[Math.min(frameIndex, frames.length - 1)]?.url ?? null);
   const logoSource = photo.logoPosition === "none" ? null : mediaUrl(settings.logoUrl);
 
@@ -101,6 +114,21 @@ export function PhotoBooth({
       streamRef.current = null;
     };
   }, [isPreview, photo.facingMode]);
+
+  // Celular virado pela pessoa: a foto acompanha (deitada com a moldura horizontal, e volta).
+  // Só no toque e só quando ela vira: totem e tablet presos começam no formato do jogo.
+  useEffect(() => {
+    if (isPreview || !canRotate || !window.matchMedia("(pointer: coarse)").matches) return;
+    const landscapeQuery = window.matchMedia("(orientation: landscape)");
+    const followDevice = (event: MediaQueryListEvent) => {
+      // Depois de tirada, a foto já tem formato: virar o celular não muda a montagem.
+      if (stageRef.current !== "live" && stageRef.current !== "starting") return;
+      setOrientation(event.matches ? "landscape" : "portrait");
+      setFrameIndex(0);
+    };
+    landscapeQuery.addEventListener("change", followDevice);
+    return () => landscapeQuery.removeEventListener("change", followDevice);
+  }, [isPreview, canRotate]);
 
   useEffect(() => {
     if (stage !== "countdown") return;
@@ -168,7 +196,7 @@ export function PhotoBooth({
   async function upload(composed: string) {
     setStage("sending");
     setFinalPhoto(composed);
-    const link = await onUpload(composed);
+    const link = await onUpload(composed, { acceptsScreen: Boolean(screenConsentText) && acceptsScreen });
     if (!link) {
       setUnsentPhoto(composed);
       setError("Não deu para enviar a foto. Tente de novo.");
@@ -235,12 +263,22 @@ export function PhotoBooth({
     );
   }
 
-  // Com a escolha de molduras embaixo, a câmera fica menor para tudo caber na tela.
-  const maxHeightCqh = frames.length > 1 ? MAX_HEIGHT_CQH - 14 : MAX_HEIGHT_CQH;
-  const widthStyle = `min(88cqw, ${((maxHeightCqh * size.width) / size.height).toFixed(2)}cqh)`;
+  const widthStyle = `min(94cqw, ${((MAX_HEIGHT_CQH * size.width) / size.height).toFixed(2)}cqh)`;
+  const isChoosing = stage === "live" || stage === "starting";
+
+  function selectFrame(nextIndex: number) {
+    const index = (nextIndex + frames.length) % frames.length;
+    setFrameIndex(index);
+    thumbsRef.current?.children[index]?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }
+
+  function rotate() {
+    setOrientation((current) => (current === "portrait" ? "landscape" : "portrait"));
+    setFrameIndex(0);
+  }
 
   if (stage === "edit" && captured) {
-    return <PhotoEditor photoDataUrl={captured} frameSource={frameSource} aspect={aspect} widthStyle={`min(80cqw, ${((50 * size.width) / size.height).toFixed(2)}cqh)`} editSeconds={photo.editSeconds} buttonStyle={buttonStyle} onDone={(edits) => void send(edits)} />;
+    return <PhotoEditor photoDataUrl={captured} frameSource={frameSource} aspect={aspect} widthStyle={`min(90cqw, ${((58 * size.width) / size.height).toFixed(2)}cqh)`} editSeconds={photo.editSeconds} buttonStyle={buttonStyle} onDone={(edits) => void send(edits)} />;
   }
 
   return (
@@ -268,27 +306,44 @@ export function PhotoBooth({
           </div>
         ) : null}
         {stage === "starting" ? <div className="absolute inset-0 grid place-items-center text-xl text-white/80">Ligando a câmera…</div> : null}
-      </div>
-
-      {frames.length > 1 && (stage === "live" || stage === "starting") ? (
-        <div className="w-full max-w-xl space-y-2 text-center">
-          <p className="text-lg font-bold">Escolha sua moldura</p>
-          <div className="flex justify-center gap-2 overflow-x-auto px-2 pb-1 [scrollbar-width:none]">
-            {frames.map((frame, index) => (
-              <button
-                key={frame.id}
-                type="button"
-                onClick={() => setFrameIndex(index)}
-                aria-label={`Moldura ${frame.name}`}
-                className={`relative shrink-0 overflow-hidden rounded-[4px] border-[3px] bg-slate-800 ${index === frameIndex ? "border-white" : "border-transparent opacity-70"}`}
-                style={{ aspectRatio: aspect, height: "min(14cqh, 120px)" }}
-              >
-                <img src={mediaUrl(frame.url) ?? ""} alt="" className="absolute inset-0 size-full" />
+        {isChoosing && canRotate ? (
+          <button
+            type="button"
+            onClick={rotate}
+            aria-label={orientation === "portrait" ? "Girar para foto deitada" : "Girar para foto em pé"}
+            className="absolute right-3 top-3 z-10 grid size-12 place-items-center rounded-full bg-black/55 text-white shadow-lg backdrop-blur active:scale-95"
+          >
+            <SmartphoneIcon className={`size-6 transition-transform duration-300 ${orientation === "landscape" ? "rotate-90" : ""}`} />
+          </button>
+        ) : null}
+        {isChoosing && frames.length > 1 ? (
+          <div className="absolute inset-x-0 bottom-0 z-10 space-y-1 bg-gradient-to-t from-black/70 via-black/35 to-transparent px-2 pb-2 pt-5 text-center text-white">
+            <p className="text-sm font-bold drop-shadow">Escolha sua moldura</p>
+            <div className="flex items-center justify-center gap-1">
+              <button type="button" onClick={() => selectFrame(frameIndex - 1)} aria-label="Moldura anterior" className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20 active:scale-95">
+                <ChevronLeftIcon className="size-5" />
               </button>
-            ))}
+              <div ref={thumbsRef} className="flex min-w-0 gap-2 overflow-x-auto px-1 [scrollbar-width:none]">
+                {frames.map((frame, index) => (
+                  <button
+                    key={frame.id}
+                    type="button"
+                    onClick={() => selectFrame(index)}
+                    aria-label={`Moldura ${frame.name}`}
+                    className={`relative shrink-0 overflow-hidden rounded-[3px] border-2 bg-slate-800 ${index === frameIndex ? "border-white" : "border-transparent opacity-70"}`}
+                    style={{ aspectRatio: aspect, height: orientation === "portrait" ? "min(7cqh, 60px)" : "min(5cqh, 44px)" }}
+                  >
+                    <img src={mediaUrl(frame.url) ?? ""} alt="" className="absolute inset-0 size-full" />
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={() => selectFrame(frameIndex + 1)} aria-label="Próxima moldura" className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20 active:scale-95">
+                <ChevronRightIcon className="size-5" />
+              </button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       {error ? <p className="rounded-xl bg-red-600/90 px-4 py-2 text-lg font-semibold text-white">{error}</p> : null}
 
@@ -298,7 +353,7 @@ export function PhotoBooth({
           disabled={stage !== "live" || isPreview}
           onClick={() => {
             setError(null);
-            setCount(COUNTDOWN_SECONDS);
+            setCount(photo.countdownSeconds);
             setStage("countdown");
           }}
           className="rounded-full px-12 py-5 text-2xl font-extrabold shadow-lg active:scale-[0.98] disabled:opacity-60"
@@ -306,6 +361,13 @@ export function PhotoBooth({
         >
           Tirar foto
         </button>
+      ) : null}
+
+      {(stage === "review" || stage === "sending") && screenConsentText ? (
+        <label className="flex max-w-md cursor-pointer items-start gap-3 rounded-2xl bg-black/35 px-4 py-3 text-left text-base">
+          <input type="checkbox" checked={acceptsScreen} onChange={(event) => setAcceptsScreen(event.target.checked)} className="mt-1 size-5 shrink-0 accent-current" />
+          <span>{screenConsentText}</span>
+        </label>
       ) : null}
 
       {stage === "review" || stage === "sending" ? (

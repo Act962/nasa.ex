@@ -274,7 +274,15 @@ const DEFAULT_PHOTO = {
   editSeconds: 90,
   screenConsentText: "Aceito que minha foto apareça na tela do totem.",
   slideshow: { isEnabled: false, seconds: 5, periodHours: 24 as 6 | 24 | 72, moderation: "DIRECT" as "DIRECT" | "APPROVE" },
+  transition: "fade" as PlayPhotoTransition,
+  countdownSeconds: 3 as PlayPhotoCountdown,
 };
+
+export const PLAY_PHOTO_COUNTDOWNS = [3, 5, 10] as const;
+export type PlayPhotoCountdown = (typeof PLAY_PHOTO_COUNTDOWNS)[number];
+
+export const PLAY_PHOTO_TRANSITIONS = ["fade", "zoom", "slide", "rise", "none"] as const;
+export type PlayPhotoTransition = (typeof PLAY_PHOTO_TRANSITIONS)[number];
 
 export type PlayPhotoFrame = { id: string; name: string; url: string; orientation: "portrait" | "landscape" };
 export const PLAY_PHOTO_MAX_FRAMES = 8;
@@ -328,6 +336,10 @@ export const playPhotoSettingsSchema = z
         moderation: z.enum(["DIRECT", "APPROVE"]).catch("DIRECT"),
       })
       .catch(DEFAULT_PHOTO.slideshow),
+    /** Como uma foto entra no lugar da outra, no slide e no telão. */
+    transition: z.enum(PLAY_PHOTO_TRANSITIONS).catch(DEFAULT_PHOTO.transition),
+    /** Contagem antes de tirar a foto. */
+    countdownSeconds: z.union([z.literal(3), z.literal(5), z.literal(10)]).catch(DEFAULT_PHOTO.countdownSeconds),
   })
   .catch(DEFAULT_PHOTO);
 

@@ -206,10 +206,10 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
     return { prize: outcome.draw.prize, correct: outcome.correct, total: outcome.total, rankPosition: outcome.rankPosition };
   };
 
-  const handlePhotoUpload = async (jpegDataUrl: string): Promise<string | null> => {
+  const handlePhotoUpload = async (jpegDataUrl: string, options: { acceptsScreen: boolean }): Promise<string | null> => {
     if (!roundId || !navigator.onLine) return null;
     try {
-      const outcome = await photoUpload.mutateAsync({ gameId, deviceToken, roundId, photo: jpegDataUrl });
+      const outcome = await photoUpload.mutateAsync({ gameId, deviceToken, roundId, photo: jpegDataUrl, acceptsScreen: options.acceptsScreen });
       return `${window.location.origin}${outcome.photoPagePath}`;
     } catch {
       return null;
@@ -303,6 +303,7 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
             onPlay={handlePlay}
             onQuizFinish={handleQuizFinish}
             onPhotoUpload={handlePhotoUpload}
+            photoScreenConsentText={game.registrationMode === "NONE" && settings.photo.slideshow.isEnabled ? settings.photo.screenConsentText : null}
             onPhotoDone={resetToStart}
             savedProgress={puzzleProgress}
             onSaveProgress={handlePuzzleSave}

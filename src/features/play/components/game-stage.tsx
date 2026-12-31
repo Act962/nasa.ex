@@ -17,7 +17,7 @@ export function GameStage({ settings, children, className, isPageScroll = false 
       ? { backgroundImage: `linear-gradient(160deg, ${background.color}, ${background.gradientTo})` }
       : { backgroundColor: background.color };
   return (
-    <div className={`relative flex flex-col items-center ${isPageScroll ? "overflow-x-hidden" : "overflow-hidden"} ${className ?? ""}`} style={{ ...backgroundStyle, color: settings.colors.text, fontFamily: settings.fontFamily ?? undefined }}>
+    <div className={`relative flex flex-col items-center ${isPageScroll ? "overflow-x-clip" : "overflow-hidden"} ${className ?? ""}`} style={{ ...backgroundStyle, color: settings.colors.text, fontFamily: settings.fontFamily ?? undefined }}>
       {background.kind === "image" && image ? <img src={image} alt="" className={`${isPageScroll ? "fixed" : "absolute"} inset-0 size-full object-cover`} /> : null}
       {/* Vídeo sem som e em loop; se não carregar, fica a cor de fundo (CA-10). */}
       {background.kind === "video" && video ? <video src={video} autoPlay muted loop playsInline className={`${isPageScroll ? "fixed" : "absolute"} inset-0 size-full object-cover`} /> : null}

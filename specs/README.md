@@ -252,6 +252,7 @@ rascunho ──▶ em-revisao ──▶ aprovada ──▶ implementada
 | [0211](play/0211-foto-totem-cameras-e-celular-do-visitante.md) | Órbita Play — Foto Totem com webcam e com o celular do visitante | play | aprovada |
 | [0212](forge/0212-arquivar-produto-do-comercial.md) | Comercial — arquivar produto que já está em propostas | forge | aprovada |
 | [0213](play/0213-foto-totem-molduras-edicao-e-slide.md) | Órbita Play — Foto Totem com várias molduras, edição e slide | play | aprovada |
+| [0215](play/0215-foto-totem-galeria-e-foto-sem-cadastro.md) | Foto Totem — galeria das fotos no painel e foto sem cadastro (com slide) | play | aprovada |
 | [0214](tracking-chat/0214-conversa-acompanha-o-numero.md) | Chat — a conversa acompanha o número em que o cliente escreve | tracking-chat | implementada |
 
 ---

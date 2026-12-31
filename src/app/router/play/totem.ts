@@ -244,15 +244,19 @@ export const getTotemQuizRanking = base
 
 export const uploadTotemPhoto = base
   .route({ method: "POST", path: "/play/totem/:gameId/photo", summary: "Save the Photo Totem picture", tags: ["Play"] })
-  .input(z.object({ ...deviceInput, roundId: z.string(), photo: z.string().max(6_000_000) }))
+  .input(z.object({ ...deviceInput, roundId: z.string(), photo: z.string().max(6_000_000), acceptsScreen: z.boolean().optional() }))
   .handler(async ({ input, errors }) => {
     const device = await deviceOrThrow(input.gameId, input.deviceToken, errors);
     // Só uma jogada daquele aparelho, de um Foto Totem (spec 0206, seção 6).
     const round = await prisma.playRound.findFirst({
       where: { id: input.roundId, gameId: input.gameId, deviceId: device.id, game: { type: "PHOTO" } },
-      select: { id: true, organizationId: true, photoKey: true },
+      select: { id: true, organizationId: true, photoKey: true, screenConsent: true, game: { select: { registrationMode: true } } },
     });
     if (!round) throw errors.NOT_FOUND({ message: "Jogada não encontrada" });
+    // Sem cadastro, o aceite do slide vem da caixinha antes de salvar (spec 0215, RF-9).
+    // Vale a última resposta: quem marcou, viu o envio falhar e desmarcou não aparece.
+    const screenConsent = round.game.registrationMode === "NONE" ? input.acceptsScreen === true : round.screenConsent;
+    if (screenConsent !== round.screenConsent && !round.photoKey) await prisma.playRound.update({ where: { id: round.id }, data: { screenConsent } });
     const photo = decodePhotoDataUrl(input.photo);
     if (!photo) throw errors.BAD_REQUEST({ message: "Foto inválida ou maior que 4 MB." });
     return savePlayPhoto(round, photo);

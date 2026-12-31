@@ -23,7 +23,7 @@ export function GameRenderer(props: GameRendererProps) {
   if (props.type === "QUIZ") return <QuizGame {...props} />;
   if (props.type === "BINGO" || props.type === "WORD_GAME") return <LivePreview {...props} />;
   if (props.type === "PHOTO") {
-    return <PhotoBooth settings={props.settings} onUpload={props.onPhotoUpload ?? (async () => null)} onFinished={props.onPhotoDone ?? (() => undefined)} isPreview={!props.onPhotoUpload} />;
+    return <PhotoBooth settings={props.settings} screenConsentText={props.photoScreenConsentText} onUpload={props.onPhotoUpload ?? (async () => null)} onFinished={props.onPhotoDone ?? (() => undefined)} isPreview={!props.onPhotoUpload} />;
   }
   return <RouletteGame {...props} />;
 }

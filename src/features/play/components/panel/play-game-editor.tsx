@@ -17,6 +17,7 @@ import { PrizesTab } from "./prizes-tab";
 import { RulesTab, type RulesChanges } from "./rules-tab";
 import { TotemTab } from "./totem-tab";
 import { RoundsTab } from "./rounds-tab";
+import { PhotoRoundsSwitch } from "./photo-gallery-tab";
 import { QuizTab } from "./quiz-tab";
 import { PhotoTab } from "./photo-tab";
 import { OnlineTab } from "./online-tab";
@@ -217,6 +218,7 @@ function PlayGameEditorBody({ gameId, data }: { gameId: string; data: NonNullabl
             <PhotoTab
               photo={game.settings.photo}
               leadTrackingId={game.leadTrackingId}
+              registrationMode={game.registrationMode}
               hasOfficialNumber={Boolean(options?.trackings.find((tracking) => tracking.id === game.leadTrackingId)?.hasOfficialNumber)}
               isSaving={updateGame.isPending}
               onSave={(photo) => updateGame.mutate({ gameId, extraSettings: { photo } }, { onSuccess: () => toast.success("Foto salva"), onError: (error) => toast.error(error.message) })}
@@ -262,7 +264,7 @@ function PlayGameEditorBody({ gameId, data }: { gameId: string; data: NonNullabl
           </TabsContent>
         ) : null}
         <TabsContent value="rounds" className="pt-4">
-          <RoundsTab gameId={gameId} />
+          {game.type === "PHOTO" ? <PhotoRoundsSwitch gameId={gameId} /> : <RoundsTab gameId={gameId} />}
         </TabsContent>
       </Tabs>
       </div>

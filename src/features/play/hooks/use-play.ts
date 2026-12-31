@@ -17,6 +17,8 @@ export const usePlayGame = (gameId: string) => useQuery(orpc.play.getGame.queryO
 export const usePlayGameOptions = () => useQuery(orpc.play.listGameOptions.queryOptions());
 
 export const usePlayRounds = (gameId: string) => useQuery(orpc.play.listRounds.queryOptions({ input: { gameId } }));
+export const usePlayGamePhotos = (input: { gameId: string; page: number; day: string | null; slide: "ALL" | "ON" | "PENDING" | "OFF" | "NO_CONSENT" }) =>
+  useQuery({ ...orpc.play.listGamePhotos.queryOptions({ input }), placeholderData: (previous) => previous });
 
 export const useCreatePlayGame = () => {
   const invalidate = useInvalidatePlay();

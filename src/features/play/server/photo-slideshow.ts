@@ -8,11 +8,12 @@ import { parsePlayGameSettings } from "../lib/play-settings";
 export const SLIDESHOW_MAX_PHOTOS = 30;
 
 /** Situação inicial da foto no slide: aprovada direto, à espera de aprovação, ou nenhuma (sem aceite). */
-export async function markScreenStatusAfterPhoto(roundId: string): Promise<void> {
+export async function initialScreenStatus(roundId: string): Promise<"PENDING" | "APPROVED" | null> {
   const round = await prisma.playRound.findUnique({ where: { id: roundId }, select: { screenConsent: true, screenStatus: true, game: { select: { settings: true } } } });
-  if (!round?.screenConsent || round.screenStatus) return;
+  if (!round?.screenConsent) return null;
+  if (round.screenStatus === "PENDING" || round.screenStatus === "APPROVED") return round.screenStatus;
   const { slideshow } = parsePlayGameSettings(round.game.settings).photo;
-  await prisma.playRound.update({ where: { id: roundId }, data: { screenStatus: slideshow.moderation === "APPROVE" ? "PENDING" : "APPROVED" } });
+  return slideshow.moderation === "APPROVE" ? "PENDING" : "APPROVED";
 }
 
 /** Fotos do slide: nunca devolve nome, telefone ou lead (seção 5). */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useVisitorPhotoGame, useVisitorPhotoStart, useVisitorPhotoUpload } from "../../hooks/use-play-visitor-photo";
 import { photoShowsOn } from "../../lib/play-settings";
@@ -31,14 +31,14 @@ export function VisitorPhotoApp({ gameId }: { gameId: string }) {
   const { settings } = data.game;
   const photo = settings.photo;
 
-  const handleRegister = (payload: QuickRegistrationPayload) => {
+  const handleRegister = (payload: QuickRegistrationPayload | null) => {
     setMessage(null);
     start.mutate(
       {
         gameId,
         pass,
         clientRoundId,
-        quick: { ...payload, email: payload.email ?? null, acceptsImage: Boolean(payload.acceptsImage), acceptsScreen: Boolean(payload.acceptsScreen) },
+        quick: payload ? { ...payload, email: payload.email ?? null, acceptsImage: Boolean(payload.acceptsImage), acceptsScreen: Boolean(payload.acceptsScreen) } : null,
       },
       {
         onSuccess: (result) => {
@@ -54,10 +54,10 @@ export function VisitorPhotoApp({ gameId }: { gameId: string }) {
     );
   };
 
-  const handleUpload = async (jpegDataUrl: string): Promise<string | null> => {
+  const handleUpload = async (jpegDataUrl: string, options: { acceptsScreen: boolean }): Promise<string | null> => {
     if (!round) return null;
     try {
-      const result = await upload.mutateAsync({ gameId, roundId: round.roundId, accessToken: round.accessToken, photo: jpegDataUrl });
+      const result = await upload.mutateAsync({ gameId, roundId: round.roundId, accessToken: round.accessToken, photo: jpegDataUrl, acceptsScreen: options.acceptsScreen });
       if (result.kind !== "saved") {
         setMessage(result.message);
         return null;
@@ -74,11 +74,15 @@ export function VisitorPhotoApp({ gameId }: { gameId: string }) {
       <div className="flex w-full flex-1 flex-col items-center justify-center gap-6 px-4 py-8 text-center">
         <h1 className="text-3xl font-extrabold">{settings.texts.title}</h1>
         {message ? <p className="rounded-xl bg-red-600/90 px-4 py-2 text-base font-semibold text-white">{message}</p> : null}
-        {screen === "quick" ? (
+        {screen === "quick" && !data.game.hasRegistration ? (
+          // Sem cadastro (spec 0215, RF-8): direto para a câmera, sem nome nem telefone.
+          <StartWithoutRegistration isStarting={start.isPending} hasFailed={Boolean(message)} onStart={() => handleRegister(null)} />
+        ) : screen === "quick" ? (
           <QuickRegistration settings={settings} isSubmitting={start.isPending} imageConsentText={`${photo.imageConsentText} A foto pode aparecer no telão do evento.`} onSubmit={handleRegister} />
         ) : (
           <PhotoBooth
             settings={settings}
+            screenConsentText={!data.game.hasRegistration && (photo.slideshow.isEnabled || photoShowsOn(photo.showResultOn, "SCREEN")) ? photo.screenConsentText : null}
             onUpload={handleUpload}
             onFinished={() => undefined}
             phoneEnding={{
@@ -90,5 +94,21 @@ export function VisitorPhotoApp({ gameId }: { gameId: string }) {
         )}
       </div>
     </GameStage>
+  );
+}
+
+function StartWithoutRegistration({ isStarting, hasFailed, onStart }: { isStarting: boolean; hasFailed: boolean; onStart: () => void }) {
+  const onStartRef = useRef(onStart);
+  useEffect(() => {
+    onStartRef.current = onStart;
+  });
+  useEffect(() => {
+    onStartRef.current();
+  }, []);
+  if (!hasFailed) return <p className="text-lg opacity-80">{isStarting ? "Abrindo a câmera…" : "Preparando…"}</p>;
+  return (
+    <button type="button" onClick={onStart} disabled={isStarting} className="rounded-full bg-white px-8 py-3 text-lg font-bold text-black disabled:opacity-60">
+      Tentar de novo
+    </button>
   );
 }

@@ -323,77 +323,79 @@ model Organization {
   // autorização — ver specs/trafego/0008 §CB-9.
   appScope String? @map("app_scope")
 
-  members                Member[]
-  customReminders        Reminder[]
-  seiProcessLinks        SeiProcessLink[]
-  invitations            Invitation[]
-  inviteLinks            OrganizationInviteLink[]
-  trackings              Tracking[]
-  tags                   Tag[]
-  tagGroups              TagGroup[]
-  whatsappInstances      WhatsAppInstance[]
-  broadcasts             Broadcast[]
-  actions                Action[]
-  insightShares          InsightShares[]
-  agendas                Agenda[]
-  agendaRooms            AgendaRoom[]
+  members                 Member[]
+  customReminders         Reminder[]
+  seiProcessLinks         SeiProcessLink[]
+  invitations             Invitation[]
+  inviteLinks             OrganizationInviteLink[]
+  trackings               Tracking[]
+  tags                    Tag[]
+  tagGroups               TagGroup[]
+  whatsappInstances       WhatsAppInstance[]
+  broadcasts              Broadcast[]
+  actions                 Action[]
+  insightShares           InsightShares[]
+  agendas                 Agenda[]
+  agendaRooms             AgendaRoom[]
   /// Nome do que a empresa chama de sala (spec 0192): "Sala"/"Salas", "Consultório"/"Consultórios". Nulo = "Sala"/"Salas".
-  agendaRoomLabel       String?   @map("agenda_room_label")
-  agendaRoomLabelPlural String?   @map("agenda_room_label_plural")
+  agendaRoomLabel         String?                    @map("agenda_room_label")
+  agendaRoomLabelPlural   String?                    @map("agenda_room_label_plural")
   /// Grupo de etiquetas que vira a lista de procedimentos do agendamento; o nome do grupo é o rótulo na tela.
-  agendaProcedureGroupId String?  @map("agenda_procedure_group_id")
-  agendaProcedureGroup   TagGroup? @relation("OrganizationAgendaProcedureGroup", fields: [agendaProcedureGroupId], references: [id], onDelete: SetNull)
-  widgets                Widget[]
-  platformIntegrations   PlatformIntegration[]
-  nerpCatalogIntegration NerpCatalogIntegration?
-  catalogOrders          CatalogOrder[]
-  salesApprovers         SalesApprover[]
-  loyaltyProgram         LoyaltyProgram?
-  loyaltyRewards         LoyaltyReward[]
-  loyaltyMembers         LoyaltyMember[]
-  loyaltyCampaigns       LoyaltyCampaign[]
-  forgeProducts          ForgeProduct[]
-  forgeProposals         ForgeProposal[]
-  forgeContracts         ForgeContract[]
-  forgeTemplates         ForgeContractTemplate[]
-  forgeSettings          ForgeSettings?
-  forgeEventRules        ForgeEventRule[]
-  forgePriceItems        ForgePriceItem[]
-  forgePriceSuggestions  ForgePriceSuggestion[]
-  forgeSimulations       ForgeSimulation[]
-  plan                   Plan?                      @relation(fields: [planId], references: [id], onDelete: SetNull)
-  starTransactions       StarTransaction[]
-  usageEvents            UsageEvent[]
-  aiCreditEntries        AiCreditEntry[]
-  workspaceIntegrations  WorkspaceIntegration[]
-  memberStarBudgets      MemberStarBudget[]
-  nboxFolders            NBoxFolder[]
-  nboxItems              NBoxItem[]
-  trafegoOrders          TrafegoOrder[]
-  nasaPlanners           NasaPlanner[]
-  metaPublishAccounts    MetaPublishAccount[]
-  brandKitAssets         BrandKitAsset[]
-  brandKits              BrandKit[]
-  orgPermissions         OrgPermission[]
-  memberAppPermissions   MemberAppPermission[]
-  activityLogs           OrgActivityLog[]
-  systemActivityLogs     SystemActivityLog[]
-  userPresences          UserPresence[]
-  userSessionRollups     UserSessionRollup[]
-  publicPageViews        PublicPageView[]
-  savedInsightReports    SavedInsightReport[]
-  insightReportFolders   InsightReportFolder[]
-  savedReportCompares    SavedReportCompare[]
-  insightLayout          OrganizationInsightLayout?
-  workspaces             Workspace[]
-  form                   Form[]
-  workspaceFolders       WorkspaceFolder[]
-  sentShares             ActionShare[]              @relation("SentShares")
-  receivedShares         ActionShare[]              @relation("ReceivedShares")
-  starRules              StarRule[]
-  spacePoints            UserSpacePoint[]
-  spacePointTransactions SpacePointTransaction[]
-  spacePointPrizes       SpacePointRankingPrize[]
+  agendaProcedureGroupId  String?                    @map("agenda_procedure_group_id")
+  agendaProcedureGroup    TagGroup?                  @relation("OrganizationAgendaProcedureGroup", fields: [agendaProcedureGroupId], references: [id], onDelete: SetNull)
+  /// Colunas fixas da lista da Agenda definidas pelo Master como padrão da empresa (até 3).
+  agendaListPinnedColumns String[]                   @default([]) @map("agenda_list_pinned_columns")
+  widgets                 Widget[]
+  platformIntegrations    PlatformIntegration[]
+  nerpCatalogIntegration  NerpCatalogIntegration?
+  catalogOrders           CatalogOrder[]
+  salesApprovers          SalesApprover[]
+  loyaltyProgram          LoyaltyProgram?
+  loyaltyRewards          LoyaltyReward[]
+  loyaltyMembers          LoyaltyMember[]
+  loyaltyCampaigns        LoyaltyCampaign[]
+  forgeProducts           ForgeProduct[]
+  forgeProposals          ForgeProposal[]
+  forgeContracts          ForgeContract[]
+  forgeTemplates          ForgeContractTemplate[]
+  forgeSettings           ForgeSettings?
+  forgeEventRules         ForgeEventRule[]
+  forgePriceItems         ForgePriceItem[]
+  forgePriceSuggestions   ForgePriceSuggestion[]
+  forgeSimulations        ForgeSimulation[]
+  plan                    Plan?                      @relation(fields: [planId], references: [id], onDelete: SetNull)
+  starTransactions        StarTransaction[]
+  usageEvents             UsageEvent[]
+  aiCreditEntries         AiCreditEntry[]
+  workspaceIntegrations   WorkspaceIntegration[]
+  memberStarBudgets       MemberStarBudget[]
+  nboxFolders             NBoxFolder[]
+  nboxItems               NBoxItem[]
+  trafegoOrders           TrafegoOrder[]
+  nasaPlanners            NasaPlanner[]
+  metaPublishAccounts     MetaPublishAccount[]
+  brandKitAssets          BrandKitAsset[]
+  brandKits               BrandKit[]
+  orgPermissions          OrgPermission[]
+  memberAppPermissions    MemberAppPermission[]
+  activityLogs            OrgActivityLog[]
+  systemActivityLogs      SystemActivityLog[]
+  userPresences           UserPresence[]
+  userSessionRollups      UserSessionRollup[]
+  publicPageViews         PublicPageView[]
+  savedInsightReports     SavedInsightReport[]
+  insightReportFolders    InsightReportFolder[]
+  savedReportCompares     SavedReportCompare[]
+  insightLayout           OrganizationInsightLayout?
+  workspaces              Workspace[]
+  form                    Form[]
+  workspaceFolders        WorkspaceFolder[]
+  sentShares              ActionShare[]              @relation("SentShares")
+  receivedShares          ActionShare[]              @relation("ReceivedShares")
+  starRules               StarRule[]
+  spacePoints             UserSpacePoint[]
+  spacePointTransactions  SpacePointTransaction[]
+  spacePointPrizes        SpacePointRankingPrize[]
 
   // NASA Payment
   paymentBankAccounts         PaymentBankAccount[]
@@ -580,14 +582,18 @@ model Organization {
 }
 
 model Member {
-  id             String       @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  userId         String
-  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role           String
-  cargo          String?      @map("cargo")
-  createdAt      DateTime
+  id                      String       @id @default(cuid())
+  organizationId          String
+  organization            Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId                  String
+  user                    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role                    String
+  cargo                   String?      @map("cargo")
+  createdAt               DateTime
+  /// Colunas fixas da lista da Agenda escolhidas pela pessoa (até 3). Só valem com `agendaListPinnedSetAt` preenchido.
+  agendaListPinnedColumns String[]     @default([]) @map("agenda_list_pinned_columns")
+  /// Nulo = a pessoa usa o padrão da empresa.
+  agendaListPinnedSetAt   DateTime?    @map("agenda_list_pinned_set_at")
 
   salesGoalEntries SalesGoalEntry[]
   timeClockProfile TimeClockProfile?
@@ -735,9 +741,9 @@ model Tracking {
   /// Destinos de webhook restritos a este funil (spec 0176).
   webhookEndpoints WebhookEndpoint[]
 
-  @@map("tracking")
-
   journeySenderFor Workspace[] @relation("WorkspaceJourneySender")
+
+  @@map("tracking")
 }
 
 enum IdleAutomationMessageMode {
@@ -1322,7 +1328,7 @@ model Lead {
   trafegoPendingPurchases   TrafegoPendingPurchase[]
   astroChatVisitors         AstroChatVisitor[]
   seiProcessLinks           SeiProcessLink[]
-  playRounds     PlayRound[]
+  playRounds                PlayRound[]
 
   @@unique([phone, trackingId])
   @@index([trackingId])
@@ -1370,16 +1376,16 @@ model Tag {
   /// o grupo só adiciona contexto/badge visual ao redor.
   tagGroupId String? @map("tag_group_id")
 
-  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  tracking         Tracking?        @relation(fields: [trackingId], references: [id], onDelete: Cascade)
-  agenda           Agenda?          @relation(fields: [agendaId], references: [id], onDelete: SetNull)
-  archivedBy       User?            @relation("TagArchiver", fields: [archivedById], references: [id], onDelete: SetNull)
-  tagGroup         TagGroup?        @relation(fields: [tagGroupId], references: [id], onDelete: SetNull)
-  leadTags         LeadTag[]
-  forgeAcceptedFor ForgeSettings[]  @relation("ForgeSettingsProposalAcceptedTag")
-  forgeRejectedFor ForgeSettings[]  @relation("ForgeSettingsProposalRejectedTag")
-  forgeSignedFor   ForgeSettings[]  @relation("ForgeSettingsContractSignedTag")
-  forgeEventRules  ForgeEventRule[]
+  organization          Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tracking              Tracking?              @relation(fields: [trackingId], references: [id], onDelete: Cascade)
+  agenda                Agenda?                @relation(fields: [agendaId], references: [id], onDelete: SetNull)
+  archivedBy            User?                  @relation("TagArchiver", fields: [archivedById], references: [id], onDelete: SetNull)
+  tagGroup              TagGroup?              @relation(fields: [tagGroupId], references: [id], onDelete: SetNull)
+  leadTags              LeadTag[]
+  forgeAcceptedFor      ForgeSettings[]        @relation("ForgeSettingsProposalAcceptedTag")
+  forgeRejectedFor      ForgeSettings[]        @relation("ForgeSettingsProposalRejectedTag")
+  forgeSignedFor        ForgeSettings[]        @relation("ForgeSettingsContractSignedTag")
+  forgeEventRules       ForgeEventRule[]
   appointmentProcedures AppointmentProcedure[]
 
   // 👈 Importante: nome único por contexto
@@ -1407,8 +1413,8 @@ model TagGroup {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  tags         Tag[]
+  organization       Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tags               Tag[]
   agendaProcedureFor Organization[] @relation("OrganizationAgendaProcedureGroup")
 
   @@unique([name, organizationId])
@@ -1439,14 +1445,14 @@ model LeadFile {
   createdAt DateTime @default(now()) @map("created_at")
   name      String
 
-  createdBy String? @map("created_by")
-  creator   User?   @relation(fields: [createdBy], references: [id], onDelete: SetNull)
-  lead      Lead    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  createdBy         String?     @map("created_by")
+  creator           User?       @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+  lead              Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
   /// Item do acompanhamento a que o arquivo pertence (spec 0193, RF-8).
-  subActionId String?     @map("sub_action_id")
-  subAction   SubActions? @relation("LeadFileSubAction", fields: [subActionId], references: [id], onDelete: SetNull)
+  subActionId       String?     @map("sub_action_id")
+  subAction         SubActions? @relation("LeadFileSubAction", fields: [subActionId], references: [id], onDelete: SetNull)
   /// Continua verdadeiro se o item for apagado: o anexo órfão não vai para o link do cliente (RF-9).
-  isFromJourneyItem Boolean @default(false) @map("is_from_journey_item")
+  isFromJourneyItem Boolean     @default(false) @map("is_from_journey_item")
 
   @@index([leadId])
   @@index([createdBy])
@@ -1539,16 +1545,16 @@ model Workspace {
   workflows       Workflow[]
   folderItems     WorkspaceFolderItem[]
 
+  /// Tracking cujo número manda as mensagens desta jornada; nulo = o da conversa do cliente (spec 0193, D-10).
+  journeySenderTrackingId String?   @map("journey_sender_tracking_id")
+  journeySenderTracking   Tracking? @relation("WorkspaceJourneySender", fields: [journeySenderTrackingId], references: [id], onDelete: SetNull)
+
   @@index([organizationId])
   @@index([trackingId])
   @@index([createdBy])
   @@index([organizationId, isClientJourney])
   @@index([isArchived])
   @@map("workspaces")
-
-  /// Tracking cujo número manda as mensagens desta jornada; nulo = o da conversa do cliente (spec 0193, D-10).
-  journeySenderTrackingId String?   @map("journey_sender_tracking_id")
-  journeySenderTracking   Tracking? @relation("WorkspaceJourneySender", fields: [journeySenderTrackingId], references: [id], onDelete: SetNull)
 }
 
 model WorkspaceColumn {
@@ -1982,28 +1988,28 @@ model SubActionUserResponsible {
 }
 
 model SubActions {
-  id           String                     @id @default(cuid())
-  title        String
-  description  String?
-  isDone       Boolean                    @default(false) @map("is_done")
-  finishDate   DateTime?                  @map("finish_date")
-  createdAt    DateTime                   @default(now()) @map("created_at")
-  actionId     String                     @map("action_id")
-  groupId      String?                    @map("group_id")
-  order        Int                        @default(0)
-  action       Action                     @relation(fields: [actionId], references: [id], onDelete: Cascade)
-  group        SubActionGroup?            @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  responsibles SubActionUserResponsible[]
+  id                String                     @id @default(cuid())
+  title             String
+  description       String?
+  isDone            Boolean                    @default(false) @map("is_done")
+  finishDate        DateTime?                  @map("finish_date")
+  createdAt         DateTime                   @default(now()) @map("created_at")
+  actionId          String                     @map("action_id")
+  groupId           String?                    @map("group_id")
+  order             Int                        @default(0)
+  action            Action                     @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  group             SubActionGroup?            @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  responsibles      SubActionUserResponsible[]
   /// Painel do cliente (spec 0193, D-3): aparece no link do cliente; padrão falso para nada vazar por engano.
-  isClientVisible   Boolean    @default(false) @map("is_client_visible")
+  isClientVisible   Boolean                    @default(false) @map("is_client_visible")
   /// Formulário que, respondido pelo cliente, marca o item como feito (RF-10).
-  completedByFormId String?    @map("completed_by_form_id")
-  completedByForm   Form?      @relation("SubActionCompletedByForm", fields: [completedByFormId], references: [id], onDelete: SetNull)
-  files             LeadFile[] @relation("LeadFileSubAction")
+  completedByFormId String?                    @map("completed_by_form_id")
+  completedByForm   Form?                      @relation("SubActionCompletedByForm", fields: [completedByFormId], references: [id], onDelete: SetNull)
+  files             LeadFile[]                 @relation("LeadFileSubAction")
   /// Item do modelo da etapa que criou este (spec 0193, D-8): é de lá que sai a mensagem ao cliente.
-  templateItemId    String?    @map("template_item_id")
+  templateItemId    String?                    @map("template_item_id")
   /// Quando a mensagem de conclusão foi para o cliente: sai uma vez só por item.
-  clientNotifiedAt  DateTime?  @map("client_notified_at")
+  clientNotifiedAt  DateTime?                  @map("client_notified_at")
   steps             SubActionStep[]
 
   @@index([actionId])
@@ -2030,16 +2036,16 @@ model SubActionStep {
 }
 
 model SubActionGroup {
-  id         String       @id @default(cuid())
-  name       String
-  order      Int          @default(0)
-  isOpen     Boolean      @default(true) @map("is_open")
-  actionId   String       @map("action_id")
-  action     Action       @relation(fields: [actionId], references: [id], onDelete: Cascade)
-  subActions SubActions[]
-  createdAt  DateTime     @default(now()) @map("created_at")
+  id            String       @id @default(cuid())
+  name          String
+  order         Int          @default(0)
+  isOpen        Boolean      @default(true) @map("is_open")
+  actionId      String       @map("action_id")
+  action        Action       @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  subActions    SubActions[]
+  createdAt     DateTime     @default(now()) @map("created_at")
   /// Etapa da jornada que criou este bloco: impede criar o mesmo bloco duas vezes (spec 0193, RF-4).
-  stageColumnId String?   @map("stage_column_id")
+  stageColumnId String?      @map("stage_column_id")
 
   @@unique([actionId, stageColumnId])
   @@index([actionId])
@@ -2473,7 +2479,7 @@ model Form {
   isPublicOnSpace Boolean @default(false) @map("is_public_on_space")
 
   journeyItems SubActions[] @relation("SubActionCompletedByForm")
-  playGames      PlayGame[]
+  playGames    PlayGame[]
 
   @@map("forms")
 }
@@ -2856,10 +2862,10 @@ model Conversation {
   socialChannelId String?        @map("social_channel_id")
   socialChannel   SocialChannel? @relation(fields: [socialChannelId], references: [id], onDelete: SetNull)
 
-  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  leadId     String   @unique @map("lead_id")
-  trackingId String   @map("tracking_id")
-  tracking   Tracking @relation(fields: [trackingId], references: [id], onDelete: Cascade)
+  lead                Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  leadId              String   @unique @map("lead_id")
+  trackingId          String   @map("tracking_id")
+  tracking            Tracking @relation(fields: [trackingId], references: [id], onDelete: Cascade)
   /// Funis dos números por onde a conversa já passou: o cliente que volta a um deles cai aqui (spec 0214).
   previousTrackingIds String[] @default([]) @map("previous_tracking_ids")
 
@@ -3442,15 +3448,15 @@ model Agenda {
   doneStatus        Status?      @relation("AgendaDoneStatus", fields: [doneStatusId], references: [id], onDelete: SetNull)
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  responsibles       AgendaResponsible[]
-  availabilities     AgendaAvailability[]
-  appointments       Appointment[]
-  nextReturnAppointments Appointment[] @relation("AppointmentNextReturnAgenda")
-  publicChatSessions PublicChatSession[]
-  dateOverrides      AgendaDateOverride[]
-  dateAvailabilities AgendaDateAvailability[]
-  tags               Tag[]
-  clientMessages     AgendaClientMessage[]
+  responsibles           AgendaResponsible[]
+  availabilities         AgendaAvailability[]
+  appointments           Appointment[]
+  nextReturnAppointments Appointment[]            @relation("AppointmentNextReturnAgenda")
+  publicChatSessions     PublicChatSession[]
+  dateOverrides          AgendaDateOverride[]
+  dateAvailabilities     AgendaDateAvailability[]
+  tags                   Tag[]
+  clientMessages         AgendaClientMessage[]
 
   @@unique([slug, organizationId])
   @@index([trackingId])
@@ -6375,23 +6381,23 @@ model PublicPageView {
 }
 
 model SavedInsightReport {
-  id             String       @id @default(cuid())
-  organizationId String       @map("organization_id")
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  userId         String       @map("user_id")
-  createdBy      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String               @id @default(cuid())
+  organizationId String               @map("organization_id")
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String               @map("user_id")
+  createdBy      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   name           String
   description    String?
-  filters        Json         @default("{}")
-  modules        Json         @default("[]")
-  snapshot       Json         @default("{}")
-  aiNarrative    String?      @map("ai_narrative")
-  shareToken     String?      @unique @map("share_token")
+  filters        Json                 @default("{}")
+  modules        Json                 @default("[]")
+  snapshot       Json                 @default("{}")
+  aiNarrative    String?              @map("ai_narrative")
+  shareToken     String?              @unique @map("share_token")
   // Pasta do autor (spec 0200). Apagar a pasta deixa o relatório sem pasta.
   folderId       String?              @map("folder_id")
   folder         InsightReportFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
-  createdAt      DateTime     @default(now()) @map("created_at")
-  updatedAt      DateTime     @updatedAt @map("updated_at")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
 
   @@index([organizationId, createdAt])
   @@index([userId])
@@ -13059,31 +13065,31 @@ enum PlayRoundStatus {
 }
 
 model PlayGame {
-  id             String       @id @default(cuid())
-  organizationId String       @map("organization_id")
-  type           PlayGameType
-  name           String
-  formId         String?      @map("form_id")
-  brandKitId     String?      @map("brand_kit_id")
+  id               String               @id @default(cuid())
+  organizationId   String               @map("organization_id")
+  type             PlayGameType
+  name             String
+  formId           String?              @map("form_id")
+  brandKitId       String?              @map("brand_kit_id")
   registrationMode PlayRegistrationMode @default(NONE) @map("registration_mode")
   /// Cadastro rápido: funil e coluna do lead novo; o número do funil envia o aviso ao ganhar.
-  leadTrackingId String?      @map("lead_tracking_id")
-  leadStatusId   String?      @map("lead_status_id")
+  leadTrackingId   String?              @map("lead_tracking_id")
+  leadStatusId     String?              @map("lead_status_id")
   /// Visual e textos (fundo, cores de cada parte, fonte, logo): configuração livre, nunca filtrada nem somada.
-  settings       Json         @default("{}")
-  adminPinHash   String?      @map("admin_pin_hash")
-  playLimit      PlayLimit    @default(ONCE) @map("play_limit")
-  idleSeconds    Int          @default(60) @map("idle_seconds")
-  isActive       Boolean      @default(true) @map("is_active")
-  createdById    String?      @map("created_by_id")
-  createdAt      DateTime     @default(now()) @map("created_at")
-  updatedAt      DateTime     @updatedAt @map("updated_at")
+  settings         Json                 @default("{}")
+  adminPinHash     String?              @map("admin_pin_hash")
+  playLimit        PlayLimit            @default(ONCE) @map("play_limit")
+  idleSeconds      Int                  @default(60) @map("idle_seconds")
+  isActive         Boolean              @default(true) @map("is_active")
+  createdById      String?              @map("created_by_id")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  form         Form?        @relation(fields: [formId], references: [id], onDelete: SetNull)
-  brandKit     BrandKit?    @relation(fields: [brandKitId], references: [id], onDelete: SetNull)
-  leadTracking Tracking?    @relation("PlayGameLeadTracking", fields: [leadTrackingId], references: [id], onDelete: SetNull)
-  leadStatus   Status?      @relation("PlayGameLeadStatus", fields: [leadStatusId], references: [id], onDelete: SetNull)
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  form         Form?             @relation(fields: [formId], references: [id], onDelete: SetNull)
+  brandKit     BrandKit?         @relation(fields: [brandKitId], references: [id], onDelete: SetNull)
+  leadTracking Tracking?         @relation("PlayGameLeadTracking", fields: [leadTrackingId], references: [id], onDelete: SetNull)
+  leadStatus   Status?           @relation("PlayGameLeadStatus", fields: [leadStatusId], references: [id], onDelete: SetNull)
   prizes       PlayPrize[]
   devices      PlayDevice[]
   deviceLinks  PlayDeviceGame[]
@@ -13202,65 +13208,66 @@ enum PlayScreenStatus {
 }
 
 model PlayRound {
-  id             String          @id @default(cuid())
-  gameId         String          @map("game_id")
-  organizationId String          @map("organization_id")
-  deviceId       String?         @map("device_id")
-  prizeId        String?         @map("prize_id")
-  leadId         String?         @map("lead_id")
-  status         PlayRoundStatus @default(REGISTERED)
+  id                String            @id @default(cuid())
+  gameId            String            @map("game_id")
+  organizationId    String            @map("organization_id")
+  deviceId          String?           @map("device_id")
+  prizeId           String?           @map("prize_id")
+  leadId            String?           @map("lead_id")
+  status            PlayRoundStatus   @default(REGISTERED)
   /// Gerado no aparelho: reenviar pela fila offline não cria outra jogada.
-  clientRoundId  String          @unique @map("client_round_id")
+  clientRoundId     String            @unique @map("client_round_id")
   /// Hash do telefone do cadastro, para o limite de jogadas.
-  phoneHash      String?         @map("phone_hash")
+  phoneHash         String?           @map("phone_hash")
   /// Cadastro rápido: aceite da LGPD e da caixa "aceito receber o prêmio" (opt-in da Meta).
-  privacyAcceptedAt DateTime?    @map("privacy_accepted_at")
-  contactConsent Boolean         @default(false) @map("contact_consent")
-  whatsappSentAt DateTime?       @map("whatsapp_sent_at")
-  whatsappError  String?         @map("whatsapp_error")
-  emailSentAt    DateTime?       @map("email_sent_at")
-  emailError     String?         @map("email_error")
+  privacyAcceptedAt DateTime?         @map("privacy_accepted_at")
+  contactConsent    Boolean           @default(false) @map("contact_consent")
+  whatsappSentAt    DateTime?         @map("whatsapp_sent_at")
+  whatsappError     String?           @map("whatsapp_error")
+  emailSentAt       DateTime?         @map("email_sent_at")
+  emailError        String?           @map("email_error")
   /// Quiz: acertos, pontos (acertos + rapidez) e tempo total, para o ranking do telão.
-  quizCorrect    Int?            @map("quiz_correct")
-  score          Int?
-  durationMs     Int?            @map("duration_ms")
+  quizCorrect       Int?              @map("quiz_correct")
+  score             Int?
+  durationMs        Int?              @map("duration_ms")
   /// Partida ao vivo (spec 0205): cada jogador da partida é uma jogada.
-  liveSessionId  String?         @map("live_session_id")
+  liveSessionId     String?           @map("live_session_id")
   /// Cartela do Bingo e respostas da Adedonha: dado opaco, nunca filtrado nem ordenado.
-  liveData       Json?           @map("live_data")
+  liveData          Json?             @map("live_data")
   /// Foto Totem (spec 0206): foto no R2 (play-photos/, apaga em 90 dias), post criado no Planner e aceite de uso de imagem.
-  photoKey       String?         @map("photo_key")
-  plannerPostId  String?         @map("planner_post_id")
-  imageConsent   Boolean         @default(false) @map("image_consent")
+  photoKey          String?           @map("photo_key")
+  plannerPostId     String?           @map("planner_post_id")
+  imageConsent      Boolean           @default(false) @map("image_consent")
   /// Foto Totem (spec 0213): aceitou aparecer no slide do totem, e a situação da foto no slide.
-  screenConsent  Boolean         @default(false) @map("screen_consent")
-  screenStatus   PlayScreenStatus? @map("screen_status")
+  screenConsent     Boolean           @default(false) @map("screen_consent")
+  screenStatus      PlayScreenStatus? @map("screen_status")
   /// Modo online (spec 0207): canal, segredo da jogada no navegador, código de confirmação por WhatsApp,
   /// hash do IP para o limite por conexão e código do prêmio para retirar na loja.
-  channel         PlayRoundChannel @default(TOTEM)
-  accessTokenHash String?          @map("access_token_hash")
+  channel           PlayRoundChannel  @default(TOTEM)
+  accessTokenHash   String?           @map("access_token_hash")
   /// Outro navegador pediu esta jogada pelo telefone: só vira o dono depois de confirmar o código (spec 0210).
-  claimTokenHash  String?          @map("claim_token_hash")
-  otpHash         String?          @map("otp_hash")
-  otpExpiresAt    DateTime?        @map("otp_expires_at")
-  otpAttempts     Int              @default(0) @map("otp_attempts")
-  otpSendCount    Int              @default(0) @map("otp_send_count")
-  otpSentAt       DateTime?        @map("otp_sent_at")
-  phoneVerifiedAt DateTime?        @map("phone_verified_at")
-  ipHash          String?          @map("ip_hash")
-  prizeCode       String?          @map("prize_code")
+  claimTokenHash    String?           @map("claim_token_hash")
+  otpHash           String?           @map("otp_hash")
+  otpExpiresAt      DateTime?         @map("otp_expires_at")
+  otpAttempts       Int               @default(0) @map("otp_attempts")
+  otpSendCount      Int               @default(0) @map("otp_send_count")
+  otpSentAt         DateTime?         @map("otp_sent_at")
+  phoneVerifiedAt   DateTime?         @map("phone_verified_at")
+  ipHash            String?           @map("ip_hash")
+  prizeCode         String?           @map("prize_code")
   /// Quebra-cabeça (spec 0209): estado salvo da montagem para continuar depois. Opaco: só lido e gravado inteiro.
-  puzzleProgress  Json?            @map("puzzle_progress")
-  puzzleSavedAt   DateTime?        @map("puzzle_saved_at")
-  playedAt       DateTime?       @map("played_at")
-  createdAt      DateTime        @default(now()) @map("created_at")
+  puzzleProgress    Json?             @map("puzzle_progress")
+  puzzleSavedAt     DateTime?         @map("puzzle_saved_at")
+  playedAt          DateTime?         @map("played_at")
+  createdAt         DateTime          @default(now()) @map("created_at")
 
-  game   PlayGame    @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  device PlayDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
-  prize  PlayPrize?  @relation(fields: [prizeId], references: [id], onDelete: SetNull)
-  lead   Lead?       @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  game        PlayGame         @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  device      PlayDevice?      @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  prize       PlayPrize?       @relation(fields: [prizeId], references: [id], onDelete: SetNull)
+  lead        Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
   liveSession PlayLiveSession? @relation(fields: [liveSessionId], references: [id], onDelete: Cascade)
 
+  @@unique([gameId, prizeCode])
   @@index([gameId, createdAt])
   @@index([liveSessionId, score])
   @@index([gameId, phoneHash])
@@ -13268,6 +13275,5 @@ model PlayRound {
   @@index([gameId, channel, createdAt])
   @@index([gameId, ipHash, createdAt])
   @@index([gameId, screenStatus, playedAt])
-  @@unique([gameId, prizeCode])
   @@map("play_rounds")
 }

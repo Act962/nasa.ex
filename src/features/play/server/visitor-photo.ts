@@ -86,7 +86,12 @@ export async function listScreenPhotos(params: { deviceId: string; gameId: strin
       gameId: params.gameId,
       deviceId: params.deviceId,
       channel: "ONLINE",
-      imageConsent: true,
+      // Aceite de imagem do cadastro, ou o aceite de tela de quem tirou sem cadastro (spec 0215, RF-9).
+      // Foto tirada do slide pelo dono não aparece, e a de quem só aceitou a tela respeita a aprovação.
+      OR: [
+        { imageConsent: true, OR: [{ screenStatus: null }, { screenStatus: { not: "HIDDEN" } }] },
+        { screenConsent: true, screenStatus: "APPROVED" },
+      ],
       photoKey: { not: null },
       playedAt: { gt: params.since > floor ? params.since : floor },
     },
@@ -102,6 +107,10 @@ export async function listScreenPhotos(params: { deviceId: string; gameId: strin
       photoPagePath: params.showDownloadQr ? playPhotoPagePath(round.id) : null,
     })),
   );
+}
+
+export async function isApprovedForScreen(roundId: string): Promise<boolean> {
+  return (await prisma.playRound.count({ where: { id: roundId, screenConsent: true, screenStatus: "APPROVED" } })) > 0;
 }
 
 export function screenShowsPhotos(settings: ReturnType<typeof parsePlayGameSettings>): boolean {
