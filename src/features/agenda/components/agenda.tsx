@@ -466,7 +466,7 @@ export const AgendaList = ({ isEmbedded = false }: { isEmbedded?: boolean } = {}
   const activeRoomFilterCount = Object.values(roomFilters).filter((value) => value !== ALL_FILTER_VALUE).length;
 
   return (
-    <div className={cn("flex flex-col gap-3", isEmbedded ? "h-full min-h-0" : "h-[calc(100dvh-8rem)] min-h-[560px]")}>
+    <div className={cn("flex flex-col gap-3", isEmbedded ? "h-full min-h-0" : "h-[calc(100dvh-5.5rem)] min-h-[560px]")}>
       <AgendaToolbar
         view={view}
         onViewChange={changeView}

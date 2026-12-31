@@ -13,6 +13,8 @@ import {
   CalendarX2Icon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   Columns3Icon,
   CopyIcon,
   FilterIcon,
@@ -25,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { phoneMaskFull } from "@/utils/format-phone";
 import { APPOINTMENT_STATUS_META, isAppointmentStatusKey } from "../lib/appointment-status";
@@ -96,6 +99,8 @@ interface AgendaListTableProps {
   /** Cliente, tags, tracking e e-mail são do lead: abrem os detalhes do lead. */
   onOpenLead: (appointment: ListAppointment) => void;
 }
+
+const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
 export function AgendaListTable({
   appointments,
@@ -292,6 +297,14 @@ export function AgendaListTable({
     });
   }, [appointments, columns, search, textFilters, valueFilters, sort]);
 
+  const pageSize = useAgendaLayoutStore((state) => state.listPageSize);
+  const setPageSize = useAgendaLayoutStore((state) => state.setListPageSize);
+  const [requestedPage, setRequestedPage] = useState(0);
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  // Filtro, busca ou período novo podem deixar a página atual vazia: volta para a última que existe.
+  const pageIndex = Math.min(requestedPage, pageCount - 1);
+  const pageRows = rows.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize);
+
   const activeFilterCount =
     Object.values(textFilters).filter((text) => text.trim()).length + Object.values(valueFilters).filter((selected) => selected.length > 0).length;
   const clearFilters = () => {
@@ -411,7 +424,7 @@ export function AgendaListTable({
                   </td>
                 </tr>
               ) : (
-                rows.map((appointment) => (
+                pageRows.map((appointment) => (
                   <tr key={appointment.id} onClick={() => onSelectAppointment(appointment)} className="cursor-pointer border-b transition-colors hover:bg-muted/50">
                     {visibleColumns.map((column) => (
                       <td key={column.id} className="truncate px-3 py-2.5 align-middle">
@@ -425,6 +438,57 @@ export function AgendaListTable({
           </table>
         </HorizontalScrollFrame>
         </DndContext>
+      )}
+      {rows.length > 0 && (
+        <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <span>Por página</span>
+            <Select
+              value={String(pageSize)}
+              onValueChange={(value) => {
+                setPageSize(Number(value));
+                setRequestedPage(0);
+              }}
+            >
+              <SelectTrigger size="sm" className="h-7 w-[4.5rem] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PAGE_SIZE_OPTIONS.map((option) => (
+                  <SelectItem key={option} value={String(option)} className="text-xs">
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-7 rounded-full"
+              disabled={pageIndex === 0}
+              onClick={() => setRequestedPage(pageIndex - 1)}
+              aria-label="Página anterior"
+            >
+              <ChevronLeftIcon className="size-4" />
+            </Button>
+            <span className="tabular-nums">
+              {pageIndex + 1} / {pageCount}
+            </span>
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-7 rounded-full"
+              disabled={pageIndex >= pageCount - 1}
+              onClick={() => setRequestedPage(pageIndex + 1)}
+              aria-label="Próxima página"
+            >
+              <ChevronRightIcon className="size-4" />
+            </Button>
+          </div>
+          <span aria-hidden />
+        </div>
       )}
     </div>
   );

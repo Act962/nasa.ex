@@ -19,6 +19,9 @@ interface AgendaLayoutStore {
   setListHiddenColumns: (hidden: string[]) => void;
   setListColumnWidth: (columnId: string, width: number) => void;
   resetListColumns: () => void;
+  /** Agendamentos por página na lista. */
+  listPageSize: number;
+  setListPageSize: (pageSize: number) => void;
   agendaOrderByOrg: Record<string, string[]>;
   setSidebarOpen: (isSidebarOpen: boolean) => void;
   setAgendaOrder: (organizationId: string, agendaIds: string[]) => void;
@@ -38,12 +41,20 @@ export const useAgendaLayoutStore = create<AgendaLayoutStore>()(
       setListHiddenColumns: (listHiddenColumns) => set({ listHiddenColumns }),
       setListColumnWidth: (columnId, width) => set((state) => ({ listColumnWidths: { ...state.listColumnWidths, [columnId]: width } })),
       resetListColumns: () => set({ listColumnOrder: null, listHiddenColumns: null, listColumnWidths: {} }),
+      listPageSize: 10,
+      setListPageSize: (listPageSize) => set({ listPageSize }),
       agendaOrderByOrg: {},
       setSidebarOpen: (isSidebarOpen) => set({ isSidebarOpen }),
       setAgendaOrder: (organizationId, agendaIds) =>
         set((state) => ({ agendaOrderByOrg: { ...state.agendaOrderByOrg, [organizationId]: agendaIds } })),
     }),
-    { name: "agenda-layout" },
+    {
+      name: "agenda-layout",
+      // A lateral de agendas sempre abre recolhida: só o resto do leiaute fica guardado.
+      partialize: ({ isSidebarOpen: _isSidebarOpen, ...persisted }) => persisted,
+      // Navegadores que já guardaram a lateral aberta também voltam a abrir recolhido.
+      merge: (persisted, current) => ({ ...current, ...(persisted as Partial<AgendaLayoutStore>), isSidebarOpen: false }),
+    },
   ),
 );
 
