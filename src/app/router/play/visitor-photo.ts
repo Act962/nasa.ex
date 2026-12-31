@@ -9,6 +9,15 @@ import { decodePhotoDataUrl, savePlayPhoto } from "@/features/play/server/play-p
 import { hasReachedIpLimit, newOnlineAccessToken, onlineIpHash, OnlinePlayError, resolveOnlineRound } from "@/features/play/server/play-online";
 import { sha256 } from "@/features/play/server/play-secrets";
 import {
+  attachVisitorKey,
+  countVisitorPhotos,
+  deleteVisitorPhoto,
+  findReturningVisitor,
+  listVisitorPhotos,
+  setVisitorPhotoSlide,
+  visitorKeyHashFor,
+} from "@/features/play/server/visitor-key";
+import {
   currentVisitorPass,
   listScreenPhotos,
   loadVisitorPhotoGame,
@@ -42,14 +51,30 @@ function toFailure(visitorError: unknown): VisitorFailure {
 const MISSING_TRACKING_MESSAGE = "Este jogo ainda não está pronto para receber cadastros. Avise a organização do evento.";
 
 const passInput = { gameId: z.string().max(40), pass: z.string().min(10).max(80) };
+/** Chave do visitante guardada no navegador, por jogo (spec 0216). */
+const visitorKeySchema = z.string().min(32).max(100);
+
+/** Jogo Foto Totem que existe e está ativo: "Minhas fotos" abre sem o QR (spec 0216, RF-8). */
+async function loadPhotoGameForVisitor(gameId: string) {
+  return prisma.playGame.findFirst({ where: { id: gameId, type: "PHOTO" }, select: { id: true, name: true, settings: true } });
+}
 
 export const getVisitorPhotoGame = base
   .route({ method: "GET", path: "/play/visitor-photo/:gameId", summary: "Photo Totem game for the visitor phone", tags: ["Play"] })
-  .input(z.object(passInput))
+  .input(z.object({ ...passInput, visitorKey: visitorKeySchema.optional() }))
   .handler(async ({ input }) => {
     try {
       const { game, settings } = await loadVisitorPhotoGame(input.gameId, input.pass);
-      return { kind: "ok" as const, game: { id: game.id, name: game.name, settings: toDeviceSafeSettings(settings), hasRegistration: game.registrationMode !== "NONE" } };
+      const hasRegistration = game.registrationMode !== "NONE";
+      // Quem já se cadastrou neste navegador vai direto para a câmera (spec 0216, RF-5).
+      let visitor: { isKnown: boolean; firstName: string | null; photoCount: number } = { isKnown: false, firstName: null, photoCount: 0 };
+      if (input.visitorKey) {
+        const keyHash = visitorKeyHashFor(game.id, input.visitorKey);
+        const [returning, photoCount] = await Promise.all([findReturningVisitor(game.id, keyHash), countVisitorPhotos(game.id, keyHash)]);
+        const canReuse = Boolean(returning) && (!hasRegistration || Boolean(returning?.lead?.phone));
+        visitor = { isKnown: canReuse, firstName: returning?.lead?.name?.split(" ")[0] ?? null, photoCount };
+      }
+      return { kind: "ok" as const, game: { id: game.id, name: game.name, settings: toDeviceSafeSettings(settings), hasRegistration }, visitor };
     } catch (visitorError) {
       return toFailure(visitorError);
     }
@@ -61,7 +86,10 @@ export const startVisitorPhoto = base
     z.object({
       ...passInput,
       clientRoundId: z.string().min(8).max(80),
-      /** Ausente só em jogo "Sem cadastro" (spec 0215, RF-8). */
+      visitorKey: visitorKeySchema.optional(),
+      /** Reaproveita o cadastro da última jogada desta chave (spec 0216, RF-5). */
+      reuseRegistration: z.boolean().optional(),
+      /** Ausente em jogo "Sem cadastro" (spec 0215, RF-8) e ao reaproveitar o cadastro. */
       quick: z
         .object({
           name: z.string().trim().min(2).max(80),
@@ -85,7 +113,23 @@ export const startVisitorPhoto = base
       // Com cadastro, no celular é sempre o rápido (telefone para o limite e aceite de imagem, spec 0211).
       // "Sem cadastro" (spec 0215): jogada sem lead e sem telefone; o freio é o limite por conexão.
       const isWithoutRegistration = game.registrationMode === "NONE";
-      if (!isWithoutRegistration && !input.quick) throw new OnlinePlayError("not_found");
+      const visitorKeyHash = input.visitorKey ? visitorKeyHashFor(game.id, input.visitorKey) : null;
+      let quick = input.quick ?? undefined;
+      if (!isWithoutRegistration && !quick && input.reuseRegistration && visitorKeyHash) {
+        const returning = await findReturningVisitor(game.id, visitorKeyHash);
+        if (returning?.lead?.phone) {
+          quick = {
+            name: returning.lead.name,
+            phone: returning.lead.phone,
+            email: returning.lead.email ?? null,
+            acceptsPrivacy: true,
+            acceptsContact: returning.contactConsent,
+            acceptsImage: returning.imageConsent,
+            acceptsScreen: returning.screenConsent,
+          };
+        }
+      }
+      if (!isWithoutRegistration && !quick) return { kind: "needs_registration" as const };
       const registered = await registerPlayer({
         headers: context.headers,
         game: { ...game, registrationMode: isWithoutRegistration ? "NONE" : "QUICK" },
@@ -93,11 +137,12 @@ export const startVisitorPhoto = base
         online: { accessTokenHash: sha256(accessToken), ipHash },
         clientRoundId: input.clientRoundId,
         responseJson: null,
-        quick: isWithoutRegistration ? undefined : (input.quick ?? undefined),
+        quick: isWithoutRegistration ? undefined : quick,
         tracking: input.tracking,
       });
       if (registered.kind === "already_played") throw new OnlinePlayError("limit");
       if (registered.kind !== "registered") return { kind: "error" as const, reason: "unavailable" as const, message: MISSING_TRACKING_MESSAGE };
+      if (visitorKeyHash) await attachVisitorKey(registered.roundId, visitorKeyHash);
       return { kind: "registered" as const, roundId: registered.roundId, accessToken };
     } catch (visitorError) {
       return toFailure(visitorError);
@@ -148,4 +193,35 @@ export const getVisitorScreen = base
       ? await listScreenPhotos({ deviceId: device.id, gameId: input.gameId, since, showDownloadQr: photoShowsOn(photo.downloadOn, "SCREEN") })
       : [];
     return { pass, expiresAt, serverTime: new Date(), photos };
+  });
+
+const myPhotosInput = { gameId: z.string().max(40), visitorKey: visitorKeySchema };
+
+/** "Minhas fotos" (spec 0216, RF-8): só as fotos desta chave; abre sem o QR. */
+export const listMyVisitorPhotos = base
+  .route({ method: "GET", path: "/play/visitor-photo/:gameId/mine", summary: "Visitor's own photos", tags: ["Play"] })
+  .input(z.object({ ...myPhotosInput, page: z.number().int().min(0).max(100).default(0) }))
+  .handler(async ({ input }) => {
+    const game = await loadPhotoGameForVisitor(input.gameId);
+    if (!game) return { kind: "error" as const, message: VISITOR_MESSAGES.unavailable };
+    const result = await listVisitorPhotos(game.id, visitorKeyHashFor(game.id, input.visitorKey), input.page);
+    return { kind: "ok" as const, game: { id: game.id, name: game.name, settings: toDeviceSafeSettings(parsePlayGameSettings(game.settings)) }, ...result };
+  });
+
+export const setMyVisitorPhotoSlide = base
+  .route({ method: "POST", path: "/play/visitor-photo/:gameId/mine/slide", summary: "Visitor removes or restores own photo on the slideshow", tags: ["Play"] })
+  .input(z.object({ ...myPhotosInput, roundId: z.string().max(40), isOnSlide: z.boolean() }))
+  .handler(async ({ input, errors }) => {
+    const isChanged = await setVisitorPhotoSlide(input.gameId, visitorKeyHashFor(input.gameId, input.visitorKey), input.roundId, input.isOnSlide);
+    if (!isChanged) throw errors.NOT_FOUND({ message: "Foto não encontrada." });
+    return { ok: true };
+  });
+
+export const deleteMyVisitorPhoto = base
+  .route({ method: "POST", path: "/play/visitor-photo/:gameId/mine/delete", summary: "Visitor deletes own photo", tags: ["Play"] })
+  .input(z.object({ ...myPhotosInput, roundId: z.string().max(40) }))
+  .handler(async ({ input, errors }) => {
+    const isDeleted = await deleteVisitorPhoto(input.gameId, visitorKeyHashFor(input.gameId, input.visitorKey), input.roundId);
+    if (!isDeleted) throw errors.NOT_FOUND({ message: "Foto não encontrada." });
+    return { ok: true };
   });

@@ -258,7 +258,7 @@ export function TotemApp({ gameId, deviceToken: deviceTokenFromDevice, onReturnT
           isBlocked ? (
             <p className="text-2xl font-semibold">{blockedText}</p>
           ) : (
-            <VisitorPhotoScreen gameId={gameId} deviceToken={deviceToken} settings={settings} hideSignal={hideScreenPhotoSignal} />
+            <VisitorPhotoScreen gameId={gameId} deviceToken={deviceToken} settings={settings} hideSignal={hideScreenPhotoSignal} idleSeconds={game.idleSeconds} />
           )
         ) : null}
         {isVisitorPhone ? null : screen === "start" ? (
